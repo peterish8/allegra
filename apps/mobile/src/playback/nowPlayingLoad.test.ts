@@ -193,6 +193,18 @@ describe('when Now Playing really loads the song', () => {
     expect(commands).toEqual([]);
   });
 
+  it('does not submit an old track after its audio lookup outlives a new selection', async () => {
+    usePlayerStore.setState({ currentSong: { ...a, audioUri: undefined }, loadedAudioId: null });
+    let finish: (song: Song) => void = () => {};
+    const pending = open('a', { fetchSong: () => new Promise(resolve => { finish = resolve; }) });
+    usePlayerStore.setState({ currentSong: b, currentSongId: 'b', loadedAudioId: 'b' });
+
+    finish(a);
+    expect((await pending).kind).toBe('not-ours');
+    expect(player.replace).not.toHaveBeenCalled();
+    expect(commands).toEqual([]);
+  });
+
   it('gives up without starting anything when another song took over while it loaded', async () => {
     usePlayerStore.setState({ loadedAudioId: null });
     player.replace.mockImplementationOnce(async () => {

@@ -9,7 +9,7 @@
  * artwork; showing those made the same song appear with "other cover arts".
  */
 import { UnifiedSong } from '../../types/song';
-import { cacheKey, TtlCache } from '../net/fetchWithTimeout';
+import { TtlCache } from '../net/fetchWithTimeout';
 import { artistsOverlap, fuzzyContains } from '../canvas/matching';
 import { streamUrlOf } from '../stream/streamSong';
 import { YTSong } from './parsers';
@@ -96,7 +96,7 @@ export const resolveToCatalog = async (
   search: CatalogSearch,
   primed: UnifiedSong[] = [],
 ): Promise<UnifiedSong | null> => {
-  const key = cacheKey(yt.videoId);
+  const key = yt.videoId;
   const hit = resolved.get(key);
   if (hit !== undefined) return hit;
 

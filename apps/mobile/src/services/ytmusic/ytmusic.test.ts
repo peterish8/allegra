@@ -177,6 +177,14 @@ describe('matchScore', () => {
 });
 
 describe('resolveToCatalog / resolveMany', () => {
+  it('keeps matches for case-sensitive video IDs separate', async () => {
+    const first = catalog('first', 'First song', 'Artist', 200);
+    const second = catalog('second', 'Second song', 'Artist', 200);
+    const search = async () => [first, second];
+    expect((await resolveToCatalog(yt('AbC', 'First song', ['Artist'], 200), search))?.id).toBe('first');
+    expect((await resolveToCatalog(yt('aBc', 'Second song', ['Artist'], 200), search))?.id).toBe('second');
+  });
+
   beforeEach(() => clearResolverCache());
 
   it('picks the best candidate and caches misses', async () => {

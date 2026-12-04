@@ -16,7 +16,6 @@ import {
   rememberSongs,
   sameIds,
   songFromNative,
-  toNativeItem,
 } from '../playback/nativeQueue';
 import { setPlaybackIntent } from '../playback/playbackIntent';
 import { NativeAudioPlayer, isQueueBusy, queueCommandsIssued, whenQueueIdle, type NativeQueueState } from '../services/NativeAudioPlayer';
@@ -28,6 +27,9 @@ import { useSongsStore } from './songsStore';
 let pausedLoadSongId: string | null = null;
 
 type PlaylistSelectionRouter = (input: { readonly playlistId: string; readonly songs: readonly Song[]; readonly startIndex: number }) => boolean;
+let playlistSelectionVersion = 0;
+export const getPlaylistSelectionVersion = (): number => playlistSelectionVersion;
+
 let playlistSelectionRouter: PlaylistSelectionRouter | null = null;
 type OwnedRoomRouter = {
   select: PlaylistSelectionRouter;
@@ -419,24 +421,28 @@ function applyNativeQueue(state: NativeQueueState): void {
 async function pushQueue(playlistId: string, songs: Song[], startIndex: number, autoplay: boolean): Promise<void> {
   const start = songs[startIndex];
   const claimed = beginAudioLoad(start.id);
+  const selection = playlistSelectionVersion;
+  const stillSelected = () => selection === playlistSelectionVersion && usePlayerStore.getState().currentSongId === start.id;
   // A pending "start here" (resumeNextLoadAt) for this song: the engine loads the queue itself, so the mini
   // player's load, which applies it everywhere else, never runs for a new queue.
   const resumeAt = takeResumePosition(start.id) ?? 0;
   let applied = false;
   try {
     applied = await nativeQueue.setQueue(songs, startIndex, playlistId, autoplay, resumeAt);
-    if (!applied) {
-      // The engine did not take the queue: play the one song so a tap is never dead.
-      const item = toNativeItem(start);
-      if (item) {
-        await NativeAudioPlayer.load(item.uri, { title: item.title, artist: item.artist, album: item.album, artworkUri: item.artworkUri, mediaId: item.id });
-        applied = true;
-      }
+    if (!applied && stillSelected()) {
+      // Retry the selected song with the same position and play intent in one native command.
+      applied = await nativeQueue.setQueue([start], 0, playlistId, autoplay, resumeAt);
     }
   } finally {
     if (claimed) endAudioLoad(start.id);
   }
-  if (applied && usePlayerStore.getState().currentSongId === start.id) usePlayerStore.setState({ loadedAudioId: start.id });
+  if (!stillSelected()) return;
+  if (applied) {
+    usePlayerStore.setState({ loadedAudioId: start.id });
+  } else {
+    NativeAudioPlayer.pause();
+    usePlayerStore.getState().reportPlaybackError('error');
+  }
 }
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
@@ -645,6 +651,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   // Playlist queue management
   setPlaylistQueue: (playlistId: string, songs: Song[], startIndex: number, autoplay = true, options) => {
+    playlistSelectionVersion += 1;
     if (autoplay && !options?.here && playlistId !== 'connect' && playlistId !== 'listen-together') {
       try {
         if (ownedRoomRouter?.select({ playlistId, songs, startIndex })) return;

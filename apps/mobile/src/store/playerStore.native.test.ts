@@ -35,6 +35,7 @@ jest.mock('../services/NativeAudioPlayer', () => ({
     hasSavedQueue: jest.fn(() => false),
     restoreQueue: jest.fn(async () => null),
     load: jest.fn(async () => undefined),
+    pause: jest.fn(),
     setRepeatOne: jest.fn(),
     setPlaybackParameters: jest.fn(),
   },
@@ -161,12 +162,49 @@ describe('starting a queue', () => {
     endAudioLoad('c');
   });
 
-  it('plays the one song the old way when the engine does not take the queue, so a tap is never dead', async () => {
+  it('retries the tapped song with autoplay when the engine rejects the full queue', async () => {
     native.setQueue.mockResolvedValueOnce(false);
     usePlayerStore.getState().setPlaylistQueue('library', queue, 1, true);
     await flush();
-    expect(native.load).toHaveBeenCalledWith('file:///b.mp3', expect.objectContaining({ mediaId: 'b' }));
+    expect(native.setQueue).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ id: 'b' })], 0, 0, true, expect.stringMatching(/^library#/),
+    );
     expect(usePlayerStore.getState().loadedAudioId).toBe('b');
+  });
+
+  it('does not retry an old song after a newer tap replaced it', async () => {
+    let finish: (ok: boolean) => void = () => {};
+    native.setQueue.mockReturnValueOnce(new Promise<boolean>(resolve => { finish = resolve; }));
+    usePlayerStore.getState().setPlaylistQueue('stream', queue, 1, true);
+    usePlayerStore.getState().setPlaylistQueue('stream', queue, 2, true);
+    finish(false);
+    await flush();
+    expect(native.setQueue).toHaveBeenCalledTimes(2);
+    expect(usePlayerStore.getState().loadedAudioId).toBe('c');
+  });
+
+  it('pauses instead of claiming the tapped song loaded when the engine rejects it twice', async () => {
+    native.setQueue.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    usePlayerStore.getState().setPlaylistQueue('stream', queue, 1, true);
+    await flush();
+    expect(native.pause).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().loadedAudioId).not.toBe('b');
+    expect(usePlayerStore.getState().playbackError).toBe('error');
+  });
+
+  it('replaces a restored queue with the song selected on Stream', async () => {
+    native.hasSavedQueue.mockReturnValue(true);
+    native.restoreQueue.mockResolvedValue({
+      ids: ['a'], index: 0, tag: 'library#12', positionSec: 42, shuffle: false, repeat: 'off',
+    });
+    expect(await usePlayerStore.getState().restoreNativeQueue()).toBe(true);
+
+    usePlayerStore.getState().setPlaylistQueue('stream', queue.slice(1), 1);
+    await flush();
+    expect(native.setQueue).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ id: 'c' })]), 1, 0, true, expect.stringMatching(/^stream#/),
+    );
+    expect(usePlayerStore.getState()).toMatchObject({ currentSongId: 'c', loadedAudioId: 'c' });
   });
 
   it('does not mark a song loaded if another one was picked meanwhile', async () => {

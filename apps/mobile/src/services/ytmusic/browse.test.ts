@@ -1,5 +1,7 @@
 // browsePlay's defaults reach the player and catalog; the tests inject their own.
 jest.mock('../stream/StreamService', () => ({ StreamService: { play: jest.fn(), append: jest.fn() } }));
+let mockSelectionVersion = 0;
+jest.mock('../../store/playerStore', () => ({ getPlaylistSelectionVersion: () => mockSelectionVersion }));
 jest.mock('../MultiSourceSearchService', () => ({ searchMusic: jest.fn(async () => []) }));
 
 import { countOf, leadArtist, parseArtistPage, parseArtistSearch, parseCollectionPage, parseHomePage } from './browse';
@@ -198,7 +200,7 @@ describe('playYTSongs', () => {
   it('starts the first song that has catalog audio, then queues the rest', async () => {
     const played: string[][] = [];
     const appended: string[][] = [];
-    const ok = await playYTSongs([yt('a'), yt('b'), yt('c'), yt('d')], 0, {}, {
+    const ok = await playYTSongs([yt('a'), yt('b'), yt('c'), yt('d')], 0, { allowUnavailableStart: true }, {
       resolveOne: async s => (s.videoId === 'a' ? null : catalog(s.videoId)),
       resolveRest: async songs => songs.map(s => catalog(s.videoId)),
       play: songs => played.push(songs.map(s => s.id)),
@@ -208,6 +210,29 @@ describe('playYTSongs', () => {
     expect(ok).toBe(true);
     expect(played).toEqual([['b']]);
     expect(appended).toEqual([['c', 'd']]);
+  });
+
+  it('does not play the next row when the tapped song is unavailable', async () => {
+    const resolveOne = jest.fn(async (song: YTSong) => song.videoId === 'b' ? catalog('b') : null);
+    const play = jest.fn();
+    expect(await playYTSongs([yt('a'), yt('b')], 0, {}, {
+      resolveOne, play, resolveRest: async () => [], append: jest.fn(),
+    })).toBe(false);
+    expect(resolveOne).toHaveBeenCalledTimes(1);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('drops a slow lookup after a newer selection from another shelf', async () => {
+    let finish: (song: UnifiedSong) => void = () => {};
+    const play = jest.fn();
+    const pending = playYTSongs([yt('old')], 0, {}, {
+      resolveOne: () => new Promise(resolve => { finish = resolve; }),
+      play, resolveRest: async () => [], append: jest.fn(),
+    });
+    mockSelectionVersion += 1;
+    finish(catalog('old'));
+    expect(await pending).toBe(false);
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('gives up when nothing near the start resolves', async () => {

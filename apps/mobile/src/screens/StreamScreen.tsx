@@ -144,6 +144,7 @@ const StreamScreen: React.FC = () => {
   const ytHomeRef = useRef(ytHome);
   ytHomeRef.current = ytHome;
   const [pendingSong, setPendingSong] = useState<string | null>(null);
+  const songRequest = useRef(0);
   const followed = useFollowedArtistsStore(s => s.artists);
 
 
@@ -186,8 +187,10 @@ const StreamScreen: React.FC = () => {
 
   const playYT = useCallback(async (songs: YTSong[], index: number) => {
     Haptics.selectionAsync().catch(() => {});
+    const request = ++songRequest.current;
     setPendingSong(songs[index]?.videoId ?? null);
     const ok = await playYTSongs(songs, index);
+    if (request !== songRequest.current) return;
     setPendingSong(null);
     if (!ok) setToast('That one isn\u2019t available to stream');
   }, []);
@@ -252,7 +255,9 @@ const StreamScreen: React.FC = () => {
 
   const play = useCallback((list: UnifiedSong[], index: number) => {
     Haptics.selectionAsync().catch(() => {});
-    StreamService.play(list, index);
+    songRequest.current += 1;
+    setPendingSong(null);
+    if (!StreamService.play(list, index)) setToast('That one isn’t available to stream');
   }, []);
 
   // One song's Download button (Round 7 item 9 restores it beside the ⋮ on Stream and Search rows).
@@ -268,8 +273,10 @@ const StreamScreen: React.FC = () => {
   // A long press on a YouTube Music song: its catalog audio first (the same lookup a tap makes), then the sheet.
   const openSongActions = songActions.open;
   const ytActions = useCallback(async (song: YTSong) => {
+    const request = ++songRequest.current;
     setPendingSong(song.videoId);
     const resolved = await resolveYTSong(song);
+    if (request !== songRequest.current) return;
     setPendingSong(null);
     if (resolved) openSongActions(resolved);
     else setToast('That one isn’t available to stream');

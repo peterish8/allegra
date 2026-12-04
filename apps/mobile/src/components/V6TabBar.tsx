@@ -42,6 +42,8 @@ export function V6TabBar({ state, navigation }: BottomTabBarProps) {
   const { height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const barHeight = shellNavHeight(height, insets.bottom, fontScale);
+  const scrimHeight = barHeight + ShellFrost.navScrimReach;
+  const fadeEnd = ShellFrost.navScrimReach / scrimHeight;
   const keyboard = useKeyboardVisible();
   const route = state.routes[state.index]?.name ?? 'Stream';
   // RootNavigator draws no mini player on Luvs; everywhere else the Create card rests above it.
@@ -89,9 +91,10 @@ export function V6TabBar({ state, navigation }: BottomTabBarProps) {
   return <View pointerEvents="box-none" style={[styles.host, styles.hostOpen]}>
     <CreateSheet open={createOpen} bottom={sheet.bottom} maxHeight={sheet.maxHeight} onClose={() => setCreateOpen(false)} onPick={create} />
     <AnimatedBar height={barHeight} push={push}>
-    {/* One scrim from clear to near-black under the whole shell and the gesture strip; touches through it reach the page. */}
-    <LinearGradient pointerEvents="none" colors={ShellFrost.navScrimColors} locations={ShellFrost.navScrimStops}
-      style={[styles.scrim, { height: barHeight + ShellFrost.navScrimReach }]} />
+    {/* One scrim from clear to 80% black under the whole shell and the gesture strip; touches through it reach the page. */}
+    <LinearGradient pointerEvents="none" colors={ShellFrost.navScrimColors} locations={[0, ShellFrost.navScrimFadeStops[1] * fadeEnd, ShellFrost.navScrimFadeStops[2] * fadeEnd,
+        ShellFrost.navScrimFadeStops[3] * fadeEnd, ShellFrost.navScrimFadeStops[4] * fadeEnd, fadeEnd, 1]}
+      style={[styles.scrim, { height: scrimHeight }]} />
     {NativeBar ? <NativeBar variant="v6" activeTab={active} moreActive={false} moreOpen={createOpen} micEnabled={false} dark glassBackground bottomInset={barHeight - navBarHeight(fontScale)} bottomOffset={0}
       activeTint={Signal.ink} inactiveTint={Signal.inkSoft} style={{ height: barHeight }} onTabPress={e => press(e.nativeEvent.route)} onMorePress={() => press(CREATE_TAB)}
       holdTab={holdTab} onTabLongPress={e => hold(e.nativeEvent.route)} />
