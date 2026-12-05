@@ -12,7 +12,7 @@
  * (the engine only holds id, address, title, artist, cover) and which queue the engine has.
  */
 import type { Song } from '../types/song';
-import { NativeAudioPlayer, NativeQueueItem, NativeQueueState, NativeRepeat } from '../services/NativeAudioPlayer';
+import { NativeAudioPlayer, NativeQueueItem, NativeQueueState, NativeRepeat, queueCommandsIssued } from '../services/NativeAudioPlayer';
 
 /** Keep in step with `QueueMath.PREVIOUS_RESTART_MS` (Echo: past 3 s, "previous" starts the song over). */
 export const PREVIOUS_RESTART_SECONDS = 3;
@@ -225,7 +225,9 @@ export const nativeQueue = {
   async load(song: Song, uri: string, queue: readonly Song[] | null, playlistId: string | null): Promise<void> {
     const at = queue ? queue.findIndex(s => s.id === song.id) : -1;
     if (queue && queue.length > 1 && at >= 0) {
+      const issued = queueCommandsIssued();
       const held = await NativeAudioPlayer.getQueueState(false);
+      if (issued !== queueCommandsIssued()) return;
       if (!held || !held.ids.includes(song.id)) {
         const songs = queue.map((s, i) => (i === at ? { ...s, audioUri: uri } : s));
         await nativeQueue.setQueue(songs, at, playlistId ?? 'queue', false);

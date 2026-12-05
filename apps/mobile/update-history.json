@@ -1,7 +1,27 @@
 {
   "entries": [
     {
+      "version": "1.73.1",
+      "description": "Stream plays the song you tap, and the bottom bar lets more of the page show through",
+      "changelog": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Tap a song in Stream to play that song. If it’s unavailable, you’ll see a message."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "The bottom navigation has a black background that lets more of the page show through."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.73.0",
+      "sourceCommit": "40c98669b68bc307e7f30bda616c7e881e516112",
+      "rollbackAsset": "LuvLyrics-rollback-1.73.0.apk",
       "description": "Swipe through your Library, see playlists as a list, and download from where you save",
       "changelog": [
         {
@@ -57,31 +77,6 @@
             "LuvLyrics opens faster, especially the first few times after an update",
             "Screens redraw less while music plays, so scrolling and the player feel smoother",
             "Animations and swipes are steadier on Android"
-          ]
-        }
-      ]
-    },
-    {
-      "version": "1.70.3",
-      "description": "A cleaner player slide, a steadier return to the app, and tidier lyric defaults",
-      "sourceCommit": "77fdbe759effca04786beaed00af335c7f4c2836",
-      "rollbackAsset": "LuvLyrics-rollback-1.70.3.apk",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Opening and closing the player is now a clean slide. The cover no longer jumps across the screen",
-            "Coming back to the app keeps your place and shows Play, instead of a retry button",
-            "Tapping a song after reopening the app plays it straight away",
-            "Import and Blend pages now have the same soft cover glow as the rest of the app, with no stray coloured band"
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "The Import page now explains both ways to bring your Spotify music",
-            "New installs and Reset now start lyrics at size 24, line by line, with tight spacing",
-            "New playlist and Import from Spotify are now in the Library menu (the three dots), so the playlists page is cleaner"
           ]
         }
       ]

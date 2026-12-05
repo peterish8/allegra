@@ -374,7 +374,7 @@ export const MiniPlayer: React.FC = () => {
       // same loadedAudioId — doesn't replace() the same track in parallel.
       if (loadedAudioId !== currentSong.id && currentSong.audioUri) {
         const songId = currentSong.id;
-        if (!beginAudioLoad(songId)) return;
+        if (usePlayerStore.getState().currentSongId !== songId || !beginAudioLoad(songId)) return;
         try {
           if (__DEV__) console.log('[MiniPlayer] Syncing audio for:', currentSong.title);
           // The song is named: a load keeps the queue it sits in (and never loads another song's address).

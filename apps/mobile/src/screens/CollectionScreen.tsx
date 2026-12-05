@@ -45,10 +45,10 @@ const CollectionScreen: React.FC<Props> = ({ navigation, route }) => {
   const cover = page?.thumbnail ?? hintThumb;
 
 
-  const play = useCallback(async (songs: YTSong[], index: number, shuffle = false) => {
+  const play = useCallback(async (songs: YTSong[], index: number, mode?: 'shuffle' | 'collection') => {
     Haptics.selectionAsync().catch(() => {});
-    setPending(shuffle ? null : songs[index]?.videoId ?? null);
-    await playYTSongs(songs, index, { shuffle });
+    setPending(mode === 'shuffle' ? null : songs[index]?.videoId ?? null);
+    await playYTSongs(songs, index, { shuffle: mode === 'shuffle', allowUnavailableStart: mode === 'collection' });
     setPending(null);
   }, []);
 
@@ -58,8 +58,8 @@ const CollectionScreen: React.FC<Props> = ({ navigation, route }) => {
   const header = (
     <ImmersiveHero uri={heroImageUrl(cover)} title={title} lines={lines} width={width} height={hero} scrollY={scroll.y}>
       <View style={styles.buttons}>
-        <Button label="Shuffle" icon="shuffle" size="compact" onPress={() => songs.length && play(songs, 0, true)} />
-        <Button label="Play" icon="play" variant="primary" onPress={() => songs.length && play(songs, 0)} />
+        <Button label="Shuffle" icon="shuffle" size="compact" onPress={() => songs.length && play(songs, 0, 'shuffle')} />
+        <Button label="Play" icon="play" variant="primary" onPress={() => songs.length && play(songs, 0, 'collection')} />
       </View>
       {!page ? (failed ? <Text style={styles.empty}>This could not be loaded.</Text> : <ActivityIndicator color={Signal.ink} style={styles.loading} />) : null}
     </ImmersiveHero>

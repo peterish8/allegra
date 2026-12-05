@@ -81,13 +81,13 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
     expect(player).toMatch(/borderTopWidth: StyleSheet\.hairlineWidth, borderColor: ShellFrost\.miniRim/);
     expect(player).toMatch(/playButtonOffset: \{ marginRight: MINI_PLAY_OFFSET \}/);
     const bar = read('components/V6TabBar.tsx');
-    // One scrim, clear at its top and near-black at the very bottom, with no top rim line to mark where the bar starts.
-    expect(bar).toMatch(/<LinearGradient pointerEvents="none" colors=\{ShellFrost\.navScrimColors\} locations=\{ShellFrost\.navScrimStops\}/);
-    expect(bar).toMatch(/height: barHeight \+ ShellFrost\.navScrimReach/);
+    // One scrim, clear at its top and 80% black at the bottom, with no top rim line to mark where the bar starts.
+    expect(bar).toMatch(/<LinearGradient pointerEvents="none" colors=\{ShellFrost\.navScrimColors\} locations=\{\[/);
+    expect(bar).toMatch(/const scrimHeight = barHeight \+ ShellFrost\.navScrimReach/);
     expect(bar).not.toMatch(/navTopEdge/);
     expect(ShellFrost.navScrimColors[0]).toBe('rgba(0, 0, 0, 0)');
-    expect(ShellFrost.navScrimColors.at(-1)).toBe('rgba(0, 0, 0, 0.98)');
-    expect(ShellFrost.navScrimColors).toHaveLength(ShellFrost.navScrimStops.length);
+    expect(ShellFrost.navScrimColors.slice(-2)).toEqual(['rgba(0, 0, 0, 0.8)', 'rgba(0, 0, 0, 0.8)']);
+    expect(ShellFrost.navScrimColors).toHaveLength(ShellFrost.navScrimFadeStops.length + 1);
   });
 
   it('shows Liked songs with no cover over a forest-green wash, a big title and a round Play (1.43.0)', () => {

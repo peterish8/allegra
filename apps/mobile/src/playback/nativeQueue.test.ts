@@ -1,4 +1,6 @@
+let mockIssued = 0;
 jest.mock('../services/NativeAudioPlayer', () => ({
+  queueCommandsIssued: () => mockIssued,
   NativeAudioPlayer: {
     hasQueue: () => true,
     setQueue: jest.fn(async () => true),
@@ -205,6 +207,17 @@ describe('insert', () => {
 });
 
 describe('load', () => {
+  it('drops an older load when a newer queue command lands during its state read', async () => {
+    let finish: (state: null) => void = () => {};
+    native.getQueueState.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const pending = nativeQueue.load(song('b'), 'https://fresh/b.m4a', [song('a'), song('b')], 'library');
+    mockIssued += 1;
+    finish(null);
+    await pending;
+    expect(native.setQueue).not.toHaveBeenCalled();
+    expect(native.load).not.toHaveBeenCalled();
+  });
+
   it('replaces the song in place when the engine holds it (a fresh link), keeping the queue', async () => {
     native.getQueueState.mockResolvedValue({ ids: ['a', 'b'], index: 1, shuffle: false, repeat: 'all', tag: 'library#1', positionSec: 0 });
     await nativeQueue.load(song('b'), 'https://fresh/b.m4a', [song('a'), song('b')], 'library');

@@ -100,16 +100,19 @@ function routed(songs: UnifiedSong[], next: boolean): boolean {
 
 export const StreamService = {
   /** Replace the queue with `songs` and start playing at `index`. */
-  play(songs: UnifiedSong[], index = 0, autoplay = true): void {
+  play(songs: UnifiedSong[], index = 0, autoplay = true): boolean {
+    const target = songs[index];
+    if (!target || dedupeStreamable([target]).length === 0) return false;
+    // Keep the tapped recording if an earlier row was another copy of it.
+    const others = new Set(dedupeStreamable([target, ...songs]).slice(1));
+    const playable = songs.filter((song, i) => i === index || (song !== target && others.delete(song)));
+    const startIndex = playable.indexOf(target);
     radio = null;
     radioForceRefill = false;
-    const playable = dedupeStreamable(songs);
-    if (playable.length === 0) return;
-    const target = songs[index];
-    const startIndex = Math.max(0, target ? playable.findIndex(s => s.id === target.id && s.source === target.source) : 0);
     remember(playable);
     const queue = playable.map(s => toStreamSong(s));
     usePlayerStore.getState().setPlaylistQueue(STREAM_QUEUE_ID, queue, startIndex, autoplay);
+    return true;
   },
 
   /** DJ archived in the phone app (apps/mobile/archive/dj), kept for restore. Starts a validated AI DJ catalog set only after the listener presses Play. */

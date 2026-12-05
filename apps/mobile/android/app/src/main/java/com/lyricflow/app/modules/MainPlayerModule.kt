@@ -325,8 +325,9 @@ class MainPlayerModule : Module() {
         AsyncFunction("setQueue") { items: List<Map<String, String>>, startIndex: Int, positionSec: Double, play: Boolean, tag: String? ->
             val specs = items.mapNotNull { QueueItemSpec.fromMap(it) }
             val startId = items.getOrNull(startIndex)?.get("id")
+            val start = specs.indexOfFirst { it.id == startId }
+            if (start < 0) return@AsyncFunction false
             val engine = awaitEngine() ?: return@AsyncFunction false
-            val start = specs.indexOfFirst { it.id == startId }.coerceAtLeast(0)
             // The screen speaks seconds; Media3 speaks milliseconds. Converted here, once.
             onMain { engine.setQueue(specs, start, (positionSec * 1000.0).toLong(), play, tag); true } == true
         }

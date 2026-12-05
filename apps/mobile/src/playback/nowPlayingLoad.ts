@@ -49,7 +49,7 @@ export async function loadForNowPlaying(input: NowPlayingLoadInput): Promise<Now
   // Already in the player: nothing to load and nothing to start or stop.
   if (loadedAudioId === songId) return { kind: 'ready', song };
 
-  if (!beginAudioLoad(songId)) return { kind: 'not-ours' };
+  if (usePlayerStore.getState().currentSongId !== songId || !beginAudioLoad(songId)) return { kind: 'not-ours' };
   try {
     // The song is named: a load keeps the queue it sits in (and never loads another song's address).
     await player?.replace(song.audioUri, song);

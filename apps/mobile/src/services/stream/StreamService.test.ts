@@ -76,6 +76,19 @@ describe('StreamService.play', () => {
     expect(playerControls.play).toHaveBeenCalled();
   });
 
+  it('keeps the tapped recording when an earlier row has the same title and artist', () => {
+    const first = track('a');
+    const selected = { ...track('b'), title: first.title };
+    expect(StreamService.play([first, selected], 1)).toBe(true);
+    expect(usePlayerStore.getState().currentSongId).toBe('stream:saavn:b');
+  });
+
+  it('keeps the existing selection when the tapped row has no audio', () => {
+    StreamService.play([track('old')]);
+    expect(StreamService.play([track('other'), { ...track('missing'), downloadUrl: '' }], 1)).toBe(false);
+    expect(usePlayerStore.getState().currentSongId).toBe('stream:saavn:old');
+  });
+
   it('keeps pointing at the tapped song after dropping unplayable ones', () => {
     StreamService.play([{ ...track('x'), downloadUrl: '' }, track('a'), track('b')], 2);
     expect(usePlayerStore.getState().currentSongId).toBe('stream:saavn:b');
