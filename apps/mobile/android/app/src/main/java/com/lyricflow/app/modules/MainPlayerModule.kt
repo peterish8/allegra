@@ -339,13 +339,17 @@ class MainPlayerModule : Module() {
         AsyncFunction("playNextItems") { items: List<Map<String, String>>, dropDuplicates: Boolean, expectTag: String? ->
             val specs = items.mapNotNull { QueueItemSpec.fromMap(it) }
             val engine = awaitEngine() ?: return@AsyncFunction false
-            onMain { engine.playNext(specs, dropDuplicates, expectTag) } == true
+            // A service Android reclaimed starts empty: put the saved queue back first, or the song would become
+            // a queue of one and the list the listener was in would be lost.
+            onMain { if (!engine.canSkip()) engine.restore(); engine.playNext(specs, dropDuplicates, expectTag) } == true
         }
 
         AsyncFunction("addToQueueItems") { items: List<Map<String, String>>, dropDuplicates: Boolean, expectTag: String? ->
             val specs = items.mapNotNull { QueueItemSpec.fromMap(it) }
             val engine = awaitEngine() ?: return@AsyncFunction false
-            onMain { engine.addToQueue(specs, dropDuplicates, expectTag) } == true
+            // A service Android reclaimed starts empty: put the saved queue back first, or the song would become
+            // a queue of one and the list the listener was in would be lost.
+            onMain { if (!engine.canSkip()) engine.restore(); engine.addToQueue(specs, dropDuplicates, expectTag) } == true
         }
 
         AsyncFunction("removeQueueItem") { mediaId: String, expectTag: String? ->

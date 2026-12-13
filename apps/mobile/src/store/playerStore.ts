@@ -164,6 +164,9 @@ export function beginAudioLoad(songId: string): boolean {
 export function endAudioLoad(songId: string): void {
   if (audioLoadInFlight?.songId === songId) audioLoadInFlight = null;
 }
+export function isAudioLoadInFlight(songId: string): boolean {
+  return audioLoadInFlight?.songId === songId;
+}
 
 // The song restored at launch (last played) loads paused; every other load
 // plays. Keyed to that song, so a fresh install's first tap still plays.
@@ -377,6 +380,24 @@ function hydrateFromEngine(withItems: boolean): Promise<void> {
 /** Reads the engine's queue once no command is in flight, in case an event was set aside meanwhile. */
 function scheduleReconcile(withItems = false): void {
   whenQueueIdle(() => { fire(hydrateFromEngine(withItems)); });
+}
+
+/**
+ * Settles a skip the screen already showed. When the engine could not apply it (Android reclaimed the service and
+ * nothing saved could be restored), the song on screen is loaded with the screen's queue instead of being left
+ * under a title with no audio. A newer pick owns its own load.
+ */
+function settleNativeSkip(skip: Promise<boolean>): void {
+  const selection = playlistSelectionVersion;
+  const shown = usePlayerStore.getState().currentSongId;
+  fire(skip.then(applied => {
+    const state = usePlayerStore.getState();
+    if (applied || !shown || state.currentSongId !== shown || selection !== playlistSelectionVersion) {
+      scheduleReconcile();
+      return;
+    }
+    if (state.loadedAudioId === shown) usePlayerStore.setState({ loadedAudioId: null });
+  }));
 }
 
 /** Makes the screen's mirror match the engine. Does nothing when it already does (so it can never feed back). */
@@ -787,13 +808,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return;
     }
     // The engine moves to that place in its queue first; the screen moves at once after.
-    fire(nativeQueue.skipTo(index).then(() => scheduleReconcile()));
+    const skip = nativeQueue.skipTo(index);
     const song = queue[index];
     songDirection = directionOf(state.currentQueueIndex, index, queue.length);
     pausedLoadSongId = null;
     resetPlayheadFor(song);
     set({ currentQueueIndex: index, currentSong: song, currentSongId: song.id, loadedAudioId: song.id });
     noteTrackChange(song);
+    settleNativeSkip(skip);
   },
 
   nextInPlaylist: async (automatic = false) => {
@@ -803,8 +825,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // Android: the engine owns what plays next. The engine is told first, then the screen moves (it knows the
     // order: its mirror is the engine's queue in play order), and the settled state is read afterwards.
     if (usesNativeQueue()) {
-      fire(nativeQueue.next().then(() => scheduleReconcile()));
+      const skip = nativeQueue.next();
       showSkip(1);
+      settleNativeSkip(skip);
       return;
     }
 
@@ -871,10 +894,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const queue = state.playlistQueue;
       const repeat = usePlaybackModesStore.getState().repeatMode;
       const restart = !queue || queue.length === 0 || previousWillRestart(playerControls.getPosition(), state.currentQueueIndex, repeat);
-      fire(nativeQueue.previous().then(() => scheduleReconcile()));
+      const skip = nativeQueue.previous();
       if (!restart) showSkip(-1);
       // The engine restarted this song: keep its length, put the playhead back to 0.
       else playerControls.resetPlayhead(state.currentSong?.duration ?? 0);
+      settleNativeSkip(skip);
       return;
     }
 

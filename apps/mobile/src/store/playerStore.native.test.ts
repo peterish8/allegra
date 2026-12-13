@@ -287,6 +287,38 @@ describe('next and previous', () => {
   });
 });
 
+describe('a skip the engine could not apply', () => {
+  it('loads the song on screen into a fresh queue instead of leaving its title over silence', async () => {
+    native.skipToNext.mockResolvedValueOnce(false);
+    await usePlayerStore.getState().nextInPlaylist();
+    await flush();
+    const s = usePlayerStore.getState();
+    expect(s.currentSongId).toBe('b');
+    expect(s.loadedAudioId).toBeNull();
+    expect(ids(s.playlistQueue)).toEqual(['a', 'b', 'c', 'd']);
+    expect(native.skipToNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the same song when Previous meant start it over', async () => {
+    usePlayerStore.setState({ currentQueueIndex: 2, currentSong: queue[2], currentSongId: 'c', loadedAudioId: 'c' });
+    playerControls.getPosition = () => 9;
+    native.skipToPrevious.mockResolvedValueOnce(false);
+    usePlayerStore.getState().previousInPlaylist();
+    await flush();
+    expect(usePlayerStore.getState()).toMatchObject({ currentSongId: 'c', loadedAudioId: null });
+  });
+
+  it('leaves a newer pick alone', async () => {
+    let answer!: (ok: boolean) => void;
+    native.skipToIndex.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
+    usePlayerStore.getState().skipToQueueIndex(2);
+    usePlayerStore.setState({ currentSongId: 'd', currentSong: queue[3], loadedAudioId: 'd' });
+    answer(false);
+    await flush();
+    expect(usePlayerStore.getState().loadedAudioId).toBe('d');
+  });
+});
+
 // The engine wraps at the end whatever the repeat mode (QueueEngine.skipToNext), restarts the first song under
 // repeat off / one, and always plays after a skip (resume()). The mirror has to say the same before the engine reports.
 describe('skipping at the ends of the queue', () => {

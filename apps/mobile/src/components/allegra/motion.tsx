@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef } from 'react';
 import { Pressable, PressableProps, StyleProp, StyleSheet, TextProps, TextStyle, View, ViewStyle } from 'react-native';
 import Animated, {
+  cancelAnimation,
   EntryAnimationsValues,
   ExitAnimationsValues,
   useAnimatedStyle,
@@ -280,16 +281,37 @@ export const MorphIcon: React.FC<{
 };
 
 /** A glyph that leans in its direction of travel when tapped (skip ◀ ▶). */
+const NUDGE_FADE = 0.55;
+
 export const NudgeIcon: React.FC<{ name: IconName; size: number; color: string; direction: 1 | -1; trigger: number }> = ({ name, size, color, direction, trigger }) => {
+  const reduceMotion = useReducedMotion();
   const x = useSharedValue(0);
+  const fade = useSharedValue(1);
   useEffect(() => {
     if (trigger === 0) return;
-    x.value = withSequence(
-      withTiming(direction * 9, { duration: Motion.duration.instant, easing: Motion.ease.decelerate }),
-      withSpring(0, Motion.spring.tactile),
-    );
-  }, [trigger, direction, x]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+    // Reduced motion collapses the nudge to a brief fade: the tap is still acknowledged, nothing moves.
+    if (reduceMotion) {
+      x.value = 0;
+      fade.value = withSequence(
+        withTiming(NUDGE_FADE, { duration: Motion.duration.instant }),
+        withTiming(1, { duration: Motion.duration.fast }),
+      );
+    } else {
+      fade.value = 1;
+      x.value = withSequence(
+        withTiming(direction * 9, { duration: Motion.duration.instant, easing: Motion.ease.decelerate }),
+        withSpring(0, Motion.spring.tactile),
+      );
+    }
+    return () => {
+      // A nudge cut short (unmount, a new song) settles at rest instead of freezing off-centre.
+      cancelAnimation(x);
+      cancelAnimation(fade);
+      x.value = 0;
+      fade.value = 1;
+    };
+  }, [trigger, direction, x, fade, reduceMotion]);
+  const style = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateX: x.value }] }));
   return (
     <Animated.View style={style}>
       <Ionicons name={name} size={size} color={color} />

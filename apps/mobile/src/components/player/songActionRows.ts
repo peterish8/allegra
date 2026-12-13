@@ -40,8 +40,9 @@ export type SongActionRow =
 
 export function songActionRows(c: SongActionContext): ReadonlySet<SongActionRow> {
   const rows = new Set<SongActionRow>(['like', 'share', 'addToPlaylist']);
-  // A song radio replaces this phone's queue, so it is not offered while another device plays.
-  if (!c.remote) rows.add('radio');
+  // A song radio is built around the playing song (StreamService.startRadio refuses any other) and replaces this
+  // phone's queue, so it is offered for the playing song only, and never while another device plays.
+  if (c.current && !c.remote) rows.add('radio');
   if (c.stream) rows.add('download');
   if (c.artist) rows.add('artist');
   if (!c.current && !c.remote) {

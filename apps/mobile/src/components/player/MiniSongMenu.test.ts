@@ -48,8 +48,9 @@ const renderShelf = () => nodes(MiniSongMenu({ song, visible: true, onClose: jes
 
 test('a shelf song gets Play next and Add to queue, and not the playing song’s controls', () => {
   const labels = renderShelf().map(n => n.label);
-  expect(labels).toEqual(expect.arrayContaining(['Play next', 'Add to queue', 'Add to playlist', 'Start song radio', 'Go to Artist', 'Download song']));
-  for (const label of ['Reload audio', 'Up next', 'Find or change lyrics', 'Connect devices']) expect(labels).not.toContain(label);
+  expect(labels).toEqual(expect.arrayContaining(['Play next', 'Add to queue', 'Add to playlist', 'Go to Artist', 'Download song']));
+  // Song radio starts from the playing song only; offered here it could only fail.
+  for (const label of ['Reload audio', 'Up next', 'Find or change lyrics', 'Connect devices', 'Start song radio']) expect(labels).not.toContain(label);
 });
 
 test('Play next and Add to queue hand the catalog song to the stream queue', () => {

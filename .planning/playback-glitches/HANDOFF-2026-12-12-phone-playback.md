@@ -127,3 +127,19 @@ Follow AGENTS.md, CLAUDE.md and apps/mobile/CLAUDE.md. Keep Android Media3 autho
 ## 14. Continue
 
 Start from the linked checkout above. Inspect both logs and the working diff before editing, and finish the paused-restore regression first. Continue through the release gates unless the user changes direction.
+
+## 15. Update — 13 December 2026
+
+Done on fix/mobile-playback-reliability on top of the handoff commit, which was kept as it was:
+
+- P1 skip fallback: NativeSkipView no longer drops a tap with no engine (PlayerBridge.skip returns null and the JS store handles it). JS next, previous and Up Next taps now wait for the engine's answer; a refused skip clears loadedAudioId so the shared loader reloads the song on screen with the JS queue, unless a newer pick replaced it.
+- P1 Play next / Add to queue after service loss: MainPlayerModule restores the saved queue before inserting when the engine is empty.
+- P1 stale media: a play tap on a song the player never loaded (failed load) goes through loadForNowPlaying (playUnloadedSong) instead of starting what the player still holds.
+- P2 ordered writes: one process-wide QueueStore writer; restore reads through QueueStore.read(), which waits (bounded, 1 s) for saves and erases queued before it.
+- P2 song radio: offered only for the current song on this phone.
+- UI review: loading face (static ring) in the native play button, press feedback (scale, or opacity with reduced motion), NativeSkip 48 dp targets and TalkBack names, nudge icon fades under reduced motion, pill error copy no longer promises a tap retry from the text.
+- Tests: playerStore.native (refused skips), nowPlayingLoad (retry tap), QueueStoreTest (snapshot overload, ordered read, bounded wait), TransportFaceTest, surface and naming tests updated.
+
+Local results: npm run mobile:check exit 0 (237 suites, 1,916 tests; lint 0 errors), root typecheck, lint and npm test exit 0 (includes infra and 109 Convex tests). Kotlin compile and unit tests run only in CI here (no Android SDK in this environment).
+
+Not verified: no emulator or phone was available, so audible playback, TalkBack reading, the restore/skip scenarios in section 11 and an in-place upgrade from 1.73.1 were not checked on a device. The ponytail cleanup skill and the architecture HTML report were not available in this environment.

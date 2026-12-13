@@ -10,6 +10,7 @@ import { playheadIsMoving } from '../playback/playbackStatus';
 import { extrapolatePosition } from '../playback/positionPrediction';
 import { durationSV, isSeeking, positionSV } from '../playback/positionBus';
 import { PlaybackLoss, recoverPlayback } from '../playback/recovery';
+import { playUnloadedSong } from '../playback/nowPlayingLoad';
 import { NativeAudioPlayer } from '../services/NativeAudioPlayer';
 import { androidPerformance } from '../services/performanceTrace';
 import { usePlaybackModesStore } from '../store/playbackModesStore';
@@ -69,6 +70,8 @@ const AndroidPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // No player means the playback service was torn down: reload the song
     // where it stopped instead of doing nothing.
     play: () => {
+      // A song on screen that the player never loaded (its load failed) is loaded, not started over old audio.
+      if (playUnloadedSong(player)) return;
       if (!NativeAudioPlayer.play()) recoverPlayback('tapped').catch(() => {});
     },
     pause: () => NativeAudioPlayer.pause(),

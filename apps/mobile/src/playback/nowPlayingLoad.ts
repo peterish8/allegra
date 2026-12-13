@@ -11,6 +11,7 @@ import {
   beginAudioLoad,
   getPlaylistSelectionVersion,
   endAudioLoad,
+  isAudioLoadInFlight,
   playerControls,
   prepareNextInQueue,
   shouldPlayAfterLoad,
@@ -78,4 +79,23 @@ export async function loadForNowPlaying(input: NowPlayingLoadInput): Promise<Now
   } finally {
     endAudioLoad(songId);
   }
+}
+
+/**
+ * A play tap on the song on screen when the player never loaded it: its load failed, or it was picked a moment ago
+ * and its load has not begun. Starting the player then would play whatever audio it still holds under this song's
+ * title, so the tap loads the song instead, through the same guarded load, which plays it once it is in. True when
+ * the tap was taken here; false when the song is loaded (or loading) and play can go straight to the player.
+ */
+export function playUnloadedSong(player: NowPlayingLoadInput['player']): boolean {
+  const { currentSong, currentSongId, loadedAudioId } = usePlayerStore.getState();
+  if (!currentSongId || loadedAudioId === currentSongId || isAudioLoadInFlight(currentSongId)) return false;
+  void loadForNowPlaying({
+    songId: currentSongId, currentSong, loadedAudioId: null, player, fetchSong: async () => null,
+  }).then(result => {
+    if (result.kind === 'no-audio' && usePlayerStore.getState().currentSongId === currentSongId) {
+      usePlayerStore.getState().reportPlaybackError('error');
+    }
+  }).catch(error => diag('audio', `retry load failed: ${String(error)}`));
+  return true;
 }

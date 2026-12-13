@@ -2,7 +2,10 @@ package com.lyricflow.app.views
 
 import android.content.Context
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.Button
 import com.lyricflow.app.modules.PlayerBridge
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -17,9 +20,23 @@ import kotlin.math.abs
  * [direction] 1 skips forward, -1 back, 0 leaves the tap to JavaScript (Listen together and remote playback route
  * skips elsewhere). React Native still sees the same touch, so the JavaScript press handler must not skip as well
  * while this is on.
+ *
+ * While it skips, this view is the one button assistive technology sees (its [label]): TalkBack's double tap, a
+ * switch or a keyboard's Enter arrive as [performClick] and skip exactly once, like a finger. The child stays out of
+ * the accessibility tree and keyboard focus then, because its own handler does nothing while this is on.
  */
 class NativeSkipView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
     var direction = 0
+        set(value) {
+            field = value
+            applyRole()
+        }
+
+    var label: String? = null
+        set(value) {
+            field = value
+            contentDescription = value
+        }
 
     private val onSkip by EventDispatcher<Map<String, Any>>()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -52,20 +69,48 @@ class NativeSkipView(context: Context, appContext: AppContext) : ExpoView(contex
                 val tap = tracking && ev.eventTime - ev.downTime < ViewConfiguration.getLongPressTimeout() &&
                     ev.x >= 0 && ev.y >= 0 && ev.x <= width && ev.y <= height
                 tracking = false
-                if (tap) skip()
+                if (tap) performClick()
             }
         }
         return true
     }
 
+    init {
+        applyRole()
+    }
+
+    // Clickable is for TalkBack and keyboards. Touches are judged in dispatchTouchEvent above, so View's own touch
+    // handling must not turn the same release into a second click.
+    override fun onTouchEvent(event: MotionEvent): Boolean = false
+
+    /** A finger (above), TalkBack, a switch or a keyboard: each is one click and one skip. */
+    override fun performClick(): Boolean {
+        super.performClick()
+        if (direction != 0) skip()
+        return true
+    }
+
+    override fun getAccessibilityClassName(): CharSequence =
+        if (direction != 0) Button::class.java.name else super.getAccessibilityClassName()
+
+    override fun addChildrenForAccessibility(outChildren: ArrayList<View>) {
+        // Only the wrapper is the button while it skips; otherwise the child is reached as usual.
+        if (direction == 0) super.addChildrenForAccessibility(outChildren)
+    }
+
+    private fun applyRole() {
+        val active = direction != 0
+        isClickable = active
+        isFocusable = active
+        importantForAccessibility = if (active) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        descendantFocusability = if (active) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+    }
+
     private fun skip() {
-        val engine = PlayerBridge.getEngine() ?: return
-        val player = PlayerBridge.getPlayer()
         val dir = direction
-        val before = player?.currentMediaItemIndex
-        if (dir > 0) engine.skipToNext() else engine.skipToPrevious()
-        // Back past 3 s starts the song over: the screen must not move then.
-        val moved = player == null || player.currentMediaItemIndex != before
+        // Null: no queue engine (Android reclaimed the service). JavaScript was told and restores the queue first,
+        // so this view reports nothing and the skip happens once, there.
+        val moved = PlayerBridge.skip(dir) ?: return
         onSkip(mapOf("direction" to dir, "moved" to moved))
     }
 }

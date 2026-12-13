@@ -9,7 +9,16 @@
           "items": [
             "When you reopen the app, the player shows where you left off.",
             "Play next keeps your current song and the rest of your queue in place.",
-            "Pausing while a song loads keeps it paused."
+            "Pausing while a song loads keeps it paused.",
+            "Next and previous play the song the player shows, even after the app was in the background for a while.",
+            "If a song couldn’t play, tapping play tries that song again instead of the one before it."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "The play button shows when a song is still loading.",
+            "TalkBack reads the mini player's skip buttons as Previous song and Next song."
           ]
         }
       ]

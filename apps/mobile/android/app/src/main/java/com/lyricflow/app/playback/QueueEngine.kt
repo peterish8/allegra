@@ -17,7 +17,6 @@ import com.lyricflow.app.playback.QueueMath.EndAction
 import com.lyricflow.app.playback.QueueMath.PreviousAction
 import com.lyricflow.app.playback.QueueMath.RepeatKind
 import java.io.File
-import java.util.concurrent.Executors
 
 private const val TAG = "QueueEngine"
 private const val SAVE_DELAY_MS = 1_500L
@@ -42,8 +41,7 @@ class QueueEngine(
 ) : Player.Listener {
 
     private val main = Handler(Looper.getMainLooper())
-    private val writer = Executors.newSingleThreadExecutor()
-    private val store = QueueStore(storeFile, writer) { Log.w(TAG, it) }
+    private val store = QueueStore(storeFile, QueueStore.sharedWriter) { Log.w(TAG, it) }
 
     /** An opaque label from JavaScript (which list this queue came from), kept with the queue and saved with it. */
     var tag: String? = null
@@ -519,12 +517,7 @@ class QueueEngine(
      */
     fun restore(): Map<String, Any?>? {
         if (player.mediaItemCount > 0) return state(withItems = true)
-        val saved = try {
-            if (storeFile.isFile) QueueSnapshot.decode(storeFile.readText()) else null
-        } catch (e: Exception) {
-            Log.w(TAG, "saved queue unreadable: ${e.message}")
-            null
-        } ?: return null
+        val saved = store.read()?.let(QueueSnapshot::decode) ?: return null
         tag = saved.tag
         // Shuffle first, while there is nothing to shuffle: the order saved (play order) is restored as it was.
         player.shuffleModeEnabled = saved.shuffle
@@ -541,6 +534,6 @@ class QueueEngine(
         saveNow()
         released = true
         main.removeCallbacksAndMessages(null)
-        writer.shutdown()
+        // The shared writer stays up: the final save above is written in order before the next engine reads.
     }
 }
