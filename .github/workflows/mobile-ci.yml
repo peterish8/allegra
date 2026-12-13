@@ -68,7 +68,7 @@ jobs:
           path: apps/mobile/coverage/
           retention-days: 7
 
-  # The pure Kotlin rules (queue math, the island's geometry and timing, take-over, download receipts, the native
+  # The pure Kotlin rules (queue math, download receipts, the native
   # views' geometry) are JVM-tested in android/app/src/test. Nothing ran them in CI before, so a red test could sit
   # unnoticed for weeks (AppleBackdropGeometryTest did).
   kotlin:

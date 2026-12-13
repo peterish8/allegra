@@ -87,14 +87,14 @@ class MainPlayerModule : Module() {
             }
             // Both are answered by JavaScript over the network (radio top-up, a fresh stream link). With the screen
             // off React Native holds its timers, so every request's timeout waited until the app was opened: the
-            // radio ran dry, an expired song stopped. The island's short headless task keeps them running
-            // (IslandJsAwake; .planning/performance-kotlin/RADIO-NATIVE-DESIGN.md, option A).
+            // radio ran dry, an expired song stopped. A short headless task keeps them running
+            // (JsAwake; .planning/performance-kotlin/RADIO-NATIVE-DESIGN.md, option A).
             PlayerBridge.onQueueLow = { size, mediaId, tag ->
-                IslandJsAwake.hold(appContext.reactContext as? ReactContext)
+                JsAwake.hold(appContext.reactContext as? ReactContext)
                 sendEvent("onQueueLow", mapOf("size" to size, "mediaId" to mediaId, "tag" to tag))
             }
             PlayerBridge.onPlaybackError = { reason, position, mediaId ->
-                IslandJsAwake.hold(appContext.reactContext as? ReactContext)
+                JsAwake.hold(appContext.reactContext as? ReactContext)
                 sendEvent("onPlaybackError", mapOf("reason" to reason, "position" to position, "mediaId" to mediaId))
             }
         }

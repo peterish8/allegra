@@ -20,6 +20,12 @@
             "The play button shows when a song is still loading.",
             "TalkBack reads the mini player's skip buttons as Previous song and Next song."
           ]
+        },
+        {
+          "title": "Removed",
+          "items": [
+            "The island add-on is gone. Its Settings section is removed, and updates no longer offer it."
+          ]
         }
       ]
     },

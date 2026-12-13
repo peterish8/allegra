@@ -31,9 +31,6 @@ import { useStreamSession } from '../hooks/useStreamSession';
 import { useCoverArtBackfill } from '../hooks/useCoverArtBackfill';
 import { useDeepLinks } from '../hooks/useDeepLinks';
 import { useWidgetLinks, useWidgetSync } from '../widget/useWidgetSync';
-import { useIslandLyrics } from '../hooks/useIslandLyrics';
-import { useIslandLibrary } from '../hooks/useIslandLibrary';
-import { useIslandTakeOver } from '../hooks/useIslandTakeOver';
 import { useLyricsUpgrade } from '../hooks/useLyricsUpgrade';
 import ConnectDeviceSheet from '../components/connect/ConnectDeviceSheet';
 import ConnectNoticeHost from '../components/connect/ConnectNoticeHost';
@@ -49,11 +46,8 @@ export const RootNavigator: React.FC = () => {
   useDeepLinks();
   // Home-screen widgets: keep them current, and answer their taps.
   useWidgetSync();
-  useIslandLyrics();
   // Plain lyrics showing: look once more for synced ones and swap them in.
   useLyricsUpgrade();
-  useIslandLibrary();
-  useIslandTakeOver();
   useWidgetLinks();
 
   // This effect runs after NavigationContainer subscribes its default back handler.

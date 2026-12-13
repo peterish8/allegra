@@ -16,7 +16,7 @@ export type PlayerSheetName = 'menu' | 'together' | 'queue' | 'timer';
 
 export type RootStackParamList = {
   Main: NavigatorScreenParams<TabParamList> | undefined;
-  /** `instant`: mounted already open, no rise (the app is opening out of the system island, which animates it). */
+  /** `instant`: mounted already open, no rise (a launcher that animates the opening itself). */
   NowPlaying: { songId: string; lyrics?: boolean; sheet?: PlayerSheetName; action?: PlayerMenuAction; instant?: boolean };
   /** Create or join a LuvLink room without needing a track in the player. */
   LuvLink: undefined;

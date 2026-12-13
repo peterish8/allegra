@@ -28,7 +28,7 @@ import { widgetTaskHandler } from './src/widget/widgetTaskHandler';
 // Home-screen widgets (Android): Now playing card and Playlist list.
 registerWidgetTaskHandler(widgetTaskHandler);
 
-import { registerIslandJsAwake } from './src/services/islandJsAwake';
+import { registerJsAwake } from './src/services/jsAwake';
 
-// The system island's searches and picks run JavaScript while the app is in the background (see the file).
-registerIslandJsAwake();
+// The player's radio top-ups and link refreshes run JavaScript while the app is in the background (see the file).
+registerJsAwake();
