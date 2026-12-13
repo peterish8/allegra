@@ -44,9 +44,9 @@ import { useConnect } from '../services/connect/ConnectProvider';
 import { notifyLuvLinkUserSeek } from '../services/luvLink/legacy/sync';
 import { handleOwnedLuvLinkSeek, notifyOwnedLuvLinkUserSeek } from '../services/luvLink/sync';
 import { skipBackward as sharedSkipBackward, skipForward as sharedSkipForward } from '../services/player/skipControls';
-import { beginAudioLoad, endAudioLoad, playerControls, prepareNextInQueue, shouldPlayAfterLoad, takeResumePosition, usePlayerStore } from '../store/playerStore';
+import { playerControls, usePlayerStore } from '../store/playerStore';
 import { useSettingsStore } from '../store/settingsStore';
-import { diag } from '../utils/diag';
+import { loadForNowPlaying } from '../playback/nowPlayingLoad';
 import Artwork from './allegra/Artwork';
 
 // Tallest the classic bar's blurred artwork ever needs to be — the full-expand
@@ -214,7 +214,6 @@ export const MiniPlayer: React.FC = () => {
   const currentSong = usePlayerStore(state => state.currentSong);
   const showTransliteration = usePlayerStore(state => state.showTransliteration);
   const loadedAudioId = usePlayerStore(state => state.loadedAudioId);
-  const setLoadedAudioId = usePlayerStore(state => state.setLoadedAudioId);
   const hideMiniPlayer = usePlayerStore(state => state.hideMiniPlayer);
   const requestPlayback = usePlayerStore(state => state.requestPlayback);
   const storePlaying = usePlayerStore(state => state.isPlaying);
@@ -362,51 +361,17 @@ export const MiniPlayer: React.FC = () => {
     };
   }, []);
 
-  // Track if this is the first song loore)
-
-  // Audio Sync Logic: Auto-load song if it changes in the store
+  // Only Now Playing fetches missing metadata. Both screens share one load and play decision.
   useEffect(() => {
-    const syncAudio = async () => {
-      if (!currentSong || !player) return;
-
-      // If the player doesn't have this audio loaded, load it.
-      // beginAudioLoad claims ownership so NowPlayingScreen — which watches the
-      // same loadedAudioId — doesn't replace() the same track in parallel.
-      if (loadedAudioId !== currentSong.id && currentSong.audioUri) {
-        const songId = currentSong.id;
-        if (usePlayerStore.getState().currentSongId !== songId || !beginAudioLoad(songId)) return;
-        try {
-          if (__DEV__) console.log('[MiniPlayer] Syncing audio for:', currentSong.title);
-          // The song is named: a load keeps the queue it sits in (and never loads another song's address).
-          await player.replace(currentSong.audioUri, currentSong);
-          // Skipped on while this loaded: the newer song's own load decides what is playing. Marking this
-          // one loaded (and playing it) put the old audio under the new title for a moment.
-          if (usePlayerStore.getState().currentSongId !== songId) return;
-          setLoadedAudioId(songId);
-          // Stage the following queue item in Media3 (Android) for gapless advance.
-          prepareNextInQueue();
-          // A recovery reload carries on from where the song stopped.
-          const resumeAt = takeResumePosition(songId);
-          if (resumeAt !== null) playerControls.seekTo(resumeAt);
-
-          // The last-played song restored at launch waits for a tap; anything
-          // the listener picked plays. (Keyed to that song: a fresh install
-          // used to swallow its first pick because it was the "first load".)
-          const play = shouldPlayAfterLoad(songId);
-          requestPlayback(play);
-          diag('audio', `pill loaded "${currentSong.title}", ${play ? 'play requested' : 'waits for a tap'}`);
-        } catch (error) {
-          if (__DEV__) console.error('[MiniPlayer] Failed to sync audio:', error);
-        } finally {
-          endAudioLoad(songId);
-        }
-      }
-    };
-
-    syncAudio();
-    // audioUri too: a streamed song can arrive before its audio link resolves.
+    if (!currentSong?.audioUri || !player || loadedAudioId === currentSong.id) return;
+    void loadForNowPlaying({
+      songId: currentSong.id, currentSong, loadedAudioId, player, fetchSong: async () => null,
+    }).catch(error => {
+      if (__DEV__) console.error('[MiniPlayer] Failed to sync audio:', error);
+    });
+    // Lyrics and other metadata changes must not start another load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSong?.id, currentSong?.audioUri, player, loadedAudioId, setLoadedAudioId, requestPlayback]);
+  }, [currentSong?.id, currentSong?.audioUri, player, loadedAudioId]);
 
   // Capture timestamp when any lyric view opens so SynchronizedLyrics can reset its scroll
   useEffect(() => {

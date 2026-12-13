@@ -21,6 +21,7 @@ import java.util.concurrent.Executors
 
 private const val TAG = "QueueEngine"
 private const val SAVE_DELAY_MS = 1_500L
+private const val CHECKPOINT_MS = 20_000L
 private const val META_MAX = 500
 private const val EXTRA_DURATION_SEC = "durationSec"
 
@@ -61,6 +62,13 @@ class QueueEngine(
         maybeAskForMore()
     }
     private val saveRun = Runnable { saveNow() }
+    private val checkpoint = object : Runnable {
+        override fun run() {
+            if (released || !player.isPlaying) return
+            saveNow()
+            main.postDelayed(this, CHECKPOINT_MS)
+        }
+    }
 
     // -- Building the playlist ---------------------------------------------------------------------------------
 
@@ -349,6 +357,8 @@ class QueueEngine(
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        // A seek while paused may have no subsequent playback-state event.
+        if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) scheduleSave()
         if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
         val item = oldPosition.mediaItem ?: return
         val index = oldPosition.mediaItemIndex
@@ -421,7 +431,8 @@ class QueueEngine(
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        if (!isPlaying) scheduleSave()
+        main.removeCallbacks(checkpoint)
+        if (isPlaying) main.postDelayed(checkpoint, CHECKPOINT_MS) else scheduleSave()
     }
 
     /** Echo: onShuffleModeEnabledChanged. Turning shuffle on mixes the queue with the playing song kept first. */
@@ -485,7 +496,7 @@ class QueueEngine(
             return
         }
         heldQueue = true
-        val text = try {
+        val snapshot = try {
             val order = playOrder()
             QueueSnapshot(
                 tag = tag,
@@ -494,12 +505,12 @@ class QueueEngine(
                 shuffle = player.shuffleModeEnabled,
                 repeat = repeatKind(),
                 items = order.map { specOf(player.getMediaItemAt(it)) },
-            ).encode()
+            )
         } catch (e: Exception) {
             Log.w(TAG, "queue not saved: ${e.message}")
             return
         }
-        store.save(text)
+        store.save(snapshot)
     }
 
     /**
@@ -520,8 +531,8 @@ class QueueEngine(
         setRepeat(saved.repeat)
         player.setMediaItems(saved.items.map(::mediaItemOf), saved.index, saved.positionMs)
         if (player.shuffleModeEnabled) player.setShuffleOrder(DefaultShuffleOrder(IntArray(saved.items.size) { it }, System.currentTimeMillis()))
-        player.prepare()
         player.playWhenReady = false
+        player.prepare()
         afterEdit()
         return state(withItems = true)
     }

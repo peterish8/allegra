@@ -41,6 +41,7 @@ jest.mock('../services/NativeAudioPlayer', () => ({
   },
 }));
 
+import { usePositionStore } from './positionStore';
 import { forgetEngineQueue, noteEngineQueue, onQueueLow } from '../playback/nativeQueue';
 import { NativeAudioPlayer } from '../services/NativeAudioPlayer';
 import type { Song } from '../types/song';
@@ -694,8 +695,20 @@ describe('a saved queue', () => {
     expect(usePlaybackModesStore.getState()).toMatchObject({ shuffle: true, repeatMode: 'off' });
     expect(native.load).not.toHaveBeenCalled();
     expect(native.setQueue).not.toHaveBeenCalled();
+    expect(usePositionStore.getState().position).toBe(42);
     // It resumes paused 42 s in: the playhead is the engine's to report, never reset to 0.
     expect(playerControls.resetPlayhead).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late restore when the listener has already picked a new queue', async () => {
+    native.hasSavedQueue.mockReturnValue(true);
+    native.restoreQueue.mockResolvedValue(restored);
+    const pending = usePlayerStore.getState().restoreNativeQueue();
+    usePlayerStore.getState().setPlaylistQueue('library', queue, 2);
+    await pending;
+    await flush();
+    expect(usePlayerStore.getState().currentSongId).toBe('c');
+    expect(usePlayerStore.getState().currentPlaylistId).toBe('library');
   });
 
   it('reports false when there is nothing saved', async () => {

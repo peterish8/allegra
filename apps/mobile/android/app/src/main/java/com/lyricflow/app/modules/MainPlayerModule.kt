@@ -93,9 +93,9 @@ class MainPlayerModule : Module() {
                 IslandJsAwake.hold(appContext.reactContext as? ReactContext)
                 sendEvent("onQueueLow", mapOf("size" to size, "mediaId" to mediaId, "tag" to tag))
             }
-            PlayerBridge.onPlaybackError = { reason, position ->
+            PlayerBridge.onPlaybackError = { reason, position, mediaId ->
                 IslandJsAwake.hold(appContext.reactContext as? ReactContext)
-                sendEvent("onPlaybackError", mapOf("reason" to reason, "position" to position))
+                sendEvent("onPlaybackError", mapOf("reason" to reason, "position" to position, "mediaId" to mediaId))
             }
         }
 
@@ -307,16 +307,9 @@ class MainPlayerModule : Module() {
         AsyncFunction("load") { uri: String, metadata: Map<String, String> ->
             val id = metadata["mediaId"].takeUnless { it.isNullOrBlank() } ?: uri
             val spec = QueueItemSpec.fromMap(metadata + mapOf("id" to id, "uri" to uri))
-            if (spec == null) {
-                Log.w(TAG, "load() rejected uri scheme")
-                return@AsyncFunction
-            }
-            val engine = awaitEngine() ?: run {
-                Log.e(TAG, "load() TIMEOUT — engine still null")
-                return@AsyncFunction
-            }
-            onMain { engine.loadItem(spec); true }
-            Unit
+            if (spec == null) return@AsyncFunction false
+            val engine = awaitEngine() ?: return@AsyncFunction false
+            onMain { engine.loadItem(spec); true } == true
         }
 
         // -- The queue (Echo Music's engine, in Kotlin; JavaScript is its remote control) --------------------
@@ -365,21 +358,9 @@ class MainPlayerModule : Module() {
             onMain { engine.clear(); true } == true
         }
 
-        AsyncFunction("skipToNext") {
-            val engine = PlayerBridge.getEngine() ?: return@AsyncFunction false
-            onMain { engine.skipToNext(); true } == true
-        }
-
-        AsyncFunction("skipToPrevious") {
-            val engine = PlayerBridge.getEngine() ?: return@AsyncFunction false
-            onMain { engine.skipToPrevious(); true } == true
-        }
-
-        /** A tap on a row of "Up next": `position` counts in play order. */
-        AsyncFunction("skipToIndex") { position: Int ->
-            val engine = PlayerBridge.getEngine() ?: return@AsyncFunction false
-            onMain { engine.skipToIndex(position); true } == true
-        }
+        AsyncFunction("skipToNext") { withQueue { skipToNext() } }
+        AsyncFunction("skipToPrevious") { withQueue { skipToPrevious() } }
+        AsyncFunction("skipToIndex") { position: Int -> withQueue { skipToIndex(position) } }
 
         AsyncFunction("setShuffle") { on: Boolean ->
             val engine = awaitEngine() ?: return@AsyncFunction false
@@ -451,6 +432,15 @@ class MainPlayerModule : Module() {
             val intent = Intent(context, PlaybackService::class.java)
             context.stopService(intent)
         }
+    }
+
+    /** A transport tap after Android reclaimed the service must operate on the saved queue. */
+    private fun withQueue(command: QueueEngine.() -> Unit): Boolean {
+        val engine = PlayerBridge.getEngine() ?: awaitEngine() ?: return false
+        return onMain {
+            if (engine !== PlayerBridge.getEngine() || (!engine.canSkip() && engine.restore() == null)) false
+            else { engine.command(); true }
+        } == true
     }
 
     /** Starts the playback service if it is not running and waits (up to 2 s) for its queue engine. */

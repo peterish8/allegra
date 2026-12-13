@@ -14,8 +14,13 @@ jest.mock('../services/NativeAudioPlayer', () => ({
   NativeAudioPlayer: { isAvailable: () => false, hasQueue: () => false },
 }));
 
-import { planRecovery, pickSameSong, MAX_AUTO_RESUMES } from './recovery';
-import { resumeNextLoadAt, takeResumePosition } from '../store/playerStore';
+jest.mock('../services/MultiSourceSearchService', () => ({ searchMusic: jest.fn() }));
+
+import { searchMusic } from '../services/MultiSourceSearchService';
+import { nativeQueue } from './nativeQueue';
+import { toStreamSong } from '../services/stream/streamSong';
+import { __resetRecovery, recoverPlayback, planRecovery, pickSameSong, MAX_AUTO_RESUMES } from './recovery';
+import { playerControls, resumeNextLoadAt, takeResumePosition, usePlayerStore } from '../store/playerStore';
 import type { UnifiedSong } from '../types/song';
 
 const catalogSong = (over: Partial<UnifiedSong>): UnifiedSong => ({
@@ -64,8 +69,53 @@ describe('pickSameSong', () => {
     expect(pickSameSong(song, results)?.id).toBe('new');
   });
 
+  it('rejects a different artist whose name contains the original name', () => {
+    expect(pickSameSong({ ...song, artist: 'Ali' }, [catalogSong({ artist: 'Alice' })])).toBeNull();
+  });
+
   it('refuses a different song', () => {
     expect(pickSameSong(song, [catalogSong({ id: 'q', title: 'Kaavaalaa' })])).toBeNull();
+  });
+});
+
+describe('recovery ownership', () => {
+  const a = toStreamSong(catalogSong({ id: 'a' }));
+  const b = toStreamSong(catalogSong({ id: 'b' }));
+  const select = (song: typeof a) => usePlayerStore.setState({
+    currentSong: song, currentSongId: song.id, loadedAudioId: song.id, playlistQueue: [a, b], audible: false,
+  });
+  beforeEach(() => {
+    __resetRecovery();
+    usePlayerStore.getState().reset();
+    select(a);
+    playerControls.play = jest.fn();
+    playerControls.pause = jest.fn();
+    playerControls.seekTo = jest.fn();
+    jest.spyOn(nativeQueue, 'load').mockResolvedValue(true);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('a newer failure recovers without waiting for the previous link and seeks once before play', async () => {
+    let finish!: (songs: UnifiedSong[]) => void;
+    const slow = new Promise<UnifiedSong[]>(resolve => { finish = resolve; });
+    jest.mocked(searchMusic).mockReturnValueOnce(slow).mockResolvedValueOnce([catalogSong({ id: 'b' })]);
+    const old = recoverPlayback('expired', 12);
+    select(b);
+    expect(await recoverPlayback('expired', 44)).toBe(true);
+    finish([]);
+    expect(await old).toBe(false);
+    expect(nativeQueue.load).toHaveBeenCalledTimes(1);
+    expect(playerControls.seekTo).toHaveBeenCalledWith(44);
+    expect(playerControls.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pause while refreshing a link cancels the pending reload', async () => {
+    jest.mocked(searchMusic).mockResolvedValueOnce([catalogSong({ id: 'a' })]);
+    const old = recoverPlayback('expired', 12);
+    usePlayerStore.getState().requestPlayback(false);
+    expect(await old).toBe(false);
+    expect(nativeQueue.load).not.toHaveBeenCalled();
+    expect(playerControls.play).not.toHaveBeenCalled();
   });
 });
 

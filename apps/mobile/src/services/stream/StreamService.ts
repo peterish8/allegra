@@ -10,6 +10,7 @@
  *     finishes (`packages/shared/radio.ts`),
  *   - every stream is recorded to seed the home feed.
  */
+import { queueNext } from '../player/queueNext';
 import { creditedArtists } from '@shared/identity';
 import type { ListenVerdict } from '@shared/listenSignal';
 import { RadioSession, type RadioTaste } from '@shared/radio';
@@ -160,24 +161,15 @@ export const StreamService = {
   playNext(song: UnifiedSong): void {
     if (routed([song], true)) return;
     const state = usePlayerStore.getState();
-    if (!state.playlistQueue || state.currentPlaylistId !== STREAM_QUEUE_ID) {
+    if (!state.currentSongId) {
       StreamService.play([song], 0);
       return;
     }
-    remember([song]);
+    if (!dedupeStreamable([song]).length) return;
     const item = toStreamSong(song);
-    userQueued.add(item.id);
-    if (usesNativeQueue()) {
-      // The engine puts it right after the playing song (shuffle-aware) and the screen follows its report.
-      fire(nativeQueue.insert([item], 'next').then(() => state.reconcileNativeQueue()));
-      return;
-    }
-    const queue = state.playlistQueue.filter(s => s.id !== item.id);
-    const at = Math.max(0, queue.findIndex(s => s.id === state.currentSongId)) + 1;
-    queue.splice(at, 0, item);
-    state.updateQueue(queue);
-    // Media3 may already have staged the old "next" for gapless advance.
-    prepareNextInQueue();
+    if (item.id === state.currentSongId) return;
+    remember([song]);
+    if (queueNext(item) && state.currentPlaylistId === STREAM_QUEUE_ID) userQueued.add(item.id);
   },
 
   /** Adds songs to the end of the stream queue (a list still resolving in the background). */

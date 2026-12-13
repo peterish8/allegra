@@ -17,8 +17,12 @@ class QueueStore(
     private val writer: Executor,
     private val warn: (String) -> Unit = {},
 ) {
-    /** Queues a whole-file save of [text]. */
-    fun save(text: String) = submit {
+    /** Encoding a long playlist must not block transport taps on the player thread. */
+    fun save(snapshot: QueueSnapshot) = submit { write(snapshot.encode()) }
+
+    fun save(text: String) = submit { write(text) }
+
+    private fun write(text: String) {
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(text)
         if (!temp.renameTo(file)) {

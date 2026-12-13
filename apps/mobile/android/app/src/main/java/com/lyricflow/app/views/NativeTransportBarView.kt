@@ -134,11 +134,8 @@ class NativeTransportBarView(context: Context, appContext: AppContext) : ExpoVie
             else -> {
                 val direction = if (index == 2) 1 else -1
                 if (nativeSkip) {
-                    val engine = PlayerBridge.getEngine() ?: return
-                    val player = PlayerBridge.getPlayer()
-                    val before = player?.currentMediaItemIndex
-                    if (direction > 0) engine.skipToNext() else engine.skipToPrevious()
-                    onSkip(mapOf("direction" to direction, "moved" to (player == null || player.currentMediaItemIndex != before)))
+                    val moved = PlayerBridge.skip(direction) ?: return
+                    onSkip(mapOf("direction" to direction, "moved" to moved))
                 } else {
                     onSkip(mapOf("direction" to direction, "moved" to true))
                 }

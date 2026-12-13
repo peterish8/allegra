@@ -36,6 +36,13 @@ const open = (songId: string, over: Partial<Parameters<typeof loadForNowPlaying>
     ...over,
   });
 
+it('honours a pause made while the audio is loading', async () => {
+  const loading = open('a', { loadedAudioId: null });
+  usePlayerStore.getState().requestPlayback(false);
+  await loading;
+  expect(commands).not.toContain('play');
+});
+
 beforeEach(() => {
   commands = [];
   replaced = [];
@@ -216,6 +223,14 @@ describe('when Now Playing really loads the song', () => {
     expect(commands).toEqual([]);
     // The guard was released, so the song can be loaded again later.
     expect(beginAudioLoad('a')).toBe(true);
+  });
+
+  it.each([false, 'superseded'])('never plays the old item after a replacement returns %s', async result => {
+    usePlayerStore.setState({ loadedAudioId: null });
+    await open('a', { player: { replace: async () => result } });
+    expect(usePlayerStore.getState().loadedAudioId).toBeNull();
+    expect(commands).toEqual([]);
+    expect(usePlayerStore.getState().playbackError).toBe(result === false ? 'error' : null);
   });
 
   it('releases the load guard when the load fails', async () => {

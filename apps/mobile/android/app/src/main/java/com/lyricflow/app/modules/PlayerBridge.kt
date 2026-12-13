@@ -35,7 +35,7 @@ object PlayerBridge {
      * "expired" (the link was refused), "network" (retries ran out), "stall"
      * (bytes stopped coming), "error", or "released" (the service is gone).
      */
-    var onPlaybackError: ((reason: String, position: Double) -> Unit)? = null
+    var onPlaybackError: ((reason: String, position: Double, mediaId: String?) -> Unit)? = null
     private var lastPositionSeconds = 0.0
 
     /**
@@ -48,6 +48,10 @@ object PlayerBridge {
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             emitStatus()
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) emitStatus()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -104,6 +108,19 @@ object PlayerBridge {
 
     fun getEngine(): QueueEngine? = activeEngineRef.get()
 
+    /** Main-thread controls skip immediately. After service teardown JS can restart the queue. */
+    fun skip(direction: Int): Boolean? {
+        val engine = getEngine()
+        val player = getPlayer()
+        if (engine == null || player == null || !engine.canSkip()) {
+            onRemoteCommand?.invoke(if (direction > 0) "next" else "previous")
+            return null
+        }
+        val before = player.currentMediaItemIndex
+        if (direction > 0) engine.skipToNext() else engine.skipToPrevious()
+        return player.currentMediaItemIndex != before
+    }
+
     /** The app came to the front (true) or left it (false). Returning wakes the position reports. */
     fun setUiVisible(visible: Boolean) {
         uiVisible = visible
@@ -149,7 +166,7 @@ object PlayerBridge {
         val player = activePlayerRef.get()
         val position = player?.currentPosition?.let { it.toDouble() / 1000.0 } ?: lastPositionSeconds
         emitStatus()
-        onPlaybackError?.invoke(reason, position)
+        onPlaybackError?.invoke(reason, position, player?.currentMediaItem?.mediaId)
     }
 
     /** The service is going away: a last "stopped" status, then the reason. */
@@ -158,7 +175,7 @@ object PlayerBridge {
         val position = player?.currentPosition?.let { it.toDouble() / 1000.0 } ?: lastPositionSeconds
         val duration = player?.duration?.takeIf { it > 0 }?.let { it.toDouble() / 1000.0 } ?: 0.0
         onStatusUpdate?.invoke(position, duration, false, false, false, false, false)
-        onPlaybackError?.invoke("released", position)
+        onPlaybackError?.invoke("released", position, player?.currentMediaItem?.mediaId)
     }
 
     /**

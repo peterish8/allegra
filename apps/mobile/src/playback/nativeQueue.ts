@@ -222,20 +222,19 @@ export const nativeQueue = {
    * assumed (a service that restarted holds nothing): if it does not, it is handed the screen's queue again.
    * The caller decides whether to play.
    */
-  async load(song: Song, uri: string, queue: readonly Song[] | null, playlistId: string | null): Promise<void> {
+  async load(song: Song, uri: string, queue: readonly Song[] | null, playlistId: string | null): Promise<boolean | 'superseded'> {
     const at = queue ? queue.findIndex(s => s.id === song.id) : -1;
     if (queue && queue.length > 1 && at >= 0) {
       const issued = queueCommandsIssued();
       const held = await NativeAudioPlayer.getQueueState(false);
-      if (issued !== queueCommandsIssued()) return;
+      if (issued !== queueCommandsIssued()) return 'superseded';
       if (!held || !held.ids.includes(song.id)) {
         const songs = queue.map((s, i) => (i === at ? { ...s, audioUri: uri } : s));
-        await nativeQueue.setQueue(songs, at, playlistId ?? 'queue', false);
-        return;
+        return nativeQueue.setQueue(songs, at, playlistId ?? 'queue', false);
       }
     }
     rememberSongs([{ ...song, audioUri: uri }]);
-    await NativeAudioPlayer.load(uri, {
+    return NativeAudioPlayer.load(uri, {
       title: song.title || 'Unknown Title',
       artist: song.artist || 'Unknown Artist',
       album: song.album || '',

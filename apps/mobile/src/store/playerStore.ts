@@ -1,3 +1,4 @@
+import { usePositionStore } from './positionStore';
 import { create } from 'zustand';
 import { prefetchCover } from '../components/player/coverImages';
 import * as queries from '../database/queries';
@@ -151,14 +152,17 @@ export function usesNativeQueue(): boolean {
 
 // Single owner for replace() calls. MiniPlayer and NowPlayingScreen both watch
 // loadedAudioId and would otherwise both load the same track at once.
-let audioLoadInFlight: string | null = null;
+let audioLoadInFlight: { songId: string; paused: boolean } | null = null;
+// A later transport command supersedes an outstanding link refresh, even on the same song.
+let transportVersion = 0;
+export const getTransportVersion = (): number => transportVersion;
 export function beginAudioLoad(songId: string): boolean {
-  if (audioLoadInFlight === songId) return false;
-  audioLoadInFlight = songId;
+  if (audioLoadInFlight?.songId === songId) return false;
+  audioLoadInFlight = { songId, paused: false };
   return true;
 }
 export function endAudioLoad(songId: string): void {
-  if (audioLoadInFlight === songId) audioLoadInFlight = null;
+  if (audioLoadInFlight?.songId === songId) audioLoadInFlight = null;
 }
 
 // The song restored at launch (last played) loads paused; every other load
@@ -182,7 +186,7 @@ export function takeRestoredLoad(songId: string): boolean {
  */
 export function shouldPlayAfterLoad(songId: string): boolean {
   const restored = takeRestoredLoad(songId);
-  return !restored && shouldAutoPlayLoadedSong(songId);
+  return !restored && !audioLoadInFlight?.paused && shouldAutoPlayLoadedSong(songId);
 }
 
 // Which way the last song change went, so titles and covers can move with it:
@@ -478,7 +482,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   requestPlayback: (playing: boolean) => {
     if (ownedRoomRoutingDisabled === 0 && ownedRoomRouter?.playback(playing)) return;
     if (playing && get().playbackError) set({ playbackError: null, buffering: true });
+    transportVersion++;
     if (playing) pausedLoadSongId = null;
+    if (audioLoadInFlight && audioLoadInFlight.songId === get().currentSongId) audioLoadInFlight.paused = !playing;
     if (nativeOwnsPlaybackState) {
       // Fire and let the player report back. playWhenReady flips synchronously
       // inside ExoPlayer, so the round trip is a couple of frames.
@@ -624,10 +630,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   restoreNativeQueue: async () => {
     if (!NativeAudioPlayer.hasQueue() || !NativeAudioPlayer.hasSavedQueue()) return false;
+    const selection = playlistSelectionVersion;
+    const issued = queueCommandsIssued();
     const state = await NativeAudioPlayer.restoreQueue();
+    // A user pick during startup wins. Suppress the last-played fallback as well.
+    if (selection !== playlistSelectionVersion || issued !== queueCommandsIssued()) return true;
     if (!state || state.ids.length === 0) return false;
     // Adopted before any screen can ask for a load: the engine already holds the song, paused where it was.
     applyNativeQueue(state);
+    const current = get().currentSong;
+    if (current && current.id === state.ids[state.index]) {
+      usePositionStore.getState().updateProgress(state.positionSec, current.duration ?? 0);
+    }
     return true;
   },
 
@@ -925,6 +939,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   reset: () => {
+    transportVersion++;
+    pendingResume = null;
+    restoredSongId = null;
     pausedLoadSongId = null;
     // The song is gone (deleted, signed out): nothing may be left queued in the engine either.
     if (usesNativeQueue()) {

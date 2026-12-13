@@ -120,6 +120,8 @@ class PlaybackService : MediaSessionService() {
      */
     private val recovery = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
+            // Restores and paused queues also prepare. A failure there must never start music.
+            if (!exoPlayer.playWhenReady) return
             // The CDN refused the link (streamed links are signed and expire):
             // retrying the same URL can never work, JS has to fetch a new one.
             val refused = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
@@ -137,7 +139,7 @@ class PlaybackService : MediaSessionService() {
                 retries++
                 Log.w(TAG, "playback error ${error.errorCodeName}; retry $retries in ${delayMs}ms")
                 retryHandler.postAtTime({
-                    if (exoPlayer.playerError != null) exoPlayer.prepare()
+                    if (exoPlayer.playWhenReady && exoPlayer.playerError === error) exoPlayer.prepare()
                 }, RETRY_TOKEN, android.os.SystemClock.uptimeMillis() + delayMs)
             } else {
                 Log.w(TAG, "playback error ${error.errorCodeName}; giving up")
@@ -169,6 +171,10 @@ class PlaybackService : MediaSessionService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             // Play pressed (by the listener, a headset, JS's own recovery): the connection's resume is not needed.
             if (playWhenReady) disarmResumeOnline()
+            else {
+                retryHandler.removeCallbacksAndMessages(RETRY_TOKEN)
+                retries = 0
+            }
             if (playWhenReady && exoPlayer.playbackState == Player.STATE_BUFFERING) {
                 lastPosition = exoPlayer.currentPosition
                 armWatchdog()
@@ -178,6 +184,7 @@ class PlaybackService : MediaSessionService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             retries = 0
             stallReloads = 0
+            stalledTicks = 0
             disarmResumeOnline()
             retryHandler.removeCallbacksAndMessages(RETRY_TOKEN)
             // Downloaded songs need only the CPU lock; the Wi-Fi lock that
@@ -201,14 +208,14 @@ class PlaybackService : MediaSessionService() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             // Android calls these on its own thread; the player lives on the main one.
             override fun onLost(network: Network) {
-                retryHandler.post { if (resumeArmedAt != null) resumeSawLoss = true }
+                retryHandler.post { if (networkCallback === this && resumeArmedAt != null) resumeSawLoss = true }
             }
 
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 // The network already up when the watch starts arrives here too; only a loss first lets it resume.
                 val usable = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                retryHandler.post { resumeIfOnlineAgain(usable) }
+                retryHandler.post { if (networkCallback === this) resumeIfOnlineAgain(usable) }
             }
         }
         try {

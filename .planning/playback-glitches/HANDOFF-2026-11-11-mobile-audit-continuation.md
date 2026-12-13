@@ -189,3 +189,7 @@ AGENTS.md says read CLAUDE.md, follow architecture/API docs, work one issue at a
 
 Start from live Git state, then follow the numbered plan. Final response must contain a simple P1–P5/playback/playlist table with fixed/partial/blocked status, exact changed files and migration/version implications, exact checks, device evidence, and owner actions. This handoff is a status snapshot, not evidence that pending work passed.
 
+
+## Update 2026-12-12
+
+[Phone playback and reliability handoff](HANDOFF-2026-12-12-phone-playback.md) records the later 1.73.2 work in progress.

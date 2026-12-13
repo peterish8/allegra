@@ -123,16 +123,10 @@ class NativeSwipeSkipView(context: Context, appContext: AppContext) : ExpoView(c
             returnHome()
             return
         }
-        val engine = PlayerBridge.getEngine()
-        if (engine == null) {
+        val moved = PlayerBridge.skip(which) ?: run {
             returnHome()
             return
         }
-        val player = PlayerBridge.getPlayer()
-        val before = player?.currentMediaItemIndex
-        if (which == MiniSwipe.NEXT) engine.skipToNext() else engine.skipToPrevious()
-        // Back past 3 s starts the song over: the screen must not move then.
-        val moved = player == null || player.currentMediaItemIndex != before
         onSkip(mapOf("direction" to which, "moved" to moved))
         // The outgoing slide, then wait for the new song's text; a restart (nothing to wait for) settles on a timer.
         pendingDir = if (dx < 0) -1 else 1
