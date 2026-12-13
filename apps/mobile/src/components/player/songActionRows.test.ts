@@ -5,8 +5,13 @@ const rows = (over: Partial<SongActionContext>) => songActionRows({ ...base, ...
 
 test('a song from a shelf gets the queue rows and the song rows, not the playback ones', () => {
   const r = rows({});
-  for (const row of ['playNext', 'addToQueue', 'download', 'like', 'share', 'addToPlaylist', 'radio', 'artist'] as const) expect(r.has(row)).toBe(true);
+  for (const row of ['playNext', 'addToQueue', 'download', 'like', 'share', 'addToPlaylist', 'artist'] as const) expect(r.has(row)).toBe(true);
   for (const row of ['upNext', 'sleepTimer', 'reload', 'lyrics', 'equalizer', 'devices'] as const) expect(r.has(row)).toBe(false);
+});
+
+test('song radio is offered for the playing song only, because a radio for any other song could never start', () => {
+  expect(rows({}).has('radio')).toBe(false);
+  expect(rows({ current: true }).has('radio')).toBe(true);
 });
 
 test('the playing song gets everything Now Playing’s ••• menu has, and no "play next" of itself', () => {

@@ -1,15 +1,17 @@
 /**
  * Now Playing's audio load, kept out of the React effect so it can be tested with the real store.
  *
- * MiniPlayer and Now Playing both watch `loadedAudioId`; whichever claims `beginAudioLoad` loads the song. This is
- * the Now Playing half. The rule that matters most: a song that is already loaded is NOT a load. Opening the player
+ * MiniPlayer and Now Playing both watch `loadedAudioId`; whichever claims `beginAudioLoad` loads the song. They
+ * share this decision. The rule that matters most: a song that is already loaded is NOT a load. Opening the player
  * on it (from the pill, a deep link, a share) must leave play and pause exactly as they are. The effect used to
  * "resume the first time the screen opens on a loaded track", which started a paused song the moment the player
  * opened.
  */
 import {
   beginAudioLoad,
+  getPlaylistSelectionVersion,
   endAudioLoad,
+  isAudioLoadInFlight,
   playerControls,
   prepareNextInQueue,
   shouldPlayAfterLoad,
@@ -34,12 +36,15 @@ export interface NowPlayingLoadInput {
   currentSong: Song | null;
   loadedAudioId: string | null;
   player: { replace: (source: string, song?: Song) => Promise<unknown> | unknown } | null;
+  resumeAt?: number;
   /** The database copy of a song (its audio address, its lyrics). */
   fetchSong: (id: string) => Promise<Song | null>;
 }
 
 export async function loadForNowPlaying(input: NowPlayingLoadInput): Promise<NowPlayingLoadResult> {
   const { songId, currentSong, loadedAudioId, player, fetchSong } = input;
+  const selection = getPlaylistSelectionVersion();
+  const current = () => usePlayerStore.getState().currentSongId === songId && selection === getPlaylistSelectionVersion();
   if (currentSong?.id && currentSong.id !== songId) return { kind: 'other-song' };
 
   let song = currentSong?.id === songId ? currentSong : null;
@@ -49,16 +54,22 @@ export async function loadForNowPlaying(input: NowPlayingLoadInput): Promise<Now
   // Already in the player: nothing to load and nothing to start or stop.
   if (loadedAudioId === songId) return { kind: 'ready', song };
 
-  if (usePlayerStore.getState().currentSongId !== songId || !beginAudioLoad(songId)) return { kind: 'not-ours' };
+  if (!current() || !beginAudioLoad(songId)) return { kind: 'not-ours' };
   try {
     // The song is named: a load keeps the queue it sits in (and never loads another song's address).
-    await player?.replace(song.audioUri, song);
+    if (!player) return { kind: 'not-ours' };
+    const result = await player.replace(song.audioUri, song);
     // Give up only if another song took over while this one loaded. A dependency change (the lyrics landing
     // mid-load) re-runs the effect; bailing on that left the song loaded but never started.
-    if (usePlayerStore.getState().currentSongId !== songId) return { kind: 'not-ours' };
+    if (!current()) return { kind: 'not-ours' };
+    if (result === 'superseded') return { kind: 'not-ours' };
+    if (result === false) {
+      usePlayerStore.getState().reportPlaybackError('error');
+      return { kind: 'not-ours' };
+    }
     usePlayerStore.getState().setLoadedAudioId(songId);
     prepareNextInQueue();
-    const resumeAt = takeResumePosition(songId);
+    const resumeAt = input.resumeAt ?? takeResumePosition(songId);
     if (resumeAt !== null) playerControls.seekTo(resumeAt);
     // The song restored at launch, and one handed over paused, wait for a tap; any other load plays.
     const play = shouldPlayAfterLoad(songId);
@@ -68,4 +79,23 @@ export async function loadForNowPlaying(input: NowPlayingLoadInput): Promise<Now
   } finally {
     endAudioLoad(songId);
   }
+}
+
+/**
+ * A play tap on the song on screen when the player never loaded it: its load failed, or it was picked a moment ago
+ * and its load has not begun. Starting the player then would play whatever audio it still holds under this song's
+ * title, so the tap loads the song instead, through the same guarded load, which plays it once it is in. True when
+ * the tap was taken here; false when the song is loaded (or loading) and play can go straight to the player.
+ */
+export function playUnloadedSong(player: NowPlayingLoadInput['player']): boolean {
+  const { currentSong, currentSongId, loadedAudioId } = usePlayerStore.getState();
+  if (!currentSongId || loadedAudioId === currentSongId || isAudioLoadInFlight(currentSongId)) return false;
+  void loadForNowPlaying({
+    songId: currentSongId, currentSong, loadedAudioId: null, player, fetchSong: async () => null,
+  }).then(result => {
+    if (result.kind === 'no-audio' && usePlayerStore.getState().currentSongId === currentSongId) {
+      usePlayerStore.getState().reportPlaybackError('error');
+    }
+  }).catch(error => diag('audio', `retry load failed: ${String(error)}`));
+  return true;
 }

@@ -15,6 +15,10 @@ class NativeSkipModule : Module() {
             Prop("direction") { view: NativeSkipView, direction: Int? ->
                 view.direction = direction ?: 0
             }
+
+            Prop("label") { view: NativeSkipView, label: String? ->
+                view.label = label
+            }
         }
     }
 }

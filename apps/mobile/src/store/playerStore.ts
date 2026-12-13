@@ -1,3 +1,4 @@
+import { usePositionStore } from './positionStore';
 import { create } from 'zustand';
 import { prefetchCover } from '../components/player/coverImages';
 import * as queries from '../database/queries';
@@ -151,14 +152,20 @@ export function usesNativeQueue(): boolean {
 
 // Single owner for replace() calls. MiniPlayer and NowPlayingScreen both watch
 // loadedAudioId and would otherwise both load the same track at once.
-let audioLoadInFlight: string | null = null;
+let audioLoadInFlight: { songId: string; paused: boolean } | null = null;
+// A later transport command supersedes an outstanding link refresh, even on the same song.
+let transportVersion = 0;
+export const getTransportVersion = (): number => transportVersion;
 export function beginAudioLoad(songId: string): boolean {
-  if (audioLoadInFlight === songId) return false;
-  audioLoadInFlight = songId;
+  if (audioLoadInFlight?.songId === songId) return false;
+  audioLoadInFlight = { songId, paused: false };
   return true;
 }
 export function endAudioLoad(songId: string): void {
-  if (audioLoadInFlight === songId) audioLoadInFlight = null;
+  if (audioLoadInFlight?.songId === songId) audioLoadInFlight = null;
+}
+export function isAudioLoadInFlight(songId: string): boolean {
+  return audioLoadInFlight?.songId === songId;
 }
 
 // The song restored at launch (last played) loads paused; every other load
@@ -182,7 +189,7 @@ export function takeRestoredLoad(songId: string): boolean {
  */
 export function shouldPlayAfterLoad(songId: string): boolean {
   const restored = takeRestoredLoad(songId);
-  return !restored && shouldAutoPlayLoadedSong(songId);
+  return !restored && !audioLoadInFlight?.paused && shouldAutoPlayLoadedSong(songId);
 }
 
 // Which way the last song change went, so titles and covers can move with it:
@@ -375,6 +382,24 @@ function scheduleReconcile(withItems = false): void {
   whenQueueIdle(() => { fire(hydrateFromEngine(withItems)); });
 }
 
+/**
+ * Settles a skip the screen already showed. When the engine could not apply it (Android reclaimed the service and
+ * nothing saved could be restored), the song on screen is loaded with the screen's queue instead of being left
+ * under a title with no audio. A newer pick owns its own load.
+ */
+function settleNativeSkip(skip: Promise<boolean>): void {
+  const selection = playlistSelectionVersion;
+  const shown = usePlayerStore.getState().currentSongId;
+  fire(skip.then(applied => {
+    const state = usePlayerStore.getState();
+    if (applied || !shown || state.currentSongId !== shown || selection !== playlistSelectionVersion) {
+      scheduleReconcile();
+      return;
+    }
+    if (state.loadedAudioId === shown) usePlayerStore.setState({ loadedAudioId: null });
+  }));
+}
+
 /** Makes the screen's mirror match the engine. Does nothing when it already does (so it can never feed back). */
 function applyNativeQueue(state: NativeQueueState): void {
   noteEngineQueue(state);
@@ -478,7 +503,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   requestPlayback: (playing: boolean) => {
     if (ownedRoomRoutingDisabled === 0 && ownedRoomRouter?.playback(playing)) return;
     if (playing && get().playbackError) set({ playbackError: null, buffering: true });
+    transportVersion++;
     if (playing) pausedLoadSongId = null;
+    if (audioLoadInFlight && audioLoadInFlight.songId === get().currentSongId) audioLoadInFlight.paused = !playing;
     if (nativeOwnsPlaybackState) {
       // Fire and let the player report back. playWhenReady flips synchronously
       // inside ExoPlayer, so the round trip is a couple of frames.
@@ -624,10 +651,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   restoreNativeQueue: async () => {
     if (!NativeAudioPlayer.hasQueue() || !NativeAudioPlayer.hasSavedQueue()) return false;
+    const selection = playlistSelectionVersion;
+    const issued = queueCommandsIssued();
     const state = await NativeAudioPlayer.restoreQueue();
+    // A user pick during startup wins. Suppress the last-played fallback as well.
+    if (selection !== playlistSelectionVersion || issued !== queueCommandsIssued()) return true;
     if (!state || state.ids.length === 0) return false;
     // Adopted before any screen can ask for a load: the engine already holds the song, paused where it was.
     applyNativeQueue(state);
+    const current = get().currentSong;
+    if (current && current.id === state.ids[state.index]) {
+      usePositionStore.getState().updateProgress(state.positionSec, current.duration ?? 0);
+    }
     return true;
   },
 
@@ -773,13 +808,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return;
     }
     // The engine moves to that place in its queue first; the screen moves at once after.
-    fire(nativeQueue.skipTo(index).then(() => scheduleReconcile()));
+    const skip = nativeQueue.skipTo(index);
     const song = queue[index];
     songDirection = directionOf(state.currentQueueIndex, index, queue.length);
     pausedLoadSongId = null;
     resetPlayheadFor(song);
     set({ currentQueueIndex: index, currentSong: song, currentSongId: song.id, loadedAudioId: song.id });
     noteTrackChange(song);
+    settleNativeSkip(skip);
   },
 
   nextInPlaylist: async (automatic = false) => {
@@ -789,8 +825,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // Android: the engine owns what plays next. The engine is told first, then the screen moves (it knows the
     // order: its mirror is the engine's queue in play order), and the settled state is read afterwards.
     if (usesNativeQueue()) {
-      fire(nativeQueue.next().then(() => scheduleReconcile()));
+      const skip = nativeQueue.next();
       showSkip(1);
+      settleNativeSkip(skip);
       return;
     }
 
@@ -857,10 +894,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const queue = state.playlistQueue;
       const repeat = usePlaybackModesStore.getState().repeatMode;
       const restart = !queue || queue.length === 0 || previousWillRestart(playerControls.getPosition(), state.currentQueueIndex, repeat);
-      fire(nativeQueue.previous().then(() => scheduleReconcile()));
+      const skip = nativeQueue.previous();
       if (!restart) showSkip(-1);
       // The engine restarted this song: keep its length, put the playhead back to 0.
       else playerControls.resetPlayhead(state.currentSong?.duration ?? 0);
+      settleNativeSkip(skip);
       return;
     }
 
@@ -925,6 +963,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   reset: () => {
+    transportVersion++;
+    pendingResume = null;
+    restoredSongId = null;
     pausedLoadSongId = null;
     // The song is gone (deleted, signed out): nothing may be left queued in the engine either.
     if (usesNativeQueue()) {

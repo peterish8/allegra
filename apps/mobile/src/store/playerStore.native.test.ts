@@ -41,6 +41,7 @@ jest.mock('../services/NativeAudioPlayer', () => ({
   },
 }));
 
+import { usePositionStore } from './positionStore';
 import { forgetEngineQueue, noteEngineQueue, onQueueLow } from '../playback/nativeQueue';
 import { NativeAudioPlayer } from '../services/NativeAudioPlayer';
 import type { Song } from '../types/song';
@@ -283,6 +284,38 @@ describe('next and previous', () => {
     await usePlayerStore.getState().nextInPlaylist();
     expect(shownWhenAsked).toBe('a');
     expect(usePlayerStore.getState().currentSongId).toBe('b');
+  });
+});
+
+describe('a skip the engine could not apply', () => {
+  it('loads the song on screen into a fresh queue instead of leaving its title over silence', async () => {
+    native.skipToNext.mockResolvedValueOnce(false);
+    await usePlayerStore.getState().nextInPlaylist();
+    await flush();
+    const s = usePlayerStore.getState();
+    expect(s.currentSongId).toBe('b');
+    expect(s.loadedAudioId).toBeNull();
+    expect(ids(s.playlistQueue)).toEqual(['a', 'b', 'c', 'd']);
+    expect(native.skipToNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the same song when Previous meant start it over', async () => {
+    usePlayerStore.setState({ currentQueueIndex: 2, currentSong: queue[2], currentSongId: 'c', loadedAudioId: 'c' });
+    playerControls.getPosition = () => 9;
+    native.skipToPrevious.mockResolvedValueOnce(false);
+    usePlayerStore.getState().previousInPlaylist();
+    await flush();
+    expect(usePlayerStore.getState()).toMatchObject({ currentSongId: 'c', loadedAudioId: null });
+  });
+
+  it('leaves a newer pick alone', async () => {
+    let answer!: (ok: boolean) => void;
+    native.skipToIndex.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
+    usePlayerStore.getState().skipToQueueIndex(2);
+    usePlayerStore.setState({ currentSongId: 'd', currentSong: queue[3], loadedAudioId: 'd' });
+    answer(false);
+    await flush();
+    expect(usePlayerStore.getState().loadedAudioId).toBe('d');
   });
 });
 
@@ -694,8 +727,20 @@ describe('a saved queue', () => {
     expect(usePlaybackModesStore.getState()).toMatchObject({ shuffle: true, repeatMode: 'off' });
     expect(native.load).not.toHaveBeenCalled();
     expect(native.setQueue).not.toHaveBeenCalled();
+    expect(usePositionStore.getState().position).toBe(42);
     // It resumes paused 42 s in: the playhead is the engine's to report, never reset to 0.
     expect(playerControls.resetPlayhead).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late restore when the listener has already picked a new queue', async () => {
+    native.hasSavedQueue.mockReturnValue(true);
+    native.restoreQueue.mockResolvedValue(restored);
+    const pending = usePlayerStore.getState().restoreNativeQueue();
+    usePlayerStore.getState().setPlaylistQueue('library', queue, 2);
+    await pending;
+    await flush();
+    expect(usePlayerStore.getState().currentSongId).toBe('c');
+    expect(usePlayerStore.getState().currentPlaylistId).toBe('library');
   });
 
   it('reports false when there is nothing saved', async () => {

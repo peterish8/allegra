@@ -60,8 +60,11 @@ it('every pressable control has a name TalkBack can read, or is deliberately hid
 
 it('the play button names itself Play or Pause, in React Native and in Kotlin', () => {
   expect(fs.readFileSync(path.join(SRC, 'ui', 'PlaybackButton.tsx'), 'utf8')).toContain("status === 'playing' ? 'Pause' : 'Play'");
-  const kotlin = path.join(SRC, '..', 'android', 'app', 'src', 'main', 'java', 'com', 'lyricflow', 'app', 'views', 'NativeTransportView.kt');
-  expect(fs.readFileSync(kotlin, 'utf8')).toContain('if (playing) "Pause" else "Play"');
+  const views = path.join(SRC, '..', 'android', 'app', 'src', 'main', 'java', 'com', 'lyricflow', 'app', 'views');
+  const face = fs.readFileSync(path.join(views, 'TransportFace.kt'), 'utf8');
+  expect(face).toContain('PLAY("Play"');
+  expect(face).toContain('PAUSE("Pause"');
+  expect(fs.readFileSync(path.join(views, 'NativeTransportView.kt'), 'utf8')).toContain('contentDescription = face.label');
 });
 
 it('the classic mini player names its transport and saved-mark buttons', () => {

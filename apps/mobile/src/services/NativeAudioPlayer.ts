@@ -28,7 +28,7 @@ export type NativeQueueState = {
 };
 
 type MainPlayerNative = {
-  load: (uri: string, metadata: PlayerMetadata) => Promise<void>;
+  load: (uri: string, metadata: PlayerMetadata) => Promise<boolean | void>;
   /** False when the playback service is gone (older builds return nothing). */
   play: () => boolean | void;
   pause: () => void;
@@ -151,8 +151,8 @@ export const NativeAudioPlayer = {
    * for an expired one); any other becomes a queue of one. The caller decides whether to play.
    */
   async load(uri: string, metadata: PlayerMetadata) {
-    if (!this.isAvailable() || !MainPlayerModule) return;
-    return serial(async () => { await MainPlayerModule.load(uri, metadata); return true; }, false);
+    if (!this.isAvailable() || !MainPlayerModule) return false;
+    return serial(async () => (await MainPlayerModule.load(uri, metadata)) !== false, false);
   },
 
   /** False when there was no player to play (the service is gone): reload the song. */

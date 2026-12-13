@@ -120,10 +120,19 @@ describe('mini player and navigation controls', () => {
 
 describe('the classic mini player’s skip buttons', () => {
   // Owner, 2026-11-13: playback controls on Android's main thread, not through JavaScript.
+  test('show loading and retry in the play slot, with no second press scale around it', () => {
+    const mini = code(read('MiniPlayer.tsx'));
+    expect(mini).toMatch(/<NativePlaybackControl plain size=\{Control\.target\} status=\{status\} onPress=\{onToggle\} \/>/);
+    expect(mini).toMatch(/status=\{playbackStatus\}/);
+    expect(mini).not.toMatch(/playButtonScale|animatedButtonStyle/);
+  });
+
   test('skip on the main thread and do not also skip from the press handler', () => {
     const mini = code(read('MiniPlayer.tsx'));
-    expect(mini).toMatch(/<NativeSkip direction=\{-1\} enabled=\{nativeSkip && showSkipButtons\}>/);
-    expect(mini).toMatch(/<NativeSkip direction=\{1\} enabled=\{nativeSkip && showSkipButtons\}>/);
+    expect(mini).toMatch(/<NativeSkip direction=\{-1\} enabled=\{nativeSkip && showSkipButtons\} slop=\{SKIP_SLOP\} label="Previous song">/);
+    expect(mini).toMatch(/<NativeSkip direction=\{1\} enabled=\{nativeSkip && showSkipButtons\} slop=\{SKIP_SLOP\} label="Next song">/);
+    // The native touch area grows with the Pressable's hitSlop to the 48 dp target.
+    expect(mini).toMatch(/const SKIP_SLOP = \(Control\.target - SKIP_BUTTON_WIDTH\) \/ 2;/);
     expect(mini).toMatch(/if \(!\(nativeSkip && showSkipButtons\)\) onSkipBack\(e\)/);
     expect(mini).toMatch(/if \(!\(nativeSkip && showSkipButtons\)\) onSkipForward\(e\)/);
   });

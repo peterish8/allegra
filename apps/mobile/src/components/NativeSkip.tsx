@@ -14,6 +14,8 @@ import { useLuvLinkStore } from '../store/luvLinkStore';
 
 interface NativeSkipViewProps {
   direction: 1 | -1;
+  /** What TalkBack reads: the wrapper is the one button while it skips natively. */
+  label: string;
   onSkip: (event: { nativeEvent: { direction: number; moved: boolean } }) => void;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
@@ -42,6 +44,8 @@ interface NativeSkipProps {
   enabled: boolean;
   /** The child's hitSlop: the native touch area grows by it without moving the layout. */
   slop?: number;
+  /** The button's accessible name; the child is hidden from TalkBack while the wrapper skips. */
+  label?: string;
   children: React.ReactNode;
 }
 
@@ -49,10 +53,10 @@ const onSkip: NativeSkipViewProps['onSkip'] = ({ nativeEvent }) => {
   usePlayerStore.getState().adoptNativeSkip(nativeEvent.direction > 0 ? 1 : -1, nativeEvent.moved);
 };
 
-export const NativeSkip: React.FC<NativeSkipProps> = ({ direction, enabled, slop = 0, children }) => {
+export const NativeSkip: React.FC<NativeSkipProps> = ({ direction, enabled, slop = 0, label, children }) => {
   if (!enabled || !NativeSkipView) return <>{children}</>;
   return (
-    <NativeSkipView direction={direction} onSkip={onSkip} style={slop > 0 ? { margin: -slop, padding: slop } : undefined}>
+    <NativeSkipView direction={direction} label={label ?? (direction > 0 ? 'Next' : 'Previous')} onSkip={onSkip} style={slop > 0 ? { margin: -slop, padding: slop } : undefined}>
       {children}
     </NativeSkipView>
   );

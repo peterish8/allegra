@@ -96,6 +96,21 @@ describe('StreamService.play', () => {
 });
 
 describe('StreamService.playNext', () => {
+  it.each([true, false])('preserves a Library queue and its play state (playing=%s)', playing => {
+    StreamService.play([track('a'), track('b'), track('c')], 1, playing);
+    usePlayerStore.setState({ currentPlaylistId: 'library' });
+    jest.clearAllMocks();
+    StreamService.playNext(track('new'));
+    StreamService.playNext(track('c'));
+    const state = usePlayerStore.getState();
+    expect(state.currentPlaylistId).toBe('library');
+    expect(state.playlistQueue?.map(s => s.title)).toEqual(['Song a', 'Song b', 'Song c', 'Song new']);
+    expect(state.currentQueueIndex).toBe(1);
+    expect(state.isPlaying).toBe(playing);
+    expect(playerControls.play).not.toHaveBeenCalled();
+    expect(playerControls.pause).not.toHaveBeenCalled();
+  });
+
   it('inserts right after the current song', () => {
     StreamService.play([track('a'), track('b')], 0);
     StreamService.playNext(track('n'));

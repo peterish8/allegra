@@ -165,7 +165,7 @@ export const parseRelease = (json: ReleaseJson | null | undefined): LatestBuild 
   if (!json?.published_at) return null;
   const publishedAt = new Date(json.published_at);
   if (Number.isNaN(publishedAt.getTime())) return null;
-  // The release also carries the optional island add-on (LuvLyricsIsland.apk): the update is always the app itself.
+  // Older releases also carried the island add-on (LuvLyricsIsland.apk): the update is always the app itself.
   const apk = json.assets?.find(a => a.name?.toLowerCase() === 'luvlyrics.apk' && a.browser_download_url)
     ?? json.assets?.find(a => a.name?.toLowerCase().endsWith('.apk') && !/island/i.test(a.name) && a.browser_download_url);
   const changelog = json.assets?.find(a => a.name?.toLowerCase() === 'changelog.json' && a.browser_download_url);

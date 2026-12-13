@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.lyricflow.app.BuildConfig
 import com.lyricflow.app.modules.PlayerBridge
 import com.lyricflow.app.playback.resumePlayback
+import com.lyricflow.app.playback.showsPlaying
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -33,8 +34,11 @@ class NativeTransportView(context: Context, appContext: AppContext) : ExpoView(c
         set(value) { field = value; invalidate() }
     var pressDuration = 100L
     var reduceMotion = false
+    /** The app's own status says loading: the song is still being fetched before Media3 has it to buffer. */
+    var appLoading = false
+        set(value) { field = value; updateState() }
     private var observed: ExoPlayer? = null
-    private var playing = false
+    private var face = TransportFace.PLAY
     private var downX = 0f
     private var downY = 0f
     private var tracking = false
@@ -62,12 +66,31 @@ class NativeTransportView(context: Context, appContext: AppContext) : ExpoView(c
         updateState()
     }
     private fun updateState() {
-        playing = observed?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } ?: false
-        contentDescription = if (playing) "Pause" else "Play"
+        val player = observed
+        face = if (player == null) TransportFace.PLAY
+        else TransportFace.of(showsPlaying(player), player.playbackState == Player.STATE_BUFFERING, appLoading)
+        contentDescription = face.label
         invalidate()
     }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); refresh() }
-    override fun onDetachedFromWindow() { observed?.removeListener(listener); observed = null; animate().cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        observed?.removeListener(listener)
+        observed = null
+        tracking = false
+        // A press cut off by detaching must not come back shrunk or faded when the view is reused.
+        animate().cancel()
+        scaleX = 1f
+        scaleY = 1f
+        alpha = 1f
+        super.onDetachedFromWindow()
+    }
+    /** Pressed: a small scale, or only a fade when reduced motion is on. Released or cancelled: back to rest. */
+    private fun pressFeedback(down: Boolean) {
+        val a = animate().setDuration(pressDuration)
+        if (reduceMotion) a.alpha(if (down) PRESSED_ALPHA else 1f).scaleX(1f).scaleY(1f)
+        else a.scaleX(if (down) PRESSED_SCALE else 1f).scaleY(if (down) PRESSED_SCALE else 1f).alpha(1f)
+        a.start()
+    }
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
     }
@@ -82,7 +105,16 @@ class NativeTransportView(context: Context, appContext: AppContext) : ExpoView(c
         }
         paint.color = tint
         val size = glyphDp * resources.displayMetrics.density
-        if (playing) {
+        if (face.loading) {
+            // A still ring: present but quiet, the same under reduced motion (nothing spins).
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = size * 0.07f
+            paint.alpha = LOADING_RING_ALPHA
+            canvas.drawCircle(cx, cy, size * 0.72f, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = tint
+        }
+        if (face.showsPause) {
             val bar = size * 0.2f
             val gap = size * 0.12f
             canvas.drawRoundRect(RectF(cx - gap - bar, cy - size * 0.38f, cx - gap, cy + size * 0.38f), bar * 0.15f, bar * 0.15f, paint)
@@ -108,7 +140,7 @@ class NativeTransportView(context: Context, appContext: AppContext) : ExpoView(c
         refresh()
         val player = observed
         if (player == null) { onFallback(emptyMap()); return true }
-        if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else resumePlayback(player)
+        if (showsPlaying(player)) player.pause() else resumePlayback(player)
         updateState()
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         if (BuildConfig.DEBUG) Log.d("NativeTransport", "toggle applied in ${SystemClock.uptimeMillis() - started}ms")
@@ -118,18 +150,24 @@ class NativeTransportView(context: Context, appContext: AppContext) : ExpoView(c
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 tracking = true; downX = event.x; downY = event.y
-                if (!reduceMotion) animate().scaleX(0.94f).scaleY(0.94f).setDuration(pressDuration).start()
+                pressFeedback(true)
                 return true
             }
             MotionEvent.ACTION_MOVE -> if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) tracking = false
-            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> { tracking = false; animate().scaleX(1f).scaleY(1f).setDuration(pressDuration).start() }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> { tracking = false; pressFeedback(false) }
             MotionEvent.ACTION_UP -> {
                 val tap = tracking && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout() && event.x >= 0 && event.y >= 0 && event.x <= width && event.y <= height
                 tracking = false
-                animate().scaleX(1f).scaleY(1f).setDuration(pressDuration).start()
+                pressFeedback(false)
                 if (tap) performClick()
             }
         }
         return true
+    }
+
+    private companion object {
+        const val PRESSED_SCALE = 0.94f
+        const val PRESSED_ALPHA = 0.6f
+        const val LOADING_RING_ALPHA = 90
     }
 }

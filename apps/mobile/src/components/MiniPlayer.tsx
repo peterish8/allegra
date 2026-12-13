@@ -11,7 +11,6 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -44,9 +43,11 @@ import { useConnect } from '../services/connect/ConnectProvider';
 import { notifyLuvLinkUserSeek } from '../services/luvLink/legacy/sync';
 import { handleOwnedLuvLinkSeek, notifyOwnedLuvLinkUserSeek } from '../services/luvLink/sync';
 import { skipBackward as sharedSkipBackward, skipForward as sharedSkipForward } from '../services/player/skipControls';
-import { beginAudioLoad, endAudioLoad, playerControls, prepareNextInQueue, shouldPlayAfterLoad, takeResumePosition, usePlayerStore } from '../store/playerStore';
+import { usePlayerStore } from '../store/playerStore';
 import { useSettingsStore } from '../store/settingsStore';
-import { diag } from '../utils/diag';
+import { loadForNowPlaying } from '../playback/nowPlayingLoad';
+import type { PlaybackStatus } from '../playback/playbackStatus';
+import { usePlaybackStatus } from '../hooks/usePlaybackStatus';
 import Artwork from './allegra/Artwork';
 
 // Tallest the classic bar's blurred artwork ever needs to be — the full-expand
@@ -118,20 +119,22 @@ const TrackInfo = memo(({ title, artist, coverImageUri, onPress, onBodyPress }: 
 TrackInfo.displayName = 'TrackInfo';
 
 interface PlaybackControlsProps {
-  playing: boolean;
+  /** Loading and retry show in the same 48 dp slot as play and pause. */
+  status: PlaybackStatus;
   onToggle: (e?: any) => void;
   onSkipBack: (e?: any) => void;
   onSkipForward: (e?: any) => void;
-  animatedButtonStyle: any;
   showSkipButtons?: boolean;
 }
 // Width the skip buttons occupy once fully grown (24px icon + 4px padding each side).
 const SKIP_BUTTON_WIDTH = 32;
-// The 32 dp glyph is padded out to a 48 dp touch target without moving the transport row.
-const SKIP_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
+// The 32 dp slot is padded out to the 48 dp touch target without moving the transport row. The native skip
+// wrapper gets the same slop, or its touch area would stay 32 dp while the Pressable's grew.
+const SKIP_SLOP = (Control.target - SKIP_BUTTON_WIDTH) / 2;
+const SKIP_HIT_SLOP = { top: SKIP_SLOP, bottom: SKIP_SLOP, left: SKIP_SLOP, right: SKIP_SLOP } as const;
 
 const PlaybackControls = memo(({
-  playing, onToggle, onSkipBack, onSkipForward, animatedButtonStyle, showSkipButtons = true,
+  status, onToggle, onSkipBack, onSkipForward, showSkipButtons = true,
 }: PlaybackControlsProps) => {
   const reduceMotion = useReducedMotion();
   // A tap skips on Android's main thread (the island's path); the Pressable then must not skip as well.
@@ -166,7 +169,7 @@ const PlaybackControls = memo(({
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <Animated.View pointerEvents={showSkipButtons ? 'auto' : 'none'} style={[styles.skipWrap, skipBackStyle]}>
-        <NativeSkip direction={-1} enabled={nativeSkip && showSkipButtons}>
+        <NativeSkip direction={-1} enabled={nativeSkip && showSkipButtons} slop={SKIP_SLOP} label="Previous song">
           <Tactile
             onPress={(e) => { e.stopPropagation(); if (!(nativeSkip && showSkipButtons)) onSkipBack(e); }}
             style={styles.controlButton}
@@ -180,11 +183,10 @@ const PlaybackControls = memo(({
           </Tactile>
         </NativeSkip>
       </Animated.View>
-      <Animated.View style={animatedButtonStyle}>
-        <NativePlaybackControl plain size={48} status={playing ? 'playing' : 'paused'} onPress={onToggle} />
-      </Animated.View>
+      {/* The control has its own press feedback; a second scale around it made the glyph shrink twice. */}
+      <NativePlaybackControl plain size={Control.target} status={status} onPress={onToggle} />
       <Animated.View pointerEvents={showSkipButtons ? 'auto' : 'none'} style={[styles.skipWrap, skipForwardStyle]}>
-        <NativeSkip direction={1} enabled={nativeSkip && showSkipButtons}>
+        <NativeSkip direction={1} enabled={nativeSkip && showSkipButtons} slop={SKIP_SLOP} label="Next song">
           <Tactile
             onPress={(e) => { e.stopPropagation(); if (!(nativeSkip && showSkipButtons)) onSkipForward(e); }}
             style={styles.controlButton}
@@ -214,7 +216,6 @@ export const MiniPlayer: React.FC = () => {
   const currentSong = usePlayerStore(state => state.currentSong);
   const showTransliteration = usePlayerStore(state => state.showTransliteration);
   const loadedAudioId = usePlayerStore(state => state.loadedAudioId);
-  const setLoadedAudioId = usePlayerStore(state => state.setLoadedAudioId);
   const hideMiniPlayer = usePlayerStore(state => state.hideMiniPlayer);
   const requestPlayback = usePlayerStore(state => state.requestPlayback);
   const storePlaying = usePlayerStore(state => state.isPlaying);
@@ -232,12 +233,8 @@ export const MiniPlayer: React.FC = () => {
   // Use store instead of navigation state to avoid root-level crashes
   const isNowPlaying = hideMiniPlayer && !(pillNav && hiddenOnlyBySheet);
 
-  // Animation for Play/Pause Button
-  const playButtonScale = useSharedValue(1);
-
-  const animatedButtonStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: playButtonScale.value }]
-  }));
+  // Loading and retry: the bottom player shows only this phone's playback (it hides while another device plays).
+  const playbackStatus = usePlaybackStatus();
 
   // togglePlay reads live store state so the callback stays stable across renders.
   // A stable callback means PlaybackControls (memo'd) never re-renders just because
@@ -247,18 +244,9 @@ export const MiniPlayer: React.FC = () => {
   const togglePlay = useCallback((e?: any) => {
       e?.stopPropagation();
       if (!currentSong) return;
-
-      if (reduceMotion) {
-        playButtonScale.value = 1;
-      } else {
-        playButtonScale.value = withSequence(
-            withTiming(0.82, { duration: Motion.duration.instant }),
-            withSpring(1, Motion.spring.tactile)
-        );
-      }
-
+      // After an error this is Retry: requestPlayback(true) clears the error and reloads where the song stopped.
       requestPlayback(!usePlayerStore.getState().isPlaying);
-  }, [currentSong, requestPlayback, playButtonScale, reduceMotion]);
+  }, [currentSong, requestPlayback]);
 
 
   const songActions = useSongActions();
@@ -362,51 +350,17 @@ export const MiniPlayer: React.FC = () => {
     };
   }, []);
 
-  // Track if this is the first song loore)
-
-  // Audio Sync Logic: Auto-load song if it changes in the store
+  // Only Now Playing fetches missing metadata. Both screens share one load and play decision.
   useEffect(() => {
-    const syncAudio = async () => {
-      if (!currentSong || !player) return;
-
-      // If the player doesn't have this audio loaded, load it.
-      // beginAudioLoad claims ownership so NowPlayingScreen — which watches the
-      // same loadedAudioId — doesn't replace() the same track in parallel.
-      if (loadedAudioId !== currentSong.id && currentSong.audioUri) {
-        const songId = currentSong.id;
-        if (usePlayerStore.getState().currentSongId !== songId || !beginAudioLoad(songId)) return;
-        try {
-          if (__DEV__) console.log('[MiniPlayer] Syncing audio for:', currentSong.title);
-          // The song is named: a load keeps the queue it sits in (and never loads another song's address).
-          await player.replace(currentSong.audioUri, currentSong);
-          // Skipped on while this loaded: the newer song's own load decides what is playing. Marking this
-          // one loaded (and playing it) put the old audio under the new title for a moment.
-          if (usePlayerStore.getState().currentSongId !== songId) return;
-          setLoadedAudioId(songId);
-          // Stage the following queue item in Media3 (Android) for gapless advance.
-          prepareNextInQueue();
-          // A recovery reload carries on from where the song stopped.
-          const resumeAt = takeResumePosition(songId);
-          if (resumeAt !== null) playerControls.seekTo(resumeAt);
-
-          // The last-played song restored at launch waits for a tap; anything
-          // the listener picked plays. (Keyed to that song: a fresh install
-          // used to swallow its first pick because it was the "first load".)
-          const play = shouldPlayAfterLoad(songId);
-          requestPlayback(play);
-          diag('audio', `pill loaded "${currentSong.title}", ${play ? 'play requested' : 'waits for a tap'}`);
-        } catch (error) {
-          if (__DEV__) console.error('[MiniPlayer] Failed to sync audio:', error);
-        } finally {
-          endAudioLoad(songId);
-        }
-      }
-    };
-
-    syncAudio();
-    // audioUri too: a streamed song can arrive before its audio link resolves.
+    if (!currentSong?.audioUri || !player || loadedAudioId === currentSong.id) return;
+    void loadForNowPlaying({
+      songId: currentSong.id, currentSong, loadedAudioId, player, fetchSong: async () => null,
+    }).catch(error => {
+      if (__DEV__) console.error('[MiniPlayer] Failed to sync audio:', error);
+    });
+    // Lyrics and other metadata changes must not start another load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSong?.id, currentSong?.audioUri, player, loadedAudioId, setLoadedAudioId, requestPlayback]);
+  }, [currentSong?.id, currentSong?.audioUri, player, loadedAudioId]);
 
   // Capture timestamp when any lyric view opens so SynchronizedLyrics can reset its scroll
   useEffect(() => {
@@ -945,11 +899,10 @@ export const MiniPlayer: React.FC = () => {
                             />
                         </Tactile>
                         <PlaybackControls
-                            playing={storePlaying}
+                            status={playbackStatus}
                             onToggle={togglePlay}
                             onSkipBack={skipBackward}
                             onSkipForward={skipForward}
-                            animatedButtonStyle={animatedButtonStyle}
                             showSkipButtons={expanded}
                         />
                     </View>

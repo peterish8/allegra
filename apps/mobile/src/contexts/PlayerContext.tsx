@@ -10,6 +10,7 @@ import { playheadIsMoving } from '../playback/playbackStatus';
 import { extrapolatePosition } from '../playback/positionPrediction';
 import { durationSV, isSeeking, positionSV } from '../playback/positionBus';
 import { PlaybackLoss, recoverPlayback } from '../playback/recovery';
+import { playUnloadedSong } from '../playback/nowPlayingLoad';
 import { NativeAudioPlayer } from '../services/NativeAudioPlayer';
 import { androidPerformance } from '../services/performanceTrace';
 import { usePlaybackModesStore } from '../store/playbackModesStore';
@@ -69,6 +70,8 @@ const AndroidPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // No player means the playback service was torn down: reload the song
     // where it stopped instead of doing nothing.
     play: () => {
+      // A song on screen that the player never loaded (its load failed) is loaded, not started over old audio.
+      if (playUnloadedSong(player)) return;
       if (!NativeAudioPlayer.play()) recoverPlayback('tapped').catch(() => {});
     },
     pause: () => NativeAudioPlayer.pause(),
@@ -118,11 +121,18 @@ const AndroidPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     if (lockScreenSong) return publishLockScreenMetadata(lockScreenSong);
-    setTimeout(() => player.pause(), 0);
-    return undefined;
+    const pending = setTimeout(() => {
+      if (!usePlayerStore.getState().currentSongId) player.pause();
+    }, 0);
+    return () => clearTimeout(pending);
   }, [lockScreenSong, player]);
 
   useEffect(() => {
+    // A paused restore can finish before React subscribes. Seed the first frame and
+    // Previous from the saved cursor, then ask Media3 for its authoritative status.
+    const saved = usePositionStore.getState();
+    positionSV.value = saved.position;
+    durationSV.value = saved.duration;
     const statusSub = NativeAudioPlayer.addListener('onPlaybackStatus', (event: any) => {
       const { position, duration, isPlaying, playWhenReady, suppressed } = event;
       const store = usePlayerStore.getState();
@@ -188,8 +198,8 @@ const AndroidPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // Media3 stopped for good (link refused, stream stalled, service gone).
     // The status already says paused; pick the song up where it stopped.
-    const errorSub = NativeAudioPlayer.addListener('onPlaybackError', (event: { reason?: PlaybackLoss; position?: number }) => {
-      if (!event?.reason) return;
+    const errorSub = NativeAudioPlayer.addListener('onPlaybackError', (event: { reason?: PlaybackLoss; position?: number; mediaId?: string }) => {
+      if (!event?.reason || (event.mediaId && event.mediaId !== usePlayerStore.getState().currentSongId)) return;
       // `released` is Android closing an idle service after the app left the screen, not a failure: the song and its
       // place are kept, the button stays Play, and a tap reloads it there (`recoverPlayback('tapped')`). Reporting it
       // as an error turned Play into the retry icon on every return to the app.
@@ -201,6 +211,13 @@ const AndroidPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (event.reason === 'released') forgetEngineQueue();
       recoverPlayback(event.reason, event.position).catch(() => {});
     });
+
+    const remoteSub = NativeAudioPlayer.addListener('onRemoteCommand', ({ command }: { command: string }) => {
+      const store = usePlayerStore.getState();
+      if (command === 'next') void store.nextInPlaylist();
+      if (command === 'previous') store.previousInPlaylist();
+    });
+    NativeAudioPlayer.refreshStatus();
 
     // Back from another app: get the real state at once instead of trusting
     // whatever the UI last showed.
@@ -218,6 +235,7 @@ const AndroidPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       queueSub.remove();
       lowSub.remove();
       errorSub.remove();
+      remoteSub.remove();
       appStateSub.remove();
     };
   }, []);

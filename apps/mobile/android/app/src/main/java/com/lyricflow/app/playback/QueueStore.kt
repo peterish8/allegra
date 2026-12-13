@@ -1,8 +1,12 @@
 package com.lyricflow.app.playback
 
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 /**
  * The one owner of the saved queue file. Saves and erases go through the same single writer, in the order
@@ -17,13 +21,38 @@ class QueueStore(
     private val writer: Executor,
     private val warn: (String) -> Unit = {},
 ) {
-    /** Queues a whole-file save of [text]. */
-    fun save(text: String) = submit {
+    /** Encoding a long playlist must not block transport taps on the player thread. */
+    fun save(snapshot: QueueSnapshot) = submit { write(snapshot.encode()) }
+
+    fun save(text: String) = submit { write(text) }
+
+    private fun write(text: String) {
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(text)
         if (!temp.renameTo(file)) {
             temp.delete()
             warn("queue not saved: could not replace the saved file")
+        }
+    }
+
+    /**
+     * The saved text once every save and erase queued before this call has run, or null when nothing is saved. A
+     * service that restarts reads here, so the queue it puts back is the old service's last word. The wait is
+     * bounded: a stuck disk falls back to whatever file is there.
+     */
+    fun read(timeoutMs: Long = READ_WAIT_MS): String? {
+        val drained = CountDownLatch(1)
+        try {
+            writer.execute { drained.countDown() }
+            drained.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            // Nothing more can be queued, so nothing is pending behind this read.
+        }
+        return try {
+            file.takeIf { it.isFile }?.readText()
+        } catch (e: Exception) {
+            warn("saved queue unreadable: ${e.message}")
+            null
         }
     }
 
@@ -44,6 +73,18 @@ class QueueStore(
             }
         } catch (_: RejectedExecutionException) {
             // The service is going away and the writer is already shut down: the last request went out.
+        }
+    }
+
+    companion object {
+        private const val READ_WAIT_MS = 1_000L
+
+        /**
+         * One writer for the whole process. Each playback service builds a new engine; with a writer per engine
+         * a restarted service could read the file before the old engine's final save had been written.
+         */
+        val sharedWriter: ExecutorService by lazy {
+            Executors.newSingleThreadExecutor { task -> Thread(task, "queue-store").apply { isDaemon = true } }
         }
     }
 }

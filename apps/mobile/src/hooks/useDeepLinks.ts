@@ -8,7 +8,7 @@
  *   lyricflow://player[?sheet=menu|together|queue|timer][&lyrics=1][&instant=1]
  *       open Now Playing on the current song (optionally with a sheet up, or
  *       switched to lyrics: on an open player that is the lyrics button's path)
- *       instant=1 mounts it already open (the system island grows the app out of itself)
+ *       instant=1 mounts it already open, with no rise
  *   lyricflow://together?code=<room>
  *       a LuvLink invite: opens the room sheet with the code filled in
  *   lyricflow://style?playerBackground=aura&miniPlayerBackground=glass&appBackground=glow&fps=1

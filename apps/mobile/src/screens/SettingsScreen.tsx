@@ -29,7 +29,6 @@ import { SETTINGS_TOUR, settingsDials, settingsScene } from '../components/alleg
 import { Tactile } from '../components/allegra/motion';
 import { useArtworkPalette } from '../components/allegra/useArtworkPalette';
 import AllegraAccountSettings from '../components/settings/AllegraAccountSettings';
-import DynamicIslandSettings from '../components/settings/DynamicIslandSettings';
 import LuvLinkSettings from '../components/settings/LuvLinkSettings';
 import ListenbrainzSettings from '../components/settings/ListenbrainzSettings';
 import DownloadsFolderRows from '../components/settings/DownloadsFolderRows';
@@ -43,7 +42,6 @@ import { Colors } from '../constants/colors';
 import { SettingsStrings } from '../constants/uiStrings';
 import { clearAllData } from '../database/queries';
 import { useBottomClearance } from '../hooks/useBottomClearance';
-import { readIslandStatus } from '../services/NativeDynamicIsland';
 import { convertAudioFileToSong, scanAudioFiles } from '../services/mediaScanner';
 import { useLuvsPreferencesStore } from '../store/luvsPreferencesStore';
 import { usePlayerStore } from '../store/playerStore';
@@ -273,7 +271,6 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               items={[
                 { key: 'account', label: 'Account' },
                 { key: 'player', label: 'Player' },
-                ...(readIslandStatus() ? [{ key: 'island', label: 'Island' }] : []),
                 { key: 'playback', label: 'Playback' },
                 { key: 'lyrics', label: 'Lyrics' },
                 { key: 'nav', label: 'Navigation' },
@@ -355,8 +352,6 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             </Row>
           ) : null}
         </Section>
-
-        <DynamicIslandSettings onLayout={at('island')} onNotice={setNotice} />
 
         <Section id="playback" summary={summaries.playback} icon="musical-notes-outline" title="Playback" lead="What happens when you press play." onLayout={at('playback')}>
           <Kit.Switch

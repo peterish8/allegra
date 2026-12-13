@@ -11,7 +11,6 @@ on:
   pull_request:
     paths:
       - "apps/mobile/**"
-      - "apps/island/**"
       - "packages/**"
       - "convex/_generated/**"
       - ".github/workflows/mobile-apk.yml"
@@ -20,7 +19,6 @@ on:
     branches: [main, feat/connect-and-sync]
     paths:
       - "apps/mobile/**"
-      - "apps/island/**"
       - "packages/**"
       - "convex/_generated/**"
       - ".github/workflows/mobile-apk.yml"
@@ -139,21 +137,6 @@ jobs:
           unzip -l LuvLyrics.apk | grep -E 'assets/dexopt/baseline\.prof$'
           unzip -l LuvLyrics.apk | grep -E 'assets/dexopt/baseline\.profm$'
 
-      # The island is an optional add-on (apps/island): its own small app, so LuvLyrics itself declares no
-      # accessibility service. Same signer as LuvLyrics (the app only talks to an add-on it shares a signature
-      # with), built and unit-tested here, and published beside LuvLyrics.apk.
-      - name: Build and test the island add-on
-        working-directory: apps/island
-        env:
-          ANDROID_RELEASE_KEYSTORE_PATH: ${{ github.ref == 'refs/heads/main' && format('{0}/apps/mobile/android/app/release.keystore', github.workspace) || '' }}
-          ANDROID_RELEASE_STORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_RELEASE_STORE_PASSWORD || '' }}
-          ANDROID_RELEASE_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_RELEASE_KEY_ALIAS || '' }}
-          ANDROID_RELEASE_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_RELEASE_KEY_PASSWORD || '' }}
-        run: |
-          chmod +x gradlew
-          ./gradlew testReleaseUnitTest assembleRelease --no-daemon "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apps/mobile/LuvLyricsIsland.apk"
-
       - name: Verify APK certificate
         env:
           EXPECTED_CERT_SHA256: ${{ github.ref == 'refs/heads/main' && vars.ANDROID_RELEASE_CERT_SHA256 || env.ANDROID_BUILD_CERT_SHA256 }}
@@ -161,7 +144,6 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           node ../../scripts/mobile-signing-policy.mjs --apk "$EXPECTED_CERT_SHA256" "$APKSIGNER" LuvLyrics.apk
-          node ../../scripts/mobile-signing-policy.mjs --apk "$EXPECTED_CERT_SHA256" "$APKSIGNER" LuvLyricsIsland.apk
 
       # The merged manifest, not the source one: a library can add access the app never asked for.
       - name: Verify APK permissions
@@ -180,7 +162,6 @@ jobs:
           name: LuvLyrics-apk
           path: |
             apps/mobile/LuvLyrics.apk
-            apps/mobile/LuvLyricsIsland.apk
           retention-days: 14
 
   # The unit-level gate: the same checks as Mobile CI (secrets, lint, typecheck, every test — including
@@ -357,12 +338,16 @@ jobs:
           fi
           git tag --force apk-latest "$GITHUB_SHA"
           git push origin refs/tags/apk-latest --force
-          gh release upload apk-latest apps/mobile/LuvLyrics.apk apps/mobile/LuvLyricsIsland.apk "$RUNNER_TEMP/notes/changelog.json" --clobber
+          gh release upload apk-latest apps/mobile/LuvLyrics.apk "$RUNNER_TEMP/notes/changelog.json" --clobber
           if [ -n "$PREVIOUS_APK" ]; then gh release upload apk-latest "$PREVIOUS_APK" --clobber; fi
           node -e "const h=require('./apps/mobile/update-history.json'); process.stdout.write(JSON.stringify(h.entries.map(e=>e.rollbackAsset).filter(Boolean)))" > "$RUNNER_TEMP/rollback-assets-keep.json"
           gh release view apk-latest --json assets --jq '[.assets[].name]' > "$RUNNER_TEMP/release-assets.json"
           while IFS= read -r asset; do
             case "$asset" in
+              # The island add-on was removed; its last build must not stay on offer.
+              LuvLyricsIsland.apk)
+                gh release delete-asset apk-latest "$asset" --yes
+                ;;
               LuvLyrics-rollback-*.apk)
                 if ! jq -e --arg asset "$asset" 'index($asset) != null' "$RUNNER_TEMP/rollback-assets-keep.json" >/dev/null; then
                   gh release delete-asset apk-latest "$asset" --yes

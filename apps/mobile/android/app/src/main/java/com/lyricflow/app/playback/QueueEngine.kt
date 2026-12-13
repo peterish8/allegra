@@ -17,10 +17,10 @@ import com.lyricflow.app.playback.QueueMath.EndAction
 import com.lyricflow.app.playback.QueueMath.PreviousAction
 import com.lyricflow.app.playback.QueueMath.RepeatKind
 import java.io.File
-import java.util.concurrent.Executors
 
 private const val TAG = "QueueEngine"
 private const val SAVE_DELAY_MS = 1_500L
+private const val CHECKPOINT_MS = 20_000L
 private const val META_MAX = 500
 private const val EXTRA_DURATION_SEC = "durationSec"
 
@@ -41,8 +41,7 @@ class QueueEngine(
 ) : Player.Listener {
 
     private val main = Handler(Looper.getMainLooper())
-    private val writer = Executors.newSingleThreadExecutor()
-    private val store = QueueStore(storeFile, writer) { Log.w(TAG, it) }
+    private val store = QueueStore(storeFile, QueueStore.sharedWriter) { Log.w(TAG, it) }
 
     /** An opaque label from JavaScript (which list this queue came from), kept with the queue and saved with it. */
     var tag: String? = null
@@ -61,6 +60,13 @@ class QueueEngine(
         maybeAskForMore()
     }
     private val saveRun = Runnable { saveNow() }
+    private val checkpoint = object : Runnable {
+        override fun run() {
+            if (released || !player.isPlaying) return
+            saveNow()
+            main.postDelayed(this, CHECKPOINT_MS)
+        }
+    }
 
     // -- Building the playlist ---------------------------------------------------------------------------------
 
@@ -349,6 +355,8 @@ class QueueEngine(
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        // A seek while paused may have no subsequent playback-state event.
+        if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) scheduleSave()
         if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
         val item = oldPosition.mediaItem ?: return
         val index = oldPosition.mediaItemIndex
@@ -421,7 +429,8 @@ class QueueEngine(
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        if (!isPlaying) scheduleSave()
+        main.removeCallbacks(checkpoint)
+        if (isPlaying) main.postDelayed(checkpoint, CHECKPOINT_MS) else scheduleSave()
     }
 
     /** Echo: onShuffleModeEnabledChanged. Turning shuffle on mixes the queue with the playing song kept first. */
@@ -485,7 +494,7 @@ class QueueEngine(
             return
         }
         heldQueue = true
-        val text = try {
+        val snapshot = try {
             val order = playOrder()
             QueueSnapshot(
                 tag = tag,
@@ -494,12 +503,12 @@ class QueueEngine(
                 shuffle = player.shuffleModeEnabled,
                 repeat = repeatKind(),
                 items = order.map { specOf(player.getMediaItemAt(it)) },
-            ).encode()
+            )
         } catch (e: Exception) {
             Log.w(TAG, "queue not saved: ${e.message}")
             return
         }
-        store.save(text)
+        store.save(snapshot)
     }
 
     /**
@@ -508,20 +517,15 @@ class QueueEngine(
      */
     fun restore(): Map<String, Any?>? {
         if (player.mediaItemCount > 0) return state(withItems = true)
-        val saved = try {
-            if (storeFile.isFile) QueueSnapshot.decode(storeFile.readText()) else null
-        } catch (e: Exception) {
-            Log.w(TAG, "saved queue unreadable: ${e.message}")
-            null
-        } ?: return null
+        val saved = store.read()?.let(QueueSnapshot::decode) ?: return null
         tag = saved.tag
         // Shuffle first, while there is nothing to shuffle: the order saved (play order) is restored as it was.
         player.shuffleModeEnabled = saved.shuffle
         setRepeat(saved.repeat)
         player.setMediaItems(saved.items.map(::mediaItemOf), saved.index, saved.positionMs)
         if (player.shuffleModeEnabled) player.setShuffleOrder(DefaultShuffleOrder(IntArray(saved.items.size) { it }, System.currentTimeMillis()))
-        player.prepare()
         player.playWhenReady = false
+        player.prepare()
         afterEdit()
         return state(withItems = true)
     }
@@ -530,6 +534,6 @@ class QueueEngine(
         saveNow()
         released = true
         main.removeCallbacksAndMessages(null)
-        writer.shutdown()
+        // The shared writer stays up: the final save above is written in order before the next engine reads.
     }
 }

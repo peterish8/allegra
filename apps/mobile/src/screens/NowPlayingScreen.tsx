@@ -54,7 +54,6 @@ import { durationSV, isSeeking, positionSV } from '../playback/positionBus';
 import { nextSwipeIndex, previousSwipeAction } from '../playback/swipeRule';
 import { useConnect } from '../services/connect/ConnectProvider';
 import { NativeAudioPlayer } from '../services/NativeAudioPlayer';
-import { notifyIslandAppShownAfterDraw } from '../services/NativeDynamicIsland';
 import { refetchCurrent, setAsRingtone, shareSong, shuffleUpcoming } from '../services/player/playerMenuActions';
 import { StreamService } from '../services/stream/StreamService';
 import { useLuvLinkStore } from '../store/luvLinkStore';
@@ -104,8 +103,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   // sheet is scaled to the pill's width. It starts there, so the first frame
   // never flashes the player at rest.
   const restY = pillNav ? screenH - shellNavHeight(windowH, insets.bottom, fontScale) - SEEK_BAND_HEIGHT - miniRowHeight(fontScale) : playerSheetRest(windowW, screenH, insets.bottom, pillNav).y;
-  // Opened out of the system island: its native launch surface grows over the app, so the sheet is
-  // already open in the first frame instead of rising a second time inside it.
+  // Opened with `instant`: the sheet is already open in the first frame instead of rising.
   const revealPill = useCallback(() => setMiniPlayerHiddenSource('NowPlaying', false), [setMiniPlayerHiddenSource]);
   const { holdRoute, sheetY, progress, closing, animateClose, controls: sheetControls } = usePlayerSheetMotion(restY, route.params.instant === true, reduceMotion, revealPill);
   // Where to go once the sheet is gone (the artist line opens their page).
@@ -1063,9 +1061,6 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
 const NowPlayingScreen: React.FC<Props> = (props) => {
   const connect = useConnect();
   const fromConnect = Boolean(parseSongRef(props.route.params.songId));
-  const openedOpen = props.route.params.instant === true;
-  // Both local and Connect players acknowledge only once their first frame has been drawn.
-  useEffect(() => openedOpen ? notifyIslandAppShownAfterDraw() : undefined, [openedOpen]);
   return connect.remotePlayback || fromConnect
     ? <ConnectRemotePlayer {...props} />
     : <LocalNowPlayingScreen {...props} />;

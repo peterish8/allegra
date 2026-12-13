@@ -252,7 +252,7 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
             <View style={styles.copy}>
               <Marquee text={displayed.title} style={styles.line} active={!sheetUp} />
               <Text variant="secondary" tone="secondary" numberOfLines={1}>
-                {status === 'error' ? 'Couldn’t play, tap to retry' : displayed.artist || ' '}
+                {status === 'error' ? 'Couldn’t play' : displayed.artist || ' '}
               </Text>
             </View>
           </Animated.View>

@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "version": "1.73.2",
+      "description": "Keep your place when you come back to your music",
+      "changelog": [
+        {
+          "title": "Fixed",
+          "items": [
+            "When you reopen the app, the player shows where you left off.",
+            "Play next keeps your current song and the rest of your queue in place.",
+            "Pausing while a song loads keeps it paused.",
+            "Next and previous play the song the player shows, even after the app was in the background for a while.",
+            "If a song couldn’t play, tapping play tries that song again instead of the one before it."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "The play button shows when a song is still loading.",
+            "TalkBack reads the mini player's skip buttons as Previous song and Next song."
+          ]
+        },
+        {
+          "title": "Removed",
+          "items": [
+            "The island add-on is gone. Its Settings section is removed, and updates no longer offer it."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.73.1",
       "description": "Stream plays the song you tap, and the bottom bar lets more of the page show through",
       "changelog": [
@@ -16,7 +45,9 @@
             "The bottom navigation has a black background that lets more of the page show through."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "4eebdd7b687eae30e05f538b11e95074aa7e5550",
+      "rollbackAsset": "LuvLyrics-rollback-1.73.1.apk"
     },
     {
       "version": "1.73.0",
@@ -61,22 +92,6 @@
             "Every sheet and menu follows your finger, with a soft stretch at the top and a quick settle when you let go",
             "Pull the playlist picker up for the full list, or pull it down to close",
             "The updates menu can be swiped away, and the side menu closes at the speed you throw it"
-          ]
-        }
-      ]
-    },
-    {
-      "version": "1.71.0",
-      "description": "A quicker, smoother app on every phone",
-      "sourceCommit": "00b8f56f7f3e108422d1994b7557c1bcacfebde9",
-      "rollbackAsset": "LuvLyrics-rollback-1.71.0.apk",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "LuvLyrics opens faster, especially the first few times after an update",
-            "Screens redraw less while music plays, so scrolling and the player feel smoother",
-            "Animations and swipes are steadier on Android"
           ]
         }
       ]

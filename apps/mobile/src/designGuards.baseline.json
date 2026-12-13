@@ -67,7 +67,6 @@
     "components/playlist/heroFade.ts": 2,
     "components/playlist/playlistPage.ts": 1,
     "components/PlaylistItem.tsx": 1,
-    "components/settings/DynamicIslandSettings.tsx": 1,
     "components/share/ScanFrame.tsx": 3,
     "components/stream/AddListSheet.tsx": 6,
     "components/stream/DownloadButton.tsx": 1,

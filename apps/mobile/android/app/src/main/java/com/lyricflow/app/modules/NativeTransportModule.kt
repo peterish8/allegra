@@ -13,7 +13,7 @@ class NativeTransportModule : Module() {
             Prop("tint") { view: NativeTransportView, color: Int -> view.tint = color }
             Prop("surface") { view: NativeTransportView, color: Int -> view.surface = color }
             Prop("glyph") { view: NativeTransportView, glyph: Float -> view.glyphDp = glyph }
-            Prop("status") { view: NativeTransportView, _: String -> view.refresh() }
+            Prop("status") { view: NativeTransportView, status: String -> view.appLoading = status == "loading"; view.refresh() }
             Prop("songId") { view: NativeTransportView, _: String? -> view.refresh() }
             Prop("reduceMotion") { view: NativeTransportView, value: Boolean -> view.reduceMotion = value }
             Prop("pressDuration") { view: NativeTransportView, duration: Int -> view.pressDuration = duration.toLong() }

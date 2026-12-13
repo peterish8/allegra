@@ -13,9 +13,9 @@ jest.mock('../services/NativeAudioPlayer', () => ({
   NativeAudioPlayer: { isAvailable: () => false, hasQueue: () => false },
 }));
 
-import { beginAudioLoad, endAudioLoad, playerControls, resumeNextLoadAt, setNativeOwnsPlaybackState, usePlayerStore } from '../store/playerStore';
+import { beginAudioLoad, endAudioLoad, isAudioLoadInFlight, playerControls, resumeNextLoadAt, setNativeOwnsPlaybackState, usePlayerStore } from '../store/playerStore';
 import type { Song } from '../types/song';
-import { loadForNowPlaying } from './nowPlayingLoad';
+import { loadForNowPlaying, playUnloadedSong } from './nowPlayingLoad';
 
 const song = (id: string): Song => ({ id, title: id, artist: 'a', audioUri: `file:///${id}.mp3`, lyrics: [] }) as unknown as Song;
 const a = song('a');
@@ -35,6 +35,13 @@ const open = (songId: string, over: Partial<Parameters<typeof loadForNowPlaying>
     fetchSong: fetchNothing,
     ...over,
   });
+
+it('honours a pause made while the audio is loading', async () => {
+  const loading = open('a', { loadedAudioId: null });
+  usePlayerStore.getState().requestPlayback(false);
+  await loading;
+  expect(commands).not.toContain('play');
+});
 
 beforeEach(() => {
   commands = [];
@@ -218,10 +225,58 @@ describe('when Now Playing really loads the song', () => {
     expect(beginAudioLoad('a')).toBe(true);
   });
 
+  it.each([false, 'superseded'])('never plays the old item after a replacement returns %s', async result => {
+    usePlayerStore.setState({ loadedAudioId: null });
+    await open('a', { player: { replace: async () => result } });
+    expect(usePlayerStore.getState().loadedAudioId).toBeNull();
+    expect(commands).toEqual([]);
+    expect(usePlayerStore.getState().playbackError).toBe(result === false ? 'error' : null);
+  });
+
   it('releases the load guard when the load fails', async () => {
     usePlayerStore.setState({ loadedAudioId: null });
     player.replace.mockRejectedValueOnce(new Error('no service'));
     await expect(open('a')).rejects.toThrow('no service');
     expect(beginAudioLoad('a')).toBe(true);
+  });
+});
+
+describe('a play tap on a song the player never loaded', () => {
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  it('after a failed load, loads the song again instead of starting the old audio, then plays it', async () => {
+    usePlayerStore.setState({ currentSong: b, currentSongId: 'b', loadedAudioId: null, playbackError: 'error' });
+    expect(playUnloadedSong(player)).toBe(true);
+    await flush();
+    expect(replaced).toEqual(['b']);
+    expect(usePlayerStore.getState().loadedAudioId).toBe('b');
+    expect(commands).toEqual(['play']);
+  });
+
+  it('a second failure shows the error again and starts nothing', async () => {
+    usePlayerStore.setState({ currentSong: b, currentSongId: 'b', loadedAudioId: null });
+    expect(playUnloadedSong({ replace: async () => false })).toBe(true);
+    await flush();
+    expect(commands).toEqual([]);
+    expect(usePlayerStore.getState().playbackError).toBe('error');
+    expect(isAudioLoadInFlight('b')).toBe(false);
+  });
+
+  it('a song with no audio address reports it rather than playing what the player holds', async () => {
+    const silent = { ...b, audioUri: undefined } as unknown as Song;
+    usePlayerStore.setState({ currentSong: silent, currentSongId: 'b', loadedAudioId: null });
+    expect(playUnloadedSong(player)).toBe(true);
+    await flush();
+    expect(replaced).toEqual([]);
+    expect(commands).toEqual([]);
+    expect(usePlayerStore.getState().playbackError).toBe('error');
+  });
+
+  it('leaves a loaded song, and one whose load is under way, to the player', () => {
+    expect(playUnloadedSong(player)).toBe(false);
+    usePlayerStore.setState({ currentSong: b, currentSongId: 'b', loadedAudioId: null });
+    beginAudioLoad('b');
+    expect(playUnloadedSong(player)).toBe(false);
+    expect(replaced).toEqual([]);
   });
 });
