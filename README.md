@@ -38,7 +38,7 @@ screenshots from the latest emulator walk-through of the Android app.
 
 - A live catalog with search, artists, albums and moods, plus voice search on Android.
 - Native Android playback (Kotlin and Media3), with a mini player you can swipe and scrub.
-- Downloads and offline playlists, so music keeps playing without a connection.
+- Downloads and offline playlists on Android, so music keeps playing without a connection.
 - Luvs: a swipeable feed of songs for finding something new.
 
 **Your library**
@@ -89,8 +89,9 @@ Browser (Next.js, React 19)            Android (React Native, Kotlin Media3)
                    `-- Convex                        sign-in, library, Connect, LuvLink, Blends
 ```
 
-- **Every provider call is server-side.** These providers expect a mobile client, which has no
-  origin and no CORS preflight. A browser has both, so the API makes the calls.
+- **On the web, every provider call is server-side.** These providers expect a mobile client, which
+  has no origin and no CORS preflight. A browser has both, so the API makes the calls. The Android
+  app's Luvs feed also searches YouTube Music directly.
 - **Seeking depends on byte ranges.** `GET /api/stream/:id` forwards `Range` and keeps the
   upstream `206 Partial Content`. Collapse it to a `200` and audio still plays, but seeking silently
   does nothing. A test pins it.
@@ -105,7 +106,7 @@ More: [architecture](docs/architecture.md) · [API contract](docs/api-contract.m
 
 ## Run it locally
 
-Node 20 or newer.
+Node 20 or newer. The Android app's checks need Node 22.
 
 ```bash
 git clone https://github.com/peterish8/allegra && cd allegra
@@ -124,12 +125,13 @@ Keyboard on the web: `Space` play or pause, `←` `→` seek 5 seconds, `Ctrl K`
 
 ### The Android app
 
-`apps/mobile` has its own lockfile and installs separately.
+`apps/mobile` has its own lockfile and installs separately. A native build needs JDK 17 and the
+Android SDK.
 
 ```bash
 npm ci --prefix apps/mobile
-npm run dev:mobile                                  # Metro for a dev build on a phone or emulator
-cd apps/mobile/android && ./gradlew assembleDebug   # first native build: JDK 17 and the Android SDK
+npm run android --prefix apps/mobile    # build, install and open it on a phone or emulator
+npm run dev:mobile                      # later: Metro alone for the installed dev build
 ```
 
 ### Allegra for Windows
@@ -147,9 +149,10 @@ npm run typecheck && npm run lint && npm test   # web, API, shared packages and 
 npm run mobile:check                            # the Android app: lint, typecheck, tests
 ```
 
-Pull requests run these checks for the apps they touch, plus CodeQL. After a merge to `main`,
-GitHub Actions builds the APK and the Windows app, walks through the Android app on an emulator and
-publishes the releases. [Workflows](docs/workflows.md) explains what each gate proves.
+Pull requests run these checks for the apps they touch, plus CodeQL. On `main`, the APK build,
+the emulator walk-through and the Windows build run when a change touches their app, and publish
+the matching releases. [Workflows](docs/workflows.md) explains each trigger and what each gate
+proves.
 
 ## Docs
 
