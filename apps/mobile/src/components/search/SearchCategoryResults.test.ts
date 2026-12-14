@@ -76,6 +76,10 @@ test('Failed album search offers retry and successful empty search has a differe
   expect(empty).toContain('No albums match this search.');
   expect(empty).not.toContain('Retry results');
 });
+test('a query too short to search online shows nothing, not a spinner that never stops', () => {
+  mockHybrid.mockReturnValue({ snapshot: null, loadMore: jest.fn(), retry: jest.fn(), active: false });
+  expect(OnlineResults({ query: 'l', tab: 'artists', enabled: true, empty: 'None' })).toBeNull();
+});
 
 test('Each category asks YouTube Music for its own kind, and none when searching only this phone', () => {
   mockAlbums.mockReturnValue(new Promise(() => undefined));
@@ -97,18 +101,22 @@ const snapshot = (over: Record<string, unknown>) => ({
 const album = (id: string, title: string) => ({ key: `ytmusic:album:${id}`, kind: 'album', provider: 'ytmusic', title, artists: [], browseId: id, rank: 0 });
 test('YouTube Music results show a page at a time, with Load more while there are more', () => {
   const loadMore = jest.fn();
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ items: [album('a', 'Leo'), album('b', 'Leo (Telugu)')], continuation: 'NEXT' }), loadMore, retry: jest.fn() });
+  mockHybrid.mockReturnValue({ snapshot: snapshot({ items: [album('a', 'Leo'), album('b', 'Leo (Telugu)')], continuation: 'NEXT' }), loadMore, retry: jest.fn(), active: true });
   const shown = labels(OnlineResults({ query: 'leo', tab: 'albums', title: 'More albums', enabled: true, empty: 'None' }));
   expect(shown).toEqual(expect.arrayContaining(['More albums', 'Leo', 'Leo (Telugu)', 'Load more']));
   expect(mockHybrid).toHaveBeenCalledWith('leo', 'albums', true, 'category-albums');
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ items: [album('a', 'Leo')] }), loadMore, retry: jest.fn() });
+  mockHybrid.mockReturnValue({ snapshot: snapshot({ items: [album('a', 'Leo')] }), loadMore, retry: jest.fn(), active: true });
   expect(labels(OnlineResults({ query: 'leo', tab: 'albums', enabled: true, empty: 'None' }))).not.toContain('Load more');
 });
 test('YouTube Music results offer a retry when they fail and say so when nothing matches', () => {
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ status: 'failed' }), loadMore: jest.fn(), retry: jest.fn() });
+  mockHybrid.mockReturnValue({ snapshot: snapshot({ status: 'failed' }), loadMore: jest.fn(), retry: jest.fn(), active: true });
   expect(labels(OnlineResults({ query: 'leo', tab: 'playlists', enabled: true, empty: 'No playlists match this search.' }))).toContain('Retry results');
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ status: 'done' }), loadMore: jest.fn(), retry: jest.fn() });
+  mockHybrid.mockReturnValue({ snapshot: snapshot({ status: 'done' }), loadMore: jest.fn(), retry: jest.fn(), active: true });
   const empty = labels(OnlineResults({ query: 'leo', tab: 'playlists', enabled: true, empty: 'No playlists match this search.' }));
   expect(empty).toContain('No playlists match this search.');
   expect(empty).not.toContain('Retry results');
+});
+test('a query too short to search online shows nothing, not a spinner that never stops', () => {
+  mockHybrid.mockReturnValue({ snapshot: null, loadMore: jest.fn(), retry: jest.fn(), active: false });
+  expect(OnlineResults({ query: 'l', tab: 'artists', enabled: true, empty: 'None' })).toBeNull();
 });
