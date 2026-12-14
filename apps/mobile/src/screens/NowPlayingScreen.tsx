@@ -327,7 +327,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
     return {
       borderBottomLeftRadius: shape.bottomRadius,
       borderBottomRightRadius: shape.bottomRadius,
-      transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * restLift }, { scaleX: shape.scaleX }],
+      transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * restLift }, { scaleX: shape.scaleX }] as const,
     };
   });
   // Echo Music's sheet: one full-width sheet that slides with the finger from

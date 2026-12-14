@@ -282,7 +282,7 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
     return {
       borderBottomLeftRadius: shape.bottomRadius,
       borderBottomRightRadius: shape.bottomRadius,
-      transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * restLift }, { scaleX: shape.scaleX }],
+      transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * restLift }, { scaleX: shape.scaleX }] as const,
     };
   });
   const sheetStyle = useAnimatedStyle(() => {

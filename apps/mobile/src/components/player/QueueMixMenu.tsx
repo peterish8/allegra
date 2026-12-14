@@ -21,7 +21,17 @@ export const QueueMixMenu: React.FC<QueueMixMenuProps> = ({ open, top, onPick, o
   if (!open) return null;
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Tactile style={[StyleSheet.absoluteFill, styles.shade]} pressScale={1} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close menu" />
+      {/* The touch target itself must fill the panel too (wrapperStyle), not only the shade drawn inside it. */}
+      <Tactile
+        wrapperStyle={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, styles.shade]}
+        pressScale={1}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close menu"
+      >
+        {null}
+      </Tactile>
       <View style={[styles.card, { top }]} accessibilityViewIsModal>
         <SheetOption icon="heart-outline" label="Familiar" hint="Only songs you've heard" onPress={() => onPick('familiar')} />
         <SheetOption icon="compass-outline" label="Discover" hint="Only songs you haven't heard" onPress={() => onPick('discover')} />

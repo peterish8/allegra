@@ -33,6 +33,8 @@
     },
     {
       "version": "1.73.2",
+      "sourceCommit": "802965b389cb430d73abe9cb1667e158b806162a",
+      "rollbackAsset": "LuvLyrics-rollback-1.73.2.apk",
       "description": "Keep your place when you come back to your music",
       "changelog": [
         {
