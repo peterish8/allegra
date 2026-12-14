@@ -10,6 +10,7 @@ import {
   ArtistPage, CollectionPage, HomePage, PlayEndpoint, YTPageItem, ArtistReleasesPage, BrowseRef, parseArtistReleases,
   leadArtist, parseArtistPage, parseArtistSearch, parseCollectionPage, parseHomePage,
 } from './browse';
+import { parseSearchPage, parseSuggestions, YTSearchPage, YTSuggestions } from './searchPage';
 
 const API = 'https://music.youtube.com/youtubei/v1/';
 const CLIENT_NAME = 'WEB_REMIX';
@@ -21,17 +22,31 @@ const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20
 export const FILTER_SONG = 'EgWKAQIIAWoKEAkQBRAKEAMQBA==';
 /** Artists-only search filter (YouTube.SearchFilter.FILTER_ARTIST). */
 export const FILTER_ARTIST = 'EgWKAQIgAWoKEAkQBRAKEAMQBA==';
+/** Albums-only search filter (YouTube.SearchFilter.FILTER_ALBUM). */
+export const FILTER_ALBUM = 'EgWKAQIYAWoMEA4QChADEAQQCRAF';
+/** Community-playlists search filter (YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST). */
+export const FILTER_PLAYLIST = 'Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo=';
+
+/** The search filter for each search tab. */
+export const SEARCH_FILTERS = {
+  songs: FILTER_SONG,
+  artists: FILTER_ARTIST,
+  albums: FILTER_ALBUM,
+  playlists: FILTER_PLAYLIST,
+} as const;
+export type SearchFilterTab = keyof typeof SEARCH_FILTERS;
 
 export interface Locale { hl: string; gl: string }
 let locale: Locale = { hl: 'en', gl: 'IN' };
 export const setYTMusicLocale = (next: Locale): void => { locale = next; };
 
-const call = <T>(endpoint: string, body: Record<string, unknown>): Promise<T | null> =>
+const call = <T>(endpoint: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T | null> =>
   postJson<T>(
     `${API}${endpoint}${endpoint.includes('?') ? '&' : '?'}prettyPrint=false`,
     { context: { client: { clientName: CLIENT_NAME, clientVersion: CLIENT_VERSION, hl: locale.hl, gl: locale.gl } }, ...body },
     {
       timeoutMs: 10_000,
+      ...(signal ? { signal } : {}),
       headers: {
         'User-Agent': USER_AGENT,
         'Accept-Language': `${locale.hl},${locale.gl};q=0.9,en;q=0.8`,
@@ -70,6 +85,32 @@ const postContinuation = (token: string): Promise<unknown> =>
   call<unknown>(`browse?ctoken=${encodeURIComponent(token)}&continuation=${encodeURIComponent(token)}&type=next`, {});
 
 export const YTMusicClient = {
+  /**
+   * One page of a filtered search, or its next page by token. Not cached here: the search engine keeps its own
+   * cache with stale-while-revalidate. Null when the request failed.
+   */
+  async searchPage(
+    query: string,
+    tab: SearchFilterTab,
+    options: { continuation?: string; signal?: AbortSignal } = {},
+  ): Promise<YTSearchPage | null> {
+    const q = query.trim();
+    if (!q) return { items: [] };
+    const token = options.continuation;
+    const json = token
+      ? await call<unknown>(`search?ctoken=${encodeURIComponent(token)}&continuation=${encodeURIComponent(token)}&type=next`, {}, options.signal)
+      : await call<unknown>('search', { query: q, params: SEARCH_FILTERS[tab] }, options.signal);
+    return json ? parseSearchPage(json) : null;
+  },
+
+  /** What people type after this prefix, with the artists and songs offered beside it. */
+  async suggestions(input: string, signal?: AbortSignal): Promise<YTSuggestions | null> {
+    const q = input.trim();
+    if (!q) return { queries: [], items: [] };
+    const json = await call<unknown>('music/get_search_suggestions', { input: q }, signal);
+    return json ? parseSuggestions(json) : null;
+  },
+
   searchSongs(query: string): Promise<YTSong[]> {
     const q = query.trim();
     if (!q) return Promise.resolve([]);
