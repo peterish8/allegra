@@ -46,19 +46,45 @@ describe('mini player surface is opaque', () => {
   });
 });
 
-describe('mini player scrubber sits on the top edge', () => {
+// 1.74.0 (owner's Spotify reference, with real seeking): the line runs along the floating card's bottom edge and the
+// touch band under the cover reaches down into the gap above the tabs, never over the cover, title, buttons or tabs.
+describe('mini player seek line sits on the card’s bottom edge', () => {
   const scrubber = code(read('MiniScrubber.tsx'));
+  const pill = code(read('PillPlayer.tsx'));
 
-  it('has no gap above or beside the line, and thickens downward', () => {
-    expect(scrubber).toMatch(/band: \{ justifyContent: 'flex-start', paddingHorizontal: 0, paddingTop: 0 \}/);
-    expect(scrubber).toMatch(/transformOrigin: 'top'/);
-    expect(scrubber).not.toMatch(/paddingTop: Space/);
+  it('draws a thin line on the bottom edge inside the rounded corners, thickening upward', () => {
+    expect(scrubber).toMatch(/track: \{ position: 'absolute', bottom: 0, height: SCRUB_LINE, overflow: 'hidden'/);
+    expect(scrubber).toMatch(/transformOrigin: 'bottom'/);
+    expect(pill).toMatch(/seekLine: \{ left: MINI_CONTENT_PADDING, right: MINI_CONTENT_PADDING \}/);
+    expect(pill).toMatch(/<MiniScrubLine scrub=\{scrub\} style=\{styles\.seekLine\} \/>\s*<\/View>/);
   });
 
-  it('can be grabbed a little above the edge', () => {
-    expect(scrubber).toMatch(/const SCRUB_HIT_SLOP = \{ top: 10 \} as const;/);
-    expect(scrubber).toMatch(/Gesture\.Pan\(\)\.enabled\(enabled\)\.hitSlop\(SCRUB_HIT_SLOP\)/);
-    expect(scrubber).toMatch(/Gesture\.Tap\(\)\.enabled\(enabled\)\.hitSlop\(SCRUB_HIT_SLOP\)/);
+  it('takes touches in its own band, aligned with the line, outside the row and above the tabs', () => {
+    expect(pill).toMatch(/band: \{ position: 'absolute', bottom: 0, left: MINI_SHELL_SIDE_INSET \+ MINI_CONTENT_PADDING, right: MINI_SHELL_SIDE_INSET \+ MINI_CONTENT_PADDING \}/);
+    expect(pill).toMatch(/style=\{\[styles\.band, \{ height: SEEK_BAND_HEIGHT \+ MINI_NAV_GAP \}\]\}/);
+    // The shell itself lets touches through; only the card and the band take them.
+    expect(pill).toMatch(/: 'box-none'\} style=\{\[styles\.shell/);
+  });
+
+  it('follows the finger on the UI thread and seeks once, on release or tap', () => {
+    expect(scrubber).toMatch(/Gesture\.Exclusive\(pan, tap\)/);
+    expect(scrubber).toMatch(/\.onUpdate\(e => \{ if \(gestureOwnsSong\(startGeneration\.value, generation\.value\)\) held\.value = scrubFraction\(e\.x, width\.value\); \}\)/);
+    expect(scrubber).toMatch(/\.onEnd\(e => \{ runOnJS\(finish\)\(scrubFraction\(e\.x, width\.value\), startGeneration\.value\); \}\)/);
+    // No seek command on every frame.
+    expect(scrubber).not.toMatch(/onUpdate\([^)]*runOnJS/);
+    expect(scrubber).not.toMatch(/useState/);
+  });
+
+  it('holds the released target until the player catches up and forgets it on a new song', () => {
+    expect(scrubber).toMatch(/seekSettled\(pending\.value, positionSV\.value, durationSV\.value\)/);
+    expect(scrubber).toMatch(/shownFraction\(held\.value, pending\.value, positionSV\.value, durationSV\.value, pendingAge\.value >= 1\)/);
+    expect(scrubber).toMatch(/generation\.value \+= 1;\s*held\.value = -1;\s*pending\.value = -1;/);
+    expect(scrubber).toMatch(/if \(!seeked\) pending\.value = -1;/);
+  });
+
+  it('only scrubs a local song of known length and reports seeks it did not make', () => {
+    expect(pill).toMatch(/const enabled = canScrub\(duration, loading, !!onSeek\);/);
+    expect(pill).toMatch(/if \(target === null\) return false;/);
   });
 });
 
@@ -80,17 +106,34 @@ describe('mini player and navigation controls', () => {
     expect(pill).toMatch(/const which = miniSwipe\(/);
   });
 
-  // The mini player sits in from the screen edge, with a soft rim above the black navigation bar.
-  // Owner, 2026-11-15: the mini player fills the width and takes the player sheet's outline (navigation/miniShell), so
-  // closing the player ends on one shape; the play control keeps its place (miniShell.test).
-  it('gives the mini player the sheet’s full-width outline and keeps the play control inset', () => {
+  // 1.74.0 (owner's Spotify reference): a floating card in from both edges with all corners rounded, a small gap above
+  // the navigation, and no device or connect icon: the cover, the title over the artist, the saved mark, then play.
+  it('floats the card above the navigation with the cover, the song, the saved mark and play, and no device icon', () => {
     const pill = code(read('PillPlayer.tsx'));
-    expect(pill).toMatch(/shell: \{ position: 'absolute', \.\.\.miniShellOutline, zIndex: 15, overflow: 'hidden', borderTopWidth: StyleSheet\.hairlineWidth, borderColor: ShellFrost\.miniRim \}/);
-    expect(pill).toMatch(/paddingRight: MINI_ROW_PADDING_RIGHT \+ MINI_CONTENT_SIDE_INSET/);
-    expect(pill).toMatch(/playButtonOffset: \{ marginRight: MINI_PLAY_OFFSET \}/);
-    const scrubber = code(read('MiniScrubber.tsx'));
-    expect(scrubber).toMatch(/height: SCRUB_LINE, overflow: 'hidden', backgroundColor: Glass\.selected/);
-    expect(scrubber).not.toMatch(/Surface\.control/);
+    expect(pill).toMatch(/card: \{ position: 'absolute', top: 0, \.\.\.miniShellOutline, overflow: 'hidden' \}/);
+    expect(pill).toMatch(/style=\{\[styles\.shell, \{ bottom, height: cardHeight \+ MINI_NAV_GAP \}, createDim\]\}/);
+    expect(pill).not.toMatch(/speaker|cast|devices|connect-device|tv-outline/i);
+    const cover = pill.indexOf('<Artwork uri={displayed.coverImageUri}');
+    const title = pill.indexOf('<Marquee text={displayed.title}');
+    const saved = pill.indexOf('<MorphIcon on={!!saved}');
+    const play = pill.indexOf('<PlaybackButton size={48}');
+    expect(cover).toBeGreaterThan(0);
+    expect(title).toBeGreaterThan(cover);
+    expect(saved).toBeGreaterThan(title);
+    expect(play).toBeGreaterThan(saved);
+    // Title and artist stay single-line and never run under the buttons.
+    expect(pill).toMatch(/copy: \{ flex: 1, minWidth: 0 \}/);
+    expect(pill).toMatch(/<Text variant="secondary" tone="secondary" numberOfLines=\{1\}>/);
+  });
+
+  it('clips the glow or the solid colour to the card without changing the glow', () => {
+    const background = code(read('MiniPlayerBackground.tsx'));
+    expect(background).toMatch(/<MiniPlayerGlow uri=\{uri\} active=\{active\} \/>/);
+    const solid = code(read('MiniPlayerSolid.tsx'));
+    expect(solid).toMatch(/interpolateColor\(mix\.value, \[0, 1\], \[from\.value, to\.value\]\)/);
+    expect(solid).toMatch(/Motion\.duration\.tint/);
+    expect(solid).toMatch(/useReducedMotion/);
+    expect(solid).not.toMatch(/GlowBackground|BlurView|blurRadius|opacity: 0\./);
   });
 
   // 1.74.0 (owner: "add to playlist and play/pause not aligned"): Android draws an icon-font glyph inside its text line's

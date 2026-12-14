@@ -1,7 +1,10 @@
 import { seekTargetForGesture } from '../playback/seekTarget';
 import { NativePlaybackControl as PlaybackButton } from './NativePlaybackControl';
 /**
- * V6 mini player: a thin progress line on a separate seek band, a square cover and stable transport.
+ * V6 mini player. 1.74.0 (owner's Spotify reference): a floating card in from both edges, resting a small gap above
+ * the navigation, with the cover, the title over the artist, the saved mark and play, and a thin seek line along its
+ * bottom edge that can be tapped or dragged (MiniScrubber). Its background is the mini-player appearance setting
+ * (MiniPlayerBackground: the existing animated glow, or one solid cover colour).
  * Sideways on the cover and title skips (left: next, right: previous) through the owner's onNext/onPrevious, so
  * local playback, Connect and LuvLink keep deciding what a skip means. Up opens the player; a tap opens it too.
  */
@@ -14,8 +17,8 @@ import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { usePlaybackStatus } from '../hooks/usePlaybackStatus';
 import { playerDrag, playerSheetProgress, createSheetProgress } from '../navigation/sheetProgress';
 import { miniContentOpacity, miniRideY } from '../navigation/playerTransition';
-import { MINI_COVER_SIZE, SEEK_BAND_HEIGHT, miniRowHeight, shellNavHeight } from '../navigation/v6Shell';
-import { MINI_CONTENT_SIDE_INSET, MINI_PLAY_OFFSET, MINI_ROW_PADDING_RIGHT, miniShellOutline } from '../navigation/miniShell';
+import { MINI_COVER_SIZE, MINI_NAV_GAP, SEEK_BAND_HEIGHT, miniCardHeight, miniRowHeight, miniSheetRestY, shellNavHeight } from '../navigation/v6Shell';
+import { MINI_CONTENT_PADDING, MINI_SHELL_SIDE_INSET, miniShellOutline } from '../navigation/miniShell';
 import { miniPlayerLabel } from '../playback/miniPlayerLabel';
 import { miniSwipe, swipeFollow } from '../playback/miniSwipe';
 import { durationSV, positionSV } from '../playback/positionBus';
@@ -24,12 +27,11 @@ import { usePositionStore } from '../store/positionStore';
 import { Control, Motion, Radius, Signal, Space, Surface, MorphIcon, centredGlyph, Tactile, Text, Typography } from '../ui';
 import Marquee from './allegra/Marquee';
 import Artwork from './allegra/Artwork';
-import { MiniPlayerGlow } from './MiniPlayerGlow';
-import { MiniScrubber } from './MiniScrubber';
+import { MiniPlayerBackground } from './MiniPlayerBackground';
+import { MiniScrubBand, MiniScrubLine, useMiniScrub } from './MiniScrubber';
 import { NativeSwipeSkip, useNativeSwipeSkip } from './NativeSwipeSkip';
 import { useShellMenuStore } from '../store/shellMenuStore';
-import { scrubSeconds, spokenPosition } from '../playback/miniScrub';
-import { ShellFrost } from '../constants/allegraTheme';
+import { canScrub, scrubSeconds, spokenPosition } from '../playback/miniScrub';
 
 interface Props {
   title: string; artist?: string; coverImageUri?: string; playing: boolean; bottom: number; sheetUp?: boolean;
@@ -76,27 +78,30 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
   // A drag up from here opens the sheet at once and the sheet follows the finger both ways (owner, 1.69.0: always,
   // not behind a setting). Only an owner with no tracking open falls back to opening on release.
   const tracksFinger = !!onOpenTracking;
-  const restY = Math.max(height, Dimensions.get('screen').height) - bottom - SEEK_BAND_HEIGHT - miniRowHeight(fontScale);
+  const restY = miniSheetRestY(Math.max(height, Dimensions.get('screen').height), height, insets.bottom, fontScale);
   // The pill stays drawn while the finger is down, even once the sheet is up: its drag is what moves the sheet.
   const [fingerDown, setFingerDown] = useState(false);
   useAnimatedReaction(() => playerDrag.tracking.value, (now, before) => { if (now !== before) runOnJS(setFingerDown)(now); });
   const beginTracking = () => { onOpenTracking?.(); };
   const openPlayer = () => onOpen();
-  const enabled = !!onSeek && Number.isFinite(duration) && duration > 0 && !loading;
+  const enabled = canScrub(duration, loading, !!onSeek);
   useEffect(() => { seekGeneration.current++; gestureSong.current = songId; }, [songId, loading]);
-  const commit = async (seconds: number, startedOn = track.current) => {
-    if (!enabled || !track.current || !onSeek) return;
+  /** Seeks the song; false when nothing was sent (another song, loading, no length) or the player refused. */
+  const commit = async (seconds: number, startedOn = track.current): Promise<boolean> => {
+    if (!enabled || !track.current || !onSeek) return false;
     const target = seekTargetForGesture(startedOn, track.current, seconds, duration, loading);
-    if (target === null) return;
+    if (target === null) return false;
     ++seekGeneration.current;
-    try { await onSeek(target); }
-    catch { AccessibilityInfo.announceForAccessibility('Could not seek. Position restored.'); }
+    try { await onSeek(target); return true; }
+    catch { AccessibilityInfo.announceForAccessibility('Could not seek. Position restored.'); return false; }
   };
-  // The scrub started on this song; a skip mid-drag must not seek the next one (seekTargetForGesture refuses it).
-  const commitFraction = async (fraction: number) => {
+  // The scrub started on this song; a skip mid-drag must not seek the next one (seekTargetForGesture refuses it, and
+  // the line's own song generation stops it before that).
+  const commitFraction = async (fraction: number): Promise<boolean> => {
     const seconds = scrubSeconds(fraction, duration);
-    if (seconds !== null) await commit(seconds, gestureSong.current);
+    return seconds === null ? false : commit(seconds, gestureSong.current);
   };
+  const scrub = useMiniScrub({ positionSV, durationSV, enabled, onCommit: commitFraction, songKey: `${songId ?? ''}|${title}`, active: scrubbing });
   const rowDim = useAnimatedStyle(() => ({ opacity: 1 - (1 - Control.disabledOpacity) * scrubbing.value }));
 
   // ── Sideways skip on the cover and title ───────────────────────────────
@@ -223,20 +228,14 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
 
   if (keyboard) return null;
   const rowHeight = miniRowHeight(fontScale);
+  const cardHeight = miniCardHeight(fontScale);
   // The Create sheet is up: the pill is part of the dimmed page under it, and a tap on it reaches the page's scrim
   // (which closes the sheet) instead of opening the player.
-  return <Animated.View accessibilityElementsHidden={createOpen || sheetUp} importantForAccessibility={createOpen || sheetUp ? 'no-hide-descendants' : 'auto'} pointerEvents={createOpen || (sheetUp && !fingerDown) ? 'none' : 'auto'} style={[styles.shell, { bottom }, createDim]}>
-    {/* 1.41.0: the mini player has its own soft, frosted cover glow; the navigation keeps the shell material. */}
-    <MiniPlayerGlow uri={coverImageUri} active={!sheetUp && !createOpen} />
-    <MiniScrubber positionSV={positionSV} durationSV={durationSV} enabled={enabled} active={scrubbing} height={SEEK_BAND_HEIGHT}
-      onCommit={commitFraction}
-      accessibility={{
-        accessible: true, accessibilityRole: 'adjustable', accessibilityLabel: 'Song position',
-        accessibilityState: { disabled: !enabled },
-        accessibilityValue: { min: 0, max: duration || 1, now: position, text: `${time(position)} of ${time(duration)}` },
-        accessibilityActions: [{ name: 'increment', label: 'Forward ten seconds' }, { name: 'decrement', label: 'Back ten seconds' }],
-        onAccessibilityAction: e => { if (enabled) commit(usePositionStore.getState().position + (e.nativeEvent.actionName === 'increment' ? 10 : -10)); },
-      }} />
+  return <Animated.View accessibilityElementsHidden={createOpen || sheetUp} importantForAccessibility={createOpen || sheetUp ? 'no-hide-descendants' : 'auto'} pointerEvents={createOpen || (sheetUp && !fingerDown) ? 'none' : 'box-none'} style={[styles.shell, { bottom, height: cardHeight + MINI_NAV_GAP }, createDim]}>
+    {/* Back to front: the card and its background (glow or solid), the row, the seek line on the card's bottom edge;
+        then the seek band, which reaches below the card into the gap above the navigation. */}
+    <View style={[styles.card, { height: cardHeight }]}>
+    <MiniPlayerBackground uri={coverImageUri} active={!sheetUp && !createOpen} />
     <Animated.View style={[styles.row, { height: rowHeight }, rowDim]}>
       <GestureDetector gesture={infoGesture}><View style={styles.main} onLayout={e => setInfoWidth(e.nativeEvent.layout.width)}>
         {/* Owner, 2026-11-13: no ••• on the mini player; a long press opens the song's actions instead. */}
@@ -250,7 +249,7 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
             {/* 1.43.0 (owner's Spotify screenshot): the title in bold, scrolling slowly when it doesn't fit, with the
                 artist on its own line under it. */}
             <View style={styles.copy}>
-              <Marquee text={displayed.title} style={styles.line} active={!sheetUp} />
+              <Marquee text={displayed.title} style={styles.title} active={!sheetUp} />
               <Text variant="secondary" tone="secondary" numberOfLines={1}>
                 {status === 'error' ? 'Couldn’t play' : displayed.artist || ' '}
               </Text>
@@ -259,11 +258,9 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
         </Tactile>
         </NativeSwipeSkip>
       </View></GestureDetector>
-      {/* Song options, the saved mark, then play. Next is the sideways swipe (and TalkBack's
-          "Next song" action above). */}
-      {/* 1.44.0 (owner: "place neatly like Spotify"): three glyphs of one size on an even rhythm, centred on the row,
-          close to the right edge. Each slot is 44 wide and answers a 48dp touch. */}
-      <View style={styles.actions}>
+      {/* The saved mark, then play, centred on the cover. Next is the sideways swipe (and TalkBack's
+          "Next song" action above). Each slot is 48 wide and answers a 48dp touch. */}
+      <View style={[styles.actions, { height: rowHeight }]}>
         {/* Spotify's saved mark: a filled tick in a circle once saved, an outlined plus before. */}
         {onSave ? (
           <Tactile onPress={onSave} haptic="select" pressScale={0.9} hitSlop={ACTION_SLOP} accessibilityRole="button"
@@ -271,29 +268,42 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
             <MorphIcon on={!!saved} onIcon="checkmark-circle" offIcon="add-circle-outline" size={ACTION_GLYPH} color={Signal.ink} iconStyle={centredGlyph(ACTION_GLYPH)} />
           </Tactile>
         ) : null}
-        <View style={styles.playButtonOffset}>
-          <PlaybackButton size={48} plain remote={remote} status={status} onPress={() => { if (!remote && status === 'error') (onRetry ?? onTogglePlay)(); else onTogglePlay(); }} />
-        </View>
+        <PlaybackButton size={48} plain remote={remote} status={status} onPress={() => { if (!remote && status === 'error') (onRetry ?? onTogglePlay)(); else onTogglePlay(); }} />
       </View>
     </Animated.View>
+    <MiniScrubLine scrub={scrub} style={styles.seekLine} />
+    </View>
+    <MiniScrubBand scrub={scrub} style={[styles.band, { height: SEEK_BAND_HEIGHT + MINI_NAV_GAP }]}
+      accessibility={{
+        accessible: true, accessibilityRole: 'adjustable', accessibilityLabel: 'Song position',
+        accessibilityState: { disabled: !enabled },
+        accessibilityValue: { min: 0, max: duration || 1, now: position, text: `${time(position)} of ${time(duration)}` },
+        accessibilityActions: [{ name: 'increment', label: 'Forward ten seconds' }, { name: 'decrement', label: 'Back ten seconds' }],
+        onAccessibilityAction: e => { if (enabled) commit(usePositionStore.getState().position + (e.nativeEvent.actionName === 'increment' ? 10 : -10)); },
+      }} />
   </Animated.View>;
 }
-/** The right-hand controls: one glyph size, 44-wide slots (Spotify's rhythm), each answering a 48dp touch. */
+/** The right-hand controls: one glyph size, 48-wide slots, each answering a 48dp touch. */
 const ACTION_GLYPH = 26;
 const ACTION_SLOT = 48;
 const ACTION_SLOP = { left: 0, right: 0, top: 0, bottom: 0 } as const;
 const styles = StyleSheet.create({
-  // MiniPlayerGlow is the surface. Full width with the player sheet's own top corners (navigation/miniShell): the
-  // sheet closes onto exactly this outline, so the close ends on one shape. The rim marks the top edge.
-  shell: { position: 'absolute', ...miniShellOutline, zIndex: 15, overflow: 'hidden', borderTopWidth: StyleSheet.hairlineWidth, borderColor: ShellFrost.miniRim },
-  // The inset the shell used to have sits inside it, so the cover and play button keep their places.
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: Space.xs + MINI_CONTENT_SIDE_INSET, paddingRight: MINI_ROW_PADDING_RIGHT + MINI_CONTENT_SIDE_INSET },
-  actions: { flexDirection: 'row', alignItems: 'center' },
-  playButtonOffset: { marginRight: MINI_PLAY_OFFSET },
+  // The shell spans the width and holds the card and the gap under it; only the card and the band take touches.
+  shell: { position: 'absolute', left: 0, right: 0, zIndex: 15 },
+  // The floating card (navigation/miniShell): in from both edges, all corners rounded, clipping its background and the
+  // seek line. No border: the background is the surface.
+  card: { position: 'absolute', top: 0, ...miniShellOutline, overflow: 'hidden' },
+  // The row is the card above the seek band; its top padding mirrors the band, so the cover is centred in the card.
+  row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: MINI_CONTENT_PADDING, paddingRight: Space.xxs },
+  actions: { flexDirection: 'row', alignItems: 'center', paddingTop: SEEK_BAND_HEIGHT },
   action: { width: ACTION_SLOT, height: Control.target, alignItems: 'center', justifyContent: 'center' },
-  main: { flex: 1, minWidth: 0 }, info: { justifyContent: 'center' },
-  follow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, paddingLeft: Space.xs },
+  main: { flex: 1, minWidth: 0 }, info: { justifyContent: 'center', paddingTop: SEEK_BAND_HEIGHT },
+  follow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   cover: { width: MINI_COVER_SIZE, height: MINI_COVER_SIZE, borderRadius: Radius.cover, overflow: 'hidden', backgroundColor: Surface.control },
   copy: { flex: 1, minWidth: 0 },
-  line: { ...Typography.row, color: Signal.ink, fontWeight: '600' },
+  title: { ...Typography.row, color: Signal.ink, fontWeight: '600' },
+  // The seek line runs along the card's bottom edge, inset by the card's padding so the corners never cut it.
+  seekLine: { left: MINI_CONTENT_PADDING, right: MINI_CONTENT_PADDING },
+  // The touch band lines up with the line, from the strip under the cover down into the gap above the tabs.
+  band: { position: 'absolute', bottom: 0, left: MINI_SHELL_SIDE_INSET + MINI_CONTENT_PADDING, right: MINI_SHELL_SIDE_INSET + MINI_CONTENT_PADDING },
 });

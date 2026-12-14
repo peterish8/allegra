@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { SortOption, ViewMode } from '../types/song';
 import { createDebouncedStorage } from './debouncedStorage';
+import { DEFAULT_MINI_PLAYER_APPEARANCE, normalizeMiniPlayerAppearance, type MiniPlayerAppearance } from './miniPlayerAppearance';
 
 const settingsStorage = createDebouncedStorage(1000);
 
@@ -214,6 +215,9 @@ interface SettingsState {
   setAppBackground: (v: AppBackground) => void;
   /** Echo's mini player background: 'glow' (Glow animated) or 'tint' (calm cover tone). */
   miniPlayerBackground: MiniPlayerBackground;
+  /** Settings → Player → Mini-player appearance: the existing animated glow (default) or one solid cover colour. */
+  miniPlayerAppearance: MiniPlayerAppearance;
+  setMiniPlayerAppearance: (v: MiniPlayerAppearance) => void;
   /** Echo's "Apple Music inspired" player: full-bleed cover. Off = a floating artwork card. */
   appleMusicInspired: boolean;
   /** Echo's "Hide volume slider" (Apple Music player only). */
@@ -286,6 +290,7 @@ const DEFAULT_SETTINGS = {
   canvasEnabled: true,
   appBackground: 'shader' as AppBackground,
   miniPlayerBackground: 'glow' as MiniPlayerBackground,
+  miniPlayerAppearance: DEFAULT_MINI_PLAYER_APPEARANCE as MiniPlayerAppearance,
   appleMusicInspired: false,
   hidePlayerVolume: true,
   playerBackground: 'blend' as PlayerBackground,
@@ -379,6 +384,7 @@ export const useSettingsStore = create<SettingsState>()(
       setAppBackground: (appBackground) => set({ appBackground }),
       miniPlayerBackground: 'glow',
       setMiniPlayerBackground: (miniPlayerBackground) => set({ miniPlayerBackground }),
+      setMiniPlayerAppearance: (value) => set({ miniPlayerAppearance: normalizeMiniPlayerAppearance(value) }),
       appleMusicInspired: false,
       // As in Echo: turning the Apple Music player on also picks its background.
       setAppleMusicInspired: (appleMusicInspired) => set(s => (appleMusicInspired && isCardPlayerBackground(s.playerBackground) ? { appleMusicInspired, playerBackground: 'blend' } : { appleMusicInspired })),
@@ -412,6 +418,8 @@ export const useSettingsStore = create<SettingsState>()(
           navBarStyle: 'modern-pill',
           appBackground: 'glow',
           miniPlayerBackground: 'tint',
+          // 1.74.0: added with no version bump; a store saved before it reads as Animated Glow.
+          miniPlayerAppearance: normalizeMiniPlayerAppearance(state.miniPlayerAppearance),
           hidePlayerVolume: true,
           // v3: the Small / Medium / Large text size became a size in points.
           lyricsSize: version < 3

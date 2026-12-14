@@ -124,16 +124,16 @@ export const ShellFrost = {
    * texture, and a light scrim so white text always reads. Nothing of the page behind shows through.
    */
   miniBase: '#050505',
-  miniRim: 'rgba(255, 255, 255, 0.08)',
   /**
-   * The bottom navigation is one scrim, not a bar: clear at the top, 90% black at the bottom, so the page's own
-   * artwork and rows fade into it (Spotify's bottom). Six eased stops instead of two, so there is no hard edge and no
-   * banding. It reaches `navScrimReach` above the bar, behind the mini player.
-   * 1.74.0 (owner: "50 percent more black, less transparent"): every stop is 1.5 times its old darkness, capped at
-   * 90% where the bar sits (it was 80%: half as see-through now).
+   * The bottom navigation is one scrim, not a bar: the page runs behind it and a clear-to-black gradient gives the
+   * icons their contrast. 1.74.0 (owner's Spotify reference, "nav background fades into the page"): one gradient over
+   * the whole height, from `navScrimReach` above the bar (behind the floating mini player) to the screen's bottom edge,
+   * on the reference's curve: clear at the top, 15% at a quarter, 55% past half, 85% at four fifths, solid black at the
+   * gesture strip. The page stays faintly visible behind the top of the bar. Replaces 1.74.0's earlier
+   * "50% more black" stops.
    */
-  navScrimColors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.18)', 'rgba(0, 0, 0, 0.54)', 'rgba(0, 0, 0, 0.87)', 'rgba(0, 0, 0, 0.9)', 'rgba(0, 0, 0, 0.9)', 'rgba(0, 0, 0, 0.9)'] as const,
-  navScrimFadeStops: [0, 0.2, 0.4, 0.6, 0.8, 1] as const,
+  navScrimColors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.15)', 'rgba(0, 0, 0, 0.55)', 'rgba(0, 0, 0, 0.85)', 'rgba(0, 0, 0, 1)'] as const,
+  navScrimStops: [0, 0.25, 0.55, 0.8, 1] as const,
   navScrimReach: 96,
   /**
    * Liked songs' header (1.43.0, owner): Spotify's layout, but a smooth forest-green wash instead of its blue, from the
@@ -263,6 +263,7 @@ export const Motion = {
     slow: 400,
     cinematic: 700,
     crossfade: 900, // canvas video <-> artwork swap
+    tint: 300, // a solid surface changing colour with the song (Solid mini player)
     flight: 280, // a cover flying from its row into the transfer crate
     deal: 320, // a finished sleeve dealt out of the crate
     morph: 460, // one surface becoming another (lyrics opening, fullscreen)

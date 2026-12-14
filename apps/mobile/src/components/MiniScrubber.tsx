@@ -1,103 +1,157 @@
 /**
- * The mini player's progress line, scrubbed like Apple Music's (1.41.0): a rounded line that thickens under the
- * finger, follows it on the UI thread with no React render per frame, and shows no thumb and no time readout. The row
- * under it dims while scrubbing (`active`). A tap jumps; a drag seeks on release.
+ * The mini player's seek line (1.74.0, owner's Spotify reference, with real seeking): a thin line along the floating
+ * card's bottom edge, inset by the card's padding so it stays inside the rounded corners. It thickens under the finger
+ * and follows it on the UI thread with no React render per frame; a tap jumps, a drag seeks once, on release.
+ *
+ * Two pieces share one state (`useMiniScrub`): the line, drawn inside the card, and the touch band, which covers the
+ * strip under the cover and reaches down into the gap above the navigation, so it is easy to grab without covering
+ * the cover, the title, the buttons or the tabs.
+ *
+ * The native player stays the source of truth. While the finger is down the line shows the finger; after a release it
+ * holds the target until the player reports a position near it (or SEEK_SETTLE_MAX_MS passes), so a position event
+ * sent before the seek landed cannot pull the line back. A skip bumps the song generation: a drag begun on one song
+ * never seeks the next.
  *
  * Transform and opacity only: the line thickens by scaleY, and the fill is a full-width bar slid in by translateX inside
- * the rounded, clipped track, so its corners never squash.
+ * the clipped track, so its corners never squash.
  */
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
+import Animated, {
+  runOnJS, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue,
+} from 'react-native-reanimated';
 import { Glass, Motion, Radius, Signal } from '../constants/allegraTheme';
-import { scrubFraction, SCRUB_REST_SCALE } from '../playback/miniScrub';
+import {
+  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_MAX_MS, gestureOwnsSong, scrubFraction, seekSettled, shownFraction,
+} from '../playback/miniScrub';
 import * as Haptics from '../utils/haptics';
 
-/** The line's full (scrubbing) thickness; at rest it is SCRUB_REST_SCALE of this. */
-export const SCRUB_LINE = 6;
-/** Extra grab room above the band: the line is flush with the shell's top edge. */
-const SCRUB_HIT_SLOP = { top: 10 } as const;
+export { SCRUB_LINE };
 
-export interface MiniScrubberProps {
+export interface MiniScrubState {
+  /** The line's measured width; the band has the same width and left edge. */
+  width: SharedValue<number>;
+  /** The finger's place along the line, -1 when nothing holds it. */
+  held: SharedValue<number>;
+  /** A released seek target waiting for the player to catch up, -1 when none. */
+  pending: SharedValue<number>;
+  /** 0 → 1 over SEEK_SETTLE_MAX_MS after a release; at 1 the line trusts the player again. */
+  pendingAge: SharedValue<number>;
+  /** Bumped on every song change. */
+  generation: SharedValue<number>;
+  /** The generation a drag began in. */
+  startGeneration: SharedValue<number>;
+  /** 0..1 while scrubbing, for the line's thickness and the row's dim. */
+  active: SharedValue<number>;
+}
+
+export interface MiniScrubOptions {
   positionSV: SharedValue<number>;
   durationSV: SharedValue<number>;
   enabled: boolean;
-  /** Seconds to seek to, once the finger lifts (or on a tap). Resolves when the seek is done. */
-  onCommit: (fraction: number) => Promise<void>;
-  /** 0..1 while scrubbing, for the row under it to dim. */
+  /** Seeks to a fraction of the song. Resolves false when no seek was made (wrong song, loading, no length). */
+  onCommit: (fraction: number) => Promise<boolean>;
+  /** The song showing; a change cancels any drag and any held target. */
+  songKey: string;
   active: SharedValue<number>;
-  height: number;
-  accessibility: React.ComponentProps<typeof View>;
 }
 
-export const MiniScrubber: React.FC<MiniScrubberProps> = ({ positionSV, durationSV, enabled, onCommit, active, height, accessibility }) => {
+export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKey, active }: MiniScrubOptions) => {
   const reduce = useReducedMotion();
   const width = useSharedValue(1);
-  /** The finger's place along the line, -1 when nothing holds it. */
   const held = useSharedValue(-1);
+  const pending = useSharedValue(-1);
+  const pendingAge = useSharedValue(1);
+  const generation = useSharedValue(0);
+  const startGeneration = useSharedValue(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, []);
 
-  const finish = async (fraction: number) => {
-    try { await onCommit(fraction); } finally { held.value = -1; }
+  // A new song: anything the finger or a seek was holding belongs to the old one.
+  useEffect(() => {
+    generation.value += 1;
+    held.value = -1;
+    pending.value = -1;
+  }, [songKey, generation, held, pending]);
+
+  // Let go of a held target once the player has caught up, or after the wait runs out.
+  useAnimatedReaction(
+    () => pending.value >= 0 && (pendingAge.value >= 1 || seekSettled(pending.value, positionSV.value, durationSV.value)),
+    done => { if (done) pending.value = -1; },
+  );
+
+  const finish = async (fraction: number, startedIn: number) => {
+    if (!gestureOwnsSong(startedIn, generation.value)) {
+      held.value = -1;
+      return;
+    }
+    pending.value = fraction;
+    // A plain timer, not an animation: it only bounds how long a target is held.
+    pendingAge.value = 0;
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => { pendingAge.value = 1; }, SEEK_SETTLE_MAX_MS);
+    held.value = -1;
+    const seeked = await onCommit(fraction).catch(() => false);
+    if (!seeked) pending.value = -1;
   };
   const tick = () => Haptics.tap();
 
-  // The line sits on the very top edge (1.41.3), so the finger can also land a little above it.
-  const pan = Gesture.Pan().enabled(enabled).hitSlop(SCRUB_HIT_SLOP).activeOffsetX([-3, 3]).failOffsetY([-24, 24])
+  const pan = Gesture.Pan().enabled(enabled).activeOffsetX([-3, 3]).failOffsetY([-24, 24])
     .onBegin(e => {
+      startGeneration.value = generation.value;
       held.value = scrubFraction(e.x, width.value);
-      if (reduce) {
-        active.value = 1;
-      } else {
-        active.value = withSpring(1, Motion.spring.tactile);
-      }
+      if (reduce) active.value = 1;
+      else active.value = withSpring(1, Motion.spring.tactile);
     })
     .onStart(() => { runOnJS(tick)(); })
-    .onUpdate(e => { held.value = scrubFraction(e.x, width.value); })
-    .onEnd(e => { runOnJS(finish)(scrubFraction(e.x, width.value)); })
+    .onUpdate(e => { if (gestureOwnsSong(startGeneration.value, generation.value)) held.value = scrubFraction(e.x, width.value); })
+    .onEnd(e => { runOnJS(finish)(scrubFraction(e.x, width.value), startGeneration.value); })
     .onFinalize((_e, success) => {
-      if (reduce) {
-        active.value = 0;
-      } else {
-        active.value = withSpring(0, Motion.spring.tactile);
-      }
+      if (reduce) active.value = 0;
+      else active.value = withSpring(0, Motion.spring.tactile);
       if (!success) held.value = -1;
     });
-  const tap = Gesture.Tap().enabled(enabled).hitSlop(SCRUB_HIT_SLOP).maxDuration(250)
+  const tap = Gesture.Tap().enabled(enabled).maxDuration(250)
     .onEnd((e, success) => {
       if (!success) return;
-      held.value = scrubFraction(e.x, width.value);
-      runOnJS(finish)(scrubFraction(e.x, width.value));
+      const fraction = scrubFraction(e.x, width.value);
+      held.value = fraction;
+      runOnJS(finish)(fraction, generation.value);
     });
 
+  const state: MiniScrubState = { width, held, pending, pendingAge, generation, startGeneration, active };
+  return { state, gesture: Gesture.Exclusive(pan, tap), positionSV, durationSV };
+};
+
+/** The visible line, inside the card along its bottom edge. */
+export const MiniScrubLine: React.FC<{ scrub: ReturnType<typeof useMiniScrub>; style: StyleProp<ViewStyle> }> = ({ scrub, style }) => {
+  const { state, positionSV, durationSV } = scrub;
+  const { width, held, pending, pendingAge, active } = state;
   const line = useAnimatedStyle(() => ({
     transform: [{ scaleY: SCRUB_REST_SCALE + (1 - SCRUB_REST_SCALE) * active.value }],
   }));
   const fill = useAnimatedStyle(() => {
-    const f = held.value >= 0 ? held.value : durationSV.value > 0 ? Math.max(0, Math.min(1, positionSV.value / durationSV.value)) : 0;
+    const f = shownFraction(held.value, pending.value, positionSV.value, durationSV.value, pendingAge.value >= 1);
     return { transform: [{ translateX: (f - 1) * width.value }] };
   });
   const brighten = useAnimatedStyle(() => ({ opacity: 0.85 + 0.15 * active.value }));
-
   return (
-    <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
-      <View style={[styles.band, { height }]} {...accessibility}>
-        <Animated.View style={[styles.track, line]} onLayout={e => { width.value = Math.max(1, e.nativeEvent.layout.width); }}>
-          <Animated.View style={[styles.fill, fill, brighten]} />
-        </Animated.View>
-      </View>
-    </GestureDetector>
+    <Animated.View pointerEvents="none" style={[styles.track, style, line]} onLayout={e => { width.value = Math.max(1, e.nativeEvent.layout.width); }}>
+      <Animated.View style={[styles.fill, fill, brighten]} />
+    </Animated.View>
   );
 };
 
+/** The touch band: tap or drag sideways to seek. Carries the seek's TalkBack role, value and actions. */
+export const MiniScrubBand: React.FC<{ scrub: ReturnType<typeof useMiniScrub>; style: StyleProp<ViewStyle>; accessibility: React.ComponentProps<typeof View> }> = ({ scrub, style, accessibility }) => (
+  <GestureDetector gesture={scrub.gesture}>
+    <View style={style} {...accessibility} />
+  </GestureDetector>
+);
+
 const styles = StyleSheet.create({
-  // 1.41.3 (owner): the line is flush with the top edge and runs edge to edge, with no gap above it; it thickens
-  // downward (transformOrigin top). The band under it is the drag target.
-  band: { justifyContent: 'flex-start', paddingHorizontal: 0, paddingTop: 0 },
-  track: {
-    // 1.44.0 (owner): no grey line of its own across the card; the unplayed part is a faint white over the glow.
-    height: SCRUB_LINE, overflow: 'hidden', backgroundColor: Glass.selected,
-    transformOrigin: 'top',
-  },
+  // A faint white for the unplayed part over either background; it thickens upward from the card's bottom edge.
+  track: { position: 'absolute', bottom: 0, height: SCRUB_LINE, overflow: 'hidden', borderRadius: Radius.pill, backgroundColor: Glass.selected, transformOrigin: 'bottom' },
   fill: { ...StyleSheet.absoluteFillObject, borderRadius: Radius.pill, backgroundColor: Signal.wave },
 });

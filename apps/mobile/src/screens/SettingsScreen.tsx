@@ -35,6 +35,7 @@ import DownloadsFolderRows from '../components/settings/DownloadsFolderRows';
 import SettingsGlow from '../components/settings/SettingsGlow';
 import * as Kit from '../components/settings/SettingsKit';
 import { Action, Choice, JumpChips, Row, Section, SettingsAccordion } from '../components/settings/SettingsKit';
+import { MINI_PLAYER_APPEARANCES, type MiniPlayerAppearance } from '../store/miniPlayerAppearance';
 import { SongCacheSettings } from '../components/settings/SongCacheSettings';
 import { ShortcutSettings } from '../components/settings/ShortcutSettings';
 import { Control, Glass, Motion, Radius, Signal, Space, Surface } from '../constants/allegraTheme';
@@ -315,6 +316,13 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             value={settings.playerBackground}
             options={[{ value: 'apple', label: 'Apple Music' }, { value: 'blend', label: 'Apple + glow' }, { value: 'youtube', label: 'YouTube Music' }, { value: 'aura', label: 'Cover glow' }]}
             onChange={settings.setPlayerBackground}
+          />
+          <Choice<MiniPlayerAppearance>
+            label="Mini-player appearance"
+            hint={MINI_PLAYER_APPEARANCES.find(a => a.value === settings.miniPlayerAppearance)?.hint}
+            value={settings.miniPlayerAppearance}
+            options={MINI_PLAYER_APPEARANCES.map(a => ({ value: a.value, label: a.label }))}
+            onChange={settings.setMiniPlayerAppearance}
           />
           <Choice<ReduceEffects>
             label="Reduce effects"

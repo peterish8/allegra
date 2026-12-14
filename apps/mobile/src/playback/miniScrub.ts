@@ -2,8 +2,47 @@
  * The mini player's scrub, in plain numbers (1.41.0). Worklet-safe: the gesture calls these on the UI thread.
  */
 
-/** At rest the line is this share of its scrubbing thickness (6dp → 2.4dp); it springs to full under the finger. */
+/** The line's full (scrubbing) thickness, in dp. */
+export const SCRUB_LINE = 6;
+/** At rest the line is this share of its scrubbing thickness (6dp → 2.4dp); it grows to full under the finger. */
 export const SCRUB_REST_SCALE = 0.4;
+
+/**
+ * After a seek, how far (seconds) the player's reported position may be from the target for the line to count it as
+ * arrived. Until then the line holds the target, so a position event sent before the seek landed cannot pull it back.
+ */
+export const SEEK_SETTLE_S = 1.5;
+/** How long the line holds a seek target before trusting the player again (buffering, a refused seek). */
+export const SEEK_SETTLE_MAX_MS = 1500;
+
+/** The player has caught up with a seek to `target` (a fraction): there is nothing more to hold. */
+export const seekSettled = (target: number, position: number, duration: number): boolean => {
+  'worklet';
+  if (!(target >= 0) || !(duration > 0) || !Number.isFinite(duration)) return true;
+  return Math.abs(position - target * duration) <= SEEK_SETTLE_S;
+};
+
+/**
+ * The fraction the line draws: the finger while it is down (`held`), else a seek target still waiting for the
+ * player (`pending`, until `pendingExpired`), else the song's own progress. -1 means "none" for held and pending.
+ */
+export const shownFraction = (held: number, pending: number, position: number, duration: number, pendingExpired: boolean): number => {
+  'worklet';
+  if (held >= 0) return held;
+  if (pending >= 0 && !pendingExpired && !seekSettled(pending, position, duration)) return pending;
+  if (!(duration > 0) || !Number.isFinite(duration) || !Number.isFinite(position)) return 0;
+  return Math.max(0, Math.min(1, position / duration));
+};
+
+/** Only a local song of known, finite length that is not loading can be scrubbed; a live stream cannot. */
+export const canScrub = (duration: number, loading: boolean, hasSeek: boolean): boolean =>
+  hasSeek && !loading && Number.isFinite(duration) && duration > 0;
+
+/** A drag belongs to the song that was showing when it began: a skip mid-drag bumps the generation. */
+export const gestureOwnsSong = (startGeneration: number, generation: number): boolean => {
+  'worklet';
+  return startGeneration === generation;
+};
 
 /** Where along the line a finger is, 0..1, from its x in the line's own frame. */
 export const scrubFraction = (x: number, width: number): number => {
