@@ -10,7 +10,7 @@
 
 // Tokens
 export {
-  Glass, Motion, OnMedia, Radius, Signal, Space, Surface, Control, Typography, TypeScale, PlayerType, BlurIntensity, criticallyDamped,
+  Glass, PlayerGlass, Motion, OnMedia, Radius, Signal, Space, Surface, Control, Typography, TypeScale, PlayerType, BlurIntensity, criticallyDamped,
   type Weight,
 } from '../constants/allegraTheme';
 
@@ -37,7 +37,7 @@ export { default as Artwork } from '../components/allegra/Artwork';
 export { SectionHeading } from '../components/allegra/home';
 
 // Motion and touch
-export { Tactile, TactileRow, RiseIn, SwapText, MorphIcon, NudgeIcon, useSwapAnimations } from '../components/allegra/motion';
+export { Tactile, TactileRow, RiseIn, SwapText, MorphIcon, NudgeIcon, useSwapAnimations, centredGlyph } from '../components/allegra/motion';
 export { projectMomentum, rubberBand, releaseSpring, isFling } from '../components/allegra/physics';
 export * as Haptics from '../utils/haptics';
 

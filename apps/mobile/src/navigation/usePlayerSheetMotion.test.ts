@@ -4,6 +4,8 @@ const mockEffects: (() => void)[] = [];
 const mockCleanups: (() => void)[] = [];
 const mockJS: (() => void)[] = [];
 const mockCompletions: ((finished: boolean) => void)[] = [];
+const mockTimings: { target: number; config: { duration?: number; easing?: unknown } }[] = [];
+const mockSprings: number[] = [];
 jest.mock('react', () => ({
   useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, mockSetHold],
   useRef: (current: unknown) => ({ current }),
@@ -18,10 +20,10 @@ jest.mock('react-native-reanimated', () => ({
   useAnimatedReaction: jest.fn(),
   cancelAnimation: jest.fn(),
   runOnJS: (fn: (...args: unknown[]) => void) => (...args: unknown[]) => mockJS.push(() => fn(...args)),
-  withSpring: (target: number, _config: unknown, done?: (finished: boolean) => void) => { if (done) mockCompletions.push(done); return target; },
-  withTiming: (target: number, _config: unknown, done?: (finished: boolean) => void) => { if (done) mockCompletions.push(done); return target; },
+  withSpring: (target: number, _config: unknown, done?: (finished: boolean) => void) => { mockSprings.push(target); if (done) mockCompletions.push(done); return target; },
+  withTiming: (target: number, config: { duration?: number; easing?: unknown }, done?: (finished: boolean) => void) => { mockTimings.push({ target, config }); if (done) mockCompletions.push(done); return target; },
 }));
-jest.mock('../constants/allegraTheme', () => ({ Motion: { spring: { player: {} }, duration: { fast: 160 } } }));
+jest.mock('../constants/allegraTheme', () => ({ Motion: { spring: { player: {} }, duration: { fast: 160 }, sheet: { ms: 320, minMs: 160, ease: 'sheet-ease' } } }));
 jest.mock('../components/allegra/physics', () => ({ rubberBand: (y: number) => y }));
 jest.mock('./playerSheet', () => ({ takeOpenTracking: () => false, takeOpenVelocity: () => 0 }));
 jest.mock('./sheetProgress', () => ({ playerSheetProgress: { value: 0 }, playerDrag: { mounted: { value: false }, tracking: { value: false }, y: { value: 0 }, velocity: { value: 0 }, ended: { value: 0 } } }));
@@ -35,7 +37,26 @@ function mount(reduced = false, revealMini = jest.fn()) {
   return motion;
 }
 function drainJS() { mockJS.splice(0).forEach(task => task()); }
-beforeEach(() => { mockSetHold.mockClear(); mockEffects.length = 0; mockCleanups.length = 0; mockJS.length = 0; mockCompletions.length = 0; });
+beforeEach(() => { mockSetHold.mockClear(); mockEffects.length = 0; mockCleanups.length = 0; mockJS.length = 0; mockCompletions.length = 0; mockTimings.length = 0; mockSprings.length = 0; });
+
+// 1.74.0 (owner: "very simple easing, no complex animation, feel native"): one eased timing both ways, on the UI thread.
+it('opens and closes on one eased timing, never a spring', () => {
+  const motion = mount();
+  expect(mockTimings[0]).toEqual({ target: 0, config: expect.objectContaining({ duration: 320, easing: 'sheet-ease' }) });
+  motion.animateClose();
+  expect(mockTimings[1]).toEqual({ target: 600, config: expect.objectContaining({ duration: 320, easing: 'sheet-ease' }) });
+  expect(mockSprings).toHaveLength(0);
+});
+
+it('settles a half-way release on the same curve, in part of the time', () => {
+  const motion = mount();
+  motion.sheetY.value = 300;
+  settleSheet(motion.controls, 0);
+  const last = mockTimings[mockTimings.length - 1];
+  expect(last.config.easing).toBe('sheet-ease');
+  expect(last.config.duration).toBeLessThan(320);
+  expect(mockSprings).toHaveLength(0);
+});
 
 it('reveals the mini only after the close completes, and never for an interrupted close', () => {
   const revealMini = jest.fn();

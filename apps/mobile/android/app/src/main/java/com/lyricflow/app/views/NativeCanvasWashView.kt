@@ -13,12 +13,14 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import com.facebook.react.uimanager.util.ReactFindViewUtil
 import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import kotlin.math.min
 
@@ -31,6 +33,11 @@ import kotlin.math.min
  * touched. The sampled colours ease from one reading to the next every display frame and are drawn filtered large,
  * which is all smooth light. It samples only while [active] (the canvas is on screen and the song plays); paused, it
  * holds the last colours, and with nothing to show it draws nothing.
+ *
+ * It is also the canvas layer's light probe. While [watchKey] names a clip (set once that clip has drawn its first
+ * frame), it reads the same surface every [WATCH_MS], playing or not, and sends `onLit` with the key once the picture
+ * has light in it ([CanvasLight]). The layer holds its dissolve until then, so the cover never fades through a black
+ * frame into the video.
  */
 class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
     private val main = Handler(Looper.getMainLooper())
@@ -40,6 +47,8 @@ class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(
     private val current = FloatArray(W * H * 3)
     private val scratch = FloatArray(W * H * 3)
     private val row = IntArray(W * H)
+    private val probe = IntArray(W * H)
+    private val onLit by EventDispatcher<Map<String, Any>>()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
         shader = BitmapShader(shown, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
@@ -61,6 +70,9 @@ class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(
     private var looping = false
     private var lastFrameNs = 0L
     private var video: TextureView? = null
+    private var watchKey: String? = null
+    private var litKey: String? = null
+    private var watchStartedMs = 0L
 
     var active = false
         set(value) {
@@ -88,6 +100,45 @@ class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = Unit
+
+    fun setWatchKey(key: String?) {
+        val next = key?.takeIf { it.isNotEmpty() }
+        if (next == watchKey) return
+        watchKey = next
+        main.removeCallbacks(watcher)
+        if (next != null && next != litKey) {
+            watchStartedMs = SystemClock.uptimeMillis()
+            main.post(watcher)
+        }
+    }
+
+    private val watcher = object : Runnable {
+        override fun run() {
+            val key = watchKey ?: return
+            if (!isAttachedToWindow || key == litKey) return
+            if (probeLit()) {
+                litKey = key
+                onLit(mapOf("key" to key))
+                return
+            }
+            // A clip dark by design never lights up; the layer shows it after its own wait, so stop reading.
+            if (SystemClock.uptimeMillis() - watchStartedMs >= WATCH_LIMIT_MS) return
+            main.postDelayed(this, WATCH_MS)
+        }
+    }
+
+    /** Whether the video surface has a picture in it, read into the same tiny bitmap the wash uses. */
+    private fun probeLit(): Boolean {
+        val texture = findVideo() ?: return false
+        if (!texture.isAvailable || texture.width == 0 || texture.height == 0) return false
+        try {
+            texture.getBitmap(sample)
+        } catch (_: Throwable) {
+            return false
+        }
+        sample.getPixels(probe, 0, W, 0, 0, W, H)
+        return CanvasLight.isLit(probe)
+    }
 
     fun setTargetId(id: String?) {
         if (id == targetId) return
@@ -256,11 +307,13 @@ class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (active) scheduleSample(0L)
+        if (watchKey != null && watchKey != litKey) main.post(watcher)
         updateLoop()
     }
 
     override fun onDetachedFromWindow() {
         main.removeCallbacks(sampler)
+        main.removeCallbacks(watcher)
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
         video = null
@@ -290,6 +343,10 @@ class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(
         const val W = 16
         const val H = 24
         const val SAMPLE_MS = 250L
+        /** How often the light probe reads the surface while it waits for a picture. */
+        const val WATCH_MS = 80L
+        /** The probe gives up after this; the canvas layer's own wait is shorter. */
+        const val WATCH_LIMIT_MS = 4000L
         const val EASE_PER_S = 4f
         const val BLUR_PASSES = 3
         /** The brightest any channel of the wash may be (of 255): light, but a room, not a lamp. */

@@ -96,6 +96,20 @@ export const BlurIntensity = {
 } as const;
 
 /**
+ * The glass of everything that rises inside the player: Up next and the player's sheets (sleep timer, details, tempo,
+ * lyrics, LuvLink). 1.74.0 (owner: "too frosted and see-through, no white edge leak"): half the old blur (85), a
+ * near-opaque tint over it instead of 30%, no lit rim and no top sheen. Outside a player sheet the player is shaded
+ * this dark, so the sheet stands out.
+ */
+export const PlayerGlass = {
+  intensity: 42,
+  tint: 0.84,
+  edge: false,
+  sheen: false,
+  scrim: 0.72,
+} as const;
+
+/**
  * The bottom shell (Round 7 item 8): mini player and navigation are one frosted surface. A faint, blurred hint of the
  * cover under a dark tint; the page scrolling underneath shows only faintly through it. Opaque `solid` under Reduce
  * Transparency, Battery Saver, low-end devices or with no cover.
@@ -110,14 +124,16 @@ export const ShellFrost = {
    * texture, and a light scrim so white text always reads. Nothing of the page behind shows through.
    */
   miniBase: '#050505',
-  miniRim: 'rgba(255, 255, 255, 0.08)',
   /**
-   * The bottom navigation is one scrim, not a bar: clear at the top, 80% black at the bottom, so the page's own
-   * artwork and rows fade into it (Spotify's bottom). Six eased stops instead of two, so there is no hard edge and no
-   * banding. It reaches `navScrimReach` above the bar, behind the mini player.
+   * The bottom navigation is one scrim, not a bar: the page runs behind it and a clear-to-black gradient gives the
+   * icons their contrast. 1.74.0 (owner's Spotify reference, "nav background fades into the page"): one gradient over
+   * the whole height, from `navScrimReach` above the bar (behind the floating mini player) to the screen's bottom edge,
+   * on the reference's curve: clear at the top, 15% at a quarter, 55% past half, 85% at four fifths, solid black at the
+   * gesture strip. The page stays faintly visible behind the top of the bar. Replaces 1.74.0's earlier
+   * "50% more black" stops.
    */
-  navScrimColors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.12)', 'rgba(0, 0, 0, 0.36)', 'rgba(0, 0, 0, 0.58)', 'rgba(0, 0, 0, 0.74)', 'rgba(0, 0, 0, 0.8)', 'rgba(0, 0, 0, 0.8)'] as const,
-  navScrimFadeStops: [0, 0.2, 0.4, 0.6, 0.8, 1] as const,
+  navScrimColors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.15)', 'rgba(0, 0, 0, 0.55)', 'rgba(0, 0, 0, 0.85)', 'rgba(0, 0, 0, 1)'] as const,
+  navScrimStops: [0, 0.25, 0.55, 0.8, 1] as const,
   navScrimReach: 96,
   /**
    * Liked songs' header (1.43.0, owner): Spotify's layout, but a smooth forest-green wash instead of its blue, from the
@@ -247,6 +263,7 @@ export const Motion = {
     slow: 400,
     cinematic: 700,
     crossfade: 900, // canvas video <-> artwork swap
+    tint: 300, // a solid surface changing colour with the song (Solid mini player)
     flight: 280, // a cover flying from its row into the transfer crate
     deal: 320, // a finished sleeve dealt out of the crate
     morph: 460, // one surface becoming another (lyrics opening, fullscreen)
@@ -274,6 +291,12 @@ export const Motion = {
   delay: {
     waveBars: [0, 80, 40, 120, 60] as readonly number[],
   },
+  /**
+   * Now Playing opening and closing (1.74.0, owner: "very simple easing, smooth, feel native"): one timing on the UI
+   * thread with Android's decelerate curve, instead of a spring. `ms` is a whole trip; part of a trip takes part of it,
+   * never less than `minMs` (playerTransition.sheetTravelMs).
+   */
+  sheet: { ms: 320, minMs: 160, ease: Easing.bezier(0, 0, 0.2, 1) },
   ease: {
     standard: Easing.bezier(0.4, 0, 0.2, 1),
     decelerate: Easing.bezier(0, 0, 0.2, 1),

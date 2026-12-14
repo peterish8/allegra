@@ -51,17 +51,6 @@ export const playingFromLabel = (
   }
 };
 
-export type UpNextFilter = 'all' | 'familiar' | 'discover';
-
-/** Queue positions a filter keeps. Familiar = on the phone already; Discover = everything else. */
-export const filterQueue = (familiar: readonly boolean[], filter: UpNextFilter): number[] => {
-  const out: number[] = [];
-  familiar.forEach((f, i) => {
-    if (filter === 'all' || (filter === 'familiar') === f) out.push(i);
-  });
-  return out;
-};
-
 /** The queue with the row at `from` moved to `to`. */
 export const moveItem = <T>(items: readonly T[], from: number, to: number): T[] => {
   const out = items.slice();

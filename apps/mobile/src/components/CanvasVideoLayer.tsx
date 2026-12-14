@@ -11,8 +11,11 @@
  * frame: first frame, the clip's size known (so the view never resizes under
  * the fade — on Android a TextureView resize shows a black frame), and a
  * quarter second of playback past the start (a stream's first frames can be
- * dark or stall). Then one 900ms ease-in-out dissolve from the cover, so the
- * move from still to motion reads as the cover coming alive, not a swap.
+ * dark or stall). Where a light probe is wired (Now Playing on Android, see
+ * player/NativeCanvasWash.tsx) it also waits until the picture has light in
+ * it, so the cover never dissolves into a black frame. Then one ease-in-out
+ * dissolve from the cover, so the move from still to motion reads as the cover
+ * coming alive, not a swap. The timings live in canvasPlayerPlan.ts.
  *
  * The layer has no backing of its own. Whatever sits under it (the cover in
  * the player, the card art in Luvs) is what shows before the first frame and
@@ -44,7 +47,7 @@ import type { VideoTrack } from 'expo-video';
 import { CanvasArtwork } from '../services/canvas/types';
 import { Motion } from '../constants/allegraTheme';
 import { diag } from '../utils/diag';
-import { PLAYER_RELEASE_DELAY_MS, canvasSourcePlan } from './canvasPlayerPlan';
+import { CANVAS_REVEAL, PLAYER_RELEASE_DELAY_MS, canvasRevealReady, canvasSourcePlan } from './canvasPlayerPlan';
 
 // expo-video needs its native module, which Android only gets if it is listed
 // in android/app/src/main/java/expo/modules/ExpoModulesPackageList.kt. A build
@@ -70,16 +73,17 @@ interface CanvasVideoLayerProps {
   overlay?: React.ReactNode;
   /** Lets a native view find this layer's video surface (the Now Playing wash reads its colours). */
   nativeID?: string;
+  /**
+   * A light probe is watching this layer's surface: called with the clip's address once it has drawn its first
+   * frame (null otherwise), and the reveal then also waits for `litUrl` to name that clip.
+   */
+  onAwaitLight?: (url: string | null) => void;
+  /** The last clip the probe saw light in. */
+  litUrl?: string | null;
 }
 
 /** How long a canvas takes to leave (song change, feature off). */
 const FADE_OUT_MS = 520;
-/** Playback past the first frame before the dissolve starts (seconds). */
-const REVEAL_AFTER_S = 0.25;
-/** Never wait longer than this after the first frame (a paused or slow clip). */
-const REVEAL_MAX_MS = 1500;
-/** How often the reveal checks the clip's progress. */
-const REVEAL_POLL_MS = 80;
 /** Same shape within this (a quality switch): keep the laid-out size. */
 const ASPECT_TOLERANCE = 0.01;
 const NO_FULLSCREEN = { enable: false };
@@ -132,6 +136,8 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
   onVisibleChange,
   overlay,
   nativeID,
+  onAwaitLight,
+  litUrl = null,
 }) => {
   const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(0);
@@ -191,6 +197,13 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
     onVisibleChange?.(false);
   }, [canvas?.url, opacity, onVisibleChange]);
 
+  // The probe watches only once the new clip has drawn into the surface, so the old clip's last frame never counts.
+  useEffect(() => {
+    onAwaitLight?.(firstFrame && canvas ? canvas.url : null);
+  }, [firstFrame, canvas, onAwaitLight]);
+  const lit = useRef(litUrl);
+  lit.current = litUrl;
+
   // The real pixel size of what is playing. HLS can switch variants mid-loop,
   // so keep listening rather than reading it once.
   useEffect(() => {
@@ -234,8 +247,8 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
   }, [canvas, playing, reduceMotion, player]);
 
   // ── The reveal ─────────────────────────────────────────────────────────
-  // After the first frame, poll the clip until it has its size and has
-  // actually played a little, then dissolve in once. A paused song (or Reduce
+  // After the first frame, poll the clip until it has its size, has actually
+  // played a little and (with the probe) has light in it, then dissolve in once. A paused song (or Reduce
   // Motion) holds a still frame, so it only waits for the size.
   const sizeKnown = video !== null;
   useEffect(() => {
@@ -258,13 +271,19 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
       });
       onVisibleChange?.(true);
     };
+    const probe = onAwaitLight !== undefined;
     const check = () => {
-      const waited = Date.now() - startedAt;
-      if (waited >= REVEAL_MAX_MS) { reveal(); return; }
-      if (!sizeKnown) return;
-      if (!moving || player.currentTime - startTime >= REVEAL_AFTER_S) reveal();
+      const ready = canvasRevealReady({
+        waitedMs: Date.now() - startedAt,
+        sizeKnown,
+        moving,
+        playedS: player.currentTime - startTime,
+        probe,
+        lit: lit.current === canvas.url,
+      });
+      if (ready) reveal();
     };
-    const timer = setInterval(check, REVEAL_POLL_MS);
+    const timer = setInterval(check, CANVAS_REVEAL.pollMs);
     check();
     return () => { done = true; clearInterval(timer); };
   // Re-evaluated when the size lands; the opacity and callbacks are stable.

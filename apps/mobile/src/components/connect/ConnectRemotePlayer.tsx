@@ -27,10 +27,10 @@ import { Signal } from '../../constants/allegraTheme';
 import { Tactile, TactileRow } from '../../ui';
 import { beginSheetDrag, settleSheet, usePlayerSheetMotion } from '../../navigation/usePlayerSheetMotion';
 import { miniGlowOpacity, sheetYForDrag } from '../../navigation/playerTransition';
-import { SHEET_TOP_RADIUS } from '../../navigation/miniShell';
-import { MiniPlayerGlow } from '../MiniPlayerGlow';
+import { SHEET_TOP_RADIUS, sheetClipFrame } from '../../navigation/miniShell';
+import { MiniPlayerBackground } from '../MiniPlayerBackground';
 import { playerSheetRest, tabBarTopFromBottom } from '../../navigation/tabs';
-import { shellNavHeight, SEEK_BAND_HEIGHT, miniRowHeight } from '../../navigation/v6Shell';
+import { MINI_NAV_GAP, miniSheetRestY, shellNavHeight } from '../../navigation/v6Shell';
 import { isSeeking } from '../../playback/positionBus';
 import { lyricaService } from '../../services/LyricaService';
 import { extractAlbumColors } from '../../services/NativePalette';
@@ -100,7 +100,7 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
   const setMiniPlayerHiddenSource = usePlayerStore(state => state.setMiniPlayerHiddenSource);
 
   // ── Sheet: grow out of the pill, follow the finger, shrink back ──────────
-  const restY = pillNav ? screenH - shellNavHeight(windowH, insets.bottom, fontScale) - SEEK_BAND_HEIGHT - miniRowHeight(fontScale) : playerSheetRest(windowW, screenH, insets.bottom, pillNav).y;
+  const restY = pillNav ? miniSheetRestY(screenH, windowH, insets.bottom, fontScale) : playerSheetRest(windowW, screenH, insets.bottom, pillNav).y;
   const revealPill = useCallback(() => setMiniPlayerHiddenSource('NowPlaying', false), [setMiniPlayerHiddenSource]);
   const { holdRoute, sheetY, progress, animateClose, controls: sheetControls } = usePlayerSheetMotion(restY, route.params.instant === true, reduceMotion, revealPill);
   const afterClose = useRef<(() => void) | null>(null);
@@ -272,12 +272,17 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
   // under a sheet that covered it. The clip moves up by the gap and the sheet down by it, so the
   // sheet stays where it was and only its bottom edge is cut. Transforms only.
   const barTop = pillNav ? shellNavHeight(windowH, insets.bottom, fontScale) : tabBarTopFromBottom(insets.bottom, pillNav);
-  const sheetClipStyle = useAnimatedStyle(() => ({ transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * barTop }] }));
+  // 1.74.0: the floating mini player rests a gap above the bar, so the closed sheet is cut there, at the card's bottom.
+  const restLift = pillNav ? barTop + MINI_NAV_GAP : barTop;
+  // At rest the clip also takes the floating card's shape (navigation/miniShell sheetClipFrame): narrowed to its width
+  // and rounded at the bottom, so the close lands on exactly the mini player and never shows two. Transforms and
+  // corner radii only; by a quarter of the way up it is the full-width sheet again.
+  const sheetClipStyle = useAnimatedStyle(() => sheetClipFrame(progress.value, windowW, restLift, pillNav, reduceMotion));
   const sheetStyle = useAnimatedStyle(() => {
     const p = progress.value;
     return {
       opacity: reduceMotion ? p : 1,
-      transform: [{ translateY: reduceMotion ? 0 : sheetY.value + (1 - p) * barTop }] as const,
+      transform: [{ translateY: reduceMotion ? 0 : sheetY.value + (1 - p) * restLift }] as const,
     };
   });
   const miniSurfaceStyle = useAnimatedStyle(() => ({ opacity: 1 - miniGlowOpacity(progress.value) }));
@@ -296,7 +301,7 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
       <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.sheetClip, sheetClipStyle]}>
       <GestureDetector gesture={Gesture.Race(dismissGesture, reverseGesture)}>
         <Animated.View style={[styles.container, sheetStyle]} onLayout={e => { frameH.value = e.nativeEvent.layout.height; }}>
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, miniSurfaceStyle]}><MiniPlayerGlow uri={artwork} active={false} /></Animated.View>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, miniSurfaceStyle]}><MiniPlayerBackground uri={artwork} active={false} /></Animated.View>
         <Animated.View style={[styles.playerLayer, playerFadeStyle]}>
             <NowPlayingBackground coverImageUri={artwork} gradientColors={colors} showLyrics={showLyrics} playing={playing} />
             <NowPlayingHeader

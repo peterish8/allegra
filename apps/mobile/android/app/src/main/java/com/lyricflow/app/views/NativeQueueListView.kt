@@ -204,6 +204,23 @@ class NativeQueueListView(context: Context, appContext: AppContext) : ExpoView(c
         subText = Array(rows.size) { TextUtils.ellipsize(rows[it].subtitle, subPaint, avail, TextUtils.TruncateAt.END) }
     }
 
+    /**
+     * The title's and artist's baselines in a row starting at [top]. 1.74.0 (owner: "song name and artist positions
+     * awkward"): the block was measured with each line's font padding (top..bottom), which for this font is far more
+     * than the letters, so the pair sat loose and off the cover's middle. Now each line is its letters (ascent..descent),
+     * 2dp apart, and the pair is centred on the cover.
+     */
+    private fun textBaselines(top: Float): Pair<Float, Float> {
+        val titleM = titlePaint.fontMetrics
+        val subM = subPaint.fontMetrics
+        val titleH = titleM.descent - titleM.ascent
+        val subH = subM.descent - subM.ascent
+        val block = titleH + TEXT_GAP_DP * density + subH
+        val blockTop = top + (rowH - block) / 2f
+        val titleBase = blockTop - titleM.ascent
+        return titleBase to titleBase + titleM.descent + TEXT_GAP_DP * density - subM.ascent
+    }
+
     // ── Frame loop ──────────────────────────────────────────────────────────
 
     fun wake() {
@@ -498,7 +515,7 @@ class NativeQueueListView(context: Context, appContext: AppContext) : ExpoView(c
         coverFading = false
         if (rows.isEmpty()) return
         // React Native's parent views do not clip their children, so a row scrolled half out of the top would be
-        // painted over the All / Familiar / Discover chips above the list (owner report, 2026-11-06). Keep every row,
+        // painted over the header above the list (owner report, 2026-11-06). Keep every row,
         // including the lifted one, inside the list's own frame.
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         val first = max(0, (scrollY / rowH).toInt())
@@ -546,18 +563,11 @@ class NativeQueueListView(context: Context, appContext: AppContext) : ExpoView(c
         val artTop = top + (rowH - art) / 2f
         drawCover(canvas, row, artLeft, artTop)
         if (current) drawNowMark(canvas, artLeft, artTop)
-        // The text, centred as a block.
-        val titleM = titlePaint.fontMetrics
-        val subM = subPaint.fontMetrics
-        // React Native's Text keeps the font padding (includeFontPadding is on), so a line is top..bottom, not ascent..descent.
-        val titleH = titleM.bottom - titleM.top
-        val subH = subM.bottom - subM.top
-        val gap = 3 * density
-        val block = titleH + gap + subH
-        val blockTop = top + (rowH - block) / 2f
+        // The title and artist, centred as one block on the cover's middle.
         val textX = textLeft()
-        canvas.drawText(titleText[p], 0, titleText[p].length, textX, blockTop - titleM.top, titlePaint)
-        canvas.drawText(subText[p], 0, subText[p].length, textX, blockTop + titleH + gap - subM.top, subPaint)
+        val baselines = textBaselines(top)
+        canvas.drawText(titleText[p], 0, titleText[p].length, textX, baselines.first, titlePaint)
+        canvas.drawText(subText[p], 0, subText[p].length, textX, baselines.second, subPaint)
         if (movable && rows.size > 1) drawHandle(canvas, right - handleW / 2f, top + rowH / 2f)
         canvas.restore()
     }
@@ -672,6 +682,8 @@ class NativeQueueListView(context: Context, appContext: AppContext) : ExpoView(c
         const val ART_RADIUS_DP = 6f
         const val TITLE_SP = 15f
         const val SUB_SP = 13f
+        /** Space between the title's letters and the artist's. */
+        const val TEXT_GAP_DP = 2f
         const val TOP_SLACK_DP = 2f
         const val FADE_MS = 150L
         const val AWAIT_MS = 900L

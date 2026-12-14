@@ -1,7 +1,40 @@
 {
   "entries": [
     {
+      "version": "1.74.0",
+      "description": "A floating mini player, a calmer Up Next and smoother Now Playing",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "The mini player floats just above the bottom bar as a rounded card.",
+            "Choose the mini player's look in Settings: Animated Glow, or Solid in a colour from the album art.",
+            "Tap or drag the thin line along the bottom of the mini player to move through the song.",
+            "In Up Next, the menu at the top can keep only songs you've heard (Familiar) or only new ones (Discover)."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Now Playing opens and closes on one smooth, simple motion.",
+            "The canvas fades in straight from the album art, without going dark first.",
+            "The bottom bar fades smoothly into black behind the tabs.",
+            "Up Next and the sleep timer are more solid and easier to read, with song names and artists lined up neatly.",
+            "The save and play buttons in the mini player sit in line with the cover."
+          ]
+        },
+        {
+          "title": "Removed",
+          "items": [
+            "The All, Familiar and Discover pill in Up Next. Its choices moved to the menu."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.73.2",
+      "sourceCommit": "802965b389cb430d73abe9cb1667e158b806162a",
+      "rollbackAsset": "LuvLyrics-rollback-1.73.2.apk",
       "description": "Keep your place when you come back to your music",
       "changelog": [
         {
@@ -67,31 +100,6 @@
           "title": "Improved",
           "items": [
             "The line under the Library tabs slides along with your finger as you swipe"
-          ]
-        }
-      ]
-    },
-    {
-      "version": "1.72.0",
-      "description": "Save a song to any playlist from the mini player, and smoother sheets everywhere",
-      "sourceCommit": "5ac0d54a4e77feae043257323d9de2e021bb15a3",
-      "rollbackAsset": "LuvLyrics-rollback-1.72.0.apk",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Tap the plus in the mini player to save the song to Liked songs and pick more playlists, just like Spotify",
-            "The plus turns into a tick once the song is saved. Tap the tick to add it to other playlists or remove it",
-            "Make a new playlist right there while saving a song",
-            "Songs you stream can go into playlists without downloading them first"
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Every sheet and menu follows your finger, with a soft stretch at the top and a quick settle when you let go",
-            "Pull the playlist picker up for the full list, or pull it down to close",
-            "The updates menu can be swiped away, and the side menu closes at the speed you throw it"
           ]
         }
       ]

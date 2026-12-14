@@ -8,6 +8,7 @@ jest.mock('react-native-reanimated', () => ({ Easing: { bezier: () => (t: number
 import * as fs from 'fs';
 import * as path from 'path';
 import { Control, Radius, ShellFrost } from '../constants/allegraTheme';
+import { MINI_CARD_HEIGHT, MINI_NAV_GAP } from '../navigation/v6Shell';
 import { chipLeadingIcon, COMPACT_HEIGHT, identityMeta, songRowSubtitle } from './round7Rules';
 
 const SRC = path.resolve(__dirname, '..');
@@ -72,22 +73,24 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
     expect(read('components/V6TabBar.tsx')).not.toMatch(/styles\.selected/);
   });
 
-  // 2026-11-15 (owner): full width with the player sheet's outline and a top rim, so closing the player ends on one
-  // shape (navigation/miniShell); the play control keeps its inset.
-  it('gives the mini player a top rim on the sheet’s outline and rests the bottom navigation on black', () => {
+  // 1.74.0 (owner's Spotify reference): a floating rounded mini player above a navigation that is only a gradient.
+  it('floats the mini player over a clear-to-black navigation gradient with no rim or rectangle', () => {
     const player = read('components/PillPlayer.tsx');
-    expect(player).toMatch(/<MiniPlayerGlow uri=\{coverImageUri\} active=\{!sheetUp && !createOpen\} \/>/);
+    expect(player).toMatch(/<MiniPlayerBackground uri=\{coverImageUri\} active=\{!sheetUp && !createOpen\} \/>/);
     expect(player).toMatch(/\.\.\.miniShellOutline/);
-    expect(player).toMatch(/borderTopWidth: StyleSheet\.hairlineWidth, borderColor: ShellFrost\.miniRim/);
-    expect(player).toMatch(/playButtonOffset: \{ marginRight: MINI_PLAY_OFFSET \}/);
+    expect(player).not.toMatch(/borderTopWidth/);
+    expect(player).not.toMatch(/miniRim/);
     const bar = read('components/V6TabBar.tsx');
-    // One scrim, clear at its top and 80% black at the bottom, with no top rim line to mark where the bar starts.
-    expect(bar).toMatch(/<LinearGradient pointerEvents="none" colors=\{ShellFrost\.navScrimColors\} locations=\{\[/);
+    expect(bar).toMatch(/<LinearGradient pointerEvents="none" colors=\{ShellFrost\.navScrimColors\} locations=\{ShellFrost\.navScrimStops\}/);
     expect(bar).toMatch(/const scrimHeight = barHeight \+ ShellFrost\.navScrimReach/);
     expect(bar).not.toMatch(/navTopEdge/);
-    expect(ShellFrost.navScrimColors[0]).toBe('rgba(0, 0, 0, 0)');
-    expect(ShellFrost.navScrimColors.slice(-2)).toEqual(['rgba(0, 0, 0, 0.8)', 'rgba(0, 0, 0, 0.8)']);
-    expect(ShellFrost.navScrimColors).toHaveLength(ShellFrost.navScrimFadeStops.length + 1);
+    expect(bar).not.toMatch(/borderTop/);
+    const alpha = (c: string) => Number(/, ([\d.]+)\)$/.exec(c)?.[1]);
+    // Clear at the top, 15% at a quarter, 55% past half, 85% at four fifths, black at the bottom.
+    expect(ShellFrost.navScrimColors.map(alpha)).toEqual([0, 0.15, 0.55, 0.85, 1]);
+    expect(ShellFrost.navScrimStops).toEqual([0, 0.25, 0.55, 0.8, 1]);
+    // It reaches above the floating card, so the card sits on the fade, not on a hard edge.
+    expect(ShellFrost.navScrimReach).toBeGreaterThan(MINI_CARD_HEIGHT + MINI_NAV_GAP);
   });
 
   it('shows Liked songs with no cover over a forest-green wash, a big title and a round Play (1.43.0)', () => {
@@ -150,16 +153,17 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
 
   it('shows the mini player title in bold with the artist under it, and Spotify\'s saved mark (1.43.0)', () => {
     const pill = read('components/PillPlayer.tsx');
-    expect(pill).toMatch(/<Marquee text=\{displayed\.title\} style=\{styles\.line\}/);
+    expect(pill).toMatch(/<Marquee text=\{displayed\.title\} style=\{styles\.title\}/);
     expect(pill).toMatch(/\{status === 'error' \? 'Couldn’t play' : displayed\.artist \|\| ' '\}/);
     expect(pill).toMatch(/<MorphIcon on=\{!!saved\} onIcon="checkmark-circle" offIcon="add-circle-outline"/);
-    // The progress line stays on the card's top edge (owner).
-    expect(pill.indexOf('<MiniScrubber ')).toBeLessThan(pill.indexOf('<Animated.View style={[styles.row'));
+    // 1.74.0 (owner's reference): the progress line runs along the card's bottom edge, drawn after the row.
+    expect(pill.indexOf('<MiniScrubLine ')).toBeGreaterThan(pill.indexOf('<Animated.View style={[styles.row'));
   });
 
   it('scrubs the mini player on the UI thread with no thumb and no time readout (1.41.0)', () => {
     const pill = read('components/PillPlayer.tsx');
-    expect(pill).toMatch(/<MiniScrubber /);
+    expect(pill).toMatch(/<MiniScrubLine /);
+    expect(pill).toMatch(/<MiniScrubBand /);
     expect(pill).not.toMatch(/setDrag|styles\.thumb|styles\.preview/);
     expect(read('components/MiniScrubber.tsx')).not.toMatch(/runOnJS\(true\)/);
   });

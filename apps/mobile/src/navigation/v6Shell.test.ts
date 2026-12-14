@@ -1,4 +1,7 @@
-import { MINI_COVER_SIZE, createSheetFrame, MINI_ROW_HEIGHT, NAV_BAR_HEIGHT, SEEK_BAND_HEIGHT, miniRowHeight, navBarHeight, shellHeight, shellNavHeight } from './v6Shell';
+import {
+  MINI_CARD_HEIGHT, MINI_COVER_SIZE, MINI_NAV_GAP, NAV_BAR_HEIGHT, SEEK_BAND_HEIGHT, createSheetFrame, miniCardHeight,
+  miniRowHeight, miniSheetRestY, navBarHeight, shellHeight, shellNavHeight,
+} from './v6Shell';
 
 it('uses the compact navigation below 700 while preserving larger safe areas', () => {
   expect(shellNavHeight(699, 0)).toBe(64);
@@ -6,29 +9,48 @@ it('uses the compact navigation below 700 while preserving larger safe areas', (
   expect(shellNavHeight(699, 24)).toBe(80);
 });
 
-it('reserves seek, mini row and navigation, with room for large text', () => {
-  expect(shellHeight(800, 16, false, 1)).toBe(72);
-  expect(shellHeight(800, 16, true, 1)).toBe(132);
-  // At 200% text the navigation target grows too (navBarHeight), on top of the large-text mini row.
-  expect(shellHeight(800, 16, true, 2)).toBe(navBarHeight(2) + 16 + SEEK_BAND_HEIGHT + miniRowHeight(2));
-  expect(shellHeight(800, 16, true, 2)).toBe(170);
-});
+// 1.74.0 (owner's Spotify reference): the mini player is a floating card, 64dp tall, resting a small gap above the
+// navigation. Its seek line runs along the card's bottom edge inside that height; nothing is added for the slider.
+describe('floating mini player geometry', () => {
+  it('is a 56 to 64dp card with a 42 to 46dp cover and a 4 to 8dp gap above the navigation', () => {
+    expect(MINI_CARD_HEIGHT).toBeGreaterThanOrEqual(56);
+    expect(MINI_CARD_HEIGHT).toBeLessThanOrEqual(64);
+    expect(MINI_COVER_SIZE).toBeGreaterThanOrEqual(42);
+    expect(MINI_COVER_SIZE).toBeLessThanOrEqual(46);
+    expect(MINI_NAV_GAP).toBeGreaterThanOrEqual(4);
+    expect(MINI_NAV_GAP).toBeLessThanOrEqual(8);
+  });
 
-// Owner, 2026-11-06: the mini player and nav were too tall and left too little list. The shell gives 24dp
-// back to content at normal text (was 24 + 56 + 64 = 144dp above the inset) without dropping below the
-// 48dp control target: the cover is 40dp inside a 48dp row.
-it('keeps the slimmer shell above the minimum control target', () => {
-  // 1.41.0: the owner asked for a little less above the mini player: the band is 12dp (was 16).
-  expect(SEEK_BAND_HEIGHT + MINI_ROW_HEIGHT + NAV_BAR_HEIGHT).toBe(116);
-  // The band still holds the 6dp scrub line with room around it.
-  expect(SEEK_BAND_HEIGHT).toBeGreaterThanOrEqual(10);
-  expect(MINI_ROW_HEIGHT).toBeGreaterThanOrEqual(48);
-  expect(MINI_COVER_SIZE).toBeLessThan(MINI_ROW_HEIGHT);
-  expect(miniRowHeight(1.3)).toBe(MINI_ROW_HEIGHT);
-  expect(miniRowHeight(1.6)).toBeGreaterThan(MINI_ROW_HEIGHT);
+  it('keeps the seek band inside the card, under the row, with the cover centred between equal margins', () => {
+    expect(miniRowHeight(1) + SEEK_BAND_HEIGHT).toBe(MINI_CARD_HEIGHT);
+    // The row's top padding matches the band below it, so the cover sits centred in the card.
+    expect(miniRowHeight(1) - SEEK_BAND_HEIGHT).toBe(MINI_COVER_SIZE);
+  });
+
+  it('grows the card for large text without touching normal text', () => {
+    expect(miniCardHeight(1)).toBe(MINI_CARD_HEIGHT);
+    expect(miniCardHeight(1.3)).toBe(MINI_CARD_HEIGHT);
+    expect(miniCardHeight(1.6)).toBeGreaterThan(MINI_CARD_HEIGHT);
+    expect(miniRowHeight(1.6) + SEEK_BAND_HEIGHT).toBe(miniCardHeight(1.6));
+  });
+
+  it('reserves the navigation, the gap and the card for list clearance', () => {
+    expect(shellHeight(800, 16, false, 1)).toBe(72);
+    expect(shellHeight(800, 16, true, 1)).toBe(72 + MINI_NAV_GAP + MINI_CARD_HEIGHT);
+    expect(shellHeight(800, 16, true, 2)).toBe(navBarHeight(2) + 16 + MINI_NAV_GAP + miniCardHeight(2));
+    // Nothing but the bottom inset is counted twice: the nav height already holds it.
+    expect(shellHeight(800, 48, true, 1) - shellHeight(800, 16, true, 1)).toBe(32);
+  });
+
+  it('rests the closed player sheet on the card’s top edge', () => {
+    // screen 900, window 860, inset 24: nav 56 + 24 = 80 from the bottom, then the gap and the card.
+    expect(miniSheetRestY(900, 860, 24, 1)).toBe(900 - 80 - MINI_NAV_GAP - MINI_CARD_HEIGHT);
+    expect(miniSheetRestY(900, 860, 24, 2)).toBe(900 - navBarHeight(2) - 24 - MINI_NAV_GAP - miniCardHeight(2));
+  });
 });
 
 it('grows the navigation target with system text and reserves the same height above the gesture inset', () => {
+  expect(NAV_BAR_HEIGHT).toBe(56);
   expect(navBarHeight(1)).toBe(56);
   expect(navBarHeight(1.3)).toBe(59);
   expect(navBarHeight(2)).toBe(70);

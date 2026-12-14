@@ -243,6 +243,13 @@ export const SwapText: React.FC<TextProps & {
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /**
+ * An icon-font glyph centred exactly on its box. Android lays a Text line out with font padding above and below the
+ * glyph, so an Ionicon sits a little off a glyph drawn on a canvas (the native play button). No padding and a line as
+ * tall as the glyph puts both on the same centre.
+ */
+export const centredGlyph = (size: number): TextStyle => ({ lineHeight: size, includeFontPadding: false, textAlignVertical: 'center' });
+
+/**
  * Two-state glyph (play ↔ pause, heart ↔ heart-outline) that morphs instead of
  * snapping: the outgoing glyph shrinks and turns away as the incoming one
  * springs up. One shared value, so rapid toggles retarget mid-flight.
@@ -254,7 +261,9 @@ export const MorphIcon: React.FC<{
   size: number;
   color: string;
   offStyle?: StyleProp<TextStyle>;
-}> = ({ on, onIcon, offIcon, size, color, offStyle }) => {
+  /** Applied to both glyphs (e.g. `centredGlyph(size)` to sit level with a canvas-drawn glyph beside it). */
+  iconStyle?: StyleProp<TextStyle>;
+}> = ({ on, onIcon, offIcon, size, color, offStyle, iconStyle }) => {
   const reduce = useReducedMotion();
   const progress = useSharedValue(on ? 1 : 0);
   useEffect(() => {
@@ -271,10 +280,10 @@ export const MorphIcon: React.FC<{
   return (
     <View style={{ width: size, height: size }}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.center, offAnimated]}>
-        <Ionicons name={offIcon} size={size} color={color} style={offStyle} />
+        <Ionicons name={offIcon} size={size} color={color} style={[iconStyle, offStyle]} />
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, styles.center, onStyle]}>
-        <Ionicons name={onIcon} size={size} color={color} />
+        <Ionicons name={onIcon} size={size} color={color} style={iconStyle} />
       </Animated.View>
     </View>
   );

@@ -7,7 +7,11 @@ import { prepareNextInQueue, resumeNextLoadAt, usePlayerStore } from '../../stor
 import { Song, UnifiedSong } from '../../types/song';
 import { defaultDeps, findSeedVideoId } from '../stream/recommend';
 import { StreamService } from '../stream/StreamService';
-import { isOnDevice, isStreamSongId } from '../stream/streamSong';
+import { isOnDevice, isStreamSongId, toStreamSong, withRoutedStream } from '../stream/streamSong';
+import { ALLEGRA_API_URL } from '../account/config';
+import { useSongsStore } from '../../store/songsStore';
+import { useStreamHistoryStore } from '../../store/streamHistoryStore';
+import { heardKeys, MixResult, QueueMix, rebuildUpcoming, songKey } from '../../components/player/queueMix';
 import { NativeAudioPlayer } from '../NativeAudioPlayer';
 import { shareMessage, songShareTarget } from '../share/shareService';
 import { positionSV } from '../../playback/positionBus';
@@ -54,6 +58,38 @@ export const shuffleUpcoming = (): number => {
   // Media3 may already have staged the old "next".
   prepareNextInQueue();
   return rest.length;
+};
+
+/**
+ * Up next's Familiar / Discover: what plays next becomes only songs already heard, or only songs not heard yet.
+ * Familiar refills from the most-played library songs, then the stream history; Discover from songs on the phone
+ * that were never played. The playing song and everything before it stay as they are.
+ */
+export const mixUpcoming = (mode: QueueMix): MixResult<Song> | null => {
+  const s = usePlayerStore.getState();
+  const queue = s.playlistQueue;
+  if (!queue) return null;
+  // Everything playable on the phone. Playlist-only downloads count for Discover; Familiar draws from the library.
+  const onPhone = useSongsStore.getState().songs.filter(song => !!song.audioUri && !song.isHidden);
+  const library = onPhone.filter(song => !song.playlistOnly);
+  const streamed = useStreamHistoryStore.getState().plays;
+  const keys = heardKeys(onPhone, streamed.map(p => p.song));
+  const heard = (song: Song) => keys.has(songKey(song));
+  // Streamed songs from history play through the stream route (their saved CDN links expire) and are registered with
+  // StreamService before they are queued, so Save, Like and lyrics find them even after a restart.
+  const history = mode === 'familiar' ? [...streamed].sort((a, b) => b.plays - a.plays).map(p => withRoutedStream(p.song, ALLEGRA_API_URL)) : [];
+  const pool: Song[] = mode === 'familiar'
+    ? [...library.filter(heard).sort((a, b) => b.playCount - a.playCount), ...history.map(song => toStreamSong(song))]
+    : onPhone.filter(song => !heard(song)).sort((a, b) => (b.dateCreated ?? '').localeCompare(a.dateCreated ?? ''));
+  const out = rebuildUpcoming(queue, s.currentQueueIndex, mode, heard, pool);
+  if (!out.changed) return out;
+  const queued = new Set(out.queue.map(song => song.id));
+  const added = history.filter(song => queued.has(toStreamSong(song).id));
+  if (added.length > 0) StreamService.register(added);
+  s.updateQueue(out.queue);
+  // Media3 may already have staged the old "next".
+  prepareNextInQueue();
+  return out;
 };
 
 const waitFor = async (check: () => boolean, timeoutMs: number): Promise<boolean> => {

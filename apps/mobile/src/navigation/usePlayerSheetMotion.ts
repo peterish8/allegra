@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ReduceMotion, SharedValue, cancelAnimation, runOnJS, useAnimatedReaction, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { ReduceMotion, SharedValue, cancelAnimation, runOnJS, useAnimatedReaction, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Motion } from '../constants/allegraTheme';
 import { takeOpenTracking, takeOpenVelocity } from './playerSheet';
-import { settleTarget, sheetProgressAt, sheetYForDrag } from './playerTransition';
+import { settleTarget, sheetProgressAt, sheetTravelMs, sheetYForDrag } from './playerTransition';
 import { playerDrag, playerSheetProgress } from './sheetProgress';
 
 /**
@@ -21,7 +21,7 @@ export interface SheetControls {
   animateClose: (velocity?: number) => void;
 }
 
-/** A grab (during an open, a close or a rest): stop the spring, invalidate its late callback, return where the sheet is. */
+/** A grab (during an open, a close or a rest): stop the animation, invalidate its late callback, return where the sheet is. */
 export function beginSheetDrag(sheet: SheetControls): number {
   'worklet';
   sheet.generation.value += 1;
@@ -29,6 +29,16 @@ export function beginSheetDrag(sheet: SheetControls): number {
   sheet.closing.value = false;
   sheet.tracked.value = false;
   return sheet.sheetY.value;
+}
+
+/** The sheet's one eased timing to `target` from where it is now (1.74.0: no spring). */
+export function sheetTiming(from: number, target: number, restY: number) {
+  'worklet';
+  return {
+    duration: sheetTravelMs(Math.abs(target - from), restY, Motion.sheet.ms, Motion.sheet.minMs),
+    easing: Motion.sheet.ease,
+    reduceMotion: ReduceMotion.Never,
+  };
 }
 
 /** A release (or a cancelled drag): close or reopen by where the sheet is and how fast it was going. */
@@ -42,13 +52,13 @@ export function settleSheet(sheet: SheetControls, velocity: number): void {
   sheet.generation.value += 1;
   sheet.sheetY.value = sheet.reduceMotion
     ? withTiming(0, { duration: Motion.duration.fast, reduceMotion: ReduceMotion.Never })
-    : withSpring(0, { ...Motion.spring.player, velocity });
+    : withTiming(0, sheetTiming(sheet.sheetY.value, 0, sheet.restY));
 }
 
 /** Presentation only. Audio, seeking and queue ownership stay outside this hook. */
 /**
  * A drag from the mini player always opens the sheet under the finger (owner, 1.69.0: the sheet follows the finger
- * both ways at any speed). `takeOpenTracking` is true only for that drag; a tap or a deep link opens on a spring.
+ * both ways at any speed). `takeOpenTracking` is true only for that drag; a tap or a deep link opens on the sheet's eased timing.
  */
 export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMotion: boolean, revealMini: () => void) {
   const [holdRoute, setHoldRoute] = useState(true);
@@ -66,7 +76,7 @@ export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMoti
       setHoldRoute(false);
     }
   }, [closing, generation, revealMini]);
-  const animateClose = useCallback((velocity = 0) => {
+  const animateClose = useCallback((_velocity = 0) => {
     'worklet';
     if (closing.value) return;
     closing.value = true;
@@ -77,7 +87,7 @@ export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMoti
     };
     sheetY.value = reduceMotion
       ? withTiming(restY, { duration: Motion.duration.fast, reduceMotion: ReduceMotion.Never }, done)
-      : withSpring(restY, { ...Motion.spring.player, velocity }, done);
+      : withTiming(restY, sheetTiming(sheetY.value, restY, restY), done);
   }, [closing, generation, finishClose, sheetY, reduceMotion, restY]);
   const sheet = useMemo<SheetControls>(
     () => ({ sheetY, progress, closing, generation, tracked, restY, reduceMotion, animateClose }),
@@ -100,7 +110,7 @@ export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMoti
       if (opening.tracking && !playerDrag.tracking.value) settleSheet(sheet, playerDrag.velocity.value);
       else if (!opening.tracking) sheetY.value = reduceMotion
         ? withTiming(0, { duration: Motion.duration.fast, reduceMotion: ReduceMotion.Never })
-        : withSpring(0, { ...Motion.spring.player, velocity: -opening.velocity });
+        : withTiming(0, sheetTiming(sheetY.value, 0, restY));
     }
     return () => {
       mounted.current = false;

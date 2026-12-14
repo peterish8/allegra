@@ -120,6 +120,15 @@ const NowPlayingBackground: React.FC<NowPlayingBackgroundProps> = ({
 
   const heroH = heroHeight(width, height);
   const washNative = nativeCanvasWashAvailable();
+  // The wash doubles as the canvas's light probe: the layer names the clip once it has drawn its first frame, the
+  // wash reports when that clip's picture has light in it, and only then does the canvas dissolve in over the cover.
+  const [watchUrl, setWatchUrl] = useState<string | null>(null);
+  const [litUrl, setLitUrl] = useState<string | null>(null);
+  // Each playback asks again: a clip that was lit before has to show light again before it is revealed.
+  const awaitLight = useCallback((url: string | null) => {
+    setLitUrl(null);
+    setWatchUrl(url);
+  }, []);
   // The wash eases in with the canvas and out with it.
   const washOpacity = useSharedValue(0);
   useEffect(() => {
@@ -180,6 +189,8 @@ const NowPlayingBackground: React.FC<NowPlayingBackgroundProps> = ({
             onVisibleChange={onVisibleChange}
             scrimStrength={0}
             nativeID={washNative ? CANVAS_VIDEO_NATIVE_ID : undefined}
+            onAwaitLight={washNative ? awaitLight : undefined}
+            litUrl={litUrl}
             overlay={<AppleBackdrop uri={coverImageUri} palette={palette} showHero={heroOn} frame={frame} veil />}
           />
         </Animated.View>
@@ -189,7 +200,12 @@ const NowPlayingBackground: React.FC<NowPlayingBackgroundProps> = ({
         // The room under the controls takes the video's own colours while the canvas is on show (read natively
         // off its video surface); without it the room keeps the still cover's blur.
         <Animated.View pointerEvents="none" style={[styles.wash, { top: heroH * 0.7 }, washStyle]}>
-          <NativeCanvasWash active={canvasAllowed && playing && surfaceActive} style={StyleSheet.absoluteFill} />
+          <NativeCanvasWash
+            active={canvasAllowed && playing && surfaceActive}
+            watchKey={watchUrl}
+            onLit={setLitUrl}
+            style={StyleSheet.absoluteFill}
+          />
         </Animated.View>
       ) : null}
 
