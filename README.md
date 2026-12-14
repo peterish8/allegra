@@ -1,5 +1,9 @@
 # LuvLyrics and Allegra
 
+<p align="center">
+  <img src="docs/assets/luvlyrics-social.png" alt="LuvLyrics: lyrics first, always in sync. The Now playing lyrics view on an Android phone." width="100%">
+</p>
+
 A lyrics-first music player. Search a song, press play and read along as every line lights up in
 time. **LuvLyrics** is the Android app. **Allegra** is the same player on the web and on Windows.
 All three ship from this repository.
