@@ -25,7 +25,9 @@ Code: `src/services/search/hybrid/`. Screens: `SearchScreen.tsx` (songs) and
    song) or at `hedgeDelayMs` when it is `hedged`. JioSaavn's answer is shown only after `hedgeDelayMs` and only if
    YouTube Music has not answered; YouTube Music's later answer replaces it. Each side has its own timeout.
 5. **Matching, progressively** (`providers.ts`). YouTube Music's songs are matched to catalog rows with bounded
-   concurrency and reported as an unbroken prefix, so the list only grows at its end. Songs with no confident match
+   concurrency and reported as an unbroken prefix: a song is reported only once every song before it in YouTube
+   Music's order is settled. The engine ranks each update, so a newly matched song can still move above one already
+   shown. Songs with no confident match
    are left out rather than guessed. Two listings matching one catalog row are shown once.
 6. **Normalize, dedupe, rank.** Every answer becomes `SearchItem` (`normalize.ts`). Duplicates are merged by ISRC
    when both sides have one, otherwise by folded title, lead artist, duration (±4 s) and album. `rank.ts` orders a
@@ -38,8 +40,8 @@ Code: `src/services/search/hybrid/`. Screens: `SearchScreen.tsx` (songs) and
 8. **Pages.** Artists, albums and playlists use YouTube Music's filtered search and its continuation token; Load
    more appends the next page, deduplicated against what is shown.
 9. **Prewarm.** Once a song list has been on screen for `prewarmDelayMs`, the first
-   `prewarmCount` playable songs get their lyrics looked up and their cover art fetched (`searchService.ts`), once
-   per session each.
+   `prewarmCount` playable songs get their lyrics looked up and their cover art fetched (`searchService.ts`). The
+   prewarmer remembers the last 200 songs it warmed, so a song is warmed once unless it has dropped out of that list.
 
 ## Languages without a model
 

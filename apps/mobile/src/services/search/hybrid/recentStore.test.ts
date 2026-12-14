@@ -69,6 +69,19 @@ describe('recent answers on the phone', () => {
     expect((await recent.load())[0].value.items[0].title).toBe('new');
   });
 
+  it('skips one answer that fails to come back and keeps the rest', async () => {
+    const clock = testClock();
+    const { store } = memory({ k: JSON.stringify({ version: 1, rows: [row('songs|a', 2, 'bad'), row('songs|b', 1)] }) });
+    const recent = createRecentStore(store, {
+      key: 'k', delayMs: 0, scheduler: clock,
+      revive: answer => {
+        if (answer.items[0].title === 'bad') throw new Error('damaged');
+        return answer;
+      },
+    });
+    expect((await recent.load()).map(r => r.key)).toEqual(['songs|b']);
+  });
+
   it('keeps working when the phone refuses to read or write', async () => {
     const clock = testClock();
     const store: KeyValueStore = { getItem: async () => { throw new Error('io'); }, setItem: async () => { throw new Error('io'); } };

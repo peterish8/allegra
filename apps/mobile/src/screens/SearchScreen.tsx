@@ -56,7 +56,7 @@ import { navigationRef } from '../utils/navigationService';
 import { useBottomClearance } from '../hooks/useBottomClearance';
 import { openPlayerSheet } from '../navigation/playerSheet';
 import { androidPerformance } from '../services/performanceTrace';
-import { SEARCH_TIMINGS } from '../services/search/hybrid/config';
+import { SEARCH_TIMINGS, searchDelayMs } from '../services/search/hybrid/config';
 import { restoreRecentSearches, searchEngine, searchPrewarmer } from '../services/search/hybrid/searchService';
 import { letterCount } from '../hooks/useHybridSearch';
 import { StreamService } from '../services/stream/StreamService';
@@ -247,7 +247,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     return () => cancelAnimationFrame(frame);
   }, [local, q]);
 
-  // Answers saved by the last launch, so a repeated search shows at once.
+  // Answers saved by the last launch, so a repeated search shows at once (each search also waits for this).
   useEffect(() => { restoreRecentSearches().catch(() => undefined); }, []);
 
   // ── Online: the hybrid search, after a pause in typing ─────────────────
@@ -257,7 +257,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     const seq = ++onlineSeq.current;
     setOnlineBusy(false);
     setOnlineFailed(false);
-    if (!q) { setOnline(null); setArtists([]); searchPrewarmer.cancel(); return; }
+    // The last query's songs are no longer what is shown, so nothing of theirs is prepared.
+    searchPrewarmer.cancel();
+    if (!q) { setOnline(null); setArtists([]); return; }
     // Scoped to the phone: keep the last catalog answer, don't fetch.
     if (scope === 'On this phone') return;
     const attempt = onlineAttempt.current;
@@ -269,11 +271,19 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       }
       return;
     }
-    // One letter is too little to search online; the phone's answer and any narrowed prefix stay.
-    if (letterCount(q) < SEARCH_TIMINGS.minChars) return;
+    // One letter is too little to search online; the phone's answer and any narrowed prefix stay, and songs
+    // from a longer query that this letter no longer narrows to are taken away.
+    if (letterCount(q) < SEARCH_TIMINGS.minChars) {
+      if (!known) { setOnline(null); setArtists([]); }
+      return;
+    }
     setOnlineBusy(true);
     let stop: (() => void) | null = null;
-    const t = setTimeout(() => {
+    let live = true;
+    const delay = searchDelayMs(q, 'full', SEARCH_TIMINGS, searchEngine.cacheState(q, 'songs') === 'fresh') ?? SEARCH_TIMINGS.fullDebounceMs;
+    const t = setTimeout(() => restoreRecentSearches().then(() => {
+      // Answers saved by the last launch are read first, so a repeated search can show at once.
+      if (!live) return;
       androidPerformance.record(attempt, 'search.dispatched');
       const startedAt = androidPerformance.trace.enabled ? performance.now() : 0;
       const elapsed = () => (androidPerformance.trace.enabled ? { durationMs: Math.max(0, performance.now() - startedAt) } : {});
@@ -300,8 +310,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         androidPerformance.record(attempt, 'artists.completed', { resultCount: people.length, ...elapsed() });
         if (seq === onlineSeq.current) setArtists(people.slice(0, 8));
       });
-    }, SEARCH_TIMINGS.fullDebounceMs);
+    }), delay);
     return () => {
+      live = false;
       clearTimeout(t);
       stop?.();
     };

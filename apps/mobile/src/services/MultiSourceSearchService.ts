@@ -80,7 +80,7 @@ const mapProviderSong = (song: SaavnGaanaSongResponse, source: ProviderSource): 
  * LAYER 2: GAANA (Fallback Source)
  * ============================================================================
  */
-async function searchGaana(query: string): Promise<UnifiedSong[]> {
+async function searchGaana(query: string, strict = false): Promise<UnifiedSong[]> {
   try {
     if (__DEV__) console.log(`[Gaana] Searching (Fallback): ${query}`);
     const searchUrl = `${GAANA_API}/search/songs?query=${encodeURIComponent(query)}&limit=20`;
@@ -94,7 +94,10 @@ async function searchGaana(query: string): Promise<UnifiedSong[]> {
         timeoutPromise
     ]) as Response;
 
-    if (!response.ok) return [];
+    if (!response.ok) {
+        if (strict) throw new Error(`Gaana ${response.status}`);
+        return [];
+    }
 
     const json = await response.json() as SaavnGaanaSearchResponse;
     const results = json.data?.results;
@@ -106,6 +109,7 @@ async function searchGaana(query: string): Promise<UnifiedSong[]> {
 
   } catch (error: unknown) {
     console.warn(`[Gaana] Search failed: ${getErrorMessage(error)}`);
+    if (strict) throw error;
     return [];
   }
 }
@@ -115,7 +119,7 @@ async function searchGaana(query: string): Promise<UnifiedSong[]> {
  * LAYER 1: JIOSAAVN (The Official Source)
  * ============================================================================
  */
-async function searchSaavn(query: string, signal?: AbortSignal): Promise<UnifiedSong[]> {
+async function searchSaavn(query: string, signal?: AbortSignal, strict = false): Promise<UnifiedSong[]> {
   try {
     if (__DEV__) console.log(`[Saavn] Searching: ${query}`);
     const searchUrl = `${SAAVN_API}/search/songs?query=${encodeURIComponent(query)}&limit=20`;
@@ -132,6 +136,7 @@ async function searchSaavn(query: string, signal?: AbortSignal): Promise<Unified
 
     if (!response.ok) {
         console.warn(`[Saavn] API Error: ${response.status}`);
+        if (strict) throw new Error(`Saavn ${response.status}`);
         return [];
     }
 
@@ -147,30 +152,49 @@ async function searchSaavn(query: string, signal?: AbortSignal): Promise<Unified
 
   } catch (error: unknown) {
     console.warn(`[Saavn] Search failed: ${getErrorMessage(error)}`);
+    if (strict) throw error;
     return [];
   }
 }
 
 /**
- * Main search: Saavn, with Gaana when Saavn has nothing.
+ * Main search: Saavn, with Gaana when Saavn has nothing (or, with `strict`, when Saavn failed).
+ * `strict` (hybrid search) throws when the catalog could not be asked, or the search was cancelled, instead of
+ * answering an empty list, so an outage is never taken for "no such song" (and never cached as one).
  * `relevance` keeps the provider's order (as-you-type search: "kes" must lead with Kesariya, not
  * the most-played song containing "kes"); otherwise results rank by authenticity and popularity.
  * `signal` cancels a search the listener has typed past.
  */
-export async function searchMusic(query: string, artistName?: string, onProgress?: (status: string) => void, options: { readonly signal?: AbortSignal; readonly relevance?: boolean } = {}): Promise<UnifiedSong[]> {
+export async function searchMusic(query: string, artistName?: string, onProgress?: (status: string) => void, options: { readonly signal?: AbortSignal; readonly relevance?: boolean; readonly strict?: boolean } = {}): Promise<UnifiedSong[]> {
   if (__DEV__) console.log(`[SearchEngine] 🚀 Searching JioSaavn. Query: "${query}"`);
   onProgress?.('Searching JioSaavn...');
 
+  const strict = !!options.strict;
+  const cancelled = () => {
+    const abort = new Error('Aborted');
+    abort.name = 'AbortError';
+    return abort;
+  };
   try {
-      let results = await searchSaavn(query, options.signal);
-      if (options.signal?.aborted) return [];
+      const saavn = { failed: false };
+      let results = await searchSaavn(query, options.signal, strict).catch((error: unknown): UnifiedSong[] => {
+        if (!strict || options.signal?.aborted) throw error;
+        saavn.failed = true;
+        return [];
+      });
+      if (options.signal?.aborted) {
+        if (strict) throw cancelled();
+        return [];
+      }
       
       // FALLBACK TO GAANA
       if (results.length === 0) {
           if (__DEV__) console.log(`[SearchEngine] ⚠️ Saavn returned 0 results. Trying Gaana...`);
           onProgress?.('Saavn empty. Trying Gaana...');
-          const gaanaResults = await searchGaana(query);
+          // Strict: Gaana's own failure only matters when Saavn failed too; an empty Saavn answer stands.
+          const gaanaResults = await searchGaana(query, strict && saavn.failed);
           results = gaanaResults;
+          if (strict && options.signal?.aborted) throw cancelled();
       }
 
       if (artistName && results.length > 0) {
@@ -189,6 +213,7 @@ export async function searchMusic(query: string, artistName?: string, onProgress
       });
 
   } catch (error: unknown) {
+      if (strict) throw error;
       const message = getErrorMessage(error);
       const name = error instanceof Error ? error.name : '';
       if (message === 'TIMEOUT' || name === 'AbortError' || message.includes('Network request failed')) {

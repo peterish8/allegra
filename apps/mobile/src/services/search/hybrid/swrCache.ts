@@ -28,8 +28,9 @@ export class SwrCache<V> {
   read(key: string, now: number): CacheRead<V> {
     const hit = this.entries.get(key);
     if (!hit) return { state: 'miss' };
-    const ageMs = Math.max(0, now - hit.at);
-    if (ageMs >= this.options.maxAgeMs) {
+    const ageMs = now - hit.at;
+    // Dated in the future (the clock was moved back): its age can't be known, so it is not trusted as fresh.
+    if (ageMs < 0 || ageMs >= this.options.maxAgeMs) {
       this.entries.delete(key);
       return { state: 'miss' };
     }
@@ -65,10 +66,10 @@ export class SwrCache<V> {
       .slice(0, Math.max(0, limit));
   }
 
-  /** Restores saved entries (oldest first, so the newest end up most recent); expired or malformed rows are skipped. */
+  /** Restores saved entries (oldest first, so the newest end up most recent); expired, future-dated or malformed rows are skipped. */
   import(rows: readonly CachedEntry<V>[], now: number): void {
     const valid = rows.filter((row): row is CachedEntry<V> =>
-      !!row && typeof row.key === 'string' && row.key.length > 0 && Number.isFinite(row.at) && now - row.at < this.options.maxAgeMs);
+      !!row && typeof row.key === 'string' && row.key.length > 0 && Number.isFinite(row.at) && row.at <= now && now - row.at < this.options.maxAgeMs);
     for (const row of [...valid].sort((a, b) => a.at - b.at)) this.write(row.key, row.value, row.at);
   }
 }

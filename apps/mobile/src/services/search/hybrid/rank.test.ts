@@ -20,6 +20,8 @@ describe('prepareQuery', () => {
 
   it('an empty query ranks nothing up or down', () => {
     expect(prepareQuery('   ').empty).toBe(true);
+    const items = [ytSong('Zeta', ['A']), ytSong('Alpha', ['B']), ytSong('Mid', ['C'])];
+    expect(rankItems('   ', items).map(i => i.title)).toEqual(['Zeta', 'Alpha', 'Mid']);
   });
 });
 

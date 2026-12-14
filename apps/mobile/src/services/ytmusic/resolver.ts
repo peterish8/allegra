@@ -88,12 +88,17 @@ export const resolveToCatalog = async (
   if (hit !== undefined) return hit;
 
   let match = bestMatch(yt, primed);
+  // A lookup that failed or was cancelled says nothing about the song: it is not remembered as "no match".
+  let asked = true;
   if (!match) {
-    const candidates = await search(`${yt.title} ${yt.artists[0] ?? ''}`.trim()).catch(() => []);
+    const candidates = await search(`${yt.title} ${yt.artists[0] ?? ''}`.trim()).catch((): UnifiedSong[] => {
+      asked = false;
+      return [];
+    });
     match = bestMatch(yt, candidates);
   }
   const result = match ? withOfficialIdentity(yt, match) : null;
-  resolved.set(key, result);
+  if (asked || result) resolved.set(key, result);
   return result;
 };
 

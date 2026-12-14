@@ -49,6 +49,14 @@ describe('SwrCache', () => {
     expect(restored.read('z', 30).state).toBe('miss');
   });
 
+  it('treats an answer dated in the future as unknown, not fresh', () => {
+    const c = cache();
+    c.write('a', 'A', 5_000);
+    expect(c.read('a', 1_000).state).toBe('miss');
+    c.import([{ key: 'b', value: 'B', at: 9_000 }], 1_000);
+    expect(c.size).toBe(0);
+  });
+
   it('ignores malformed imported rows', () => {
     const c = cache();
     c.import([{ key: '', value: 'x', at: 0 }, { key: 'k', value: 'v', at: Number.NaN }, null as never], 0);

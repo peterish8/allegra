@@ -87,6 +87,18 @@ describe('HybridSearchEngine: songs', () => {
     expect(t.fallbackCalls).toHaveLength(0);
   });
 
+  it('songs YouTube Music showed before running out of time stay the answer', async () => {
+    const t = setup({ primaryTimeoutMs: 2_000 });
+    t.engine.search('arijit', 'songs', t.onUpdate);
+    await t.clock.advance(100);
+    t.primaryCalls[0].partial(page([yt('a', 'Arijit song')]));
+    await flush();
+    await t.clock.advance(2_000);
+    expect(t.last()).toMatchObject({ status: 'done', source: 'primary' });
+    expect(keys(t.last())).toEqual(['ytmusic:song:a']);
+    expect(t.engine.cacheState('arijit', 'songs')).toBe('stale');
+  });
+
   it('when YouTube Music fails, JioSaavn is the answer and is kept only as a stale answer', async () => {
     const t = setup();
     t.engine.search('dil', 'songs', t.onUpdate);
@@ -160,6 +172,28 @@ describe('HybridSearchEngine: caching', () => {
     again.engine.search('leo', 'songs', again.onUpdate);
     expect(keys(again.last())).toEqual(['ytmusic:song:l']);
     expect(again.primaryCalls).toHaveLength(0);
+  });
+});
+
+describe('HybridSearchEngine: cache keys and sharing', () => {
+  it('keeps every word in the cache key, so "feat." searches are asked separately', async () => {
+    const t = setup();
+    t.engine.search('hukum', 'songs', t.onUpdate);
+    t.primaryCalls[0].answer.resolve(page([yt('h', 'Hukum')]));
+    await flush();
+    expect(t.engine.cacheState('hukum feat. anirudh', 'songs')).toBe('miss');
+  });
+
+  it('two places showing a fresh cached answer share its next pages', async () => {
+    const t = setup();
+    t.engine.search('leo', 'albums', t.onUpdate);
+    t.primaryCalls[0].answer.resolve(page([fromYTPageItem({ kind: 'album', browseId: 'MPRE1', title: 'Leo' }, 0)], 'P2'));
+    await flush();
+    t.engine.search('leo', 'albums', t.onUpdate, 'a');
+    t.engine.search('leo', 'albums', t.onUpdate, 'b');
+    expect(t.engine.loadMore('albums', 'a')).toBe(true);
+    expect(t.engine.loadMore('albums', 'b')).toBe(false);
+    expect(t.primaryCalls).toHaveLength(2);
   });
 });
 
@@ -262,6 +296,36 @@ describe('HybridSearchEngine: pages', () => {
     await flush();
     expect(t.last()).toMatchObject({ loadingMore: false, continuation: 'P2', moreFailed: true });
     expect(keys(t.last())).toEqual(['ytmusic:album:MPRE1']);
+  });
+
+  it('an empty first page keeps its token so later pages can still be reached', async () => {
+    const t = setup();
+    t.engine.search('leo', 'albums', t.onUpdate);
+    t.primaryCalls[0].answer.resolve(page([], 'P2'));
+    await flush();
+    expect(t.last()).toMatchObject({ status: 'done', continuation: 'P2' });
+    expect(t.engine.loadMore('albums')).toBe(true);
+    expect(t.primaryCalls[1]).toMatchObject({ continuation: 'P2' });
+  });
+
+  it('a cancelled next page frees the breaker\'s probe slot', async () => {
+    const t = setup({ breaker: { failureThreshold: 1, openMs: 1_000, maxOpenMs: 4_000 } });
+    const stop = t.engine.search('leo', 'albums', t.onUpdate);
+    t.primaryCalls[0].answer.resolve(page([fromYTPageItem({ kind: 'album', browseId: 'MPRE1', title: 'Leo' }, 0)], 'P2'));
+    await flush();
+    t.engine.search('x', 'artists', t.onUpdate);
+    t.primaryCalls[1].answer.resolve(null);
+    await flush();
+    expect(t.engine.health().primary.state).toBe('open');
+    await t.clock.advance(1_000);
+    expect(t.engine.loadMore('albums')).toBe(true);
+    stop();
+    expect(t.primaryCalls[2].signal.aborted).toBe(true);
+    t.primaryCalls[2].answer.resolve(null);
+    await flush();
+    expect(t.engine.health().primary.state).toBe('half-open');
+    t.engine.search('y', 'artists', t.onUpdate);
+    expect(t.primaryCalls).toHaveLength(4);
   });
 
   it('has nothing more to load without a token', async () => {

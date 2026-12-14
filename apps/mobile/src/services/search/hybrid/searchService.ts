@@ -43,7 +43,7 @@ export const searchEngine: HybridSearchEngine = new HybridSearchEngine({
   providers: createProviders(
     {
       ytSearch: (query, tab, { continuation, signal }) => YTMusicClient.searchPage(query, tab, { continuation, signal }),
-      catalogSearch: (query, signal) => searchMusic(query, undefined, undefined, { signal, relevance: true }),
+      catalogSearch: (query, signal) => searchMusic(query, undefined, undefined, { signal, relevance: true, strict: true }),
       match: resolveToCatalog,
     },
     { primeFromCatalog: SEARCH_TIMINGS.catalogStart === 'parallel' },
@@ -52,7 +52,8 @@ export const searchEngine: HybridSearchEngine = new HybridSearchEngine({
   metrics: metric => {
     metricLog.push({ ...metric, at: Date.now() });
     if (metricLog.length > METRIC_LOG_SIZE) metricLog.splice(0, metricLog.length - METRIC_LOG_SIZE);
-    if (metric.type === 'done' && metric.status === 'done') recent.save(searchEngine.exportRecent());
+    // Saved after each answer and each next page, so reopening shows everything that was loaded.
+    if ((metric.type === 'done' && metric.status === 'done') || metric.type === 'more') recent.save(searchEngine.exportRecent());
   },
 });
 

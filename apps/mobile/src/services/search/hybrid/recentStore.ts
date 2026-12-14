@@ -61,7 +61,16 @@ export function createRecentStore(storage: KeyValueStore, options: RecentStoreOp
       const { version, rows } = saved as { version?: unknown; rows?: unknown };
       if (version !== VERSION || !Array.isArray(rows)) return [];
       const revive = options.revive ?? (answer => answer);
-      return rows.filter(isRow).map(row => ({ ...row, value: revive(row.value) }));
+      // One damaged answer is skipped; the rest are still restored.
+      const revived: CachedEntry<CachedAnswer>[] = [];
+      for (const row of rows.filter(isRow)) {
+        try {
+          revived.push({ ...row, value: revive(row.value) });
+        } catch {
+          // skip this row
+        }
+      }
+      return revived;
     },
 
     save(rows: CachedEntry<CachedAnswer>[]): void {

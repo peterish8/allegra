@@ -6,7 +6,7 @@
  * runs, so a laptop or CI number is a network number for that place, not a phone's. Tune SEARCH_TIMINGS from
  * phone traces; use this to compare settings and to see when a provider is slow or failing.
  *
- *   node apps/mobile/scripts/perf/bench-search.mjs [--rounds 3] [--hedge 600] [--json]
+ *   node apps/mobile/scripts/perf/bench-search.mjs [--rounds 3] [--hedge 600] [--yt-timeout 6000] [--saavn-timeout 8000] [--json]
  *
  * It does not time catalog matching (one more catalog request per YouTube Music song that the shared catalog
  * answer does not cover), so "first YouTube Music songs" below is a lower bound for the app.
@@ -18,7 +18,9 @@ const flag = (name, fallback) => {
 };
 const ROUNDS = flag('rounds', 3);
 const HEDGE_MS = flag('hedge', 600);
-const TIMEOUT_MS = 10_000;
+// The app's own deadlines (SEARCH_TIMINGS.primaryTimeoutMs and fallbackTimeoutMs): an answer after them never shows.
+const YT_TIMEOUT_MS = flag('yt-timeout', 6_000);
+const SAAVN_TIMEOUT_MS = flag('saavn-timeout', 8_000);
 const JSON_OUT = args.includes('--json');
 
 const QUERIES = [
@@ -40,9 +42,9 @@ const YT_VERSION = '1.20260213.01.00';
 const FILTER_SONG = 'EgWKAQIIAWoKEAkQBRAKEAMQBA==';
 const SAAVN_API = 'https://jiosaavn-api-byprats.vercel.app/api/search/songs';
 
-async function timed(run) {
+async function timed(run, timeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const started = performance.now();
   try {
     const count = await run(controller.signal);
@@ -83,14 +85,14 @@ const youTubeMusic = q => timed(async signal => {
   });
   if (!res.ok) return 0;
   return countKey(await res.json(), 'musicResponsiveListItemRenderer');
-});
+}, YT_TIMEOUT_MS);
 
 const jioSaavn = q => timed(async signal => {
   const res = await fetch(`${SAAVN_API}?query=${encodeURIComponent(q)}&limit=20`, { signal, headers: { Accept: 'application/json' } });
   if (!res.ok) return 0;
   const json = await res.json();
   return Array.isArray(json?.data?.results) ? json.data.results.length : 0;
-});
+}, SAAVN_TIMEOUT_MS);
 
 const quantile = (values, p) => {
   if (values.length === 0) return null;
@@ -101,10 +103,12 @@ const fmt = v => (v === null ? '—' : `${Math.round(v)} ms`);
 
 /**
  * When the first songs could show under each start policy, from one measured pair. YouTube Music wins when it
- * answers; JioSaavn may show only after the hedge delay ('parallel' starts it at once, 'hedged' at the delay).
+ * answers; JioSaavn may show from the hedge delay, or from the moment YouTube Music failed or came back empty if
+ * that was sooner ('parallel' starts its request at once, 'hedged' at that moment).
  */
 function firstResults(yt, saavn, policy) {
-  const fallbackAt = policy === 'parallel' ? Math.max(HEDGE_MS, saavn.ms) : HEDGE_MS + saavn.ms;
+  const release = yt.ok ? HEDGE_MS : Math.min(HEDGE_MS, yt.ms);
+  const fallbackAt = policy === 'parallel' ? Math.max(release, saavn.ms) : release + saavn.ms;
   const candidates = [];
   if (yt.ok) candidates.push({ ms: yt.ms, source: 'youtube-music' });
   if (saavn.ok) candidates.push({ ms: fallbackAt, source: 'jiosaavn' });

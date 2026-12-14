@@ -4,7 +4,7 @@
  * its own `owner`, so two screens searching the same tab never cancel each other.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { SEARCH_TIMINGS } from '../services/search/hybrid/config';
+import { SEARCH_TIMINGS, searchDelayMs } from '../services/search/hybrid/config';
 import type { SearchSnapshot, SearchTab } from '../services/search/hybrid/engine';
 import { restoreRecentSearches, searchEngine } from '../services/search/hybrid/searchService';
 
@@ -19,6 +19,9 @@ export function useHybridSearch(query: string, tab: SearchTab, enabled: boolean,
 
   useEffect(() => {
     if (!active) return;
+    // A query with a fresh answer kept is shown at once; anything else waits for a pause in typing.
+    const delay = searchDelayMs(q, 'full', SEARCH_TIMINGS, searchEngine.cacheState(q, tab) === 'fresh');
+    if (delay === null) return;
     let stop: (() => void) | null = null;
     let live = true;
     const timer = setTimeout(() => {
@@ -26,7 +29,7 @@ export function useHybridSearch(query: string, tab: SearchTab, enabled: boolean,
       restoreRecentSearches().then(() => {
         if (live) stop = searchEngine.search(q, tab, setSnapshot, owner);
       });
-    }, SEARCH_TIMINGS.fullDebounceMs);
+    }, delay);
     return () => {
       live = false;
       clearTimeout(timer);
@@ -37,5 +40,5 @@ export function useHybridSearch(query: string, tab: SearchTab, enabled: boolean,
   const loadMore = useCallback(() => searchEngine.loadMore(tab, owner), [tab, owner]);
   const retry = useCallback(() => setAttempt(n => n + 1), []);
   const current = active && snapshot && snapshot.query === q && snapshot.tab === tab ? snapshot : null;
-  return { snapshot: current, loadMore, retry };
+  return { snapshot: current, loadMore, retry, active };
 }

@@ -14,7 +14,12 @@ export const VARIANT_MARKERS = [
   'flute', 'violin', 'ringtone', 'bgm',
 ];
 
+/** Lower case, with hyphens and other separators as single spaces, so "sped-up" and "sped up" read the same. */
+const spaced = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+const MARKERS_SPACED = VARIANT_MARKERS.map(marker => ({ marker, spaced: spaced(marker) }));
+
 export const variantsIn = (title: string): string[] => {
-  const t = ` ${title.toLowerCase().replace(/[^a-z0-9 -]/g, ' ')} `;
-  return VARIANT_MARKERS.filter(m => t.includes(` ${m} `) || t.includes(` ${m}ed `));
+  const t = ` ${spaced(title)} `;
+  return MARKERS_SPACED.filter(m => t.includes(` ${m.spaced} `) || t.includes(` ${m.spaced}ed `)).map(m => m.marker);
 };

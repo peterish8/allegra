@@ -20,7 +20,6 @@ import { hedge, realScheduler, type HedgeResult, type Scheduler, type SideOutcom
 import { dedupe, type SearchItem } from './normalize';
 import { ProviderHealth, type HealthSnapshot } from './providerHealth';
 import { rankItems } from './rank';
-import { foldText } from './searchText';
 import { SwrCache, type CachedEntry } from './swrCache';
 
 export type SearchTab = 'songs' | 'artists' | 'albums' | 'playlists';
@@ -67,7 +66,9 @@ export type SearchMetric =
   | { type: 'cache'; tab: SearchTab; state: CacheState }
   | { type: 'first-results'; tab: SearchTab; source: 'primary' | 'fallback'; ms: number }
   | { type: 'provider'; tab: SearchTab; provider: 'primary' | 'fallback'; outcome: SideOutcome; ms: number | null }
-  | { type: 'done'; tab: SearchTab; status: SearchStatus; count: number; ms: number };
+  | { type: 'done'; tab: SearchTab; status: SearchStatus; count: number; ms: number }
+  /** A next page was added (and the answer saved again). */
+  | { type: 'more'; tab: SearchTab; count: number; ms: number };
 
 export interface CachedAnswer { items: SearchItem[]; continuation?: string }
 
@@ -94,7 +95,13 @@ interface Run {
   more: AbortController | null;
 }
 
-const cacheKey = (tab: SearchTab, query: string) => `${tab}|${foldText(query)}`;
+/**
+ * Same words, same key: case, accents and spacing don't matter, but every word does (foldText drops "feat. …"
+ * and the like, which would let "song feat. X" reuse the answer for "song").
+ */
+const queryKey = (query: string): string =>
+  query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+const cacheKey = (tab: SearchTab, query: string) => `${tab}|${queryKey(query)}`;
 const usable = (page: ProviderPage | null): page is ProviderPage => !!page && page.items.length > 0;
 
 export class HybridSearchEngine {
@@ -152,7 +159,7 @@ export class HybridSearchEngine {
     const { continuation } = run.state;
     if (!continuation || run.state.loadingMore || !run.settled || run.listeners.size === 0) return false;
     if (!this.primaryHealth.canRequest(this.scheduler.now())) return false;
-    this.primaryHealth.beginRequest(this.scheduler.now());
+    const probe = this.primaryHealth.beginRequest(this.scheduler.now());
     const controller = new AbortController();
     run.more = controller;
     this.update(run, { loadingMore: true, moreFailed: false });
@@ -163,15 +170,20 @@ export class HybridSearchEngine {
       .catch(() => null)
       .then(page => {
         stopTimer();
-        if (run.more !== controller) return;
-        run.more = null;
         const now = this.scheduler.now();
         if (controller.signal.aborted && !timedOut) {
-          this.primaryHealth.recordCancelled();
+          // Cancelled (the place left, or its run was replaced): free the probe slot before anything else.
+          this.primaryHealth.recordCancelled(probe);
+          if (run.more === controller) run.more = null;
           return;
         }
+        if (run.more !== controller) {
+          this.primaryHealth.recordCancelled(probe);
+          return;
+        }
+        run.more = null;
         if (!page || timedOut) {
-          this.primaryHealth.recordFailure(now);
+          this.primaryHealth.recordFailure(now, probe);
           this.update(run, { loadingMore: false, moreFailed: true });
           return;
         }
@@ -179,6 +191,7 @@ export class HybridSearchEngine {
         const items = dedupe([...run.state.items, ...rankItems(run.query, page.items)]);
         this.update(run, { items, continuation: page.continuation, loadingMore: false, moreFailed: false });
         this.cache.write(run.key, { items, continuation: page.continuation }, now);
+        this.metric({ type: 'more', tab, count: items.length, ms: now - began });
       });
     return true;
   }
@@ -226,8 +239,9 @@ export class HybridSearchEngine {
       more: null,
     };
     this.deliver(run, listener);
-    if (cached.state === 'fresh') return run;
+    // Kept while anyone shows it (a fresh cache hit too), so other places share its state and its next pages.
     this.runs.set(key, run);
+    if (cached.state === 'fresh') return run;
     this.fetch(run, now);
     return run;
   }
@@ -240,7 +254,7 @@ export class HybridSearchEngine {
       this.finish(run, 'failed', began, null);
       return;
     }
-    if (canPrimary) this.primaryHealth.beginRequest(began);
+    const probe = canPrimary && this.primaryHealth.beginRequest(began);
     let firstShown = false;
     let primaryDone = false;
     const show = (source: 'primary' | 'fallback', page: ProviderPage) => {
@@ -257,12 +271,15 @@ export class HybridSearchEngine {
       });
     };
     let primaryAnswer: ProviderPage | null = null;
+    let primaryPage: ProviderPage | null = null;
+    let primaryShown = false;
     let fallbackAnswer: ProviderPage | null = null;
     hedge<ProviderPage>({
       primary: canPrimary
         ? (signal, partial) => this.providers.primary({ query, tab }, signal, partial).then(page => {
           if (!page) throw new Error('primary failed');
           primaryDone = true;
+          primaryPage = page;
           if (usable(page)) primaryAnswer = page;
           return page;
         })
@@ -282,10 +299,11 @@ export class HybridSearchEngine {
       signal: run.controller.signal,
       onValue: (source, page) => {
         if (source === 'fallback') fallbackAnswer = page;
+        else primaryShown = true;
         show(source, page);
       },
     }).then(result => {
-      this.recordHealth(canPrimary, result);
+      this.recordHealth(canPrimary, probe, result);
       for (const side of ['primary', 'fallback'] as const) {
         if (result[side].outcome !== 'skipped') this.metric({ type: 'provider', tab, provider: side, outcome: result[side].outcome, ms: result[side].ms });
       }
@@ -294,31 +312,36 @@ export class HybridSearchEngine {
       if (primaryAnswer) {
         this.cache.write(run.key, { items: run.state.items, continuation: run.state.continuation }, now);
         this.finish(run, 'done', began, null);
-      } else if (fallbackAnswer) {
-        // Kept as already stale: the next search shows it at once and asks YouTube Music again.
+      } else if (primaryShown || fallbackAnswer) {
+        // YouTube Music showed some songs and then ran out of time, or only JioSaavn answered: what is shown is
+        // the answer, kept as already stale so the next search shows it at once and asks YouTube Music again.
         this.cache.write(run.key, { items: run.state.items }, now - this.timings.staleAfterMs);
         this.finish(run, 'done', began, null);
       } else if (result.primary.outcome === 'empty' || result.fallback.outcome === 'empty') {
-        this.cache.write(run.key, { items: [] }, now - this.timings.staleAfterMs);
-        this.finish(run, 'done', began, { items: [], source: result.primary.outcome === 'empty' ? 'primary' : 'fallback', continuation: undefined });
+        // An empty first page can still point at later ones; keep its continuation so Load more can reach them.
+        const fromPrimary = result.primary.outcome === 'empty';
+        const continuation = fromPrimary ? (primaryPage as ProviderPage | null)?.continuation : undefined;
+        this.cache.write(run.key, { items: [], continuation }, now - this.timings.staleAfterMs);
+        this.finish(run, 'done', began, { items: [], source: fromPrimary ? 'primary' : 'fallback', continuation });
       } else {
         this.finish(run, 'failed', began, null);
       }
     });
   }
 
-  private recordHealth(asked: boolean, result: HedgeResult): void {
+  private recordHealth(asked: boolean, probe: boolean, result: HedgeResult): void {
     if (!asked) return;
     const now = this.scheduler.now();
     const { outcome, ms } = result.primary;
     if (outcome === 'ok' || outcome === 'empty') this.primaryHealth.recordSuccess(ms ?? 0, now);
-    else if (outcome === 'error' || outcome === 'timeout') this.primaryHealth.recordFailure(now);
-    else this.primaryHealth.recordCancelled();
+    else if (outcome === 'error' || outcome === 'timeout') this.primaryHealth.recordFailure(now, probe);
+    else this.primaryHealth.recordCancelled(probe);
   }
 
   private finish(run: Run, status: SearchStatus, began: number, patch: Partial<RunState> | null): void {
     run.settled = true;
-    if (this.runs.get(run.key) === run) this.runs.delete(run.key);
+    // A failed run is forgotten so the next search asks again; an answered one stays shared until nobody shows it.
+    if (status === 'failed' && this.runs.get(run.key) === run) this.runs.delete(run.key);
     this.update(run, { ...patch, status });
     this.metric({ type: 'done', tab: run.tab, status, count: run.state.items.length, ms: this.scheduler.now() - began });
   }
@@ -345,9 +368,7 @@ export class HybridSearchEngine {
     if (run.listeners.size > 0) return;
     run.more?.abort();
     run.more = null;
-    if (!run.settled) {
-      run.controller.abort();
-      if (this.runs.get(run.key) === run) this.runs.delete(run.key);
-    }
+    if (!run.settled) run.controller.abort();
+    if (this.runs.get(run.key) === run) this.runs.delete(run.key);
   }
 }

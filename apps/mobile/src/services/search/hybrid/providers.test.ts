@@ -77,6 +77,26 @@ describe('songs from YouTube Music', () => {
     expect(hedged.calls.primed.every(p => p.length === 0)).toBe(true);
   });
 
+  it('a fallback that starts after priming finished reuses its answer for a while', async () => {
+    let clock = 0;
+    const { deps: d, calls } = deps();
+    const providers = createProviders(d, { primeFromCatalog: true, catalogKeepMs: 30_000, now: () => clock });
+    await providers.primary({ query: 'Kanimaa', tab: 'songs' }, signal(), () => undefined);
+    await providers.fallback!('kanimaa', signal());
+    expect(calls.catalog).toEqual(['Kanimaa']);
+    clock = 30_001;
+    await providers.fallback!('kanimaa', signal());
+    expect(calls.catalog).toHaveLength(2);
+  });
+
+  it('matches the top result card first when it is a song', async () => {
+    const { deps: d } = deps({
+      ytSearch: async () => ({ top: { kind: 'song' as const, song: yt('v3', 'Three') }, items: [{ kind: 'song' as const, song: yt('v1', 'One') }, { kind: 'song' as const, song: yt('v3', 'Three') }] }),
+    });
+    const page = await createProviders(d, { primeFromCatalog: true }).primary({ query: 'q', tab: 'songs' }, signal(), () => undefined);
+    expect(keys(page)).toEqual(['ytmusic:song:v3', 'ytmusic:song:v1']);
+  });
+
   it('still matches when the catalog search fails', async () => {
     const { deps: d } = deps({ catalogSearch: async () => { throw new Error('down'); }, match: async song => cat(`m-${song.videoId}`, song.title) });
     const page = await createProviders(d, { primeFromCatalog: true }).primary({ query: 'q', tab: 'songs' }, signal(), () => undefined);

@@ -41,15 +41,12 @@ describe('ProviderHealth', () => {
   it('a good probe closes it; a failed probe doubles the wait up to the cap', () => {
     const h = new ProviderHealth(breaker);
     for (let i = 0; i < 3; i++) h.recordFailure(0);
-    h.beginRequest(1_000);
-    h.recordFailure(1_000);
+    h.recordFailure(1_000, h.beginRequest(1_000));
     expect(h.state(2_999)).toBe('open');
     expect(h.state(3_000)).toBe('half-open');
-    h.beginRequest(3_000);
-    h.recordFailure(3_000);
+    h.recordFailure(3_000, h.beginRequest(3_000));
     expect(h.state(6_999)).toBe('open');
-    h.beginRequest(7_000);
-    h.recordFailure(7_000);
+    h.recordFailure(7_000, h.beginRequest(7_000));
     // capped at 4 s
     expect(h.state(11_000)).toBe('half-open');
     h.beginRequest(11_000);
@@ -63,9 +60,23 @@ describe('ProviderHealth', () => {
   it('a probe that ends without an answer frees the slot for the next one', () => {
     const h = new ProviderHealth(breaker);
     for (let i = 0; i < 3; i++) h.recordFailure(0);
-    h.beginRequest(1_000);
-    h.recordCancelled();
+    h.recordCancelled(h.beginRequest(1_000));
     expect(h.canRequest(1_001)).toBe(true);
+  });
+
+  it('only the probe changes half-open; a late failure of an older request does not', () => {
+    const h = new ProviderHealth(breaker);
+    for (let i = 0; i < 3; i++) h.recordFailure(0);
+    const probe = h.beginRequest(1_000);
+    expect(probe).toBe(true);
+    expect(h.beginRequest(1_000)).toBe(false);
+    h.recordFailure(1_200);
+    expect(h.state(1_200)).toBe('half-open');
+    expect(h.canRequest(1_200)).toBe(false);
+    h.recordCancelled();
+    expect(h.canRequest(1_200)).toBe(false);
+    h.recordSuccess(200, 1_300);
+    expect(h.state(1_300)).toBe('closed');
   });
 
   it('keeps a smoothed latency of successful answers', () => {

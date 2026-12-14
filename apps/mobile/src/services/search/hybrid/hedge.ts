@@ -174,7 +174,10 @@ export function hedge<T>(options: HedgeOptions<T>): Promise<HedgeResult> {
   }
 
   if (!options.primary || options.fallbackStart === 'parallel') startFallback();
-  if (!delayPassed) {
+  if (delayPassed) {
+    // A zero delay starts the fallback straight away (its answer still waits until the primary has had its turn).
+    startFallback();
+  } else {
     cancellers.push(scheduler.setTimer(() => {
       delayPassed = true;
       startFallback();

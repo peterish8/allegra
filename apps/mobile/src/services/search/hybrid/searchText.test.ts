@@ -60,13 +60,26 @@ describe('phoneticKey', () => {
 
   it('matches a native-script query with its Latin spelling', () => {
     expect(phoneticKey('கனிமா')).toBe(phoneticKey('Kanimaa'));
-    expect(phoneticKey('काधल')).not.toBe('');
+    expect(phoneticKey('काधल')).toBe(phoneticKey('kaadhal'));
     expect(phoneticKey('दिल')).toBe(phoneticKey('Dil'));
+  });
+
+  it('reads "chh" like "ch"', () => {
+    expect(phoneticKey('chhaiyya')).toBe(phoneticKey('chaiyya'));
+    expect(phoneticKey('छैयाँ')).not.toBe('');
   });
 
   it('keeps different words different', () => {
     expect(phoneticKey('kanimaa')).not.toBe(phoneticKey('kaavaalaa'));
     expect(phoneticKey('tum hi ho')).not.toBe(phoneticKey('tum ho'));
+  });
+});
+
+describe('foldText credits', () => {
+  it('drops a guest credit in brackets but keeps "(With You)" as part of the name', () => {
+    expect(foldText('Perfect (with Beyoncé)')).toBe('perfect');
+    expect(foldText('Love (With You)')).toBe('love with you');
+    expect(foldText('Love (With You)')).not.toBe(foldText('Love (With Me)'));
   });
 });
 

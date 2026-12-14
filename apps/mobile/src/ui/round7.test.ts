@@ -157,6 +157,7 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
     expect(pill).toMatch(/\{status === 'error' \? 'Couldn’t play' : displayed\.artist \|\| ' '\}/);
     expect(pill).toMatch(/<MorphIcon on=\{!!saved\} onIcon="checkmark-circle" offIcon="add-circle-outline"/);
     // 1.74.0 (owner's reference): the progress line runs along the card's bottom edge, drawn after the row.
+    expect(pill.indexOf('<Animated.View style={[styles.row')).toBeGreaterThanOrEqual(0);
     expect(pill.indexOf('<MiniScrubLine ')).toBeGreaterThan(pill.indexOf('<Animated.View style={[styles.row'));
   });
 

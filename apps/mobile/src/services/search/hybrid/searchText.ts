@@ -134,7 +134,9 @@ export function romanize(text: string): string {
 
 /** "(From "Retro")", "[feat. X]", "- From X", "feat. X": parts of a listing that are not the song's name. */
 const NOT_THE_TITLE = [
-  /[([{][^)\]}]*\b(from|feat\.?|ft\.?|featuring|with|original motion picture soundtrack|ost)\b[^)\]}]*[)\]}]/gi,
+  /[([{][^)\]}]*\b(from|feat\.?|ft\.?|featuring|original motion picture soundtrack|ost)\b[^)\]}]*[)\]}]/gi,
+  // "(with Ed Sheeran)" credits a guest; "(With You)" is part of the name, so a pronoun after "with" keeps it.
+  /[([{]\s*with\s+(?!(?:me|you|u|us|him|her|them|it|my|your|our)\b)[^)\]}]*[)\]}]/gi,
   /\s[-–—]\s*from\s.*$/i,
   /\s(feat\.?|ft\.?|featuring)\s.*$/i,
 ];
@@ -155,7 +157,7 @@ export function foldText(text: string): string {
 const foldWord = (word: string): string =>
   word
     .replace(/zh/g, 'l')
-    .replace(/([kgcjtdpbsr])h/g, '$1')
+    .replace(/([kgcjtdpbsr])h+/g, '$1')
     .replace(/x/g, 'ks')
     .replace(/w/g, 'v')
     .replace(/q/g, 'k')

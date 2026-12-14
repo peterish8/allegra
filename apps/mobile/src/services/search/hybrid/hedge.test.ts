@@ -54,6 +54,17 @@ describe('hedge: YouTube Music first, JioSaavn after a delay', () => {
     expect(result.primary.outcome).toBe('ok');
   });
 
+  it('a zero delay starts the fallback at once', async () => {
+    const t = setup({ delayMs: 0 });
+    await flush();
+    expect(t.started).toEqual(['primary@0', 'fallback@0']);
+    t.f.resolve(['saavn']);
+    await flush();
+    expect(t.emits.map(e => e.source)).toEqual(['fallback']);
+    t.p.resolve(['yt']);
+    await t.done;
+  });
+
   it('a primary that fails early starts the fallback at once instead of waiting', async () => {
     const t = setup();
     await t.clock.advance(100);

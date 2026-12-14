@@ -56,5 +56,7 @@ describe('how long to wait before searching', () => {
 
   it('counts characters, not UTF-16 units, so a short Tamil query is judged by what was typed', () => {
     expect(searchDelayMs('கா', 'full')).toBe(300);
+    // One character outside the Basic Multilingual Plane is two UTF-16 units but still one letter.
+    expect(searchDelayMs('𝄞', 'full')).toBeNull();
   });
 });

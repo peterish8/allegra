@@ -27,11 +27,20 @@ export interface ProviderDeps {
 export interface ProviderOptions {
   /** Start the catalog search alongside YouTube Music to match its songs without a request each. */
   primeFromCatalog?: boolean;
+  /**
+   * How long a finished catalog answer is kept for the same query, so a fallback that starts after priming has
+   * finished reuses it instead of asking again.
+   */
+  catalogKeepMs?: number;
+  /** Clock for catalogKeepMs (tests). */
+  now?: () => number;
   /** Songs matched at once. */
   concurrency?: number;
 }
 
 const DEFAULT_CONCURRENCY = 6;
+const DEFAULT_CATALOG_KEEP_MS = 30_000;
+const CATALOG_KEPT = 8;
 
 const KIND_FOR_TAB: Record<Exclude<SearchTab, 'songs'>, Exclude<YTItem['kind'], 'song'>> = {
   artists: 'artist',
@@ -58,8 +67,27 @@ const onePerPlayable = (items: readonly (SearchItem | null)[]): SearchItem[] => 
 export function createProviders(deps: ProviderDeps, options: ProviderOptions = {}): SearchProviders {
   const catalog = new InFlight<UnifiedSong[]>();
   const concurrency = Math.max(1, options.concurrency ?? DEFAULT_CONCURRENCY);
-  const sharedCatalog = (query: string, signal: AbortSignal): Promise<UnifiedSong[]> =>
-    catalog.run(catalogKey(query), inner => deps.catalogSearch(query, inner), signal);
+  const keepMs = Math.max(0, options.catalogKeepMs ?? DEFAULT_CATALOG_KEEP_MS);
+  const now = options.now ?? Date.now;
+  /** Finished catalog answers, newest last, so a fallback after priming doesn't ask a second time. */
+  const kept = new Map<string, { rows: UnifiedSong[]; at: number }>();
+  const sharedCatalog = (query: string, signal: AbortSignal): Promise<UnifiedSong[]> => {
+    const key = catalogKey(query);
+    const hit = kept.get(key);
+    if (hit && now() - hit.at <= keepMs && now() >= hit.at) {
+      if (signal.aborted) return Promise.reject(abortError());
+      return Promise.resolve(hit.rows);
+    }
+    kept.delete(key);
+    return catalog.run(key, inner => deps.catalogSearch(query, inner), signal).then(rows => {
+      if (keepMs > 0) {
+        kept.delete(key);
+        kept.set(key, { rows, at: now() });
+        while (kept.size > CATALOG_KEPT) kept.delete(kept.keys().next().value as string);
+      }
+      return rows;
+    });
+  };
 
   /** Matches songs with bounded concurrency, reporting them only as an unbroken prefix so a list grows at its end. */
   const matchSongs = async (
@@ -119,7 +147,10 @@ export function createProviders(deps: ProviderDeps, options: ProviderOptions = {
         return withToken(items, page.continuation);
       }
 
-      const songs = page.items.flatMap(item => (item.kind === 'song' ? [item.song] : []));
+      // The top result card comes first when it is a song; a song listed in both places is matched once.
+      const listed = [...(page.top ? [page.top] : []), ...page.items].flatMap(item => (item.kind === 'song' ? [item.song] : []));
+      const seenIds = new Set<string>();
+      const songs = listed.filter(song => !seenIds.has(song.videoId) && !!seenIds.add(song.videoId));
       if (songs.length === 0) return withToken([], page.continuation);
       const primed = await primedP;
       return withToken(await matchSongs(songs, primed, signal, partial, page.continuation), page.continuation);

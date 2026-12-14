@@ -80,12 +80,15 @@ const openItem = (item: SearchItem) => {
 };
 /** Artists, albums or playlists from YouTube Music, a page at a time. */
 export function OnlineResults({ query, tab, title, enabled, empty }: { query: string; tab: Exclude<SearchTab, 'songs'>; title?: string; enabled: boolean; empty: string }) {
-  const { snapshot, loadMore, retry } = useHybridSearch(query, tab, enabled, `category-${tab}`);
-  if (!enabled) return null;
+  const { snapshot, loadMore, retry, active } = useHybridSearch(query, tab, enabled, `category-${tab}`);
+  // Too short to search online yet (one letter): nothing to wait for, so no spinner.
+  if (!enabled || !active) return null;
   const items = snapshot?.items ?? [];
+  // Waiting with nothing to show: before the first answer, or while an empty kept answer is checked again.
+  const waiting = !snapshot || snapshot.status === 'loading' || (snapshot.status === 'partial' && items.length === 0);
   return <>
     {title ? <SectionHeading title={title} /> : null}
-    {!snapshot || snapshot.status === 'loading' ? <ActivityIndicator accessibilityLabel={`Loading ${tab}`} color={Signal.ink} /> : null}
+    {waiting ? <ActivityIndicator accessibilityLabel={`Loading ${tab}`} color={Signal.ink} /> : null}
     {snapshot?.status === 'failed' ? <><Text tone="secondary">Could not load these results. Check your connection and try again.</Text><Button label="Retry results" onPress={retry} /></> : null}
     {items.map(item => <ListRow key={item.key} title={item.title} subtitle={item.subtitle} artwork={{ uri: item.thumbnail, title: item.title, round: item.kind === 'artist' }} chevron onPress={() => openItem(item)} />)}
     {snapshot?.status === 'done' && items.length === 0 ? <Text tone="secondary">{empty}</Text> : null}

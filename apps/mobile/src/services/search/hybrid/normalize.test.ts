@@ -37,6 +37,13 @@ describe('normalized search items', () => {
 });
 
 describe('sameRecording', () => {
+  it('matches a duo whose name has "&" in it', () => {
+    const ytItem = fromYTSong(yt({ title: 'The Boxer', artists: ['Simon & Garfunkel'], album: undefined }), 0);
+    const catalog = fromCatalogSong(saavn({ title: 'The Boxer', artist: 'Simon & Garfunkel', album: undefined }), 0);
+    expect(catalog.artists).toEqual(['Simon & Garfunkel']);
+    expect(sameRecording(ytItem, catalog)).toBe(true);
+  });
+
   it('matches one song listed by both providers', () => {
     expect(sameRecording(fromYTSong(yt(), 0), fromCatalogSong(saavn(), 0))).toBe(true);
   });

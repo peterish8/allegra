@@ -49,7 +49,7 @@ export interface SearchTimings {
   fallbackTimeoutMs: number;
   /** Songs per page. */
   pageSize: number;
-  breaker: BreakerTimings;
+  breaker: Readonly<BreakerTimings>;
 }
 
 export const SEARCH_TIMINGS: Readonly<SearchTimings> = Object.freeze({

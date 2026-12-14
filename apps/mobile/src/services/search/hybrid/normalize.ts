@@ -41,7 +41,8 @@ export interface SearchItem {
   alsoOn?: SearchProvider[];
 }
 
-const splitArtists = (line: string): string[] => line.split(/\s*,\s*|\s+&\s+/).map(a => a.trim()).filter(Boolean);
+/** JioSaavn separates artists with commas; "&" is kept, since it is often part of a name (Simon & Garfunkel). */
+const splitArtists = (line: string): string[] => line.split(/\s*,\s*/).map(a => a.trim()).filter(Boolean);
 
 export function fromYTSong(song: YTSong, rank: number, playable?: UnifiedSong): SearchItem {
   return {
@@ -95,7 +96,16 @@ export function fromYTPageItem(item: YTPageItem, rank: number): SearchItem {
 const DURATION_SLACK_S = 4;
 
 const lead = (item: SearchItem): string => foldText(item.artists[0] ?? '');
-const artistSet = (item: SearchItem): Set<string> => new Set(item.artists.map(foldText).filter(Boolean));
+/** Each credited name, and the names inside a pair like "A & B", so either way of listing a duo matches. */
+const artistSet = (item: SearchItem): Set<string> => {
+  const names = new Set<string>();
+  for (const artist of item.artists) {
+    names.add(foldText(artist));
+    for (const part of artist.split(/\s+&\s+/)) names.add(foldText(part));
+  }
+  names.delete('');
+  return names;
+};
 
 /** Whether two listings are the same recording. */
 export function sameRecording(a: SearchItem, b: SearchItem): boolean {
