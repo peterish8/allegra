@@ -348,10 +348,14 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
   const mix = useCallback((mode: QueueMix) => {
     setMixOpen(false);
     const out = mixUpcoming(mode);
-    if (!out) return;
+    if (!out) {
+      onNotice('Nothing is queued yet');
+      return;
+    }
     Haptics.selectionAsync().catch(() => {});
-    if (!out.changed) onNotice(mode === 'familiar' ? 'Everything up next is already familiar' : 'Everything up next is already new to you');
-    else if (out.queue.length - 1 - Math.max(0, index) <= 0) onNotice(mode === 'familiar' ? 'No songs you\u2019ve heard to add' : 'No unheard songs on this phone to add');
+    const upcoming = out.queue.length - 1 - Math.max(0, index);
+    if (upcoming <= 0) onNotice(mode === 'familiar' ? 'No songs you\u2019ve heard to add' : 'No unheard songs on this phone to add');
+    else if (!out.changed) onNotice(mode === 'familiar' ? 'Everything up next is already familiar' : 'Everything up next is already new to you');
     else onNotice(mode === 'familiar' ? 'Up next is now songs you know' : 'Up next is now songs you haven\u2019t heard');
   }, [index, onNotice]);
   const shuffle = useCallback(() => {

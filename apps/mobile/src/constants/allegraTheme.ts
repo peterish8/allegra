@@ -96,11 +96,6 @@ export const BlurIntensity = {
 } as const;
 
 /**
- * The bottom shell (Round 7 item 8): mini player and navigation are one frosted surface. A faint, blurred hint of the
- * cover under a dark tint; the page scrolling underneath shows only faintly through it. Opaque `solid` under Reduce
- * Transparency, Battery Saver, low-end devices or with no cover.
- */
-/**
  * The glass of everything that rises inside the player: Up next and the player's sheets (sleep timer, details, tempo,
  * lyrics, LuvLink). 1.74.0 (owner: "too frosted and see-through, no white edge leak"): half the old blur (85), a
  * near-opaque tint over it instead of 30%, no lit rim and no top sheen. Outside a player sheet the player is shaded
@@ -114,6 +109,11 @@ export const PlayerGlass = {
   scrim: 0.72,
 } as const;
 
+/**
+ * The bottom shell (Round 7 item 8): mini player and navigation are one frosted surface. A faint, blurred hint of the
+ * cover under a dark tint; the page scrolling underneath shows only faintly through it. Opaque `solid` under Reduce
+ * Transparency, Battery Saver, low-end devices or with no cover.
+ */
 export const ShellFrost = {
   tint: 'rgba(13, 15, 19, 0.84)',
   coverOpacity: 0.16,

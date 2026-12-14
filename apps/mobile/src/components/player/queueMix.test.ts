@@ -44,6 +44,17 @@ describe('rebuildUpcoming', () => {
     expect(out.queue).toHaveLength(1 + MIX_FILL);
   });
 
+  it('keeps a long queue its length, adding at most 50 songs', () => {
+    const long = [s('now'), ...Array.from({ length: 80 }, (_, i) => s(`u${i}`))];
+    const pool = Array.from({ length: 120 }, (_, i) => s(`k${i + 200}`));
+    const out = rebuildUpcoming(long, 0, 'familiar', song => song.id.startsWith('k'), pool);
+    expect(out.removed).toBe(80);
+    expect(out.added).toBe(50);
+    const longKept = [s('now'), ...Array.from({ length: 30 }, (_, i) => s(`k${i}`)), ...Array.from({ length: 50 }, (_, i) => s(`u${i}`))];
+    const refilled = rebuildUpcoming(longKept, 0, 'familiar', song => song.id.startsWith('k'), pool);
+    expect(refilled.queue).toHaveLength(81);
+  });
+
   it('leaves the queue alone when nothing is playing', () => {
     const out = rebuildUpcoming(queue, -1, 'familiar', heardSet(), []);
     expect(out.queue).toBe(queue);

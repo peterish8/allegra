@@ -69,16 +69,18 @@ export const mixUpcoming = (mode: QueueMix): MixResult<Song> | null => {
   const s = usePlayerStore.getState();
   const queue = s.playlistQueue;
   if (!queue) return null;
-  const library = useSongsStore.getState().songs.filter(song => !!song.audioUri && !song.isHidden && !song.playlistOnly);
+  // Everything playable on the phone. Playlist-only downloads count for Discover; Familiar draws from the library.
+  const onPhone = useSongsStore.getState().songs.filter(song => !!song.audioUri && !song.isHidden);
+  const library = onPhone.filter(song => !song.playlistOnly);
   const streamed = useStreamHistoryStore.getState().plays;
-  const keys = heardKeys(library, streamed.map(p => p.song));
+  const keys = heardKeys(onPhone, streamed.map(p => p.song));
   const heard = (song: Song) => keys.has(songKey(song));
   // Streamed songs from history play through the stream route (their saved CDN links expire) and are registered with
   // StreamService before they are queued, so Save, Like and lyrics find them even after a restart.
   const history = mode === 'familiar' ? [...streamed].sort((a, b) => b.plays - a.plays).map(p => withRoutedStream(p.song, ALLEGRA_API_URL)) : [];
   const pool: Song[] = mode === 'familiar'
     ? [...library.filter(heard).sort((a, b) => b.playCount - a.playCount), ...history.map(song => toStreamSong(song))]
-    : library.filter(song => !heard(song)).sort((a, b) => (b.dateCreated ?? '').localeCompare(a.dateCreated ?? ''));
+    : onPhone.filter(song => !heard(song)).sort((a, b) => (b.dateCreated ?? '').localeCompare(a.dateCreated ?? ''));
   const out = rebuildUpcoming(queue, s.currentQueueIndex, mode, heard, pool);
   if (!out.changed) return out;
   const queued = new Set(out.queue.map(song => song.id));

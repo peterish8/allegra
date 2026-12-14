@@ -64,6 +64,7 @@ export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKe
   const pending = useSharedValue(-1);
   const pendingAge = useSharedValue(1);
   const generation = useSharedValue(0);
+  const tapGeneration = useSharedValue(0);
   const startGeneration = useSharedValue(0);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seeks = useMemo(seekTokens, []);
@@ -116,11 +117,13 @@ export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKe
       if (!success) held.value = -1;
     });
   const tap = Gesture.Tap().enabled(enabled).maxDuration(250)
+    // Like the drag: a tap belongs to the song it began on, so a skip mid-tap never seeks the next song.
+    .onBegin(() => { tapGeneration.value = generation.value; })
     .onEnd((e, success) => {
       if (!success) return;
       const fraction = scrubFraction(e.x, width.value);
       held.value = fraction;
-      runOnJS(finish)(fraction, generation.value);
+      runOnJS(finish)(fraction, tapGeneration.value);
     });
 
   const state: MiniScrubState = { width, held, pending, pendingAge, generation, startGeneration, active };

@@ -52,8 +52,8 @@ export function rebuildUpcoming<T extends { id: string; title: string; artist?: 
   const head = queue.slice(0, currentIndex + 1);
   const tail = queue.slice(currentIndex + 1);
   const kept = tail.filter(wanted);
-  // Back to the length it had, so the queue does not shrink; an empty tail gets MIX_FILL.
-  const target = Math.min(MIX_MAX, tail.length || MIX_FILL);
+  // Back to the length it had, so the queue does not shrink; an empty tail gets MIX_FILL. A rebuild adds at most MIX_MAX.
+  const target = tail.length || MIX_FILL;
   const ids = new Set<string>();
   const keys = new Set<string>();
   const note = (song: T) => { ids.add(song.id); keys.add(songKey(song)); };
@@ -61,7 +61,7 @@ export function rebuildUpcoming<T extends { id: string; title: string; artist?: 
   kept.forEach(note);
   const fill: T[] = [];
   for (const song of pool) {
-    if (kept.length + fill.length >= target) break;
+    if (kept.length + fill.length >= target || fill.length >= MIX_MAX) break;
     if (ids.has(song.id) || keys.has(songKey(song)) || !wanted(song)) continue;
     note(song);
     fill.push(song);

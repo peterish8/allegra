@@ -413,7 +413,11 @@ export const useSettingsStore = create<SettingsState>()(
       // a damaged or unknown mini player appearance reads as Animated Glow rather than reaching the mini player.
       merge: (persisted, current) => {
         const saved = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<SettingsState>;
-        return { ...current, ...saved, miniPlayerAppearance: normalizeMiniPlayerAppearance(saved.miniPlayerAppearance) };
+        // With no saved choice, keep the one in memory (it may have been set before the saved settings were read).
+        const miniPlayerAppearance = 'miniPlayerAppearance' in saved
+          ? normalizeMiniPlayerAppearance(saved.miniPlayerAppearance)
+          : current.miniPlayerAppearance;
+        return { ...current, ...saved, miniPlayerAppearance };
       },
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsState> & { lyricsFontSize?: string };

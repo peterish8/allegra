@@ -124,6 +124,11 @@ const NowPlayingBackground: React.FC<NowPlayingBackgroundProps> = ({
   // wash reports when that clip's picture has light in it, and only then does the canvas dissolve in over the cover.
   const [watchUrl, setWatchUrl] = useState<string | null>(null);
   const [litUrl, setLitUrl] = useState<string | null>(null);
+  // Each playback asks again: a clip that was lit before has to show light again before it is revealed.
+  const awaitLight = useCallback((url: string | null) => {
+    setLitUrl(null);
+    setWatchUrl(url);
+  }, []);
   // The wash eases in with the canvas and out with it.
   const washOpacity = useSharedValue(0);
   useEffect(() => {
@@ -184,7 +189,7 @@ const NowPlayingBackground: React.FC<NowPlayingBackgroundProps> = ({
             onVisibleChange={onVisibleChange}
             scrimStrength={0}
             nativeID={washNative ? CANVAS_VIDEO_NATIVE_ID : undefined}
-            onAwaitLight={washNative ? setWatchUrl : undefined}
+            onAwaitLight={washNative ? awaitLight : undefined}
             litUrl={litUrl}
             overlay={<AppleBackdrop uri={coverImageUri} palette={palette} showHero={heroOn} frame={frame} veil />}
           />

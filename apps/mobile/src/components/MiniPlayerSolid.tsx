@@ -37,7 +37,8 @@ export const useMiniSolidColor = (uri: string | null | undefined): string | null
         return;
       }
       const next = solidMiniColor(pickSolidSource(palette));
-      cache.set(uri, next);
+      // Only a palette that was read is remembered; a read that failed every try is asked again on the next mount.
+      if (palette) cache.set(uri, next);
       setColour(next);
     });
     attempt(2);
@@ -57,7 +58,8 @@ export const MiniPlayerSolid: React.FC<{ uri?: string }> = ({ uri }) => {
   const mix = useSharedValue(1);
   useEffect(() => {
     if (to.value === target) return;
-    from.value = to.value;
+    // Start from the colour on screen, so a song changed mid-fade does not snap back to the last target first.
+    from.value = interpolateColor(mix.value, [0, 1], [from.value, to.value]) as string;
     to.value = target;
     if (reduceMotion) {
       mix.value = 1;

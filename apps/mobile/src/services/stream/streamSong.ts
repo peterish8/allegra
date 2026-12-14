@@ -36,7 +36,9 @@ export const withRoutedStream = (song: UnifiedSong, apiUrl: string): UnifiedSong
   const ref = fromAllegraSong(song);
   const parsed = ref ? parseSongRef(ref) : null;
   if (!ref || !parsed) return song;
-  return { ...song, streamUrl: `${apiUrl}/api/stream/${encodeURIComponent(parsed.source === 'gaana' ? ref : parsed.id)}` };
+  const routed = `${apiUrl}/api/stream/${encodeURIComponent(parsed.source === 'gaana' ? ref : parsed.id)}`;
+  // Both links: Save reads downloadUrl first, so a stale CDN link there would fail the download after it expires.
+  return { ...song, streamUrl: routed, downloadUrl: routed };
 };
 
 export const toStreamSong = (song: UnifiedSong, now: string = new Date().toISOString()): Song => ({

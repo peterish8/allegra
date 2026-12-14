@@ -243,17 +243,17 @@ export const SwapText: React.FC<TextProps & {
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /**
- * Two-state glyph (play ↔ pause, heart ↔ heart-outline) that morphs instead of
- * snapping: the outgoing glyph shrinks and turns away as the incoming one
- * springs up. One shared value, so rapid toggles retarget mid-flight.
- */
-/**
  * An icon-font glyph centred exactly on its box. Android lays a Text line out with font padding above and below the
  * glyph, so an Ionicon sits a little off a glyph drawn on a canvas (the native play button). No padding and a line as
  * tall as the glyph puts both on the same centre.
  */
 export const centredGlyph = (size: number): TextStyle => ({ lineHeight: size, includeFontPadding: false, textAlignVertical: 'center' });
 
+/**
+ * Two-state glyph (play ↔ pause, heart ↔ heart-outline) that morphs instead of
+ * snapping: the outgoing glyph shrinks and turns away as the incoming one
+ * springs up. One shared value, so rapid toggles retarget mid-flight.
+ */
 export const MorphIcon: React.FC<{
   on: boolean;
   onIcon: IconName;

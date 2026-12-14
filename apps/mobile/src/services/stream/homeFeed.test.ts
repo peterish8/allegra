@@ -61,7 +61,8 @@ describe('streamSong', () => {
     expect(toStreamSong(routed).audioUri).toBe('https://api.example/api/stream/abc');
     // Same song, same id: likes, saves and lyrics still find it.
     expect(toStreamSong(routed).id).toBe(toStreamSong(saved).id);
-    expect(routed.downloadUrl).toBe(saved.downloadUrl);
+    // Save reads downloadUrl first, so it takes the route too.
+    expect(routed.downloadUrl).toBe('https://api.example/api/stream/abc');
     const gaana = withRoutedStream({ ...track('g1'), source: 'Gaana' }, 'https://api.example');
     expect(gaana.streamUrl).toBe('https://api.example/api/stream/gaana%3Ag1');
     const other = { ...track('n1'), source: 'NetEase' as const };

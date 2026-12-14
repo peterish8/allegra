@@ -69,6 +69,14 @@ describe('mini player appearance is saved', () => {
     expect(state.playerBackground).toBe('aura');
   });
 
+  it('keeps a choice made before the saved settings were read when they hold none', async () => {
+    const store = await restart();
+    const merge = store.persist.getOptions().merge!;
+    const current = { ...store.getState(), miniPlayerAppearance: 'solid' as const };
+    expect((merge({ lyricsSize: 31 }, current) as typeof current).miniPlayerAppearance).toBe('solid');
+    expect((merge({ miniPlayerAppearance: 'sparkly' }, current) as typeof current).miniPlayerAppearance).toBe('animated-glow');
+  });
+
   it('refuses an unknown value from the setter', async () => {
     const first = await restart();
     first.getState().setMiniPlayerAppearance('solid');
