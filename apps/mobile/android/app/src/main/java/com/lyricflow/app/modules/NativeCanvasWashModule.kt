@@ -10,8 +10,11 @@ class NativeCanvasWashModule : Module() {
         Name("NativeCanvasWash")
 
         View(NativeCanvasWashView::class) {
+            Events("onLit")
+
             Prop("targetId") { view: NativeCanvasWashView, id: String? -> view.setTargetId(id) }
             Prop("active") { view: NativeCanvasWashView, active: Boolean? -> view.active = active ?: false }
+            Prop("watchKey") { view: NativeCanvasWashView, key: String? -> view.setWatchKey(key) }
         }
     }
 }
