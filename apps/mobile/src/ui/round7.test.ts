@@ -81,12 +81,16 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
     expect(player).toMatch(/borderTopWidth: StyleSheet\.hairlineWidth, borderColor: ShellFrost\.miniRim/);
     expect(player).toMatch(/playButtonOffset: \{ marginRight: MINI_PLAY_OFFSET \}/);
     const bar = read('components/V6TabBar.tsx');
-    // One scrim, clear at its top and 80% black at the bottom, with no top rim line to mark where the bar starts.
+    // One scrim, clear at its top and 90% black at the bottom (1.74.0, owner: "50 percent more black"), with no top rim line.
     expect(bar).toMatch(/<LinearGradient pointerEvents="none" colors=\{ShellFrost\.navScrimColors\} locations=\{\[/);
     expect(bar).toMatch(/const scrimHeight = barHeight \+ ShellFrost\.navScrimReach/);
     expect(bar).not.toMatch(/navTopEdge/);
     expect(ShellFrost.navScrimColors[0]).toBe('rgba(0, 0, 0, 0)');
-    expect(ShellFrost.navScrimColors.slice(-2)).toEqual(['rgba(0, 0, 0, 0.8)', 'rgba(0, 0, 0, 0.8)']);
+    expect(ShellFrost.navScrimColors.slice(-2)).toEqual(['rgba(0, 0, 0, 0.9)', 'rgba(0, 0, 0, 0.9)']);
+    // Every stop of the fade above the bar is 1.5 times its 1.73 darkness, capped at the bar's 90%.
+    const before = [0, 0.12, 0.36, 0.58, 0.74, 0.8, 0.8];
+    const alpha = (c: string) => Number(/, ([\d.]+)\)$/.exec(c)?.[1]);
+    ShellFrost.navScrimColors.forEach((c, i) => expect(alpha(c)).toBeCloseTo(Math.min(0.9, before[i] * 1.5), 5));
     expect(ShellFrost.navScrimColors).toHaveLength(ShellFrost.navScrimFadeStops.length + 1);
   });
 

@@ -21,7 +21,7 @@ import { miniSwipe, swipeFollow } from '../playback/miniSwipe';
 import { durationSV, positionSV } from '../playback/positionBus';
 import { usePlayerStore } from '../store/playerStore';
 import { usePositionStore } from '../store/positionStore';
-import { Control, Motion, Radius, Signal, Space, Surface, MorphIcon, Tactile, Text, Typography } from '../ui';
+import { Control, Motion, Radius, Signal, Space, Surface, MorphIcon, centredGlyph, Tactile, Text, Typography } from '../ui';
 import Marquee from './allegra/Marquee';
 import Artwork from './allegra/Artwork';
 import { MiniPlayerGlow } from './MiniPlayerGlow';
@@ -268,7 +268,7 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
         {onSave ? (
           <Tactile onPress={onSave} haptic="select" pressScale={0.9} hitSlop={ACTION_SLOP} accessibilityRole="button"
             accessibilityLabel={saved ? 'Saved. Change where it is saved' : 'Save to Liked songs and choose playlists'} accessibilityState={{ selected: !!saved }} style={styles.action}>
-            <MorphIcon on={!!saved} onIcon="checkmark-circle" offIcon="add-circle-outline" size={ACTION_GLYPH} color={Signal.ink} />
+            <MorphIcon on={!!saved} onIcon="checkmark-circle" offIcon="add-circle-outline" size={ACTION_GLYPH} color={Signal.ink} iconStyle={centredGlyph(ACTION_GLYPH)} />
           </Tactile>
         ) : null}
         <View style={styles.playButtonOffset}>

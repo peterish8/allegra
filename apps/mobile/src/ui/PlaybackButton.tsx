@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { PlaybackStatus } from '../playback/playbackStatus';
-import { Tactile } from '../components/allegra/motion';
+import { centredGlyph, Tactile } from '../components/allegra/motion';
 import { Glass, Signal } from '../constants/allegraTheme';
 
 /** `plain`: the glyph alone on a 48dp target, no disc (the V6 mini player). */
@@ -17,7 +17,7 @@ export function PlaybackButton({ status, onPress, size = 84, plain = false }: { 
   return <Tactile onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
     style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }, plain && styles.plain]}>
     {loading && !plain && !reduceMotion ? <ActivityIndicator size={size > 48 ? 'large' : 'small'} color={Signal.ink} />
-      : <Ionicons name={status === 'error' ? 'refresh' : status === 'playing' || loading ? 'pause' : 'play'} size={glyph} color={Signal.ink} />}
+      : <Ionicons name={status === 'error' ? 'refresh' : status === 'playing' || loading ? 'pause' : 'play'} size={glyph} color={Signal.ink} style={plain ? centredGlyph(glyph) : undefined} />}
   </Tactile>;
 }
 const styles = StyleSheet.create({

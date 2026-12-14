@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Frosted from '../components/allegra/Frosted';
 import type { AuraPalette } from '../components/allegra/palette';
 import { releaseSpring } from '../components/allegra/physics';
-import { Glass, Motion, Radius, Signal, Space, Surface, Typography } from '../constants/allegraTheme';
+import { Glass, Motion, PlayerGlass, Radius, Signal, Space, Surface, Typography } from '../constants/allegraTheme';
 import * as Haptics from '../utils/haptics';
 import { diag } from '../utils/diag';
 import { CoverGlow } from './Screen';
@@ -201,10 +201,12 @@ export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = fa
 
   const state = useMemo<SheetState>(() => ({ offset: scrolled, list, scrollable: atFull, expanded, expand }), [scrolled, list, atFull, expanded, expand]);
 
-  // The scrim darkens with the card's travel from closed to its first open rest.
+  // The scrim darkens with the card's travel from closed to its first open rest. Over the player it goes much
+  // darker (1.74.0, owner: "make the other area shadow black").
+  const shade = surface === 'player' ? PlayerGlass.scrim : SCRIM;
   const scrim = useAnimatedStyle(() => {
     const firstRest = expandable ? shortY.value : 0;
-    return { opacity: SCRIM * fade.value * progressBetween(pos.value, closedY.value, firstRest) };
+    return { opacity: shade * fade.value * progressBetween(pos.value, closedY.value, firstRest) };
   });
   const card = useAnimatedStyle(() => {
     const lift = keyboard && !expandable ? -kb.height.value : 0;
@@ -289,7 +291,7 @@ export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = fa
   if (!mounted) return null;
 
   const surfaceLayer = surface === 'player'
-    ? <Frosted radius={CORNER} intensity={85} tint={0.3} palette={palette} />
+    ? <Frosted radius={CORNER} intensity={PlayerGlass.intensity} tint={PlayerGlass.tint} edge={PlayerGlass.edge} sheen={PlayerGlass.sheen} palette={palette} />
     : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: surface === 'deep' ? Surface.deep : Surface.raised }]} />;
 
   const body = (

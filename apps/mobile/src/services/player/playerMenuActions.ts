@@ -7,7 +7,10 @@ import { prepareNextInQueue, resumeNextLoadAt, usePlayerStore } from '../../stor
 import { Song, UnifiedSong } from '../../types/song';
 import { defaultDeps, findSeedVideoId } from '../stream/recommend';
 import { StreamService } from '../stream/StreamService';
-import { isOnDevice, isStreamSongId } from '../stream/streamSong';
+import { isOnDevice, isStreamSongId, toStreamSong } from '../stream/streamSong';
+import { useSongsStore } from '../../store/songsStore';
+import { useStreamHistoryStore } from '../../store/streamHistoryStore';
+import { heardKeys, MixResult, QueueMix, rebuildUpcoming, songKey } from '../../components/player/queueMix';
 import { NativeAudioPlayer } from '../NativeAudioPlayer';
 import { shareMessage, songShareTarget } from '../share/shareService';
 import { positionSV } from '../../playback/positionBus';
@@ -54,6 +57,33 @@ export const shuffleUpcoming = (): number => {
   // Media3 may already have staged the old "next".
   prepareNextInQueue();
   return rest.length;
+};
+
+/**
+ * Up next's Familiar / Discover: what plays next becomes only songs already heard, or only songs not heard yet.
+ * Familiar refills from the most-played library songs, then the stream history; Discover from songs on the phone
+ * that were never played. The playing song and everything before it stay as they are.
+ */
+export const mixUpcoming = (mode: QueueMix): MixResult<Song> | null => {
+  const s = usePlayerStore.getState();
+  const queue = s.playlistQueue;
+  if (!queue) return null;
+  const library = useSongsStore.getState().songs.filter(song => !!song.audioUri && !song.isHidden && !song.playlistOnly);
+  const streamed = useStreamHistoryStore.getState().plays;
+  const keys = heardKeys(library, streamed.map(p => p.song));
+  const heard = (song: Song) => keys.has(songKey(song));
+  const pool: Song[] = mode === 'familiar'
+    ? [
+        ...library.filter(heard).sort((a, b) => b.playCount - a.playCount),
+        ...[...streamed].sort((a, b) => b.plays - a.plays).map(p => toStreamSong(p.song)),
+      ]
+    : library.filter(song => !heard(song)).sort((a, b) => (b.dateCreated ?? '').localeCompare(a.dateCreated ?? ''));
+  const out = rebuildUpcoming(queue, s.currentQueueIndex, mode, heard, pool);
+  if (!out.changed) return out;
+  s.updateQueue(out.queue);
+  // Media3 may already have staged the old "next".
+  prepareNextInQueue();
+  return out;
 };
 
 const waitFor = async (check: () => boolean, timeoutMs: number): Promise<boolean> => {

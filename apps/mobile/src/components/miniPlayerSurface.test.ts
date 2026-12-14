@@ -93,6 +93,19 @@ describe('mini player and navigation controls', () => {
     expect(scrubber).not.toMatch(/Surface\.control/);
   });
 
+  // 1.74.0 (owner: "add to playlist and play/pause not aligned"): Android draws an icon-font glyph inside its text line's
+  // font padding, so the saved mark sat a little off the native play glyph, which is drawn on a canvas at the exact
+  // centre. Both glyphs are now centred on their 48dp slot: no font padding, a line exactly as tall as the glyph.
+  it('centres the saved mark and play glyphs on the same line', () => {
+    const pill = code(read('PillPlayer.tsx'));
+    expect(pill).toMatch(/iconStyle=\{centredGlyph\(ACTION_GLYPH\)\}/);
+    const motion = code(read('allegra/motion.tsx'));
+    expect(motion).toMatch(/export const centredGlyph = \(size: number\)/);
+    expect(motion).toMatch(/includeFontPadding: false/);
+    const button = code(read('../ui/PlaybackButton.tsx'));
+    expect(button).toMatch(/style=\{plain \? centredGlyph\(glyph\) : undefined\}/);
+  });
+
   // 1.44.0 (owner: "place neatly like Spotify"): one glyph size, even 44dp slots, each a 48dp touch.
   it('sets song options, the saved mark and play on one rhythm and one size', () => {
     const pill = code(read('PillPlayer.tsx'));

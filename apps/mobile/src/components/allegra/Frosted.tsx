@@ -33,9 +33,11 @@ interface FrostedProps {
   tint?: number;
   /** Draw the lit edge. Off for backdrops. */
   edge?: boolean;
+  /** Draw the specular sheen across the top. Off for the player's near-opaque glass. */
+  sheen?: boolean;
 }
 
-export const Frosted: React.FC<FrostedProps> = ({ radius, intensity = 60, palette, tint = 0.42, edge = true }) => {
+export const Frosted: React.FC<FrostedProps> = ({ radius, intensity = 60, palette, tint = 0.42, edge = true, sheen = true }) => {
   // A live Android blur re-renders whatever moves underneath it every frame. On
   // low-end phones the glass is a deeper tint instead — same material, no blur.
   const liveBlur = !useLowEndDevice();
@@ -59,11 +61,13 @@ export const Frosted: React.FC<FrostedProps> = ({ radius, intensity = 60, palett
       />
     ) : null}
     {/* Specular sheen: light falling on the top of the pane. */}
-    <LinearGradient
-      colors={['rgba(255, 255, 255, 0.11)', 'rgba(255, 255, 255, 0.02)', 'rgba(255, 255, 255, 0)']}
-      locations={[0, 0.35, 0.7]}
-      style={StyleSheet.absoluteFill}
-    />
+    {sheen ? (
+      <LinearGradient
+        colors={['rgba(255, 255, 255, 0.11)', 'rgba(255, 255, 255, 0.02)', 'rgba(255, 255, 255, 0)']}
+        locations={[0, 0.35, 0.7]}
+        style={StyleSheet.absoluteFill}
+      />
+    ) : null}
     {edge ? (
       <View style={[StyleSheet.absoluteFill, styles.edge, { borderRadius: radius }]}>
         <View style={[styles.topLight, { height: radius, borderTopLeftRadius: radius, borderTopRightRadius: radius }]} />

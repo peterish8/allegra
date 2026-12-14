@@ -5,14 +5,15 @@
  * player's title, scrubber and transport ride up above it (NowPlayingScreen
  * owns `progress`, 0 closed .. 1 open, so a finger can drive both). It reads:
  *
- *   Playing from                                   ( ⤮ Shuffle )
+ *   Playing from                              [≡]  ( ⤮ Shuffle )
  *   Mayakama mix
- *   ( All ) ( Familiar ) ( Discover )
  *   [art] Title                                              ═
  *         Artist · 3:30
  *
  * Tap a row to play it, drag its handle to move it, swipe the panel down (with
- * the list at its top) to go back to the cover.
+ * the list at its top) to go back to the cover. The small [≡] button opens
+ * Familiar / Discover, which rebuild what plays next (queueMix.ts); 1.74.0 took
+ * out the old All / Familiar / Discover pill row (owner: "too big").
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,23 +21,22 @@ import { FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, Vi
 import * as GestureHandler from 'react-native-gesture-handler';
 import Animated, { runOnJS, SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Motion, Signal } from '../../constants/allegraTheme';
+import { Motion, PlayerGlass, Signal } from '../../constants/allegraTheme';
 import { shouldCloseSheet } from '../../navigation/sheetClose';
-import { shuffleUpcoming } from '../../services/player/playerMenuActions';
-import { isStreamSongId } from '../../services/stream/streamSong';
+import { mixUpcoming, shuffleUpcoming } from '../../services/player/playerMenuActions';
 import { prepareNextInQueue, usePlayerStore } from '../../store/playerStore';
 import { usePlaylistStore } from '../../store/playlistStore';
-import { useSongsStore } from '../../store/songsStore';
 import { Song } from '../../types/song';
-import { Button, EmptyState, Segmented } from '../../ui';
+import { Button, EmptyState, IconButton } from '../../ui';
 import { diag } from '../../utils/diag';
-import { libraryKeys, matchKey } from '../../utils/downloadState';
 import * as Haptics from '../../utils/haptics';
 import Artwork from '../allegra/Artwork';
 import Frosted from '../allegra/Frosted';
 import { TactileRow } from '../allegra/motion';
 import { useArtworkPalette } from '../allegra/useArtworkPalette';
-import { dropIndex, filterQueue, moveItem, playingFromLabel, rowShift, UpNextFilter } from './coverStage';
+import { dropIndex, moveItem, playingFromLabel, rowShift } from './coverStage';
+import { QueueMixMenu } from './QueueMixMenu';
+import { QueueMix } from './queueMix';
 import { QUEUE_FOLLOW_QUIET_MS, shouldFollowQueueIndex } from './queueFollow';
 import NativeQueueList, { nativeQueueListAvailable } from './NativeQueueList';
 import { queueClock as clock, queueRowsJson } from './nativeQueuePayload';
@@ -44,13 +44,10 @@ import { queueClock as clock, queueRowsJson } from './nativeQueuePayload';
 const { Gesture, GestureDetector } = GestureHandler;
 
 const ROW_H = 64;
+/** Where the Familiar / Discover menu hangs: under the header. */
+const MIX_MENU_TOP = 64;
 /** The drag handle's column: a touch there moves the row, never the panel. */
 const HANDLE_W = 52;
-const FILTERS: { value: UpNextFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'familiar', label: 'Familiar' },
-  { value: 'discover', label: 'Discover' },
-];
 
 /**
  * The row being dragged, handed to every row so the others can step aside.
@@ -198,18 +195,14 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
   const index = usePlayerStore(s => s.currentQueueIndex);
   const playlistId = usePlayerStore(s => s.currentPlaylistId);
   const playlistName = usePlaylistStore(s => s.playlists.find(p => p.id === playlistId)?.name);
-  const keys = useSongsStore(s => libraryKeys(s.songs));
-  const [filter, setFilter] = useState<UpNextFilter>('all');
+  const [mixOpen, setMixOpen] = useState(false);
   // On Android the rows are drawn, scrolled and re-ordered natively (NativeQueueListView); the FlatList is the fallback.
   const native = nativeQueueListAvailable();
 
   const songs = useMemo(() => queue ?? [], [queue]);
-  const familiar = useMemo(
-    () => songs.map(s => !isStreamSongId(s.id) || keys.has(matchKey(s.title, s.artist))),
-    [songs, keys],
-  );
-  const shown = useMemo(() => filterQueue(familiar, filter), [familiar, filter]);
-  const movable = filter === 'all';
+  // The whole queue, in order: positions into `songs`.
+  const shown = useMemo(() => songs.map((_s, i) => i), [songs]);
+  const movable = true;
   const label = playingFromLabel(playlistId, songs[0]?.title, playlistName);
 
   // ── The panel's own swipe down, alongside the list's scroll ─────────────
@@ -347,6 +340,15 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
     noteListInteraction();
   }, [noteListInteraction]);
 
+  const mix = useCallback((mode: QueueMix) => {
+    setMixOpen(false);
+    const out = mixUpcoming(mode);
+    if (!out) return;
+    Haptics.selectionAsync().catch(() => {});
+    if (!out.changed) onNotice(mode === 'familiar' ? 'Everything up next is already familiar' : 'Everything up next is already new to you');
+    else if (out.queue.length - 1 - Math.max(0, index) <= 0) onNotice(mode === 'familiar' ? 'No songs you\u2019ve heard to add' : 'No unheard songs on this phone to add');
+    else onNotice(mode === 'familiar' ? 'Up next is now songs you know' : 'Up next is now songs you haven\u2019t heard');
+  }, [index, onNotice]);
   const shuffle = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onNotice(shuffleUpcoming() > 0 ? 'Shuffled what plays next' : 'Nothing queued to shuffle');
@@ -363,9 +365,9 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
     if (!open || shown.length === 0) return;
     if (native) setScrollToken(t => t + 1);
     else listRef.current?.scrollToOffset({ offset: startAt * ROW_H, animated: false });
-    // Only when it opens or the filter changes, not on every queue change.
+    // Only when it opens, not on every queue change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, filter]);
+  }, [open]);
   useEffect(() => {
     const previousIndex = lastFollowedIndex.current;
     if (previousIndex === index || shown.length === 0) return;
@@ -403,22 +405,20 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
         pointerEvents={open ? 'auto' : 'none'}
         onLayout={e => { panelW.value = e.nativeEvent.layout.width; }}
       >
-        <Frosted radius={28} intensity={85} tint={0.3} palette={palette} />
+        <Frosted radius={28} intensity={PlayerGlass.intensity} tint={PlayerGlass.tint} edge={PlayerGlass.edge} sheen={PlayerGlass.sheen} palette={palette} />
         <View style={styles.grabber} />
         <View style={styles.head}>
           <View style={styles.headText}>
             <Text style={styles.from}>Playing from</Text>
             <Text style={styles.source} numberOfLines={1}>{label}</Text>
           </View>
+          {/* Familiar / Discover: one small button, not a row of pills (1.74.0). */}
+          <IconButton icon="options-outline" label="Familiar or Discover" size="sm" haptic="select" onPress={() => setMixOpen(true)} style={styles.mixButton} />
           {/* A frosted glass capsule, like every secondary action (1.41.0). */}
           <Button label="Shuffle" icon="shuffle" size="compact" haptic="select" accessibilityLabel="Shuffle what plays next" onPress={shuffle} />
         </View>
-        {/* The V6 board's one segmented control; the list below starts under its whole frame. */}
-        <View style={styles.filters}>
-          <Segmented<UpNextFilter> value={filter} options={FILTERS} onChange={setFilter} label="Show in Up next" />
-        </View>
         {shown.length === 0 ? (
-          <EmptyState icon="list-outline" title={songs.length === 0 ? 'You\u2019re all caught up' : 'No songs in this view'} body={songs.length === 0 ? 'This song can keep playing. Add songs from Stream or your Library to keep the music going.' : filter === 'familiar' ? 'None of these songs are saved on this phone yet.' : 'Everything here is already on your phone.'} />
+          <EmptyState icon="list-outline" title={'You\u2019re all caught up'} body={'This song can keep playing. Add songs from Stream or your Library to keep the music going.'} />
         ) : native ? (
           <NativeQueueList
             style={styles.nativeList}
@@ -458,6 +458,7 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
               />
           </GestureDetector>
         )}
+        <QueueMixMenu open={mixOpen} top={MIX_MENU_TOP} onPick={mix} onClose={() => setMixOpen(false)} />
       </Animated.View>
     </GestureDetector>
   );
@@ -475,11 +476,11 @@ const styles = StyleSheet.create({
     elevation: 30,
   },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 10, backgroundColor: 'rgba(255,255,255,0.35)' },
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 14 },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 14, marginBottom: 10 },
   headText: { flex: 1, marginRight: 12 },
   from: { color: Signal.inkMuted, fontSize: 13 },
   source: { color: Signal.ink, fontSize: 17, fontWeight: '700', marginTop: 2 },
-  filters: { paddingHorizontal: 20, marginTop: 12, marginBottom: 8 },
+  mixButton: { marginRight: 4 },
   nativeList: { flex: 1 },
   empty: { color: 'rgba(255,255,255,0.6)', fontSize: 15, paddingVertical: 28, textAlign: 'center' },
   rowWrap: { height: ROW_H, paddingHorizontal: 8 },
@@ -501,8 +502,9 @@ const styles = StyleSheet.create({
   },
   bar: { width: 3, borderRadius: 1.5, backgroundColor: '#FFFFFF' },
   rowText: { flex: 1, marginLeft: 14 },
-  rowTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  rowSub: { color: 'rgba(255,255,255,0.6)', fontSize: 13, marginTop: 3 },
+  // Lines as tall as their letters, so the pair centres on the cover (1.74.0, as the native list draws it).
+  rowTitle: { color: '#fff', fontSize: 15, lineHeight: 19, fontWeight: '600', includeFontPadding: false },
+  rowSub: { color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 17, marginTop: 2, includeFontPadding: false },
   handle: { width: HANDLE_W, height: ROW_H, alignItems: 'center', justifyContent: 'center' },
 });
 

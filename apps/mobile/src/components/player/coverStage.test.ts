@@ -1,4 +1,4 @@
-import { dropIndex, filterQueue, isCoverFull, moveItem, playingFromLabel, rowShift, seekSide, seekTarget } from './coverStage';
+import { dropIndex, isCoverFull, moveItem, playingFromLabel, rowShift, seekSide, seekTarget } from './coverStage';
 
 describe('isCoverFull', () => {
   it('follows Apple Music inspired on the Apple styles', () => {
@@ -42,13 +42,6 @@ describe('playingFromLabel', () => {
     expect(playingFromLabel('p-12', 'x', undefined)).toBe('Your queue');
     expect(playingFromLabel(null, undefined, undefined)).toBe('Your queue');
   });
-});
-
-describe('filterQueue', () => {
-  const familiar = [true, false, true, false];
-  it('keeps every row for All', () => expect(filterQueue(familiar, 'all')).toEqual([0, 1, 2, 3]));
-  it('keeps songs on the phone for Familiar', () => expect(filterQueue(familiar, 'familiar')).toEqual([0, 2]));
-  it('keeps the rest for Discover', () => expect(filterQueue(familiar, 'discover')).toEqual([1, 3]));
 });
 
 describe('moveItem', () => {
