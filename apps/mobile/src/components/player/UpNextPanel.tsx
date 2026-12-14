@@ -21,13 +21,13 @@ import { FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, Vi
 import * as GestureHandler from 'react-native-gesture-handler';
 import Animated, { runOnJS, SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Motion, PlayerGlass, Signal } from '../../constants/allegraTheme';
+import { Glass, Motion, PlayerGlass, Signal } from '../../constants/allegraTheme';
 import { shouldCloseSheet } from '../../navigation/sheetClose';
 import { mixUpcoming, shuffleUpcoming } from '../../services/player/playerMenuActions';
 import { prepareNextInQueue, usePlayerStore } from '../../store/playerStore';
 import { usePlaylistStore } from '../../store/playlistStore';
 import { Song } from '../../types/song';
-import { Button, EmptyState, IconButton } from '../../ui';
+import { Button, EmptyState, IconButton, Tactile } from '../../ui';
 import { diag } from '../../utils/diag';
 import * as Haptics from '../../utils/haptics';
 import Artwork from '../allegra/Artwork';
@@ -408,68 +408,84 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
   const palette = useArtworkPalette(cover);
 
   return (
-    <GestureDetector gesture={pan}>
-      <Animated.View
-        style={[styles.panel, { top, height: panelH }, slide]}
-        pointerEvents={open ? 'auto' : 'none'}
-        onLayout={e => { panelW.value = e.nativeEvent.layout.width; }}
-      >
-        <Frosted radius={28} intensity={PlayerGlass.intensity} tint={PlayerGlass.tint} edge={PlayerGlass.edge} sheen={PlayerGlass.sheen} palette={palette} />
-        <View style={styles.grabber} />
-        <View style={styles.head} onLayout={e => { const { y, height } = e.nativeEvent.layout; setMixMenuTop(Math.ceil(y + height) + MIX_MENU_GAP); }}>
-          <View style={styles.headText}>
-            <Text style={styles.from}>Playing from</Text>
-            <Text style={styles.source} numberOfLines={1}>{label}</Text>
+    <>
+      {/* While the Familiar / Discover menu is open, the player above the panel is shaded too and a tap there only
+          closes the menu, so it can't reach the transport controls underneath. */}
+      {mixOpen ? (
+        <Tactile
+          wrapperStyle={[StyleSheet.absoluteFill, styles.mixCatcherLayer]}
+          style={[StyleSheet.absoluteFill, styles.mixCatcher]}
+          pressScale={1}
+          onPress={() => setMixOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close menu"
+        >
+          {null}
+        </Tactile>
+      ) : null}
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          style={[styles.panel, { top, height: panelH }, slide]}
+          pointerEvents={open ? 'auto' : 'none'}
+          onLayout={e => { panelW.value = e.nativeEvent.layout.width; }}
+        >
+          <Frosted radius={28} intensity={PlayerGlass.intensity} tint={PlayerGlass.tint} edge={PlayerGlass.edge} sheen={PlayerGlass.sheen} palette={palette} />
+          <View style={styles.grabber} />
+          <View style={styles.head} onLayout={e => { const { y, height } = e.nativeEvent.layout; setMixMenuTop(Math.ceil(y + height) + MIX_MENU_GAP); }}>
+            <View style={styles.headText}>
+              <Text style={styles.from}>Playing from</Text>
+              <Text style={styles.source} numberOfLines={1}>{label}</Text>
+            </View>
+            {/* Familiar / Discover: one small button, not a row of pills (1.74.0). */}
+            <IconButton icon="options-outline" label="Familiar or Discover" size="sm" haptic="select" onPress={() => setMixOpen(true)} style={styles.mixButton} />
+            {/* A frosted glass capsule, like every secondary action (1.41.0). */}
+            <Button label="Shuffle" icon="shuffle" size="compact" haptic="select" accessibilityLabel="Shuffle what plays next" onPress={shuffle} />
           </View>
-          {/* Familiar / Discover: one small button, not a row of pills (1.74.0). */}
-          <IconButton icon="options-outline" label="Familiar or Discover" size="sm" haptic="select" onPress={() => setMixOpen(true)} style={styles.mixButton} />
-          {/* A frosted glass capsule, like every secondary action (1.41.0). */}
-          <Button label="Shuffle" icon="shuffle" size="compact" haptic="select" accessibilityLabel="Shuffle what plays next" onPress={shuffle} />
-        </View>
-        {shown.length === 0 ? (
-          <EmptyState icon="list-outline" title={'You\u2019re all caught up'} body={'This song can keep playing. Add songs from Stream or your Library to keep the music going.'} />
-        ) : native ? (
-          <NativeQueueList
-            style={styles.nativeList}
-            rows={rowsJson}
-            currentIndex={index}
-            movable={movable && songs.length > 1}
-            bottomPad={insets.bottom + 24}
-            startRow={startAt}
-            scrollToken={scrollToken}
-            onPick={pick}
-            onMove={onNativeMove}
-            onAtTop={onNativeAtTop}
-            onScrollActivity={onNativeScrollActivity}
-            onLift={onNativeLift}
-          />
-        ) : (
-          <GestureDetector gesture={list}>
-              <FlatList
-                ref={listRef}
-                data={shown}
-                keyExtractor={i => `${songs[i]?.id ?? i}-${i}`}
-                getItemLayout={(_d, i) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
-                initialScrollIndex={startAt}
-                onScroll={onScroll}
-                onScrollBeginDrag={onListDragStart}
-                onScrollEndDrag={onListDragEnd}
-                onMomentumScrollBegin={onListDragStart}
-                onMomentumScrollEnd={onListDragEnd}
-                scrollEventThrottle={16}
-                scrollEnabled={lifting < 0}
-                CellRendererComponent={Cell}
-                removeClippedSubviews={false}
-                contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-                renderItem={({ item }) => (
-                  <Row song={songs[item]} index={item} current={item === index} movable={movable && songs.length > 1} drag={drag} onPick={pick} />
-                )}
-              />
-          </GestureDetector>
-        )}
-        <QueueMixMenu open={mixOpen} top={mixMenuTop} onPick={mix} onClose={() => setMixOpen(false)} />
-      </Animated.View>
-    </GestureDetector>
+          {shown.length === 0 ? (
+            <EmptyState icon="list-outline" title={'You\u2019re all caught up'} body={'This song can keep playing. Add songs from Stream or your Library to keep the music going.'} />
+          ) : native ? (
+            <NativeQueueList
+              style={styles.nativeList}
+              rows={rowsJson}
+              currentIndex={index}
+              movable={movable && songs.length > 1}
+              bottomPad={insets.bottom + 24}
+              startRow={startAt}
+              scrollToken={scrollToken}
+              onPick={pick}
+              onMove={onNativeMove}
+              onAtTop={onNativeAtTop}
+              onScrollActivity={onNativeScrollActivity}
+              onLift={onNativeLift}
+            />
+          ) : (
+            <GestureDetector gesture={list}>
+                <FlatList
+                  ref={listRef}
+                  data={shown}
+                  keyExtractor={i => `${songs[i]?.id ?? i}-${i}`}
+                  getItemLayout={(_d, i) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
+                  initialScrollIndex={startAt}
+                  onScroll={onScroll}
+                  onScrollBeginDrag={onListDragStart}
+                  onScrollEndDrag={onListDragEnd}
+                  onMomentumScrollBegin={onListDragStart}
+                  onMomentumScrollEnd={onListDragEnd}
+                  scrollEventThrottle={16}
+                  scrollEnabled={lifting < 0}
+                  CellRendererComponent={Cell}
+                  removeClippedSubviews={false}
+                  contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+                  renderItem={({ item }) => (
+                    <Row song={songs[item]} index={item} current={item === index} movable={movable && songs.length > 1} drag={drag} onPick={pick} />
+                  )}
+                />
+            </GestureDetector>
+          )}
+          <QueueMixMenu open={mixOpen} top={mixMenuTop} onPick={mix} onClose={() => setMixOpen(false)} />
+        </Animated.View>
+      </GestureDetector>
+    </>
   );
 };
 
@@ -484,6 +500,9 @@ const styles = StyleSheet.create({
     zIndex: 30,
     elevation: 30,
   },
+  // Just under the panel (zIndex 30), over the rest of the player.
+  mixCatcherLayer: { zIndex: 29, elevation: 29 },
+  mixCatcher: { backgroundColor: Glass.scrim },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 10, backgroundColor: 'rgba(255,255,255,0.35)' },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 14, marginBottom: 10 },
   headText: { flex: 1, marginRight: 12 },

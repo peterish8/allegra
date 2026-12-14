@@ -184,7 +184,10 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
   const [video, setVideo] = useState<{ width: number; height: number } | null>(null);
 
   // New canvas: hide until it is ready to show, forget the old track size.
-  const [firstFrame, setFirstFrame] = useState(false);
+  // Which clip drew its first frame. Kept per address, so on a change of clip the old clip's frame never arms
+  // the light probe or the reveal for the new one, even for the render before the reset below runs.
+  const [firstFrameUrl, setFirstFrameUrl] = useState<string | null>(null);
+  const firstFrame = !!canvas && firstFrameUrl === canvas.url;
   // The clip already dissolved in. A clip reveals once: a pause, or the song
   // changing under it, must never replay the reveal — that cancelled the
   // outgoing clip's fade-out and brought it back over the next song.
@@ -193,7 +196,7 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
     opacity.value = 0;
     revealedUrl.current = null;
     setVideo(null);
-    setFirstFrame(false);
+    setFirstFrameUrl(null);
     onVisibleChange?.(false);
   }, [canvas?.url, opacity, onVisibleChange]);
 
@@ -327,7 +330,7 @@ const CanvasVideo: React.FC<CanvasVideoLayerProps & { lib: ExpoVideo }> = ({
         onFirstFrameRender={() => {
           diag('canvas', `first frame: ${canvas.url}`);
           // Not shown yet — the reveal effect waits until the clip is moving.
-          setFirstFrame(true);
+          setFirstFrameUrl(canvas.url);
         }}
       />
       <LinearGradient

@@ -14,26 +14,13 @@ import { artistsOverlap, fuzzyContains } from '../canvas/matching';
 import { streamUrlOf } from '../stream/streamSong';
 import { YTSong } from './parsers';
 import { titleCaseShouting } from '../../utils/sentenceCase';
+import { variantsIn } from './variants';
+
+export { variantsIn };
 
 export type CatalogSearch = (query: string) => Promise<UnifiedSong[]>;
 
 const DURATION_TOLERANCE = 8; // seconds
-
-/**
- * Words that mark a different recording of a song. A catalog candidate carrying
- * one is rejected unless the YouTube Music title asked for it too.
- */
-const VARIANT_MARKERS = [
-  'cover', 'karaoke', 'instrumental', 'lofi', 'lo-fi', 'slowed', 'reverb', 'sped up',
-  'speed up', 'nightcore', '8d', 'remix', 'reprise', 'unplugged', 'acoustic', 'live',
-  'mashup', 'rendition', 'tribute', 'female version', 'male version', 'piano version',
-  'flute', 'violin', 'ringtone', 'bgm',
-];
-
-export const variantsIn = (title: string): string[] => {
-  const t = ` ${title.toLowerCase().replace(/[^a-z0-9 -]/g, ' ')} `;
-  return VARIANT_MARKERS.filter(m => t.includes(` ${m} `) || t.includes(` ${m}ed `));
-};
 
 /** Drops "(Official Video)", "(From 'Movie')", "[Remastered]" etc. before comparing. */
 export const normalizeTitle = (title: string): string =>
@@ -101,12 +88,17 @@ export const resolveToCatalog = async (
   if (hit !== undefined) return hit;
 
   let match = bestMatch(yt, primed);
+  // A lookup that failed or was cancelled says nothing about the song: it is not remembered as "no match".
+  let asked = true;
   if (!match) {
-    const candidates = await search(`${yt.title} ${yt.artists[0] ?? ''}`.trim()).catch(() => []);
+    const candidates = await search(`${yt.title} ${yt.artists[0] ?? ''}`.trim()).catch((): UnifiedSong[] => {
+      asked = false;
+      return [];
+    });
     match = bestMatch(yt, candidates);
   }
   const result = match ? withOfficialIdentity(yt, match) : null;
-  resolved.set(key, result);
+  if (asked || result) resolved.set(key, result);
   return result;
 };
 

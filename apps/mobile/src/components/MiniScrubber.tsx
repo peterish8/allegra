@@ -23,8 +23,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Glass, Motion, Radius, Signal } from '../constants/allegraTheme';
 import {
-  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_MAX_MS, gestureOwnsSong, scrubFraction, seekSettled, seekTokens, shownFraction,
+  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_MAX_MS, gestureOwnsSong, scrubFraction, seekConfirmed, seekTokens, shownFraction,
 } from '../playback/miniScrub';
+import { isSeeking } from '../playback/positionBus';
 import * as Haptics from '../utils/haptics';
 
 export { SCRUB_LINE };
@@ -79,7 +80,7 @@ export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKe
 
   // Let go of a held target once the player has caught up, or after the wait runs out.
   useAnimatedReaction(
-    () => pending.value >= 0 && (pendingAge.value >= 1 || seekSettled(pending.value, positionSV.value, durationSV.value)),
+    () => pending.value >= 0 && (pendingAge.value >= 1 || seekConfirmed(pending.value, positionSV.value, durationSV.value, isSeeking.value)),
     done => { if (done) pending.value = -1; },
   );
 

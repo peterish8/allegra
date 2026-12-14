@@ -60,12 +60,14 @@ export interface CanvasRevealInput {
 
 /**
  * Whether the clip is ready to dissolve in. Without a probe: its size is known and, when moving, it has played a
- * little. With the probe it must also have light in it, because a stream can draw black frames after its first-frame
+ * little. With the probe, a moving clip must also have light in it, because a stream can draw black frames after its first-frame
  * event and dissolving into those reads as the cover fading to black. Either way it never waits past its limit.
  */
 export const canvasRevealReady = (input: CanvasRevealInput, timings: CanvasRevealTimings = CANVAS_REVEAL): boolean => {
-  if (input.waitedMs >= (input.probe ? timings.maxDarkWaitMs : timings.maxWaitMs)) return true;
+  // A paused clip (or Reduce Motion) holds one still frame, so there is no light to wait for: only its size.
+  const watchLight = input.probe && input.moving;
+  if (input.waitedMs >= (watchLight ? timings.maxDarkWaitMs : timings.maxWaitMs)) return true;
   if (!input.sizeKnown) return false;
   if (input.moving && input.playedS < timings.afterPlayedS) return false;
-  return !input.probe || input.lit;
+  return !watchLight || input.lit;
 };

@@ -67,6 +67,11 @@ describe('canvasRevealReady', () => {
     expect(canvasRevealReady({ ...base, probe: true, lit: true, playedS: 0 })).toBe(false);
   });
 
+  it('a paused or Reduce Motion clip does not wait for light', () => {
+    expect(canvasRevealReady({ ...base, probe: true, lit: false, moving: false, playedS: 0 })).toBe(true);
+    expect(canvasRevealReady({ ...base, probe: true, sizeKnown: false, moving: false, waitedMs: CANVAS_REVEAL.maxWaitMs })).toBe(true);
+  });
+
   it('never waits forever: a clip dark by design still shows', () => {
     expect(canvasRevealReady({ ...base, sizeKnown: false, waitedMs: CANVAS_REVEAL.maxWaitMs })).toBe(true);
     expect(canvasRevealReady({ ...base, probe: true, waitedMs: CANVAS_REVEAL.maxWaitMs })).toBe(false);
@@ -92,6 +97,8 @@ describe('the canvas layer and the light probe', () => {
 
   it('asks the probe to watch only after the new clip has drawn its first frame', () => {
     expect(code).toMatch(/onAwaitLight\?\.\(firstFrame && canvas \? canvas\.url : null\)/);
+    // The first frame is remembered per clip, so the old clip's frame never arms the new clip's probe.
+    expect(code).toMatch(/const firstFrame = !!canvas && firstFrameUrl === canvas\.url;/);
   });
 
   it('wires the probe in Now Playing and reports which clip lit up', () => {

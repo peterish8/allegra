@@ -23,6 +23,18 @@ export const seekSettled = (target: number, position: number, duration: number):
 };
 
 /**
+ * The player itself has reported arriving at the seek target. The seek first writes the target into the shared
+ * position at once (optimistic) and holds position events back while `seeking`; that write is the app's own guess,
+ * not the player's, so it never confirms. Only a report after the hold that lands near the target does.
+ */
+export const seekConfirmed = (target: number, position: number, duration: number, seeking: boolean): boolean => {
+  'worklet';
+  if (!(target >= 0) || !(duration > 0) || !Number.isFinite(duration)) return true;
+  if (seeking || position === target * duration) return false;
+  return seekSettled(target, position, duration);
+};
+
+/**
  * The fraction the line draws: the finger while it is down (`held`), else a seek target still waiting for the
  * player (`pending`, until `pendingExpired`), else the song's own progress. -1 means "none" for held and pending.
  */

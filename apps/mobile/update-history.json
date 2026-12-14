@@ -1,7 +1,32 @@
 {
   "entries": [
     {
+      "version": "1.75.0",
+      "description": "Faster search that shows results as they come in",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Search looks in YouTube Music first and brings in JioSaavn when YouTube Music is slow or not answering.",
+            "Songs, Artists, Albums and Playlists each have their own tab, with Load more at the bottom.",
+            "Search understands Tamil, Hindi and English, including song names typed in English letters."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Results show up as soon as the first ones are found, and the list fills in as more arrive.",
+            "Searches you made before come back straight away, then refresh in the background.",
+            "The top results start loading in the background, so they can start sooner when you tap them.",
+            "Typing quickly no longer leaves older results flashing up after newer ones."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.74.0",
+      "sourceCommit": "8fc935d56ce740e68eb1605a8cecf1f40784fd59",
+      "rollbackAsset": "LuvLyrics-rollback-1.74.0.apk",
       "description": "A floating mini player, a calmer Up Next and smoother Now Playing",
       "changelog": [
         {
@@ -81,28 +106,6 @@
       ],
       "sourceCommit": "4eebdd7b687eae30e05f538b11e95074aa7e5550",
       "rollbackAsset": "LuvLyrics-rollback-1.73.1.apk"
-    },
-    {
-      "version": "1.73.0",
-      "sourceCommit": "40c98669b68bc307e7f30bda616c7e881e516112",
-      "rollbackAsset": "LuvLyrics-rollback-1.73.0.apk",
-      "description": "Swipe through your Library, see playlists as a list, and download from where you save",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Swipe left or right in Library to move between Songs, Playlists, Artists and Albums",
-            "Playlists can now be shown as a list as well as a grid. Tap the button beside the count to switch, and we remember your choice",
-            "Tap the plus in the mini player and you can now download the song from the same place you pick its playlists"
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "The line under the Library tabs slides along with your finger as you swipe"
-          ]
-        }
-      ]
     }
   ]
 }

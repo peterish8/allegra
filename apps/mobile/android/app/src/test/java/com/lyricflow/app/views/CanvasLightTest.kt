@@ -37,4 +37,10 @@ class CanvasLightTest {
     @Test fun `a few bright pixels on black are not enough`() {
         assertFalse(CanvasLight.isLit(frame(384, 47, argb(255, 255, 255))))
     }
+
+    @Test fun `a share below one reads as not lit instead of dividing by zero`() {
+        val white = frame(384, 384, argb(255, 255, 255))
+        assertFalse(CanvasLight.isLit(white, share = 0))
+        assertFalse(CanvasLight.isLit(white, share = -4))
+    }
 }

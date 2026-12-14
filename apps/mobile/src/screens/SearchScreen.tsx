@@ -12,9 +12,12 @@ import { TypeScale } from '../constants/allegraTheme';
  *   On this phone  every local song and playlist that matches
  *   Online         the catalog, streamable, with ↓ to save
  *
- * Phone results answer as you type (native index, ~120ms debounce). The
- * catalog waits for a pause (350ms) and a sequence number drops any answer
- * that arrives after a newer query. Empty field: recent searches and moods.
+ * Phone results answer as you type (native index, ~120ms debounce). Online
+ * results come from the hybrid search (services/search/hybrid): YouTube Music
+ * first, JioSaavn if it is slow or down, after a pause in typing
+ * (SEARCH_TIMINGS.fullDebounceMs). Songs paint as they are matched; a sequence
+ * number drops any answer that arrives after a newer query. Empty field:
+ * recent searches and moods.
  *
  * Same room as Stream: Allegra's live shader tinted by the playing cover, a
  * frosted field, sentence-case shelves, the shared SongRow.
@@ -22,7 +25,7 @@ import { TypeScale } from '../constants/allegraTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { PerformanceAttempt } from '@shared/performanceTrace';
-import { PrefixCache, TYPEAHEAD_DEBOUNCE_MS } from '@shared/typeahead';
+import { PrefixCache } from '@shared/typeahead';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -53,7 +56,9 @@ import { navigationRef } from '../utils/navigationService';
 import { useBottomClearance } from '../hooks/useBottomClearance';
 import { openPlayerSheet } from '../navigation/playerSheet';
 import { androidPerformance } from '../services/performanceTrace';
-import { searchOfficial } from '../services/stream/officialSearch';
+import { SEARCH_TIMINGS, searchDelayMs } from '../services/search/hybrid/config';
+import { restoreRecentSearches, searchEngine, searchPrewarmer } from '../services/search/hybrid/searchService';
+import { letterCount } from '../hooks/useHybridSearch';
 import { StreamService } from '../services/stream/StreamService';
 import { streamIdFor } from '../services/stream/streamSong';
 import type { YTPageItem } from '../services/ytmusic/browse';
@@ -242,13 +247,18 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     return () => cancelAnimationFrame(frame);
   }, [local, q]);
 
-  // ── Online: the catalog, on every keystroke ────────────────────────────
+  // Answers saved by the last launch, so a repeated search shows at once (each search also waits for this).
+  useEffect(() => { restoreRecentSearches().catch(() => undefined); }, []);
+
+  // ── Online: the hybrid search, after a pause in typing ─────────────────
   // The longest prefix already answered shows at once, narrowed; the live answer replaces it.
-  // Songs paint as soon as they land; artists fill in on their own.
+  // Songs paint as they are matched; artists fill in on their own.
   useEffect(() => {
     const seq = ++onlineSeq.current;
     setOnlineBusy(false);
     setOnlineFailed(false);
+    // The last query's songs are no longer what is shown, so nothing of theirs is prepared.
+    searchPrewarmer.cancel();
     if (!q) { setOnline(null); setArtists([]); return; }
     // Scoped to the phone: keep the last catalog answer, don't fetch.
     if (scope === 'On this phone') return;
@@ -261,34 +271,50 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       }
       return;
     }
+    // One letter is too little to search online; the phone's answer and any narrowed prefix stay, and songs
+    // from a longer query that this letter no longer narrows to are taken away.
+    if (letterCount(q) < SEARCH_TIMINGS.minChars) {
+      if (!known) { setOnline(null); setArtists([]); }
+      return;
+    }
     setOnlineBusy(true);
-    const controller = new AbortController();
-    const t = setTimeout(() => {
+    let stop: (() => void) | null = null;
+    let live = true;
+    const delay = searchDelayMs(q, 'full', SEARCH_TIMINGS, searchEngine.cacheState(q, 'songs') === 'fresh') ?? SEARCH_TIMINGS.fullDebounceMs;
+    const t = setTimeout(() => restoreRecentSearches().then(() => {
+      // Answers saved by the last launch are read first, so a repeated search can show at once.
+      if (!live) return;
       androidPerformance.record(attempt, 'search.dispatched');
       const startedAt = androidPerformance.trace.enabled ? performance.now() : 0;
       const elapsed = () => (androidPerformance.trace.enabled ? { durationMs: Math.max(0, performance.now() - startedAt) } : {});
-      let failed = false;
-      searchOfficial(q, 20, undefined, controller.signal).catch(() => {
-        failed = true;
-        return [] as UnifiedSong[];
-      }).then(found => {
-        androidPerformance.record(attempt, 'catalog.completed', { resultCount: found.length, ...elapsed() });
+      stop = searchEngine.search(q, 'songs', snapshot => {
         if (seq !== onlineSeq.current) return; // a newer query won
+        const found = snapshot.items.flatMap(item => (item.song ? [item.song] : []));
+        if (snapshot.status === 'loading') return;
+        if (snapshot.status === 'partial') {
+          // Matched songs so far. Shown only over an empty list, so a narrowed prefix answer never shrinks.
+          if (!known && found.length > 0) setOnline(found);
+          return;
+        }
+        const failed = snapshot.status === 'failed';
+        androidPerformance.record(attempt, 'catalog.completed', { resultCount: found.length, ...elapsed() });
         if (found.length > 0) onlineAnswers.set(q, found);
         onlineSearchFailed.current = failed;
         setOnlineFailed(failed);
         onlineResultsAttempt.current = attempt;
         setOnline(found);
         setOnlineBusy(false);
-      });
+        searchPrewarmer.schedule(snapshot.items);
+      }, 'search-screen');
       YTMusicClient.searchArtists(q).catch(() => [] as YTArtistResult[]).then(people => {
         androidPerformance.record(attempt, 'artists.completed', { resultCount: people.length, ...elapsed() });
         if (seq === onlineSeq.current) setArtists(people.slice(0, 8));
       });
-    }, TYPEAHEAD_DEBOUNCE_MS);
+    }), delay);
     return () => {
+      live = false;
       clearTimeout(t);
-      controller.abort();
+      stop?.();
     };
   }, [q, scope, retry]);
 

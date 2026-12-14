@@ -106,6 +106,9 @@ class NativeCanvasWashView(context: Context, appContext: AppContext) : ExpoView(
         if (next == watchKey) return
         watchKey = next
         main.removeCallbacks(watcher)
+        // No clip to watch (hidden, or a new one loading): forget which clip lit up, so the same clip loaded again
+        // is read again instead of passing on an earlier reading while its first frames may still be black.
+        if (next == null) litKey = null
         if (next != null && next != litKey) {
             watchStartedMs = SystemClock.uptimeMillis()
             main.post(watcher)
