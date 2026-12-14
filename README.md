@@ -1,146 +1,175 @@
-# Allegra
+# LuvLyrics and Allegra
 
-> A music-streaming web app with a real catalog, real audio, time-synced lyrics, and an interface built to feel like an instrument rather than a list.
+A lyrics-first music player. Search a song, press play and read along as every line lights up in
+time. **LuvLyrics** is the Android app. **Allegra** is the same player on the web and on Windows.
+All three ship from this repository.
 
-**Live:** [allegravibe.vercel.app](https://allegravibe.vercel.app)
+[![CI](https://github.com/peterish8/allegra/actions/workflows/ci.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/ci.yml)
+[![Mobile CI](https://github.com/peterish8/allegra/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/mobile-ci.yml)
+[![Mobile APK](https://github.com/peterish8/allegra/actions/workflows/mobile-apk.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/mobile-apk.yml)
+[![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-informational)](./LICENSE)
 
-Start with the [current codebase map](docs/current-codebase.md) for feature owners, entry points,
-and recent changes. See the [audit reference](audit/CODEBASE-KNOWLEDGE.md) for deeper traces and
-the [fix backlog](audit/FIX-BACKLOG.md) for known issues. LuvLyrics UI work uses the
-[mobile design system](apps/mobile/DESIGN.md) and shared components in `apps/mobile/src/ui`.
+## Get it
 
-## What this is
+| App | Download | Updates |
+| --- | --- | --- |
+| **LuvLyrics for Android** | [`LuvLyrics.apk`](https://github.com/peterish8/allegra/releases/download/apk-latest/LuvLyrics.apk) from the [`apk-latest` release](https://github.com/peterish8/allegra/releases/tag/apk-latest) | In the app, **About → Updates** shows the version and installs new builds |
+| **Allegra on the web** | [allegravibe.vercel.app](https://allegravibe.vercel.app) | Every deploy, for everyone |
+| **Allegra for Windows** | [`allegra.exe`](https://github.com/peterish8/allegra/releases/download/desktop-latest/allegra.exe) from the [`desktop-latest` release](https://github.com/peterish8/allegra/releases/tag/desktop-latest) | The site inside updates with every deploy; the window updates itself at its next launch |
 
-Allegra began as a fully mocked front-end: hardcoded songs, playback faked with a timer, accounts faked in `localStorage`. It is now a working product: live catalog, streaming audio with working seek, artwork, time-synced lyrics with graceful degradation, guest sessions, and persistent likes, recent plays and playlists. Signed-in web and Android clients also sync their libraries and recommendations; Connect can control or transfer playback between online devices on the same account.
+The APK installs outside the Play Store, so Android asks once to allow installs from your browser
+or file manager. Allegra for Windows needs the WebView2 runtime, which Windows 11 and most
+Windows 10 PCs already have.
 
-## Recent source changes
+The `*-latest` releases are rebuilt from `main` once their checks pass. The
+[`smoke-latest` release](https://github.com/peterish8/allegra/releases/tag/smoke-latest) holds
+screenshots from the latest emulator walk-through of the Android app.
 
-LuvLyrics supports song and playlist sharing, scannable LuvLyrics codes, a playlist detail page
-and Listening Stats. The 1.45.1 source improves dark-room scanning and joins qualifying paused
-listens in Stats. The APK version and physical-device results are tracked separately.
-[Recent source and test entry points](docs/current-codebase.md#recent-changes-in-source).
+## What it does
 
-## Three apps, one repository
+**Lyrics**
 
-| App | Folder | How it ships | How it updates |
-|---|---|---|---|
-| **Website** | `apps/web` + `apps/api` | Vercel, one deployment (site and API) | Every deploy, for everyone |
-| **Allegra for Windows** | `apps/desktop` | `desktop.yml` builds `allegra.exe` into the `desktop-latest` release | The site inside updates with every deploy; the shell (taskbar, hotkeys, mini player) updates itself at its next launch when `apps/desktop/Cargo.toml`'s version goes up |
-| **LuvLyrics for Android** | `apps/mobile` (React Native, native Kotlin for playback, the island and Now Playing) | `mobile-apk.yml` builds the APK into the `apk-latest` release | About → Updates compares release build identity and displays `apps/mobile/app.json`’s version |
+- Time-synced lyrics from LRCLIB, with Lyrica and BetterLyrics as fallbacks.
+- When a song has only plain lyrics, the lines are spread across its length, so they still scroll
+  with the music.
+- Lyric translation, and karaoke on the web that turns the vocals down on your own device.
 
-The desktop app is deliberately thin: it shows the live site, so almost every feature reaches it with no desktop
-change at all. Only what the browser can't do (taskbar, global shortcuts, jump list, mini player) lives in Rust.
+**Listening**
+
+- A live catalog with search, artists, albums and moods, plus voice search on Android.
+- Native Android playback (Kotlin and Media3), with a mini player you can swipe and scrub.
+- Downloads and offline playlists, so music keeps playing without a connection.
+- Luvs: a swipeable feed of songs for finding something new.
+
+**Your library**
+
+- Liked songs, playlists, recent plays and Quick Picks, kept in sync between phone and web once
+  you sign in with Google.
+- Import from a Spotify export or a CSV.
+- Listening Stats: top songs and artists, what's on repeat, your listening hours and tempo.
+- A home screen widget with four pinned playlists.
+
+**Together**
+
+- Share a song or playlist as a link or as a scannable LuvLyrics code.
+- Connect: control playback on another of your devices, or move the music to it.
+- LuvLink: listen along with friends in a shared room.
+- Blends: one playlist made from two people's taste.
+
+**Windows**
+
+- Taskbar controls and progress, a jump list of recent playlists, global shortcuts and an
+  always-on-top mini player. See the [desktop README](apps/desktop/README.md).
+
+## Repository layout
+
+```
+apps/web          Allegra on the web: Next.js 16 App Router, React 19, Tailwind v4, Motion
+apps/api          Node 22, Express and TypeScript, deployed as one Vercel Function with the site
+apps/mobile       LuvLyrics for Android: Expo, React Native, Kotlin (Media3 playback, native views)
+apps/desktop      Allegra for Windows: Rust, tao and wry, a WebView2 window around the live site
+packages/shared   types and pure rules shared by the web, API and phone
+packages/connect  playback routing, sessions and queue rules for Connect
+convex/           Google sign-in, listener data, Connect, LuvLink, Blends and retention
+docs/             codebase map, architecture, contracts and workflows
+tests/            contract, infra, Convex, browser end-to-end and performance tests
+```
 
 ## Architecture
 
 ```
-Browser  (Next.js App Router · React 19 · Motion)
-   |
-   `-- Vercel                    one deployment
-         |-- apps/web            the app shell: one <audio>, player, routes
-         `-- /api -> Express     apps/api, as a Vercel Function
-               |-- JioSaavn -> Gaana   catalog + audio (server-side, because of CORS)
-               |-- iTunes Search       artwork
-               |-- LRCLIB (+ Lyrica / BetterLyrics)  time-synced lyrics
-               |-- Convex              Google sign-in, likes, recents, playlists
-               +                       Connect presence, commands and playback state
-
-Browser worker                      on-device karaoke separation
+Browser (Next.js, React 19)            Android (React Native, Kotlin Media3)
+          |                                         |
+          `--------------------+--------------------'
+                               |
+                 Vercel: /api -> Express (apps/api)
+                   |-- JioSaavn, then Gaana          catalog and audio, server-side
+                   |-- iTunes Search                 artwork
+                   |-- LRCLIB, Lyrica, BetterLyrics  time-synced lyrics
+                   `-- Convex                        sign-in, library, Connect, LuvLink, Blends
 ```
 
-The phone syncs likes, playlists and listening history through the Allegra API, with an offline
-outbox in SQLite. Account taste drives Quick Picks on both clients. Connect sends player state and
-commands through Convex; each device streams audio itself. A phone must be online with Allegra open
-or active in the background to receive commands; push wake for a closed app is a future feature.
+- **Every provider call is server-side.** These providers expect a mobile client, which has no
+  origin and no CORS preflight. A browser has both, so the API makes the calls.
+- **Seeking depends on byte ranges.** `GET /api/stream/:id` forwards `Range` and keeps the
+  upstream `206 Partial Content`. Collapse it to a `200` and audio still plays, but seeking silently
+  does nothing. A test pins it.
+- **Each device plays its own audio.** Connect and LuvLink send player state and commands through
+  Convex; no audio passes through the API. A phone takes commands while LuvLyrics is open or
+  playing in the background.
+- **The phone works offline.** Its library lives in SQLite, and an outbox retries sync when the
+  connection comes back.
 
-**Why the API is still Express and not route handlers:** `GET /api/stream/:id` proxies audio and must
-forward `Range` and preserve `206 Partial Content`. That path works; rewriting it would risk the
-least-visible bug in the product for no gain. Vercel builds both halves from one `vercel.json`.
+More: [architecture](docs/architecture.md) · [API contract](docs/api-contract.md) ·
+[Connect contract](docs/connect-contract.md) · [LuvLink contract](docs/luvlink-contract.md)
 
-**Why the browser never talks to a provider:** these providers' reference client is a mobile app,
-which has no origin and no preflight. A browser has both. Every provider call is server-side — that
-is why the backend exists.
+## Run it locally
 
-**Why sign-in lives in Convex:** Convex Auth holds the Google secret and signs the session token; the
-API only verifies it against Convex's published keys. No credential ever reaches this repo or the
-browser.
-
-Details: [`docs/architecture.md`](docs/architecture.md) · Deploy and verify: [`docs/workflows.md`](docs/workflows.md)
-
-## Run it
+Node 20 or newer.
 
 ```bash
-git clone <repo> && cd allegra
-npm install                                  # workspaces: one install covers everything
+git clone https://github.com/peterish8/allegra && cd allegra
+npm install                                # npm workspaces: one install at the root
 
-cp apps/api/.env.example apps/api/.env      # works as-is; no keys needed
-npm run dev                                  # web :5173 · api :8080
+cp apps/api/.env.example apps/api/.env     # works as is; no keys needed
+npm run dev                                # web on :5173, API on :8080
 ```
 
-Open http://localhost:5173. No keys are needed to search, play, translate lyrics, get public
-recommendations, or use Karaoke. Cross-device playback, account recommendations and library sync
-need Convex Auth and the Allegra API configured. Guest data stays in memory until Convex is set up;
-Karaoke runs on the listener's device — see [`docs/workflows.md`](docs/workflows.md).
+Open http://localhost:5173. Search, playback, lyrics, translation, public recommendations and
+karaoke work with no keys. Google sign-in, library sync and Connect need Convex; see
+[Google sign-in setup](docs/auth-convex-google.md). Without it, guest data stays in memory.
+
+Keyboard on the web: `Space` play or pause, `←` `→` seek 5 seconds, `Ctrl K` or `⌘ K` search,
+`Esc` closes the player.
+
+### The Android app
+
+`apps/mobile` has its own lockfile and installs separately.
 
 ```bash
-npm run typecheck && npm run lint && npm test
+npm ci --prefix apps/mobile
+npm run dev:mobile                                  # Metro for a dev build on a phone or emulator
+cd apps/mobile/android && ./gradlew assembleDebug   # first native build: JDK 17 and the Android SDK
 ```
 
-Keyboard: `Space` play/pause, `←` `→` seek 5 s, `⌘/Ctrl K` search, `Esc` closes the player.
+### Allegra for Windows
 
-## The interesting problems
+On Windows with Rust (stable, MSVC) and the WebView2 runtime:
 
-**Seeking silently did nothing.** A naive proxy collapses the upstream `206 Partial Content` into a `200` with the whole body, so the browser has no byte range to seek within. Audio plays perfectly, which is what makes it hard to find. The proxy forwards `Range` and preserves the upstream status and `Content-Range`, and a test pins it.
+```bash
+cd apps/desktop && cargo build --release
+```
 
-**Lyrics that don't exist.** Rather than showing nothing when a track has no synced lyrics, plain text is interpolated evenly across the duration. Synced and interpolated lyrics share one render path.
+## Checks
 
-**CORS.** The reference implementation for these providers is a mobile app, which has no origin and no preflight. A browser has both, and the audio CDN sends no permissive `Access-Control-Allow-Origin`. Every provider call is server-side; that is why the backend exists.
+```bash
+npm run typecheck && npm run lint && npm test   # web, API, shared packages and Convex
+npm run mobile:check                            # the Android app: lint, typecheck, tests
+```
 
-**A token that outlives its user.** On an in-memory or freshly reset store, a saved JWT points at nobody and every personal call returns 401. The web client now renews the guest session once and retries, so Library never gets stuck on an error.
+Pull requests run these checks for the apps they touch, plus CodeQL. After a merge to `main`,
+GitHub Actions builds the APK and the Windows app, walks through the Android app on an emulator and
+publishes the releases. [Workflows](docs/workflows.md) explains what each gate proves.
 
-## What's real, what's not
+## Docs
 
-| | |
-|---|---|
-| Catalog, audio, seek, artwork, lyrics | **Real** |
-| Guest sessions, likes, recently played, playlists | **Real**, persisted in Convex when configured |
-| **Google sign-in** | **Real when Convex Auth is configured** — guest data merges into the account on first sign-in. Guest-only otherwise. Setup: [`docs/auth-convex-google.md`](docs/auth-convex-google.md) |
-| **Connect + library sync** | **Real for signed-in web and Android clients** — likes, playlists, play history, account recommendations, remote controls and playback transfer sync through Convex/API. Both devices must be online; a closed phone cannot be woken yet. See [the Connect contract](docs/connect-contract.md). |
-| **Karaoke** | **On-device** — a browser worker uses Mel-Band RoFormer when supported and falls back to mid-side vocal reduction. No track audio, model request, or cloud GPU is sent through the API. |
-| AI "set the mood" | **Not built.** The mood pills run a plain search |
+- [Codebase map](docs/current-codebase.md): where each feature lives and what changed recently.
+- [Docs index](docs/README.md): architecture, contracts, workflows and setup.
+- [Web design system](DESIGN.md) and [LuvLyrics design system](apps/mobile/DESIGN.md).
+- [Audit reference](audit/CODEBASE-KNOWLEDGE.md) and [fix backlog](audit/FIX-BACKLOG.md).
 
-## A note on the providers
+## Providers and licence
 
-Allegra uses unofficial community API wrappers and plays licensed audio outside a licensed player.
-That is appropriate for a personal learning project, which is what this is. It is not a licensed
-commercial music service and is not pitched as one. The `UnifiedSong` normalisation boundary is deliberately the seam where a licensed provider would swap in without touching the UI.
+LuvLyrics and Allegra are a personal project. They use unofficial community API wrappers and play
+audio outside a licensed player, so this is not a licensed commercial music service and isn't
+offered as one. The `UnifiedSong` boundary is where a licensed provider would plug in without
+changing the interface.
 
-## Where things live
+The source code is under [GPL-3.0](./LICENSE); [CREDITS.md](./CREDITS.md) lists adapted code and
+upstream terms. The code licence grants no rights to recordings, lyrics, artwork or third-party
+fonts, and the project is not affiliated with the providers it reads from.
 
-- [Current codebase map](docs/current-codebase.md) and [docs index](docs/README.md) for daily work.
-- [Architecture](docs/architecture.md), [API contract](docs/api-contract.md), and [workflows](docs/workflows.md) for integration and delivery.
-- [Audit reference](audit/CODEBASE-KNOWLEDGE.md) and [fix backlog](audit/FIX-BACKLOG.md) for dated evidence.
-- [Planning](.planning/) and the [learning log](.planning/LEARNING-LOG.md) for historical context.
-
-## Development verification
-
-Run the root typecheck, lint and test commands. Run `npm ci --prefix apps/mobile` and
-`npm run mobile:check` for Android work after Convex tests finish. Follow the
-[verification workflow](docs/workflows.md#verifying-a-change-end-to-end) for browser, device and
-deployment evidence.
-## Licence and rights
-
-Allegra is a free music player with source code under [GPL-3.0](./LICENSE).
-See [CREDITS.md](./CREDITS.md) for adapted code and retained upstream terms.
-It is unaffiliated with the music, lyrics and artwork providers it accesses. The code licence does
-not grant rights to recordings, lyrics, artwork or third-party fonts. Music licensing needs a
-separate rights-holder review before a public service is offered.
-
-Policy drafts are available at `/privacy`, `/terms` and `/copyright`. Fill the operator's legal
-name, address, grievance officer and email in `packages/shared/legal.ts` before publishing them.
-Rights holders can report a shared playlist using its Report control; other complaints need the
-published grievance contact.
-
-After deploying Convex, run `npx convex run account:backfillLastActive` once. The retention job
-skips legacy profiles without a last-active marker until backfilled. Policies and licensing need
-a lawyer's review; these engineering controls are not a compliance certification.
+Policy drafts live at `/privacy`, `/terms` and `/copyright` on the site. Before publishing them,
+fill the operator's details in `packages/shared/legal.ts`. After deploying Convex, run
+`npx convex run account:backfillLastActive` once so the retention job covers older profiles. These
+engineering controls are not a legal review or a compliance certification.
