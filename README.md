@@ -1,12 +1,12 @@
-# LuvLyrics and Allegra
+# Allegra
 
 <p align="center">
-  <img src="docs/assets/luvlyrics-social.png" alt="LuvLyrics: lyrics first, always in sync. The Now playing lyrics view on an Android phone." width="100%">
+  <img src="docs/assets/allegra-social.png" alt="Allegra: good music, ready when you are. The Allegra Home page in a browser beside the LuvLyrics lyrics view on an Android phone." width="100%">
 </p>
 
-A lyrics-first music player. Search a song, press play and read along as every line lights up in
-time. **LuvLyrics** is the Android app. **Allegra** is the same player on the web and on Windows.
-All three ship from this repository.
+Good music, ready when you are. Search a song, press play and read along as every line lights up
+in time. **Allegra** is the player on the web and on Windows, and **LuvLyrics** is Allegra on
+Android. All three ship from this repository.
 
 [![CI](https://github.com/peterish8/allegra/actions/workflows/ci.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/ci.yml)
 [![Mobile CI](https://github.com/peterish8/allegra/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/mobile-ci.yml)
@@ -17,9 +17,9 @@ All three ship from this repository.
 
 | App | Download | Updates |
 | --- | --- | --- |
-| **LuvLyrics for Android** | [`LuvLyrics.apk`](https://github.com/peterish8/allegra/releases/download/apk-latest/LuvLyrics.apk) from the [`apk-latest` release](https://github.com/peterish8/allegra/releases/tag/apk-latest) | In the app, **About → Updates** shows the version and installs new builds |
 | **Allegra on the web** | [allegravibe.vercel.app](https://allegravibe.vercel.app) | Every deploy, for everyone |
 | **Allegra for Windows** | [`allegra.exe`](https://github.com/peterish8/allegra/releases/download/desktop-latest/allegra.exe) from the [`desktop-latest` release](https://github.com/peterish8/allegra/releases/tag/desktop-latest) | The site inside updates with every deploy; the window updates itself at its next launch |
+| **LuvLyrics for Android** | [`LuvLyrics.apk`](https://github.com/peterish8/allegra/releases/download/apk-latest/LuvLyrics.apk) from the [`apk-latest` release](https://github.com/peterish8/allegra/releases/tag/apk-latest) | In the app, **About → Updates** shows the version and installs new builds |
 
 The APK installs outside the Play Store, so Android asks once to allow installs from your browser
 or file manager. Allegra for Windows needs the WebView2 runtime, which Windows 11 and most
@@ -167,7 +167,7 @@ proves.
 
 ## Providers and licence
 
-LuvLyrics and Allegra are a personal project. They use unofficial community API wrappers and play
+Allegra and LuvLyrics are a personal project. They use unofficial community API wrappers and play
 audio outside a licensed player, so this is not a licensed commercial music service and isn't
 offered as one. The `UnifiedSong` boundary is where a licensed provider would plug in without
 changing the interface.
