@@ -100,6 +100,20 @@ export const BlurIntensity = {
  * cover under a dark tint; the page scrolling underneath shows only faintly through it. Opaque `solid` under Reduce
  * Transparency, Battery Saver, low-end devices or with no cover.
  */
+/**
+ * The glass of everything that rises inside the player: Up next and the player's sheets (sleep timer, details, tempo,
+ * lyrics, LuvLink). 1.74.0 (owner: "too frosted and see-through, no white edge leak"): half the old blur (85), a
+ * near-opaque tint over it instead of 30%, no lit rim and no top sheen. Outside a player sheet the player is shaded
+ * this dark, so the sheet stands out.
+ */
+export const PlayerGlass = {
+  intensity: 42,
+  tint: 0.84,
+  edge: false,
+  sheen: false,
+  scrim: 0.72,
+} as const;
+
 export const ShellFrost = {
   tint: 'rgba(13, 15, 19, 0.84)',
   coverOpacity: 0.16,
@@ -112,11 +126,13 @@ export const ShellFrost = {
   miniBase: '#050505',
   miniRim: 'rgba(255, 255, 255, 0.08)',
   /**
-   * The bottom navigation is one scrim, not a bar: clear at the top, 80% black at the bottom, so the page's own
+   * The bottom navigation is one scrim, not a bar: clear at the top, 90% black at the bottom, so the page's own
    * artwork and rows fade into it (Spotify's bottom). Six eased stops instead of two, so there is no hard edge and no
    * banding. It reaches `navScrimReach` above the bar, behind the mini player.
+   * 1.74.0 (owner: "50 percent more black, less transparent"): every stop is 1.5 times its old darkness, capped at
+   * 90% where the bar sits (it was 80%: half as see-through now).
    */
-  navScrimColors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.12)', 'rgba(0, 0, 0, 0.36)', 'rgba(0, 0, 0, 0.58)', 'rgba(0, 0, 0, 0.74)', 'rgba(0, 0, 0, 0.8)', 'rgba(0, 0, 0, 0.8)'] as const,
+  navScrimColors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.18)', 'rgba(0, 0, 0, 0.54)', 'rgba(0, 0, 0, 0.87)', 'rgba(0, 0, 0, 0.9)', 'rgba(0, 0, 0, 0.9)', 'rgba(0, 0, 0, 0.9)'] as const,
   navScrimFadeStops: [0, 0.2, 0.4, 0.6, 0.8, 1] as const,
   navScrimReach: 96,
   /**
@@ -274,6 +290,12 @@ export const Motion = {
   delay: {
     waveBars: [0, 80, 40, 120, 60] as readonly number[],
   },
+  /**
+   * Now Playing opening and closing (1.74.0, owner: "very simple easing, smooth, feel native"): one timing on the UI
+   * thread with Android's decelerate curve, instead of a spring. `ms` is a whole trip; part of a trip takes part of it,
+   * never less than `minMs` (playerTransition.sheetTravelMs).
+   */
+  sheet: { ms: 320, minMs: 160, ease: Easing.bezier(0, 0, 0.2, 1) },
   ease: {
     standard: Easing.bezier(0.4, 0, 0.2, 1),
     decelerate: Easing.bezier(0, 0, 0.2, 1),

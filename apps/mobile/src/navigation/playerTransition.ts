@@ -87,3 +87,16 @@ const CARD_SIDE = 24;
 /** The artwork card's side in pixels: the screen's width less its margins, never over 342, never taller than the room. */
 export const cardSize = (width: number, screenH: number, paddingTop: number): number =>
   Math.min(width - CARD_SIDE * 2, CARD_MAX, Math.max(160, screenH - paddingTop - CARD_CONTROLS_ROOM));
+
+/**
+ * How long the sheet's eased open or close takes for `distance` px of a `restY` px trip (1.74.0: one timing curve, no
+ * spring). Part of the trip takes part of the time, so a sheet let go halfway does not crawl the rest. The curve is
+ * Motion.sheet.ease, a decelerate curve: it leaves at about five times its average speed, faster than a finger lets go,
+ * so a flick carries straight on.
+ */
+export function sheetTravelMs(distance: number, restY: number, fullMs: number, minMs: number): number {
+  'worklet';
+  if (restY <= 0 || distance <= 0) return minMs;
+  const ms = fullMs * Math.min(1, distance / restY);
+  return Math.round(Math.max(minMs, Math.min(fullMs, ms)));
+}

@@ -1,4 +1,4 @@
-import { SHEET_OVERPULL, cardSize, miniContentOpacity, miniRideY, miniGlowOpacity, settleTarget, sheetProgressAt, sheetYForDrag } from './playerTransition';
+import { SHEET_OVERPULL, cardSize, sheetTravelMs, miniContentOpacity, miniRideY, miniGlowOpacity, settleTarget, sheetProgressAt, sheetYForDrag } from './playerTransition';
 
 describe('settleTarget', () => {
   it('lets a fast flick decide, whatever the distance', () => {
@@ -111,5 +111,24 @@ describe('the sheet under a finger', () => {
   it('keeps the pill still under Reduce Motion, where the sheet fades instead of sliding', () => {
     expect(miniRideY(0.5, restY, true)).toBe(0);
     expect(miniRideY(0, restY, true)).toBe(0);
+  });
+});
+
+// 1.74.0 (owner: "very simple easing, no complex animation, feel native"): the sheet opens and closes on one eased
+// timing instead of a spring. A sheet already part of the way there takes part of the time.
+describe('sheetTravelMs', () => {
+  it('takes the full time for the whole trip', () => {
+    expect(sheetTravelMs(800, 800, 320, 160)).toBe(320);
+  });
+
+  it('takes part of the time for part of the trip, never less than the shortest', () => {
+    expect(sheetTravelMs(400, 800, 320, 160)).toBe(160);
+    expect(sheetTravelMs(600, 800, 320, 160)).toBe(240);
+    expect(sheetTravelMs(20, 800, 320, 160)).toBe(160);
+  });
+
+  it('is never more than the full time, and copes with a zero-height sheet', () => {
+    expect(sheetTravelMs(2000, 800, 320, 160)).toBe(320);
+    expect(sheetTravelMs(0, 0, 320, 160)).toBe(160);
   });
 });
