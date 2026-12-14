@@ -1,5 +1,5 @@
 import {
-  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_S, canScrub, gestureOwnsSong, scrubFraction, scrubSeconds, seekSettled, seekTokens, shownFraction,
+  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_S, canScrub, gestureOwnsSong, scrubFraction, scrubSeconds, seekConfirmed, seekSettled, seekTokens, shownFraction,
   spokenPosition,
 } from './miniScrub';
 
@@ -69,6 +69,14 @@ describe('what the scrub line shows', () => {
     expect(shownFraction(-1, -1, -3, 100, false)).toBe(0);
     expect(shownFraction(-1, -1, 25, 0, false)).toBe(0);
     expect(shownFraction(-1, -1, 25, Number.NaN, false)).toBe(0);
+  });
+
+  it('does not take the seek\'s own optimistic write, or anything during the hold, as the player arriving', () => {
+    expect(seekConfirmed(0.6, 60, 100, false)).toBe(false);
+    expect(seekConfirmed(0.6, 60.4, 100, true)).toBe(false);
+    expect(seekConfirmed(0.6, 60.4, 100, false)).toBe(true);
+    expect(seekConfirmed(0.6, 10, 100, false)).toBe(false);
+    expect(seekConfirmed(-1, 10, 100, true)).toBe(true);
   });
 
   it('counts a seek as settled when there is nothing to wait for', () => {

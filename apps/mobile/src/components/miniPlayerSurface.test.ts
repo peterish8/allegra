@@ -82,7 +82,8 @@ describe('mini player seek line sits on the card’s bottom edge', () => {
   });
 
   it('holds the released target until the player catches up and forgets it on a new song', () => {
-    expect(scrubber).toMatch(/seekSettled\(pending\.value, positionSV\.value, durationSV\.value\)/);
+    // Settled only by the player's own report, never by the seek's optimistic write of the target.
+    expect(scrubber).toMatch(/seekConfirmed\(pending\.value, positionSV\.value, durationSV\.value, isSeeking\.value\)/);
     expect(scrubber).toMatch(/shownFraction\(held\.value, pending\.value, positionSV\.value, durationSV\.value, pendingAge\.value >= 1\)/);
     expect(scrubber).toMatch(/generation\.value \+= 1;\s*held\.value = -1;\s*pending\.value = -1;/);
   });

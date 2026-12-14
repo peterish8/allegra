@@ -22,8 +22,9 @@ object CanvasLight {
         return (r * 299 + g * 587 + b * 114) / 1000
     }
 
+    /** Whether at least 1/`share` of the pixels are lit. A `share` below 1 has no meaning and reads as not lit. */
     fun isLit(pixels: IntArray, litLuma: Int = LIT_LUMA, share: Int = LIT_SHARE): Boolean {
-        if (pixels.isEmpty()) return false
+        if (pixels.isEmpty() || share < 1) return false
         val needed = (pixels.size + share - 1) / share
         var lit = 0
         for (p in pixels) {
