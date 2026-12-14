@@ -1,5 +1,5 @@
 import {
-  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_S, canScrub, gestureOwnsSong, scrubFraction, scrubSeconds, seekSettled, shownFraction,
+  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_S, canScrub, gestureOwnsSong, scrubFraction, scrubSeconds, seekSettled, seekTokens, shownFraction,
   spokenPosition,
 } from './miniScrub';
 
@@ -96,5 +96,26 @@ describe('when the line can be scrubbed', () => {
   it('never lets a drag begun on one song seek the next', () => {
     expect(gestureOwnsSong(3, 3)).toBe(true);
     expect(gestureOwnsSong(3, 4)).toBe(false);
+  });
+});
+
+describe('seek ownership', () => {
+  it('lets a refused seek clear its own target only while it is the latest', () => {
+    const seeks = seekTokens();
+    const first = seeks.begin();
+    expect(seeks.owns(first)).toBe(true);
+    const second = seeks.begin();
+    // The first seek is refused after the second started: it must leave the second's target alone.
+    expect(seeks.owns(first)).toBe(false);
+    expect(seeks.owns(second)).toBe(true);
+  });
+
+  it('keeps separate counts for separate lines', () => {
+    const a = seekTokens();
+    const b = seekTokens();
+    const token = a.begin();
+    b.begin();
+    b.begin();
+    expect(a.owns(token)).toBe(true);
   });
 });

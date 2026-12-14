@@ -44,8 +44,10 @@ import { queueClock as clock, queueRowsJson } from './nativeQueuePayload';
 const { Gesture, GestureDetector } = GestureHandler;
 
 const ROW_H = 64;
-/** Where the Familiar / Discover menu hangs: under the header. */
-const MIX_MENU_TOP = 64;
+/** The Familiar / Discover menu hangs this far under the header's measured bottom edge, below its 48dp targets. */
+const MIX_MENU_GAP = 4;
+/** Until the header is measured: the grabber, the header's top margin and a 48dp row. */
+const MIX_MENU_TOP_FALLBACK = 80;
 /** The drag handle's column: a touch there moves the row, never the panel. */
 const HANDLE_W = 52;
 
@@ -196,6 +198,9 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
   const playlistId = usePlayerStore(s => s.currentPlaylistId);
   const playlistName = usePlaylistStore(s => s.playlists.find(p => p.id === playlistId)?.name);
   const [mixOpen, setMixOpen] = useState(false);
+  const [mixMenuTop, setMixMenuTop] = useState(MIX_MENU_TOP_FALLBACK);
+  // The panel stays mounted while closed (Android Back, a swipe down): a menu left open must not come back with it.
+  useEffect(() => { if (!open) setMixOpen(false); }, [open]);
   // On Android the rows are drawn, scrolled and re-ordered natively (NativeQueueListView); the FlatList is the fallback.
   const native = nativeQueueListAvailable();
 
@@ -407,7 +412,7 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
       >
         <Frosted radius={28} intensity={PlayerGlass.intensity} tint={PlayerGlass.tint} edge={PlayerGlass.edge} sheen={PlayerGlass.sheen} palette={palette} />
         <View style={styles.grabber} />
-        <View style={styles.head}>
+        <View style={styles.head} onLayout={e => { const { y, height } = e.nativeEvent.layout; setMixMenuTop(Math.ceil(y + height) + MIX_MENU_GAP); }}>
           <View style={styles.headText}>
             <Text style={styles.from}>Playing from</Text>
             <Text style={styles.source} numberOfLines={1}>{label}</Text>
@@ -458,7 +463,7 @@ const UpNextPanel: React.FC<UpNextPanelProps> = ({ progress, top, frameH, open, 
               />
           </GestureDetector>
         )}
-        <QueueMixMenu open={mixOpen} top={MIX_MENU_TOP} onPick={mix} onClose={() => setMixOpen(false)} />
+        <QueueMixMenu open={mixOpen} top={mixMenuTop} onPick={mix} onClose={() => setMixOpen(false)} />
       </Animated.View>
     </GestureDetector>
   );

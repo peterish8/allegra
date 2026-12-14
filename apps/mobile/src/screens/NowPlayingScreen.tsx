@@ -45,7 +45,7 @@ import { shouldExitLyricsFullscreen, shouldOpenLyricsFullscreen, startsInFooter 
 import { fullscreenClearance } from '../components/player/fullscreenFooter';
 import { beginSheetDrag, settleSheet, usePlayerSheetMotion } from '../navigation/usePlayerSheetMotion';
 import { miniGlowOpacity, sheetYForDrag } from '../navigation/playerTransition';
-import { SHEET_TOP_RADIUS, sheetShapeAt } from '../navigation/miniShell';
+import { SHEET_TOP_RADIUS, sheetClipFrame } from '../navigation/miniShell';
 import { shouldCloseSheet } from '../navigation/sheetClose';
 import { MiniPlayerBackground } from '../components/MiniPlayerBackground';
 import { playerSheetRest, tabBarTopFromBottom } from '../navigation/tabs';
@@ -319,17 +319,10 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const barTop = pillNav ? shellNavHeight(windowH, insets.bottom, fontScale) : tabBarTopFromBottom(insets.bottom, pillNav);
   // 1.74.0: the floating mini player rests a gap above the bar, so the closed sheet is cut there, at the card's bottom.
   const restLift = pillNav ? barTop + MINI_NAV_GAP : barTop;
-  // At rest the clip also takes the floating card's shape (navigation/miniShell sheetShapeAt): narrowed to its width
+  // At rest the clip also takes the floating card's shape (navigation/miniShell sheetClipFrame): narrowed to its width
   // and rounded at the bottom, so the close lands on exactly the mini player and never shows two. Transforms and
   // corner radii only; by a quarter of the way up it is the full-width sheet again.
-  const sheetClipStyle = useAnimatedStyle(() => {
-    const shape = pillNav && !reduceMotion ? sheetShapeAt(progress.value, windowW) : { scaleX: 1, bottomRadius: 0 };
-    return {
-      borderBottomLeftRadius: shape.bottomRadius,
-      borderBottomRightRadius: shape.bottomRadius,
-      transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * restLift }, { scaleX: shape.scaleX }] as const,
-    };
-  });
+  const sheetClipStyle = useAnimatedStyle(() => sheetClipFrame(progress.value, windowW, restLift, pillNav, reduceMotion));
   // Echo Music's sheet: one full-width sheet that slides with the finger from
   // the mini player's top edge. It is solid from the first point of travel;
   // the pill fades off its top over the first quarter (PillPlayer), and the

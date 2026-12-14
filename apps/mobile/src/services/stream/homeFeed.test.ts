@@ -1,5 +1,5 @@
 import { buildHomeFeed, FeedSources, pickForgottenFavorites, seedScore } from './homeFeed';
-import { dedupeStreamable, isOnDevice, isStreamSongId, parseStreamId, streamIdFor, toStreamSong } from './streamSong';
+import { dedupeStreamable, isOnDevice, isStreamSongId, parseStreamId, streamIdFor, toStreamSong, withRoutedStream } from './streamSong';
 import { hookOffsetSeconds } from '../luvsHook';
 import { Song, UnifiedSong } from '../../types/song';
 
@@ -52,6 +52,20 @@ describe('streamSong', () => {
       lyrics: [],
       duration: 200,
     }));
+  });
+
+  it('plays a remembered catalog song through the stream route, not its old CDN link', () => {
+    const saved = { ...track('abc'), streamUrl: 'https://cdn/old-signed.mp4' };
+    const routed = withRoutedStream(saved, 'https://api.example');
+    expect(routed.streamUrl).toBe('https://api.example/api/stream/abc');
+    expect(toStreamSong(routed).audioUri).toBe('https://api.example/api/stream/abc');
+    // Same song, same id: likes, saves and lyrics still find it.
+    expect(toStreamSong(routed).id).toBe(toStreamSong(saved).id);
+    expect(routed.downloadUrl).toBe(saved.downloadUrl);
+    const gaana = withRoutedStream({ ...track('g1'), source: 'Gaana' }, 'https://api.example');
+    expect(gaana.streamUrl).toBe('https://api.example/api/stream/gaana%3Ag1');
+    const other = { ...track('n1'), source: 'NetEase' as const };
+    expect(withRoutedStream(other, 'https://api.example')).toBe(other);
   });
 
   it('dedupes by id and by title+artist, and drops unplayable tracks', () => {

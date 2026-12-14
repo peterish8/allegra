@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Radius, Space } from '../constants/allegraTheme';
 import {
-  MINI_CARD_RADIUS, MINI_CONTENT_PADDING, MINI_SHELL_SIDE_INSET, SHEET_TOP_RADIUS, miniShellOutline, sheetRestScaleX, sheetShapeAt,
+  MINI_CARD_RADIUS, MINI_CONTENT_PADDING, MINI_SHELL_SIDE_INSET, SHEET_TOP_RADIUS, miniShellOutline, sheetClipFrame, sheetRestScaleX, sheetShapeAt,
 } from './miniShell';
 
 // The theme builds its curves with Reanimated's Easing, which Jest cannot load here; only the numbers matter.
@@ -61,9 +61,46 @@ describe('floating mini player outline', () => {
       const text = source(sheet);
       expect(text).toMatch(/borderTopLeftRadius: SHEET_TOP_RADIUS/);
       expect(text).toMatch(/borderTopRightRadius: SHEET_TOP_RADIUS/);
-      expect(text).toMatch(/sheetShapeAt\(/);
+      // The clip style is the tested frame itself, not a copy that could drop its scale or corners.
+      expect(text).toMatch(/useAnimatedStyle\(\(\) => sheetClipFrame\(progress\.value, windowW, restLift, pillNav, reduceMotion\)\)/);
+      expect(text).toMatch(/style=\{\[[^\]]*sheetClipStyle/);
       expect(text).toMatch(/miniSheetRestY\(/);
       expect(text).toMatch(/<MiniPlayerBackground /);
     }
+  });
+});
+
+describe('the player sheet clip', () => {
+  it('rests narrowed to the card, rounded at the bottom and lifted above the bar', () => {
+    const rest = sheetClipFrame(0, 400, 80, true, false);
+    expect(rest.transform[0].translateY).toBe(-80);
+    expect(rest.transform[1].scaleX).toBe(sheetShapeAt(0, 400).scaleX);
+    expect(rest.transform[1].scaleX).toBeLessThan(1);
+    expect(rest.borderBottomLeftRadius).toBe(MINI_CARD_RADIUS);
+    expect(rest.borderBottomRightRadius).toBe(MINI_CARD_RADIUS);
+  });
+
+  it('is the full-width, square-bottomed sheet once open', () => {
+    expect(sheetClipFrame(1, 400, 80, true, false)).toEqual({
+      borderBottomLeftRadius: 0, borderBottomRightRadius: 0, transform: [{ translateY: 0 }, { scaleX: 1 }],
+    });
+  });
+
+  it('follows the shape on the way up', () => {
+    const mid = sheetClipFrame(0.1, 400, 80, true, false);
+    const shape = sheetShapeAt(0.1, 400);
+    expect(mid.transform[1].scaleX).toBe(shape.scaleX);
+    expect(mid.borderBottomLeftRadius).toBe(shape.bottomRadius);
+    expect(mid.transform[0].translateY).toBeCloseTo(-72);
+  });
+
+  it('keeps the full width without the floating card, and moves nothing with reduced motion', () => {
+    const classic = sheetClipFrame(0, 400, 80, false, false);
+    expect(classic.transform[1].scaleX).toBe(1);
+    expect(classic.borderBottomLeftRadius).toBe(0);
+    expect(classic.transform[0].translateY).toBe(-80);
+    expect(sheetClipFrame(0, 400, 80, true, true)).toEqual({
+      borderBottomLeftRadius: 0, borderBottomRightRadius: 0, transform: [{ translateY: 0 }, { scaleX: 1 }],
+    });
   });
 });

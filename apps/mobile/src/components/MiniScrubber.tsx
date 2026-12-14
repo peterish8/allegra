@@ -15,7 +15,7 @@
  * Transform and opacity only: the line thickens by scaleY, and the fill is a full-width bar slid in by translateX inside
  * the clipped track, so its corners never squash.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -23,7 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Glass, Motion, Radius, Signal } from '../constants/allegraTheme';
 import {
-  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_MAX_MS, gestureOwnsSong, scrubFraction, seekSettled, shownFraction,
+  SCRUB_LINE, SCRUB_REST_SCALE, SEEK_SETTLE_MAX_MS, gestureOwnsSong, scrubFraction, seekSettled, seekTokens, shownFraction,
 } from '../playback/miniScrub';
 import * as Haptics from '../utils/haptics';
 
@@ -66,6 +66,7 @@ export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKe
   const generation = useSharedValue(0);
   const startGeneration = useSharedValue(0);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seeks = useMemo(seekTokens, []);
   useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, []);
 
   // A new song: anything the finger or a seek was holding belongs to the old one.
@@ -86,6 +87,7 @@ export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKe
       held.value = -1;
       return;
     }
+    const seek = seeks.begin();
     pending.value = fraction;
     // A plain timer, not an animation: it only bounds how long a target is held.
     pendingAge.value = 0;
@@ -93,7 +95,8 @@ export const useMiniScrub = ({ positionSV, durationSV, enabled, onCommit, songKe
     settleTimer.current = setTimeout(() => { pendingAge.value = 1; }, SEEK_SETTLE_MAX_MS);
     held.value = -1;
     const seeked = await onCommit(fraction).catch(() => false);
-    if (!seeked) pending.value = -1;
+    // Only this seek's own target: a newer seek may have set its own while this one was refused.
+    if (!seeked && seeks.owns(seek)) pending.value = -1;
   };
   const tick = () => Haptics.tap();
 

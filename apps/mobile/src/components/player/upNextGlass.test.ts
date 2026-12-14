@@ -51,6 +51,19 @@ describe('Up next', () => {
     expect(panel).toMatch(/<IconButton icon="options-outline" label="Familiar or Discover" size="sm"/);
     expect(panel).toMatch(/<QueueMixMenu/);
   });
+
+  it('hangs the menu below the measured header, never over its buttons', () => {
+    expect(panel).toMatch(/<View style=\{styles\.head\} onLayout=\{e => \{ const \{ y, height \} = e\.nativeEvent\.layout; setMixMenuTop\(Math\.ceil\(y \+ height\) \+ MIX_MENU_GAP\); \}\}>/);
+    expect(panel).toMatch(/<QueueMixMenu open=\{mixOpen\} top=\{mixMenuTop\} /);
+    expect(panel).not.toMatch(/MIX_MENU_TOP = 64/);
+  });
+
+  it('closes the menu with the panel and on Android Back', () => {
+    expect(panel).toMatch(/useEffect\(\(\) => \{ if \(!open\) setMixOpen\(false\); \}, \[open\]\);/);
+    const menu = read('QueueMixMenu.tsx');
+    expect(menu).toMatch(/BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{ onClose\(\); return true; \}\)/);
+    expect(menu).toMatch(/return \(\) => sub\.remove\(\);/);
+  });
 });
 
 describe('an Up next row', () => {

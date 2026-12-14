@@ -7,7 +7,8 @@ import { prepareNextInQueue, resumeNextLoadAt, usePlayerStore } from '../../stor
 import { Song, UnifiedSong } from '../../types/song';
 import { defaultDeps, findSeedVideoId } from '../stream/recommend';
 import { StreamService } from '../stream/StreamService';
-import { isOnDevice, isStreamSongId, toStreamSong } from '../stream/streamSong';
+import { isOnDevice, isStreamSongId, toStreamSong, withRoutedStream } from '../stream/streamSong';
+import { ALLEGRA_API_URL } from '../account/config';
 import { useSongsStore } from '../../store/songsStore';
 import { useStreamHistoryStore } from '../../store/streamHistoryStore';
 import { heardKeys, MixResult, QueueMix, rebuildUpcoming, songKey } from '../../components/player/queueMix';
@@ -72,14 +73,17 @@ export const mixUpcoming = (mode: QueueMix): MixResult<Song> | null => {
   const streamed = useStreamHistoryStore.getState().plays;
   const keys = heardKeys(library, streamed.map(p => p.song));
   const heard = (song: Song) => keys.has(songKey(song));
+  // Streamed songs from history play through the stream route (their saved CDN links expire) and are registered with
+  // StreamService before they are queued, so Save, Like and lyrics find them even after a restart.
+  const history = mode === 'familiar' ? [...streamed].sort((a, b) => b.plays - a.plays).map(p => withRoutedStream(p.song, ALLEGRA_API_URL)) : [];
   const pool: Song[] = mode === 'familiar'
-    ? [
-        ...library.filter(heard).sort((a, b) => b.playCount - a.playCount),
-        ...[...streamed].sort((a, b) => b.plays - a.plays).map(p => toStreamSong(p.song)),
-      ]
+    ? [...library.filter(heard).sort((a, b) => b.playCount - a.playCount), ...history.map(song => toStreamSong(song))]
     : library.filter(song => !heard(song)).sort((a, b) => (b.dateCreated ?? '').localeCompare(a.dateCreated ?? ''));
   const out = rebuildUpcoming(queue, s.currentQueueIndex, mode, heard, pool);
   if (!out.changed) return out;
+  const queued = new Set(out.queue.map(song => song.id));
+  const added = history.filter(song => queued.has(toStreamSong(song).id));
+  if (added.length > 0) StreamService.register(added);
   s.updateQueue(out.queue);
   // Media3 may already have staged the old "next".
   prepareNextInQueue();

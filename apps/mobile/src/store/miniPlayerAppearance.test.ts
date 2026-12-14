@@ -69,11 +69,29 @@ describe('mini player appearance is saved', () => {
     expect(state.playerBackground).toBe('aura');
   });
 
-  it('ignores a damaged saved value', async () => {
+  it('refuses an unknown value from the setter', async () => {
     const first = await restart();
     first.getState().setMiniPlayerAppearance('solid');
     first.getState().setMiniPlayerAppearance('sparkly' as never);
     expect(first.getState().miniPlayerAppearance).toBe('animated-glow');
+  });
+
+  it('reads a damaged saved value as Animated Glow after a restart and keeps the other settings', async () => {
+    const first = await restart();
+    const version = first.persist.getOptions().version ?? 0;
+    // Saved at the current version, so no migration runs: the value is checked as it is read back.
+    mockSaved.set('lyricflow-settings', JSON.stringify({ state: { miniPlayerAppearance: 'sparkly', lyricsSize: 31, keepScreenOn: true }, version }));
+    const state = (await restart()).getState();
+    expect(state.miniPlayerAppearance).toBe('animated-glow');
+    expect(state.lyricsSize).toBe(31);
+    expect(state.keepScreenOn).toBe(true);
+  });
+
+  it('reads a saved Solid back as Solid at the current version', async () => {
+    const first = await restart();
+    const version = first.persist.getOptions().version ?? 0;
+    mockSaved.set('lyricflow-settings', JSON.stringify({ state: { miniPlayerAppearance: 'solid' }, version }));
+    expect((await restart()).getState().miniPlayerAppearance).toBe('solid');
   });
 });
 

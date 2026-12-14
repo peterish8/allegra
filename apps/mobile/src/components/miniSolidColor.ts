@@ -85,12 +85,15 @@ export const solidMiniColor = (hex: string | null | undefined): string | null =>
 
 interface SwatchLike { color?: string }
 export interface PaletteLike {
-  dominant?: SwatchLike; vibrant?: SwatchLike; darkVibrant?: SwatchLike; muted?: SwatchLike; darkMuted?: SwatchLike;
+  dominant?: SwatchLike;
+  vibrant?: SwatchLike; darkVibrant?: SwatchLike; lightVibrant?: SwatchLike;
+  muted?: SwatchLike; darkMuted?: SwatchLike; lightMuted?: SwatchLike;
 }
 
-const colourful = (hex?: string) => {
+/** How much colour a swatch carries, or null when it reads as grey, black or white. */
+const colourfulness = (hex?: string): number | null => {
   const hsl = hex ? hexToHsl(hex) : null;
-  return !!hsl && hsl.s >= GREY_SATURATION * 1.5 && hsl.l > 0.06 && hsl.l < 0.95;
+  return hsl && hsl.s >= GREY_SATURATION * 1.5 && hsl.l > 0.06 && hsl.l < 0.95 ? hsl.s : null;
 };
 
 /**
@@ -100,9 +103,17 @@ const colourful = (hex?: string) => {
 export const pickSolidSource = (palette: PaletteLike | null | undefined): string | null => {
   if (!palette) return null;
   const dominant = palette.dominant?.color;
-  if (colourful(dominant)) return dominant!;
-  for (const swatch of [palette.vibrant, palette.darkVibrant, palette.muted, palette.darkMuted]) {
-    if (colourful(swatch?.color)) return swatch!.color!;
+  if (colourfulness(dominant) !== null) return dominant!;
+  // Every swatch competes, light ones included (solidMiniColor darkens them); the most saturated wins, and on a tie
+  // the earlier one in this order.
+  let best: string | null = null;
+  let bestScore = -1;
+  for (const swatch of [palette.vibrant, palette.darkVibrant, palette.lightVibrant, palette.muted, palette.darkMuted, palette.lightMuted]) {
+    const score = colourfulness(swatch?.color);
+    if (score !== null && score > bestScore) {
+      best = swatch!.color!;
+      bestScore = score;
+    }
   }
-  return dominant ?? null;
+  return best ?? dominant ?? null;
 };

@@ -62,6 +62,9 @@ describe('mini player seek line sits on the card’s bottom edge', () => {
   it('takes touches in its own band, aligned with the line, outside the row and above the tabs', () => {
     expect(pill).toMatch(/band: \{ position: 'absolute', bottom: 0, left: MINI_SHELL_SIDE_INSET \+ MINI_CONTENT_PADDING, right: MINI_SHELL_SIDE_INSET \+ MINI_CONTENT_PADDING \}/);
     expect(pill).toMatch(/style=\{\[styles\.band, \{ height: SEEK_BAND_HEIGHT \+ MINI_NAV_GAP \}\]\}/);
+    // The card and the closed player sheet use one geometry: both sit on shellNavHeight of the window.
+    expect(pill).toMatch(/const bottom = shellNavHeight\(height, insets\.bottom, fontScale\);/);
+    expect(pill).toMatch(/const restY = miniSheetRestY\(Math\.max\(height, Dimensions\.get\('screen'\)\.height\), height, insets\.bottom, fontScale\);/);
     // The shell itself lets touches through; only the card and the band take them.
     expect(pill).toMatch(/: 'box-none'\} style=\{\[styles\.shell/);
   });
@@ -70,6 +73,9 @@ describe('mini player seek line sits on the card’s bottom edge', () => {
     expect(scrubber).toMatch(/Gesture\.Exclusive\(pan, tap\)/);
     expect(scrubber).toMatch(/\.onUpdate\(e => \{ if \(gestureOwnsSong\(startGeneration\.value, generation\.value\)\) held\.value = scrubFraction\(e\.x, width\.value\); \}\)/);
     expect(scrubber).toMatch(/\.onEnd\(e => \{ runOnJS\(finish\)\(scrubFraction\(e\.x, width\.value\), startGeneration\.value\); \}\)/);
+    // A refused seek clears only its own held target, never a newer seek's.
+    expect(scrubber).toMatch(/const seek = seeks\.begin\(\);/);
+    expect(scrubber).toMatch(/if \(!seeked && seeks\.owns\(seek\)\) pending\.value = -1;/);
     // No seek command on every frame.
     expect(scrubber).not.toMatch(/onUpdate\([^)]*runOnJS/);
     expect(scrubber).not.toMatch(/useState/);
@@ -79,7 +85,6 @@ describe('mini player seek line sits on the card’s bottom edge', () => {
     expect(scrubber).toMatch(/seekSettled\(pending\.value, positionSV\.value, durationSV\.value\)/);
     expect(scrubber).toMatch(/shownFraction\(held\.value, pending\.value, positionSV\.value, durationSV\.value, pendingAge\.value >= 1\)/);
     expect(scrubber).toMatch(/generation\.value \+= 1;\s*held\.value = -1;\s*pending\.value = -1;/);
-    expect(scrubber).toMatch(/if \(!seeked\) pending\.value = -1;/);
   });
 
   it('only scrubs a local song of known length and reports seeks it did not make', () => {

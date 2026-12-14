@@ -5,6 +5,7 @@
  * becomes a transient Song whose `audioUri` is the provider's CDN URL and whose
  * id carries a `stream:` prefix, so nothing ever mistakes it for a library row.
  */
+import { fromAllegraSong, parseSongRef } from '@shared/songRef';
 import { Song, UnifiedSong } from '../../types/song';
 
 export const STREAM_QUEUE_ID = 'stream';
@@ -25,6 +26,18 @@ export const parseStreamId = (id: string): { source: string; providerId: string 
 };
 
 export const streamUrlOf = (song: UnifiedSong): string => song.streamUrl || song.downloadUrl || '';
+
+/**
+ * A remembered song (stream history) with a link that does not expire: Allegra's stream route finds the audio when
+ * it plays, as synced songs do (sync/onlineSongs instantStreamSong). The catalog CDN link saved with a play is signed
+ * and runs out, and only Android's playback recovery fetches a fresh one. Songs from other sources keep their link.
+ */
+export const withRoutedStream = (song: UnifiedSong, apiUrl: string): UnifiedSong => {
+  const ref = fromAllegraSong(song);
+  const parsed = ref ? parseSongRef(ref) : null;
+  if (!ref || !parsed) return song;
+  return { ...song, streamUrl: `${apiUrl}/api/stream/${encodeURIComponent(parsed.source === 'gaana' ? ref : parsed.id)}` };
+};
 
 export const toStreamSong = (song: UnifiedSong, now: string = new Date().toISOString()): Song => ({
   id: streamIdFor(song),

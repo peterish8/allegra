@@ -27,7 +27,7 @@ import { Signal } from '../../constants/allegraTheme';
 import { Tactile, TactileRow } from '../../ui';
 import { beginSheetDrag, settleSheet, usePlayerSheetMotion } from '../../navigation/usePlayerSheetMotion';
 import { miniGlowOpacity, sheetYForDrag } from '../../navigation/playerTransition';
-import { SHEET_TOP_RADIUS, sheetShapeAt } from '../../navigation/miniShell';
+import { SHEET_TOP_RADIUS, sheetClipFrame } from '../../navigation/miniShell';
 import { MiniPlayerBackground } from '../MiniPlayerBackground';
 import { playerSheetRest, tabBarTopFromBottom } from '../../navigation/tabs';
 import { MINI_NAV_GAP, miniSheetRestY, shellNavHeight } from '../../navigation/v6Shell';
@@ -274,17 +274,10 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
   const barTop = pillNav ? shellNavHeight(windowH, insets.bottom, fontScale) : tabBarTopFromBottom(insets.bottom, pillNav);
   // 1.74.0: the floating mini player rests a gap above the bar, so the closed sheet is cut there, at the card's bottom.
   const restLift = pillNav ? barTop + MINI_NAV_GAP : barTop;
-  // At rest the clip also takes the floating card's shape (navigation/miniShell sheetShapeAt): narrowed to its width
+  // At rest the clip also takes the floating card's shape (navigation/miniShell sheetClipFrame): narrowed to its width
   // and rounded at the bottom, so the close lands on exactly the mini player and never shows two. Transforms and
   // corner radii only; by a quarter of the way up it is the full-width sheet again.
-  const sheetClipStyle = useAnimatedStyle(() => {
-    const shape = pillNav && !reduceMotion ? sheetShapeAt(progress.value, windowW) : { scaleX: 1, bottomRadius: 0 };
-    return {
-      borderBottomLeftRadius: shape.bottomRadius,
-      borderBottomRightRadius: shape.bottomRadius,
-      transform: [{ translateY: reduceMotion ? 0 : -(1 - progress.value) * restLift }, { scaleX: shape.scaleX }] as const,
-    };
-  });
+  const sheetClipStyle = useAnimatedStyle(() => sheetClipFrame(progress.value, windowW, restLift, pillNav, reduceMotion));
   const sheetStyle = useAnimatedStyle(() => {
     const p = progress.value;
     return {

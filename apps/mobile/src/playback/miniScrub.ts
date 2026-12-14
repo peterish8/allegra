@@ -34,6 +34,18 @@ export const shownFraction = (held: number, pending: number, position: number, d
   return Math.max(0, Math.min(1, position / duration));
 };
 
+/**
+ * Numbers each seek the line starts. A seek that ends (refused, or failed) may clear only the target it set itself:
+ * by the time a slow refusal comes back, a newer seek may already be holding its own target.
+ */
+export const seekTokens = () => {
+  let latest = 0;
+  return {
+    begin: (): number => ++latest,
+    owns: (token: number): boolean => token === latest,
+  };
+};
+
 /** Only a local song of known, finite length that is not loading can be scrubbed; a live stream cannot. */
 export const canScrub = (duration: number, loading: boolean, hasSeek: boolean): boolean =>
   hasSeek && !loading && Number.isFinite(duration) && duration > 0;

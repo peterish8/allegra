@@ -47,3 +47,24 @@ export function sheetShapeAt(progress: number, width: number): { scaleX: number;
   const rest = sheetRestScaleX(width);
   return eased >= 1 ? { scaleX: 1, bottomRadius: 0 } : { scaleX: rest + (1 - rest) * eased, bottomRadius: MINI_CARD_RADIUS * (1 - eased) };
 }
+
+export interface SheetClipFrame {
+  borderBottomLeftRadius: number;
+  borderBottomRightRadius: number;
+  transform: [{ translateY: number }, { scaleX: number }];
+}
+
+/**
+ * The player sheet's clip at `progress`: lifted by `restLift` at rest (cut at the card's bottom edge, the bar under it)
+ * and, when `shaped`, narrowed to the card and rounded at the bottom (`sheetShapeAt`). Both sheets draw exactly this,
+ * so a close always lands on the mini player. With reduced motion nothing moves or narrows.
+ */
+export function sheetClipFrame(progress: number, width: number, restLift: number, shaped: boolean, reduceMotion: boolean): SheetClipFrame {
+  'worklet';
+  const shape = shaped && !reduceMotion ? sheetShapeAt(progress, width) : { scaleX: 1, bottomRadius: 0 };
+  return {
+    borderBottomLeftRadius: shape.bottomRadius,
+    borderBottomRightRadius: shape.bottomRadius,
+    transform: [{ translateY: reduceMotion ? 0 : (progress - 1) * restLift }, { scaleX: shape.scaleX }],
+  };
+}

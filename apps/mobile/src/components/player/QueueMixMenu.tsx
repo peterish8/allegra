@@ -1,10 +1,11 @@
 /**
  * Up next's small Familiar / Discover menu (1.74.0, owner: the pill row was "too big", but "if clicked it removes all
  * unheard songs and keeps the queue filled with known songs, and vice versa"). It hangs under the header's [≡] button,
- * an opaque card over a dark shade; a tap outside closes it. The rebuild itself is queueMix.ts.
+ * an opaque card over a dark shade; a tap outside or Android Back closes it (Back closes the menu first, not Up next).
+ * The rebuild itself is queueMix.ts.
  */
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { Glass, Radius, Space, Surface } from '../../constants/allegraTheme';
 import { SheetOption, Tactile } from '../../ui';
 import { QueueMix } from './queueMix';
@@ -18,6 +19,12 @@ interface QueueMixMenuProps {
 }
 
 export const QueueMixMenu: React.FC<QueueMixMenuProps> = ({ open, top, onPick, onClose }) => {
+  // Registered after the player's own Back handler, so it runs first while the menu is open.
+  useEffect(() => {
+    if (!open) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [open, onClose]);
   if (!open) return null;
   return (
     <View style={StyleSheet.absoluteFill}>

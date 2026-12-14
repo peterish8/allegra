@@ -13,7 +13,8 @@ jest.mock('../NativeAudioPlayer', () => ({
     setRingtone: jest.fn(async () => 'permission'),
   },
 }));
-jest.mock('../stream/StreamService', () => ({ StreamService: { catalogFor: () => undefined } }));
+const mockRegister = jest.fn();
+jest.mock('../stream/StreamService', () => ({ StreamService: { catalogFor: () => undefined, register: (songs: unknown[]) => mockRegister(songs) } }));
 jest.mock('../stream/recommend', () => ({ defaultDeps: {}, findSeedVideoId: jest.fn(async () => 'yt123') }));
 
 import { Share } from 'react-native';
@@ -51,6 +52,37 @@ describe('player menu actions', () => {
     const after = usePlayerStore.getState().playlistQueue!.map(s => s.id);
     expect(after).toEqual(['a', 'b', 'e', 'y', 'x']);
     expect(usePlayerStore.getState().currentQueueIndex).toBe(1);
+  });
+
+  it('Familiar queues a streamed song through the stream route and registers it first, so Save and Like find it', () => {
+    const queue = [song('a', { playCount: 3 }), song('b')];
+    mockLibrary.songs = [song('a', { playCount: 3 })];
+    mockStreamed.plays = [{
+      song: { id: 'h1', title: 'Heard online', artist: 'Singer', source: 'Saavn', downloadUrl: 'https://cdn/old.mp4', streamUrl: 'https://cdn/old-signed.mp4', highResArt: '' },
+      plays: 4,
+      playedAt: 1,
+    }];
+    mockRegister.mockClear();
+    usePlayerStore.setState({ playlistQueue: queue, currentQueueIndex: 0, currentSong: queue[0], currentSongId: 'a' });
+
+    mixUpcoming('familiar');
+    const after = usePlayerStore.getState().playlistQueue!;
+    expect(after.map(s => s.id)).toEqual(['a', 'stream:saavn:h1']);
+    // Not the saved CDN link, which is signed and runs out.
+    expect(after[1].audioUri).toBe('https://allegravibe.vercel.app/api/stream/h1');
+    expect(mockRegister).toHaveBeenCalledTimes(1);
+    expect(mockRegister.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'h1', source: 'Saavn', streamUrl: 'https://allegravibe.vercel.app/api/stream/h1' })]);
+  });
+
+  it('Discover registers nothing from the stream history', () => {
+    const queue = [song('a'), song('b', { playCount: 4 })];
+    mockLibrary.songs = [song('b', { playCount: 4 }), song('n1', { playCount: 0 })];
+    mockStreamed.plays = [{ song: { id: 'h1', title: 'Heard online', artist: 'Singer', source: 'Saavn', downloadUrl: 'https://cdn/x.mp4', highResArt: '' }, plays: 1, playedAt: 1 }];
+    mockRegister.mockClear();
+    usePlayerStore.setState({ playlistQueue: queue, currentQueueIndex: 0, currentSong: queue[0], currentSongId: 'a' });
+
+    mixUpcoming('discover');
+    expect(mockRegister).not.toHaveBeenCalled();
   });
 
   it('Discover keeps only songs never heard and refills from unplayed songs on the phone', () => {

@@ -409,6 +409,12 @@ export const useSettingsStore = create<SettingsState>()(
       // coalesced to one a second and flushed when the app leaves the foreground.
       storage: createJSONStorage(() => settingsStorage),
       version: 7,
+      // Migrate runs only when the saved version is older. A value saved at this version still has to be checked:
+      // a damaged or unknown mini player appearance reads as Animated Glow rather than reaching the mini player.
+      merge: (persisted, current) => {
+        const saved = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<SettingsState>;
+        return { ...current, ...saved, miniPlayerAppearance: normalizeMiniPlayerAppearance(saved.miniPlayerAppearance) };
+      },
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsState> & { lyricsFontSize?: string };
         const { lyricsFontSize, ...rest } = state;

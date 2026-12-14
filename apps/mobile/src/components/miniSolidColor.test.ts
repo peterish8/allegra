@@ -74,6 +74,16 @@ describe('pickSolidSource', () => {
     expect(pickSolidSource({ dominant: { color: '#101010' }, darkVibrant: { color: '#5A3404' } })).toBe('#5A3404');
   });
 
+  it('picks the most colourful swatch, not the first one that has some colour', () => {
+    // A dull brown is listed before a strong red; the red wins.
+    expect(pickSolidSource({ dominant: { color: '#151515' }, vibrant: { color: '#8A6A50' }, darkVibrant: { color: '#777070' }, darkMuted: { color: '#B01818' } })).toBe('#B01818');
+  });
+
+  it('uses a light swatch when it is the only colour on a grey cover', () => {
+    expect(pickSolidSource({ dominant: { color: '#202020' }, muted: { color: '#333333' }, lightVibrant: { color: '#F5B27A' } })).toBe('#F5B27A');
+    expect(pickSolidSource({ dominant: { color: '#202020' }, lightMuted: { color: '#B8C7D9' } })).toBe('#B8C7D9');
+  });
+
   it('falls back to the dominant colour for a truly grey cover, and to nothing without a palette', () => {
     expect(pickSolidSource({ dominant: { color: '#202020' }, muted: { color: '#333333' } })).toBe('#202020');
     expect(pickSolidSource(null)).toBeNull();
