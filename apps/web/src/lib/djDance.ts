@@ -1,6 +1,6 @@
 import type { Palette } from './palette';
 
-/** The DJ's colour family for a session: coral for energy, violet for night, blue for focus, amber otherwise. */
+/** Session tone controls the DJ's motion and neutral lighting. */
 export type DjTone = 'amber' | 'violet' | 'blue' | 'coral';
 
 export function djToneFor(vibe: string, energy: number): DjTone {
@@ -11,14 +11,13 @@ export function djToneFor(vibe: string, energy: number): DjTone {
 }
 
 /**
- * The DJ's colours when no cover is playing, one trio per tone, darkened to sit on the app background
- * instead of glaring from it.
+ * Neutral lighting when no cover is playing, with a distinct range per tone.
  */
 const TONE_PALETTES: Readonly<Record<DjTone, Palette>> = {
-  amber: { primary: '#b9772f', secondary: '#7a5a33', tertiary: '#5c4226' },
-  violet: { primary: '#6f5cb8', secondary: '#46508f', tertiary: '#35406f' },
-  blue: { primary: '#3f87a6', secondary: '#2f5f7a', tertiary: '#264a60' },
-  coral: { primary: '#b95443', secondary: '#8a5238', tertiary: '#6a4030' }
+  amber: { primary: '#888888', secondary: '#666666', tertiary: '#444444' },
+  violet: { primary: '#777777', secondary: '#555555', tertiary: '#393939' },
+  blue: { primary: '#696969', secondary: '#505050', tertiary: '#383838' },
+  coral: { primary: '#999999', secondary: '#707070', tertiary: '#505050' }
 };
 
 export function djTonePalette(tone: string): Palette {

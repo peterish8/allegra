@@ -207,7 +207,7 @@ vec3 lightField(vec2 uv) {
   float heightFade = pow(1.0 - smoothstep(0.02, 1.0, y), 1.0);
   float light = clamp((0.14 + columns * 0.52) * heightFade * exposure, 0.0, 1.0);
 
-  vec3 dark = uDeep * 0.06 + vec3(0.004, 0.006, 0.012);
+  vec3 dark = uDeep * 0.06 + vec3(0.006);
   vec3 color = mix(dark, uAccent, smoothstep(0.05, 0.62, light));
   color = mix(color, uBright, smoothstep(0.38, 0.95, light));
   color = mix(color, uSky, smoothstep(0.55, 1.0, light) * (0.2 + uMood * 0.08));
@@ -298,34 +298,10 @@ const moodPalettes: Record<NonNullable<MusicFlowShaderProps['mood']>, {
   deep: [number, number, number]
   mood: number
 }> = {
-  energy: {
-    accent: [238 / 255, 107 / 255, 95 / 255],
-    bright: [255 / 255, 170 / 255, 150 / 255],
-    sky: [123 / 255, 175 / 255, 212 / 255],
-    deep: [40 / 255, 22 / 255, 24 / 255],
-    mood: 0.2,
-  },
-  chill: {
-    accent: [123 / 255, 175 / 255, 212 / 255],
-    bright: [196 / 255, 221 / 255, 116 / 255],
-    sky: [140 / 255, 190 / 255, 210 / 255],
-    deep: [18 / 255, 28 / 255, 36 / 255],
-    mood: 1.0,
-  },
-  different: {
-    accent: [161 / 255, 142 / 255, 194 / 255],
-    bright: [238 / 255, 107 / 255, 95 / 255],
-    sky: [123 / 255, 175 / 255, 212 / 255],
-    deep: [28 / 255, 22 / 255, 40 / 255],
-    mood: 2.0,
-  },
-  surprise: {
-    accent: [196 / 255, 221 / 255, 116 / 255],
-    bright: [238 / 255, 107 / 255, 95 / 255],
-    sky: [180 / 255, 210 / 255, 140 / 255],
-    deep: [24 / 255, 32 / 255, 18 / 255],
-    mood: 3.0,
-  },
+  energy: { accent: [0.45, 0.45, 0.45], bright: [0.72, 0.72, 0.72], sky: [0.55, 0.55, 0.55], deep: [0.1, 0.1, 0.1], mood: 0.2 },
+  chill: { accent: [0.4, 0.4, 0.4], bright: [0.65, 0.65, 0.65], sky: [0.5, 0.5, 0.5], deep: [0.08, 0.08, 0.08], mood: 1.0 },
+  different: { accent: [0.5, 0.5, 0.5], bright: [0.75, 0.75, 0.75], sky: [0.6, 0.6, 0.6], deep: [0.12, 0.12, 0.12], mood: 2.0 },
+  surprise: { accent: [0.55, 0.55, 0.55], bright: [0.8, 0.8, 0.8], sky: [0.65, 0.65, 0.65], deep: [0.1, 0.1, 0.1], mood: 3.0 },
 }
 
 type Rgb = [number, number, number]
@@ -335,7 +311,8 @@ function hexToRgb(hex: string): Rgb {
   const clean = hex.replace('#', '')
   const value = Number.parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16)
   if (!Number.isFinite(value)) return [0.5, 0.5, 0.5]
-  return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255]
+  const gray = (0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255)) / 255
+  return [gray, gray, gray]
 }
 
 /** Maps a cover palette onto the shader's four colours: columns, highlights, pool glow, and a tinted dark base. */

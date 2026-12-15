@@ -8,57 +8,60 @@
 :root {
   color-scheme: dark;
 
+  /* Reserved for the Allegra logo. */
+  --brand-green: #3ddc84;
+
   /* Surfaces: quiet listening-room canvas (DESIGN.md Soft Signal) */
-  --bg: #0a0b0e;
-  --bg-deep: #07080b;
-  --bg-subtle: #12141a;
-  --surface: rgba(27, 32, 36, 0.9);
-  --surface-raised: rgba(31, 37, 41, 0.94);
-  --surface-hover: rgba(43, 50, 55, 0.94);
-  --surface-sunken: #0d1012;
-  --surface-glass: rgba(24, 29, 32, 0.72);
-  --surface-glass-heavy: rgba(18, 21, 23, 0.94);
-  --surface-soft: #1d2026;
+  --bg: #0b0b0b;
+  --bg-deep: #070707;
+  --bg-subtle: #141414;
+  --surface: rgba(28, 28, 28, 0.9);
+  --surface-raised: rgba(35, 35, 35, 0.94);
+  --surface-hover: rgba(48, 48, 48, 0.94);
+  --surface-sunken: #101010;
+  --surface-glass: rgba(25, 25, 25, 0.72);
+  --surface-glass-heavy: rgba(20, 20, 20, 0.94);
+  --surface-soft: #202020;
   --surface-base: var(--surface);
 
   /* Text: high-contrast cool white */
-  --ink: #f4f1ea;
-  --ink-soft: #d1d0c9;
-  --ink-muted: #99a0a4;
-  --ink-faint: #828a8f;
+  --ink: #f5f5f5;
+  --ink-soft: #d4d4d4;
+  --ink-muted: #aaaaaa;
+  --ink-faint: #929292;
   /* Aliases for the LuvLink page, which reads the --text-* names. */
   --text-primary: var(--ink);
   --text-secondary: var(--ink-soft);
   --text-muted: var(--ink-muted);
-  --danger: #e07a5f;
+  --danger: #dedede;
 
   /* Hairlines & glass borders */
-  --border: #2b3237;
-  --border-strong: #454d52;
+  --border: #333333;
+  --border-strong: #505050;
   --border-subtle: rgba(255, 255, 255, 0.06);
 
-  /* Coral accent, with warmer highlights for focus and playback */
-  --accent: #ee6b5f;
-  --accent-bright: #ffaaa0;
-  --accent-deep: #783e44;
-  --accent-ink: #121416;
+  /* Neutral action and focus shades. */
+  --accent: #d4d4d4;
+  --accent-bright: #f5f5f5;
+  --accent-deep: #494949;
+  --accent-ink: #121212;
   /* The glyph colour of an active icon button: 3:1 or better on the page and on raised surfaces. */
   --icon-active: var(--accent);
-  /* The focus outline everywhere; inside the player (see player.css) it turns chartreuse. */
+  /* Visible focus outline on dark surfaces. */
   --focus-ring: var(--accent);
-  --accent-wash: rgba(238, 107, 95, 0.14);
-  --accent-glow: rgba(238, 107, 95, 0.32);
-  --accent-line: rgba(238, 107, 95, 0.42);
+  --accent-wash: rgba(212, 212, 212, 0.14);
+  --accent-glow: rgba(212, 212, 212, 0.32);
+  --accent-line: rgba(212, 212, 212, 0.42);
   /* Deprecated alias for --stage-cobalt; delete once nothing reads it. */
   --accent-cobalt: var(--stage-cobalt);
-  /* Stable action color — soft chartreuse, not neon lime */
-  --wave: #d9e66a;
-  --wave-ink: #17180d;
+  /* Light playback controls and dark foreground ink. */
+  --wave: #e0e0e0;
+  --wave-ink: #171717;
   --vibe-lime: var(--wave);
 
   /* Stage backdrop fields */
-  --field-start: #283039;
-  --field-end: #0c1014;
+  --field-start: #2f2f2f;
+  --field-end: #0f0f0f;
   --glass-highlight: rgba(255, 255, 255, 0.12);
   --glass-surface: var(--surface-glass);
   --glass-strong: var(--surface-glass-heavy);
@@ -75,21 +78,21 @@
   --on-art-shadow: var(--black);
 
   /* Dark glass under the player's chrome, and the player bar's ink: opacity is added where they are used. */
-  --scrim-rail: #101011;
-  --scrim-sheet: #14141a;
-  --scrim-card: #0e0e12;
-  --scrim-bar: #1a1c22;
-  --scrim-deep: #030407;
-  --scrim-night: #08080c;
-  --bar-ink: #f5f5f7;
+  --scrim-rail: #101010;
+  --scrim-sheet: #141414;
+  --scrim-card: #0e0e0e;
+  --scrim-bar: #1c1c1c;
+  --scrim-deep: #040404;
+  --scrim-night: #080808;
+  --bar-ink: #f5f5f5;
   /* The play disc in the player is a white pearl with a black glyph; the plain play button is flat. */
-  --play-disc-fill: linear-gradient(145deg, #fffefb 0%, #e2e5ec 100%);
-  --play-disc-ink: #0b0c10;
+  --play-disc-fill: linear-gradient(145deg, #fefefe 0%, #e5e5e5 100%);
+  --play-disc-ink: #0c0c0c;
   --play-btn-fill: #f5f5f5;
   --play-btn-ink: #080808;
   /* Colours the player shows until a cover supplies its own. */
-  --art-fallback: #5b9dff;
-  --panel-accent-fallback: #6cb9f5;
+  --art-fallback: #a3a3a3;
+  --panel-accent-fallback: #b8b8b8;
 
   /* Backdrop Blur tokens */
   --blur-sm: 8px;
@@ -118,7 +121,7 @@
   --shadow-card: 0 24px 70px rgba(0, 0, 0, 0.42);
   /* Deprecated alias for --tactile-shadow; delete once nothing reads it. */
   --shadow-button: var(--tactile-shadow);
-  --shadow-glow-blue: 0 0 30px rgba(56, 189, 248, 0.25);
+  --shadow-glow-blue: 0 0 30px rgba(165, 165, 165, 0.25);
   --shadow-floating-nav: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 16px 36px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1);
 
   /* Type scale */
@@ -193,10 +196,10 @@
   --d-drift: 9s;
   /* Member colours in a Blend: bright enough to carry dark initials, distinct from one another. */
   --tone-sky: var(--stage-blue);
-  --tone-lilac: #b8a6ff;
-  --tone-mint: #7fdcc0;
-  --tone-coral: #ee6b5f;
-  --tone-amber: #ffc56b;
+  --tone-lilac: #b0b0b0;
+  --tone-mint: #c6c6c6;
+  --tone-coral: #868686;
+  --tone-amber: #cbcbcb;
 
   /* Shorthand transitions — color/opacity/transform only (never layout props) */
   --transition-fast: color var(--d-fast) var(--ease-standard), background-color var(--d-fast) var(--ease-standard), border-color var(--d-fast) var(--ease-standard), opacity var(--d-fast) var(--ease-standard), transform var(--d-fast) var(--ease-standard);
@@ -221,22 +224,22 @@
   --font-sans: var(--font-body);
 
   /* Primary action and stage palette */
-  --primary-fill: #f5f0e4;
-  --primary-fill-hover: #fffaf0;
-  --primary-ink: #0b0c0f;
-  --stage-blue: #6fc1ff;
-  --stage-blue-soft: rgba(111, 193, 255, 0.16);
-  --stage-blue-line: rgba(111, 193, 255, 0.48);
-  --stage-cobalt: #276ee8;
+  --primary-fill: #e5e5e5;
+  --primary-fill-hover: #f5f5f5;
+  --primary-ink: #0b0b0b;
+  --stage-blue: #d4d4d4;
+  --stage-blue-soft: rgba(212, 212, 212, 0.16);
+  --stage-blue-line: rgba(212, 212, 212, 0.48);
+  --stage-cobalt: #858585;
   --stage-shadow: 0 26px 80px rgba(0, 0, 0, 0.48);
-  --tactile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 2px 0 #35536d, 0 9px 22px rgba(0, 0, 0, 0.42);
+  --tactile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 2px 0 #4e4e4e, 0 9px 22px rgba(0, 0, 0, 0.42);
 
   /* Workspace shell */
-  --workspace-bg: #0c0d0f;
-  --workspace-panel: #151619;
-  --workspace-panel-raised: #1c1d21;
+  --workspace-bg: #0d0d0d;
+  --workspace-panel: #161616;
+  --workspace-panel-raised: #1d1d1d;
   --workspace-line: rgba(255, 255, 255, 0.09);
-  --workspace-muted: #96979d;
+  --workspace-muted: #979797;
   --workspace-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
 
   /* Listening room */

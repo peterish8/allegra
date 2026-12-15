@@ -127,9 +127,9 @@ export function ArtistPage({
   }, [heroImage]);
 
   const heroStyle = {
-    '--art-primary': palette?.primary ?? '#3a3d45',
-    '--art-secondary': palette?.secondary ?? '#2c2f36',
-    '--art-tertiary': palette?.tertiary ?? '#3a3d45',
+    '--art-primary': palette?.primary ?? '#3d3d3d',
+    '--art-secondary': palette?.secondary ?? '#303030',
+    '--art-tertiary': palette?.tertiary ?? '#3d3d3d',
     ...(heroImage ? { '--cover': `url(${JSON.stringify(heroImage)})` } : {})
   } as CSSProperties;
 

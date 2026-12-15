@@ -79,7 +79,7 @@ function OrbitLight({ colour, pose, apart, reduced }: { readonly colour: string;
   return <motion.span className="blends-info__light" style={{ background: colour, x, y, scale, opacity }} />;
 }
 
-const LIGHTS = ['var(--wave)', '#ee6b5f', '#7bafd4'] as const;
+const LIGHTS = ['var(--wave)', '#bcbcbc', '#777777'] as const;
 /** Step 4: songs leave the playlist card and curve up into the light. Start x and bend per song. */
 const STREAM = [
   { x: -34, bend: -46 }, { x: 18, bend: 40 }, { x: -6, bend: -24 }, { x: 30, bend: 52 },

@@ -60,7 +60,7 @@ export function AppQrButton({ settingsHref }: { readonly settingsHref: string })
   useEffect(() => {
     if (!open) return undefined;
     let current = true;
-    void QRCode.toDataURL(apkUrl, { margin: 1, width: 360, errorCorrectionLevel: 'M', color: { dark: '#111214', light: '#ffffff' } })
+    void QRCode.toDataURL(apkUrl, { margin: 1, width: 360, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } })
       .then((url) => { if (current) setQr(url); })
       .catch(() => undefined);
     return () => { current = false; };

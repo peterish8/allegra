@@ -26,52 +26,26 @@ This document is the design contract for new UI and for visual refactors.
 
 ## 1. Color architecture
 
-### Stable product colors
+### Surfaces and controls
 
-The stable action color is soft chartreuse, not neon lime:
+Use black for the canvas, charcoal for raised surfaces and white for foregrounds. Keep grain and frosted texture behind the content. Make the material visible through differences in brightness. Preserve original covers, photographs and video.
 
-- Primary action: --wave #d9e66a
-- Primary action ink: --wave-ink #17180d
-- Secondary warmth: --accent #ee6b5f
-- Bright warmth: --accent-bright #ffaaa0
-- Deep warmth: --accent-deep #783e44
-- Cool support: --vibe-blue #7bafd4
-- Page ink: --ink #f4f3ef
-- Page base: --bg #0a0b0e
-
-Chartreuse is used for primary buttons, selected states, progress, active controls, and focus emphasis. It is deliberately quiet enough to sit over dark artwork and bright enough to remain a clear action signal. Coral remains a supporting brand color for warmth and song-state emphasis; it is not a replacement for the primary action color.
-
-### Accent roles
-
-Each accent has one job. Reach for the role, not for the colour you like.
-
-| Accent | Token | Job |
+| Role | Tokens | Treatment |
 | --- | --- | --- |
-| Coral | `--accent`, `--icon-active` | Brand and primary action. The glyph of an active icon button (`--icon-active`, 3:1 or better on the page and on raised surfaces). |
-| Chartreuse | `--wave` | Playback state, and the focus ring inside the player (`--focus-ring` is chartreuse there and coral everywhere else). |
-| Blue | `--stage-blue*` | Connect and the stage only. |
-| Violet | Blend tones (`--tone-*`) | Blend only. |
+| Canvas and panels | `--bg`, `--surface`, `--surface-raised` | Separate layers with a change in shade and a fine edge. |
+| Text | `--ink`, `--ink-soft`, `--ink-muted` | Keep normal text at least 4.5 to 1 against the rendered surface. |
+| Primary action | `--wave`, `--wave-ink` | Pair a light fill with dark text. |
+| Focus and selection | `--focus-ring`, `--icon-active` | Keep a visible outline and use shape, fill or a label to identify state. |
 
-Buttons that already use `--wave` as their fill (`.btn-primary`) predate this table; whether they move to coral is an open design call, so they were left as they are.
-
-One focus-ring token, `--focus-ring`, feeds every focus outline (`focus-ring` in `tailwind.css` and the player's controls). Do not write a `color-mix` ring or a fallback colour in a component.
-
-Do not introduce a new one-off accent for a component. Add a semantic token only when the role cannot be expressed by the existing system.
+Keep played audio solid white. Mark available karaoke segments with a silver pattern so listeners can distinguish them from buffered audio and the unplayed track.
 
 ### Brand mark
 
-The Allegra mark is a transparent, rounded listening-loop symbol. The structural stroke uses coral and the crossing signal uses chartreuse so the mark stays legible on both dark shader glass and the light theme. Keep it unboxed: no square tile, background, or drop shadow. Use the same mark in the rail wordmark and favicon; it must remain recognizable at 16px.
+Reserve green for the Allegra logo. Keep the mark unboxed and recognizable at 16px in the rail and favicon.
 
 ### Artwork-aware palette
 
-The ambient palette is separate from the stable action palette. It is extracted from the current artwork by apps/web/src/lib/palette.ts and exposed as:
-
-- --art-primary
-- --art-secondary
-- --art-tertiary
-- --ambient-accent
-
-Extraction samples a small canvas, ignores transparent, near-white, near-black, and low-chroma pixels, bins colors, then vivifies the most useful hues. Monochrome artwork receives a neutral gray palette. Missing or failed artwork uses the calm blue default palette. The extracted colors may tint shaders, veils, borders, and local glows, but must not recolor core text or destroy action contrast.
+Use the brightness of the current artwork to vary the ambient light. Keep generated washes, shaders, borders and fallback colors neutral. Preserve text contrast over both bright and dark covers.
 
 ## 2. Shader and ambient behavior
 
@@ -94,7 +68,7 @@ The canvas is decorative and aria-hidden. It must not intercept pointer events.
 
 MusicFlowShader may also appear as a contained layer inside a featured banner, player stage, or lyrics stage. Contained shaders inherit the same palette and reduced-motion rules, stay clipped to their rounded parent, and never become a second page background.
 
-The taste onboarding takeover uses a contained full-viewport MusicFlowShader of its own so the first-run experience does not fall back to a flat modal background. Its field begins with the stable chartreuse/blue/coral palette and cross-fades toward the selected genre tone while the frosted selection panel remains readable above it.
+The taste onboarding takeover uses a contained full-viewport MusicFlowShader of its own so the first-run experience does not fall back to a flat modal background. Its field stays neutral as the listener selects genres.
 
 AuraShader is a reusable legacy contained/full-viewport alternative. New shell work should use DynamicAura unless a contained blob wash is specifically required.
 
@@ -175,7 +149,7 @@ TactileButton and raw action buttons must receive the tactile-control class so t
 - PlayerPanel and WordsPage: immersive surfaces that own their own scroll region and lock the document while open.
 - Command palette: compact frosted dialog with keyboard navigation and focus return.
 
-Verified status belongs beside the artist name in the metadata header, not as a detached banner. It is a small green frosted badge with an icon and short label.
+Verified status belongs beside the artist name in the metadata header, not as a detached banner. It is a small frosted badge with an icon and short label.
 
 ## 6. Motion system
 

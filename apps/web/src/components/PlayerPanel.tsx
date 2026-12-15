@@ -926,8 +926,8 @@ function Scrubber({
       karaokeCoverage
         ? coverageGradient(
             coverageRuns(karaokeCoverage.ready, karaokeCoverage.segmentSeconds, karaokeCoverage.totalSeconds),
-            'var(--karaoke-ready)',
-            'transparent'
+            'transparent',
+            'var(--karaoke-track-rest)'
           )
         : 'none',
     [karaokeCoverage]
@@ -957,7 +957,7 @@ function Scrubber({
       </time>
       <input
         type="range"
-        className={`progress-range${dragValue !== null ? ' is-dragging' : ''}`}
+        className={`progress-range${dragValue !== null ? ' is-dragging' : ''}${karaokeCoverage ? ' has-karaoke-coverage' : ''}`}
         min={0}
         max={span}
         step={1}

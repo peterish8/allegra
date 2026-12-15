@@ -18,7 +18,7 @@ import type { TourStep } from '../InfoTour';
 import { Loop, Part, Stage, useTick, type Scene } from '../infoScenes';
 import { DjMascot, type DjMascotEmotion } from './DjMascot';
 
-const TOUR_PALETTE: Palette = { primary: '#e0894a', secondary: '#9a5aa0', tertiary: '#4a72a8' };
+const TOUR_PALETTE: Palette = { primary: '#999999', secondary: '#777777', tertiary: '#555555' };
 
 export const DJ_TOUR: readonly TourStep[] = [
   { title: 'Meet your DJ', body: 'A companion that picks music with you. It sits at the heart of the page, nods along to the beat and takes on the colours of the song that is playing.', icon: Sparkles, pose: 'lift' },

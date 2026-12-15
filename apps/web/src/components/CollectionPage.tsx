@@ -89,9 +89,9 @@ export function CollectionPage({ kind, title, songs, loading, unavailable = 0, o
   }, [atmosphereArtwork]);
 
   const heroStyle = {
-    '--art-primary': palette?.primary ?? '#3a3d45',
-    '--art-secondary': palette?.secondary ?? '#2c2f36',
-    '--art-tertiary': palette?.tertiary ?? '#3a3d45',
+    '--art-primary': palette?.primary ?? '#3d3d3d',
+    '--art-secondary': palette?.secondary ?? '#303030',
+    '--art-tertiary': palette?.tertiary ?? '#3d3d3d',
     ...(leadArtwork ? { '--cover': `url(${JSON.stringify(leadArtwork)})` } : {})
   } as CSSProperties;
 

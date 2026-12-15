@@ -8,9 +8,9 @@ import type { CSSProperties } from 'react';
  */
 export function DynamicAura({ paused = false, energy = 0.48, mood = 'energy', palette = null, variant = 'shader' }: { readonly paused?: boolean; readonly energy?: number; readonly mood?: 'energy' | 'chill' | 'different' | 'surprise'; readonly palette?: Palette | null; readonly variant?: AppBackground }) {
   const auraStyle = {
-    '--aura-primary': palette?.primary ?? '#ee6b5f',
-    '--aura-secondary': palette?.secondary ?? '#7bafd4',
-    '--aura-tertiary': palette?.tertiary ?? '#c4dd74'
+    '--aura-primary': palette?.primary ?? '#777777',
+    '--aura-secondary': palette?.secondary ?? '#999999',
+    '--aura-tertiary': palette?.tertiary ?? '#555555'
   } as CSSProperties;
 
   // The phone's Glow: two drifting glows in the cover's colours across the top third, melting into black.

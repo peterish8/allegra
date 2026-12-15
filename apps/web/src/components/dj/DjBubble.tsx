@@ -25,7 +25,8 @@ export function DjBubble({ text, working, reduced, actions }: DjBubbleProps) {
   return (
     <div className="dj-bubble" role="status" aria-live="polite">
       <span className="sr-only">Your DJ says:</span>
-      <p key={working ? 'working' : text} aria-label={text}>
+      <span className="sr-only">{text}</span>
+      <p key={working ? 'working' : text} aria-hidden="true">
         {/* Progress text changes many times a second while it works, so only a finished reply rises in. */}
         {working ? <span>{text}</span> : words.map((word, index) => (
           <motion.span

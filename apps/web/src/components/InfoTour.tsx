@@ -52,9 +52,9 @@ const POSES: Record<TourPose, readonly [SleevePose, SleevePose, SleevePose]> = {
 /** Before the first pose: low and gathered, so opening shows them rise and take their places. */
 const ENTRY: SleevePose = { x: 0, y: 40, rotate: 0, scale: 0.7, opacity: 0 };
 const SLEEVES = [
-  'linear-gradient(145deg, #ee6b5f, #783e44)',
-  'linear-gradient(145deg, var(--wave), #5a6a1e)',
-  'linear-gradient(145deg, #7bafd4, #2f4d66)'
+  'linear-gradient(145deg, #d4d4d4, #494949)',
+  'linear-gradient(145deg, var(--wave), #555555)',
+  'linear-gradient(145deg, #a8a8a8, #383838)'
 ] as const;
 
 function SleeveStage({ step, reduced }: { readonly step: TourStep; readonly reduced: boolean }) {
