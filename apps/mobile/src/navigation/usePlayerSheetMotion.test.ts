@@ -11,6 +11,7 @@ jest.mock('react', () => ({
   useRef: (current: unknown) => ({ current }),
   useCallback: (fn: unknown) => fn,
   useMemo: (make: () => unknown) => make(),
+  useLayoutEffect: (effect: (() => (() => void) | undefined)) => mockEffects.push(() => { const cleanup = effect(); if (cleanup) mockCleanups.push(cleanup); }),
   useEffect: (effect: () => (() => void) | undefined) => mockEffects.push(() => { const cleanup = effect(); if (cleanup) mockCleanups.push(cleanup); }),
 }));
 jest.mock('react-native-reanimated', () => ({
@@ -26,10 +27,11 @@ jest.mock('react-native-reanimated', () => ({
 jest.mock('../constants/allegraTheme', () => ({ Motion: { spring: { player: {} }, duration: { fast: 160 }, sheet: { ms: 320, minMs: 160, ease: 'sheet-ease' } } }));
 jest.mock('../components/allegra/physics', () => ({ rubberBand: (y: number) => y }));
 jest.mock('./playerSheet', () => ({ takeOpenTracking: () => false, takeOpenVelocity: () => 0 }));
-jest.mock('./sheetProgress', () => ({ playerSheetProgress: { value: 0 }, playerDrag: { mounted: { value: false }, tracking: { value: false }, y: { value: 0 }, velocity: { value: 0 }, ended: { value: 0 } } }));
+jest.mock('./sheetProgress', () => { let next = 0; return ({ nextSheetSession: () => ++next, playerSheetSession: { value: 0 }, playerSheetProgress: { value: 0 }, playerDrag: { mounted: { value: false }, tracking: { value: false }, y: { value: 0 }, velocity: { value: 0 }, ended: { value: 0 } } }); });
 
 import { beginSheetDrag, settleSheet, usePlayerSheetMotion } from './usePlayerSheetMotion';
 import { sheetYForDrag } from './playerTransition';
+import { playerSheetProgress, playerSheetSession } from './sheetProgress';
 
 function mount(reduced = false, revealMini = jest.fn()) {
   const motion = usePlayerSheetMotion(600, false, reduced, revealMini);
@@ -148,4 +150,51 @@ it('closes onto the mini player when a reversal ends heading down', () => {
   mockCompletions[mockCompletions.length - 1](true);
   drainJS();
   expect(mockSetHold).toHaveBeenCalledWith(false);
+});
+
+it('keeps a reopened player when a completed close is grabbed before route removal', () => {
+  const motion = mount();
+  motion.animateClose();
+  mockCompletions[0](true);
+  drainJS();
+  expect(motion.shouldLeave()).toBe(true);
+  beginSheetDrag(motion.controls);
+  expect(motion.shouldLeave()).toBe(false);
+  expect(motion.handedOff.value).toBe(false);
+});
+
+it('does not reveal or reset a newer player when an old close or cleanup arrives', () => {
+  const reveal = jest.fn();
+  const old = mount(false, reveal);
+  const oldCleanups = mockCleanups.splice(0);
+  old.animateClose();
+  mockCompletions[0](true);
+  const fresh = mount();
+  playerSheetProgress.value = 1;
+  drainJS();
+  expect(reveal).not.toHaveBeenCalled();
+  expect(old.shouldLeave()).toBe(false);
+  oldCleanups.forEach(cleanup => cleanup());
+  expect(playerSheetSession.value).toBe(fresh.session);
+  expect(playerSheetProgress.value).toBe(1);
+});
+
+it('releases the handover when the owning sheet unmounts', () => {
+  mount();
+  playerSheetProgress.value = 1;
+  mockCleanups.forEach(cleanup => cleanup());
+  expect(playerSheetSession.value).toBe(0);
+  expect(playerSheetProgress.value).toBe(0);
+});
+
+it('hands off the pill on the closing frame and keeps the classic bar until navigation', () => {
+  const pill = mount();
+  pill.animateClose();
+  mockCompletions[0](true);
+  expect(pill.handedOff.value).toBe(true);
+  const classic = usePlayerSheetMotion(600, false, false, jest.fn(), false);
+  mockEffects.splice(0).forEach(effect => effect());
+  classic.animateClose();
+  mockCompletions[1](true);
+  expect(classic.handedOff.value).toBe(false);
 });

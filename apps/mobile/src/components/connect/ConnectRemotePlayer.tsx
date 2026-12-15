@@ -26,6 +26,7 @@ import type { SongSnapshot } from '@shared/songRef';
 import { Signal } from '../../constants/allegraTheme';
 import { Tactile, TactileRow } from '../../ui';
 import { beginSheetDrag, settleSheet, usePlayerSheetMotion } from '../../navigation/usePlayerSheetMotion';
+import { isSheetSessionFree } from '../../navigation/sheetProgress';
 import { miniGlowOpacity, sheetYForDrag } from '../../navigation/playerTransition';
 import { SHEET_TOP_RADIUS, sheetClipFrame } from '../../navigation/miniShell';
 import { MiniPlayerBackground } from '../MiniPlayerBackground';
@@ -102,18 +103,18 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
   // ── Sheet: grow out of the pill, follow the finger, shrink back ──────────
   const restY = pillNav ? miniSheetRestY(screenH, windowH, insets.bottom, fontScale) : playerSheetRest(windowW, screenH, insets.bottom, pillNav).y;
   const revealPill = useCallback(() => setMiniPlayerHiddenSource('NowPlaying', false), [setMiniPlayerHiddenSource]);
-  const { holdRoute, sheetY, progress, animateClose, controls: sheetControls } = usePlayerSheetMotion(restY, route.params.instant === true, reduceMotion, revealPill);
+  const { holdRoute, shouldLeave, session, sheetY, progress, handedOff, animateClose, controls: sheetControls } = usePlayerSheetMotion(restY, route.params.instant === true, reduceMotion, revealPill, pillNav);
   const afterClose = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (holdRoute) return;
+    if (holdRoute || !shouldLeave()) return;
     safeGoBack(navigation);
     const open = afterClose.current; afterClose.current = null; open?.();
-  }, [holdRoute, navigation]);
+  }, [holdRoute, shouldLeave, navigation]);
 
   useFocusEffect(useCallback(() => {
     setMiniPlayerHiddenSource('NowPlaying', true);
-    return () => setMiniPlayerHiddenSource('NowPlaying', false);
-  }, [setMiniPlayerHiddenSource]));
+    return () => { if (isSheetSessionFree(session)) setMiniPlayerHiddenSource('NowPlaying', false); };
+  }, [setMiniPlayerHiddenSource, session]));
 
   const [queueOpen, setQueueOpen] = useState(false);
   const queueRef = useRef(queueOpen);
@@ -281,7 +282,7 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
   const sheetStyle = useAnimatedStyle(() => {
     const p = progress.value;
     return {
-      opacity: reduceMotion ? p : 1,
+      opacity: handedOff.value ? 0 : reduceMotion ? p : 1,
       transform: [{ translateY: reduceMotion ? 0 : sheetY.value + (1 - p) * restLift }] as const,
     };
   });

@@ -1,6 +1,19 @@
 {
   "entries": [
     {
+      "version": "1.75.2",
+      "description": "A smoother return to the mini player",
+      "changelog": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Reopening Now Playing quickly keeps it open, even when the previous song screen is still closing.",
+            "The mini player takes over as Now Playing closes, without briefly showing two players."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.75.1",
       "description": "Keep playlists and Up next in sync",
       "changelog": [
@@ -11,7 +24,9 @@
             "Saved in shows playlists for both the streamed song and your downloaded copy."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "c04ea613bb14bbcc5ee6a7e6ffce237bc3d5074b",
+      "rollbackAsset": "LuvLyrics-rollback-1.75.1.apk"
     },
     {
       "version": "1.75.0",
@@ -67,37 +82,6 @@
           "title": "Removed",
           "items": [
             "The All, Familiar and Discover pill in Up Next. Its choices moved to the menu."
-          ]
-        }
-      ]
-    },
-    {
-      "version": "1.73.2",
-      "sourceCommit": "802965b389cb430d73abe9cb1667e158b806162a",
-      "rollbackAsset": "LuvLyrics-rollback-1.73.2.apk",
-      "description": "Keep your place when you come back to your music",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "When you reopen the app, the player shows where you left off.",
-            "Play next keeps your current song and the rest of your queue in place.",
-            "Pausing while a song loads keeps it paused.",
-            "Next and previous play the song the player shows, even after the app was in the background for a while.",
-            "If a song couldn’t play, tapping play tries that song again instead of the one before it."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "The play button shows when a song is still loading.",
-            "TalkBack reads the mini player's skip buttons as Previous song and Next song."
-          ]
-        },
-        {
-          "title": "Removed",
-          "items": [
-            "The island add-on is gone. Its Settings section is removed, and updates no longer offer it."
           ]
         }
       ]

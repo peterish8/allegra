@@ -38,3 +38,12 @@ export const playerDrag = {
   ended: makeMutable(0),
   mounted: makeMutable(false),
 };
+
+/** Only the newest mounted player may publish or release the sheet hand-over. */
+export const playerSheetSession = makeMutable(0);
+let lastSheetSession = 0;
+export const nextSheetSession = (): number => ++lastSheetSession;
+export const isSheetSessionFree = (session: number): boolean => {
+  const owner = playerSheetSession.value;
+  return owner === session || owner === 0;
+};
