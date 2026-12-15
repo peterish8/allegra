@@ -1,6 +1,19 @@
 {
   "entries": [
     {
+      "version": "1.75.1",
+      "description": "Keep playlists and Up next in sync",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Removing a streamed song from the playlist you’re playing also removes it from Up next.",
+            "Saved in shows playlists for both the streamed song and your downloaded copy."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.75.0",
       "description": "Faster search that shows results as they come in",
       "changelog": [
@@ -21,7 +34,9 @@
             "Typing quickly no longer leaves older results flashing up after newer ones."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "21d0d185540c983c595b4f6b506bb8d0530846c9",
+      "rollbackAsset": "LuvLyrics-rollback-1.75.0.apk"
     },
     {
       "version": "1.74.0",
@@ -86,26 +101,6 @@
           ]
         }
       ]
-    },
-    {
-      "version": "1.73.1",
-      "description": "Stream plays the song you tap, and the bottom bar lets more of the page show through",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Tap a song in Stream to play that song. If it’s unavailable, you’ll see a message."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "The bottom navigation has a black background that lets more of the page show through."
-          ]
-        }
-      ],
-      "sourceCommit": "4eebdd7b687eae30e05f538b11e95074aa7e5550",
-      "rollbackAsset": "LuvLyrics-rollback-1.73.1.apk"
     }
   ]
 }
