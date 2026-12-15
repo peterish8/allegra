@@ -13,7 +13,8 @@ describe('"Saved in" Done is idempotent', () => {
 
   it('sets Liked to the chosen state instead of toggling from a stale diff', () => {
     // A retry after a partial failure (or a second Done) must never un-like the song the first one liked.
-    expect(service).toMatch(/if \(liked !== null && likedNow\(target\) !== after\.has\(liked\)\)/);
+    expect(service).toMatch(/add\.includes\(liked\) \|\| remove\.includes\(liked\)/);
+    expect(service).toMatch(/likedNow\(target\) !== after\.has\(liked\)/);
     expect(service).not.toMatch(/likeChange/);
   });
 
@@ -37,7 +38,7 @@ describe('"Saved in" Done is idempotent', () => {
   });
 
   it('removes an online song by the same ref it was added with', () => {
-    expect(service).toMatch(/removeOnlineFromPlaylist\(id, toMobileId\(target\.snapshot\.ref\)\)/);
+    expect(service).toMatch(/removeOnlineFromPlaylist\(id, toMobileId\(target\.snapshot!?\.ref\)\)/);
   });
 });
 

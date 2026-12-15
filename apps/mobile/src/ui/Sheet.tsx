@@ -19,9 +19,9 @@
  * closes the sheet before the player (see NowPlayingScreen).
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewProps, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewProps, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as GestureHandler from 'react-native-gesture-handler';
-import Animated, { runOnJS, SharedValue, useAnimatedKeyboard, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, SharedValue, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Frosted from '../components/allegra/Frosted';
 import type { AuraPalette } from '../components/allegra/palette';
@@ -31,6 +31,7 @@ import * as Haptics from '../utils/haptics';
 import { diag } from '../utils/diag';
 import { CoverGlow } from './Screen';
 import { dragPosition, nearestRest, pickRest, progressBetween } from './sheetPhysics';
+import { sheetKeyboardGeometry } from './sheetExpansion';
 
 const { Gesture, GestureDetector, GestureHandlerRootView } = GestureHandler;
 
@@ -129,23 +130,42 @@ export interface SheetProps {
 
 export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = false, expandable = false, startFull = false, topBar, footer, palette, surface = palette ? 'player' : 'deep', presentation = 'modal', keyboard = false, tintUri, children }) => {
   const insets = useSafeAreaInsets();
-  const { height: windowH } = useWindowDimensions();
+  const { height: windowH, width: windowW } = useWindowDimensions();
   const reduce = useReducedMotion();
   const [mounted, setMounted] = useState(visible);
   const [atFull, setAtFull] = useState(!expandable || startFull);
   const scrolled = useSharedValue(0);
   const fade = useSharedValue(reduce ? 0 : 1);
-  const kb = useAnimatedKeyboard();
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [fullWindowH, setFullWindowH] = useState(windowH);
+  const previousWidth = useRef(windowW);
+  const currentWindowH = useRef(windowH);
+  currentWindowH.current = windowH;
+  useEffect(() => {
+    if (windowW !== previousWidth.current || (keyboardHeight === 0 && windowH > fullWindowH)) setFullWindowH(windowH);
+    previousWidth.current = windowW;
+  }, [windowW, windowH, keyboardHeight, fullWindowH]);
+  useEffect(() => {
+    if (!keyboard) return;
+    const show = Keyboard.addListener('keyboardDidShow', event => setKeyboardHeight(Math.max(0, event.endCoordinates.height)));
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+      setFullWindowH(currentWindowH.current);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, [keyboard]);
+  const geometry = sheetKeyboardGeometry(windowH, fullWindowH, keyboard ? keyboardHeight : 0, insets.top, tall || expandable ? 0.88 : 0.7);
+  const { keyboardOffset } = geometry;
 
   // Geometry. Offsets are measured down from the open position; `closedY` is fully off-screen.
-  const fullH = Math.max(0, windowH - insets.top - Space.xs);
+  const fullH = Math.max(0, geometry.availableHeight - Space.xs);
   const closedY = useSharedValue(expandable ? fullH : windowH);
-  const shortY = useSharedValue(expandable ? Math.max(0, fullH - windowH * SHORT_FRACTION) : 0);
+  const shortY = useSharedValue(expandable ? Math.max(0, fullH - (windowH - keyboardOffset) * SHORT_FRACTION) : 0);
   useEffect(() => {
     if (!expandable) return;
     closedY.value = fullH;
-    shortY.value = Math.max(0, fullH - windowH * SHORT_FRACTION);
-  }, [expandable, fullH, windowH, closedY, shortY]);
+    shortY.value = Math.max(0, fullH - (windowH - keyboardOffset) * SHORT_FRACTION);
+  }, [expandable, fullH, windowH, keyboardOffset, closedY, shortY]);
   const pos = useSharedValue(expandable ? fullH : windowH);
   const dragStart = useSharedValue(0);
   const dragFrom = useSharedValue(0);
@@ -208,15 +228,11 @@ export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = fa
     const firstRest = expandable ? shortY.value : 0;
     return { opacity: shade * fade.value * progressBetween(pos.value, closedY.value, firstRest) };
   });
-  const card = useAnimatedStyle(() => {
-    const lift = keyboard && !expandable ? -kb.height.value : 0;
-    return { opacity: fade.value, transform: [{ translateY: pos.value + lift }] };
-  });
+  const card = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateY: pos.value }] }));
   // The footer sits at the bottom of the screen while the card is open, and leaves with it below its first rest.
   const footerStyle = useAnimatedStyle(() => {
     const firstRest = expandable ? shortY.value : 0;
-    const lift = keyboard ? -kb.height.value : 0;
-    return { opacity: fade.value, transform: [{ translateY: Math.max(0, pos.value - firstRest) + lift }] };
+    return { opacity: fade.value, transform: [{ translateY: Math.max(0, pos.value - firstRest) }] };
   });
   const grabberStyle = useAnimatedStyle(() => ({ opacity: 1 - expanded.value }));
   const topBarStyle = useAnimatedStyle(() => ({ opacity: expanded.value }));
@@ -306,7 +322,8 @@ export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = fa
           }}
           style={[
             styles.card,
-            expandable ? { height: fullH + SKIRT } : tall ? { maxHeight: windowH * 0.88 + SKIRT } : { maxHeight: windowH * 0.7 + SKIRT },
+            expandable ? { height: fullH + SKIRT } : { maxHeight: (keyboard ? geometry.maxHeight : windowH * (tall ? 0.88 : 0.7)) + SKIRT },
+            { bottom: -SKIRT + keyboardOffset },
             { paddingBottom: insets.bottom + Space.sm + SKIRT },
             card,
           ]}
@@ -355,7 +372,7 @@ export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = fa
             <View style={expandable ? styles.fill : styles.bodyFit}>{children}</View>
           </GestureDetector>
         </Animated.View>
-        {footer ? <Animated.View pointerEvents="box-none" style={[styles.footer, { bottom: insets.bottom + Space.sm }, footerStyle]}>{footer}</Animated.View> : null}
+        {footer ? <Animated.View pointerEvents="box-none" style={[styles.footer, { bottom: insets.bottom + Space.sm + keyboardOffset }, footerStyle]}>{footer}</Animated.View> : null}
       </SheetContext.Provider>
     </View>
   );
@@ -378,7 +395,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: -SKIRT,
     borderTopLeftRadius: CORNER,
     borderTopRightRadius: CORNER,
     borderTopWidth: StyleSheet.hairlineWidth,
