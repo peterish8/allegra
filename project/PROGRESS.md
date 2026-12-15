@@ -7,7 +7,7 @@
 - Verified root gates, Cargo tests and browser routes. Reviewed populated screenshots and corrected colored background washes and DJ accessibility markup.
 
 ## Pending
-- Open the visual PR and wait for CI.
+- PR #164 is open for visual review. Wait for CI.
 - Obtain owner approval before merging the visual PR.
 - Verify the installed Windows shell and physical Android gestures on devices. Manual screen-reader testing remains open.
 
