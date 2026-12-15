@@ -47,6 +47,7 @@ import { beginSheetDrag, settleSheet, usePlayerSheetMotion } from '../navigation
 import { miniGlowOpacity, sheetYForDrag } from '../navigation/playerTransition';
 import { SHEET_TOP_RADIUS, sheetClipFrame } from '../navigation/miniShell';
 import { shouldCloseSheet } from '../navigation/sheetClose';
+import { isSheetSessionFree } from '../navigation/sheetProgress';
 import { MiniPlayerBackground } from '../components/MiniPlayerBackground';
 import { playerSheetRest, tabBarTopFromBottom } from '../navigation/tabs';
 import { MINI_NAV_GAP, miniSheetRestY, shellNavHeight } from '../navigation/v6Shell';
@@ -105,11 +106,11 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const restY = pillNav ? miniSheetRestY(screenH, windowH, insets.bottom, fontScale) : playerSheetRest(windowW, screenH, insets.bottom, pillNav).y;
   // Opened with `instant`: the sheet is already open in the first frame instead of rising.
   const revealPill = useCallback(() => setMiniPlayerHiddenSource('NowPlaying', false), [setMiniPlayerHiddenSource]);
-  const { holdRoute, sheetY, progress, closing, animateClose, controls: sheetControls } = usePlayerSheetMotion(restY, route.params.instant === true, reduceMotion, revealPill);
+  const { holdRoute, shouldLeave, session, sheetY, progress, closing, handedOff, animateClose, controls: sheetControls } = usePlayerSheetMotion(restY, route.params.instant === true, reduceMotion, revealPill, pillNav);
   // Where to go once the sheet is gone (the artist line opens their page).
   const afterClose = useRef<{ kind: 'artist'; name: string } | { kind: 'album'; params: BrowseStackParamList['CatalogAlbum'] } | null>(null);
   useEffect(() => {
-    if (holdRoute) return;
+    if (holdRoute || !shouldLeave()) return;
     safeGoBack(navigation);
     const destination = afterClose.current;
     afterClose.current = null;
@@ -117,7 +118,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
       if (destination.kind === 'artist') navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'Artist', params: { name: destination.name } } });
       else navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'CatalogAlbum', params: destination.params } });
     }
-  }, [holdRoute, navigation]);
+  }, [holdRoute, shouldLeave, navigation]);
 
   // Ambient mode (player menu): back leaves ambient first, then the player.
   const [ambient, setAmbient] = useState(false);
@@ -331,7 +332,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const sheetStyle = useAnimatedStyle(() => {
     const p = progress.value;
     return {
-      opacity: reduceMotion ? p : 1,
+      opacity: handedOff.value ? 0 : reduceMotion ? p : 1,
       transform: [{ translateY: reduceMotion ? 0 : sheetY.value + (1 - p) * restLift }] as const,
     };
   });
@@ -360,9 +361,9 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
     React.useCallback(() => {
       setMiniPlayerHiddenSource('NowPlaying', true);
       return () => {
-        setMiniPlayerHiddenSource('NowPlaying', false);
+        if (isSheetSessionFree(session)) setMiniPlayerHiddenSource('NowPlaying', false);
       };
-    }, [setMiniPlayerHiddenSource])
+    }, [setMiniPlayerHiddenSource, session])
   );
 
   const {
