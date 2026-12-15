@@ -13,6 +13,7 @@ import { searchMusic } from '../MultiSourceSearchService';
 import { StreamService } from '../stream/StreamService';
 import { toStreamSong } from '../stream/streamSong';
 import { prepareNextInQueue, usePlayerStore } from '../../store/playerStore';
+import { reconcileRemovedPlaylistSong } from '../../store/playlistStore';
 import { useOnlineLibraryStore } from '../../store/onlineLibraryStore';
 import type { Song, UnifiedSong } from '../../types/song';
 import { LruMap } from '../../utils/lruMap';
@@ -208,6 +209,7 @@ export async function removeOnlineFromPlaylist(playlistId: string, songId: strin
   if (!parseSongRef(ref)) return;
   const at = Date.now();
   await removeOnlinePlaylistSong(playlistId, ref);
+  reconcileRemovedPlaylistSong(playlistId, songId);
   record(playlistItemOp(playlistId, ref as SongRef, false, at));
   useOnlineLibraryStore.getState().bumpPlaylists();
 }
