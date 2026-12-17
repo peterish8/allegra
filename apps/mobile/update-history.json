@@ -26,7 +26,7 @@
           ]
         }
       ],
-      "sourceCommit": "6c3e466393543b3ba23b650c8740b7f8fac41e92",
+      "sourceCommit": "cd15b263494fda800b72db02609e400640f173bc",
       "rollbackAsset": "LuvLyrics-rollback-1.81.0.apk"
     },
     {
@@ -62,7 +62,7 @@
           ]
         }
       ],
-      "sourceCommit": "72927530d5a1e31c5828112e48f0578519e720e4",
+      "sourceCommit": "488a095cfd6b95366f1c9fe216854ee28952bc6a",
       "rollbackAsset": "LuvLyrics-rollback-1.80.0.apk"
     },
     {
