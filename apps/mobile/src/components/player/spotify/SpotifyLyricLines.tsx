@@ -12,14 +12,11 @@ import { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView,
 import { useReducedMotion } from 'react-native-reanimated';
 import { SpotifyInk, SpotifyMetrics, SpotifyMotion, SpotifyType } from '../../../constants/spotifyPlayerTheme';
 import { Tactile } from '../../allegra/motion';
-import { isPlainLyrics, lineState, type LineState } from './lyricLines';
+import { isPlainLyrics, lineStart, lineState, type LineState, type TimedLine } from './lyricLines';
 import { useSungLine } from './useSungLine';
 
-/** A lyric line as the player has it: its start (seconds) and its words. */
-export interface ShownLine {
-  timestamp: number;
-  text: string;
-}
+/** A lyric line as the player has it: its start (seconds), its words and any word times. */
+export type ShownLine = TimedLine;
 
 interface Props {
   lines: readonly ShownLine[];
@@ -42,7 +39,7 @@ const SpotifyLyricLines: React.FC<Props> = ({ lines, variant, live, onLineTap, b
   const reduceMotion = useReducedMotion();
   // Blank spacer lines (an intro before the first words) have nothing to show.
   const shown = useMemo(() => lines.filter(line => line.text.trim().length > 0), [lines]);
-  const timestamps = useMemo(() => shown.map(line => line.timestamp), [shown]);
+  const timestamps = useMemo(() => shown.map(lineStart), [shown]);
   const plain = isPlainLyrics(timestamps);
 
   const active = useSungLine(timestamps, live && !plain);
@@ -60,11 +57,13 @@ const SpotifyLyricLines: React.FC<Props> = ({ lines, variant, live, onLineTap, b
     scroll.current?.scrollTo({ y: Math.max(0, top - viewport.current * anchor), animated: animated && !reduceMotion });
   }, [anchor, reduceMotion]);
   useEffect(() => { if (live) follow(active, true); }, [active, live, follow]);
-  // A new song starts from the top.
+  // A new song starts from the top. The same song's lyrics arriving again (a refresh, a lyrics update) keep their
+  // place: lines whose size didn't change never report their layout again, so their tops have to stay.
+  const songKey = useMemo(() => shown.map(line => line.text).join('\n'), [shown]);
   useEffect(() => {
     tops.current = [];
     scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [shown]);
+  }, [songKey]);
 
   const onLineLayout = (index: number) => (e: LayoutChangeEvent) => {
     tops.current[index] = e.nativeEvent.layout.y;
@@ -91,7 +90,7 @@ const SpotifyLyricLines: React.FC<Props> = ({ lines, variant, live, onLineTap, b
         return (
           <View key={`${index}:${line.timestamp}`} onLayout={onLineLayout(index)} style={styles.line}>
             {variant === 'full' && onLineTap && !plain ? (
-              <Tactile onPress={() => onLineTap(line.timestamp)} accessibilityRole="button" accessibilityLabel={line.text} accessibilityHint="Plays from this line">
+              <Tactile onPress={() => onLineTap(timestamps[index])} accessibilityRole="button" accessibilityLabel={line.text} accessibilityHint="Plays from this line">
                 {text}
               </Tactile>
             ) : text}

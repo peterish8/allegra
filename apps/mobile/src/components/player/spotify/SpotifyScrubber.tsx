@@ -3,7 +3,7 @@
  * The dragging, tapping and "hold the finger's value until the seek lands" all come from AppleSlider, the same
  * slider the regular player uses; this only draws it thinner and adds the dot and the times.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import Animated, { DerivedValue, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { SpotifyInk, SpotifyMetrics, SpotifyMotion, SpotifyType } from '../../../constants/spotifyPlayerTheme';
@@ -48,8 +48,13 @@ const SpotifyScrubber: React.FC<Props> = ({ onSeek }) => {
   const widthSV = useSharedValue(0);
   const width = useDerivedValue(() => widthSV.value);
   const progress = useDerivedValue(() => (durationSV.value > 0 ? positionSV.value / durationSV.value : 0));
+  // One release timer at a time: an earlier seek's timer must not let go while a later seek is still landing.
+  const release = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (release.current) clearTimeout(release.current); }, []);
   const seek = useCallback(async (fraction: number) => {
     const seconds = fraction * durationSV.value;
+    if (release.current) clearTimeout(release.current);
+    release.current = null;
     isSeeking.value = true;
     positionSV.value = seconds;
     try {
@@ -57,7 +62,8 @@ const SpotifyScrubber: React.FC<Props> = ({ onSeek }) => {
     } catch {
       // The player shows its own error line; the slider only has to let go.
     } finally {
-      setTimeout(() => { isSeeking.value = false; }, SpotifyMotion.seekSettleMs);
+      if (release.current) clearTimeout(release.current);
+      release.current = setTimeout(() => { release.current = null; isSeeking.value = false; }, SpotifyMotion.seekSettleMs);
     }
   }, [onSeek]);
   const onLayout = useCallback((e: LayoutChangeEvent) => { widthSV.value = e.nativeEvent.layout.width; }, [widthSV]);

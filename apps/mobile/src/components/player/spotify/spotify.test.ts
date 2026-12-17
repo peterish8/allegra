@@ -1,9 +1,10 @@
 jest.mock('react-native-reanimated', () => ({ Easing: { bezier: () => (t: number) => t, linear: (t: number) => t } }));
 
-import { activeLineAt, clockLabel, hasTimedLyrics, isPlainLyrics, lineState } from './lyricLines';
+import { activeLineAt, clockLabel, hasTimedLyrics, isPlainLyrics, lineStart, lineState } from './lyricLines';
 import { MIN_COVER, spotifyGeometry } from './spotifyLayout';
-import { spotifyRoom } from './spotifyRoom';
-import { hexToHsl } from '../../allegra/palette';
+import { contrast, luminance, spotifyRoom } from './spotifyRoom';
+import { hexToHsl, hslToHex } from '../../allegra/palette';
+import { Space } from '../../../constants/allegraTheme';
 import { SpotifyMetrics } from '../../../constants/spotifyPlayerTheme';
 
 describe('the stacked player layout', () => {
@@ -67,16 +68,41 @@ describe('the stacked player layout', () => {
     expect(g.coverLeft).toBe(Math.round((360 - g.coverSize) / 2));
   });
 
-  it('never makes the cover smaller than a readable size', () => {
-    expect(spotifyGeometry(360, 420, 24, 16).coverSize).toBe(MIN_COVER);
+  it('never makes the cover smaller than a readable size, and scrolls the column when even that is too big', () => {
+    const tiny = spotifyGeometry(360, 420, 24, 16, true);
+    expect(tiny.coverSize).toBe(MIN_COVER);
+    expect(tiny.scroll).toBe(true);
+    expect(spotifyGeometry(412, 915, 24, 24, true).scroll).toBe(false);
   });
 
-  it('keeps the lyrics colour mid-toned whatever the cover', () => {
-    for (const cover of ['#ffffff', '#000000', '#ffe600', '#1a0b3d', '#ee6b5f', '#808080']) {
-      const { light } = hexToHsl(spotifyRoom(cover).lyrics);
-      expect(light).toBeGreaterThanOrEqual(0.35);
-      expect(light).toBeLessThanOrEqual(0.47);
+  it('drops the live line before the cover gets too small, since the card shows the same line', () => {
+    const g = spotifyGeometry(360, 640, 24, 16, true);
+    expect(g.liveLine).toBe(false);
+    expect(g.scroll).toBe(false);
+    expect(g.coverSize).toBeGreaterThanOrEqual(MIN_COVER);
+  });
+
+  it('leaves the card its top margin and the column its bottom padding', () => {
+    const g = spotifyGeometry(360, 640, 24, 16);
+    expect(g.coverTop + g.coverSize + SpotifyMetrics.belowCover + SpotifyMetrics.minCard + 2 * Space.md).toBeLessThanOrEqual(640 - 16);
+  });
+
+  it('keeps white and dark ink readable on the lyrics colour whatever the hue', () => {
+    const covers = ['#ffffff', '#000000', '#ffe600', '#1a0b3d', '#ee6b5f', '#808080', '#9acd32', '#0000ff', '#00ffff', '#ff00ff'];
+    for (let hue = 0; hue < 360; hue += 15) covers.push(hslToHex(hue, 0.9, 0.5));
+    for (const cover of covers) {
+      const tone = luminance(spotifyRoom(cover).lyrics);
+      // The singing line (white) and the lines to come (black at 82%, a touch lighter than black on this tone).
+      expect(contrast(tone, 1)).toBeGreaterThanOrEqual(4.3);
+      expect(contrast(tone, 0)).toBeGreaterThanOrEqual(4.3);
     }
+  });
+
+  it('starts a word-synced line at its first word when the line itself has no time', () => {
+    expect(lineStart({ timestamp: 0, text: 'Hi', words: [{ start: 3.2 }] })).toBe(3.2);
+    expect(lineStart({ timestamp: 5, text: 'Hi', words: [{ start: 5.1 }] })).toBe(5);
+    expect(lineStart({ timestamp: 0, text: 'Hi' })).toBe(0);
+    expect(hasTimedLyrics([{ timestamp: 0, text: 'One', words: [{ start: 1 }] }, { timestamp: 0, text: 'Two', words: [{ start: 4 }] }])).toBe(true);
   });
 
   it('keeps a grey cover grey', () => {

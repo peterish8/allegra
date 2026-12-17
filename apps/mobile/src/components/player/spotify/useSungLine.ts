@@ -15,13 +15,18 @@ export const useSungLine = (timestamps: number[], live: boolean): number => {
   const timesSV = useSharedValue<number[]>(timestamps);
   const delaySV = useSharedValue(lyricsDelay);
   const liveSV = useSharedValue(live);
-  useEffect(() => { timesSV.value = timestamps; setActive(-1); }, [timestamps, timesSV]);
+  // The last index sent to React. Reset with `active` when the lines change, so the same index for the new lines
+  // (a transliteration toggled mid-line) is sent again instead of leaving the line blank until the next one.
+  const sentSV = useSharedValue(-1);
+  useEffect(() => { sentSV.value = -1; timesSV.value = timestamps; setActive(-1); }, [timestamps, timesSV, sentSV]);
   useEffect(() => { delaySV.value = lyricsDelay; }, [lyricsDelay, delaySV]);
   useEffect(() => { liveSV.value = live; }, [live, liveSV]);
   useAnimatedReaction(
     () => (liveSV.value ? activeLineAt(timesSV.value, positionSV.value + delaySV.value) : -2),
-    (next, prev) => {
-      if (next !== -2 && next !== prev) runOnJS(setActive)(next);
+    next => {
+      if (next === -2 || next === sentSV.value) return;
+      sentSV.value = next;
+      runOnJS(setActive)(next);
     },
   );
   return active;

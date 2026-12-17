@@ -4,7 +4,7 @@
  * Colour still comes from the cover (components/player/spotify/spotifyRoom.ts); these are the fixed parts.
  */
 import type { TextStyle } from 'react-native';
-import { Space } from './allegraTheme';
+import { Space, TypeScale } from './allegraTheme';
 
 export const SpotifyInk = {
   /** The room's floor: the cover's colour fades down into this. */
@@ -30,17 +30,23 @@ export const SpotifyInk = {
   canvasScrim: 'rgba(0, 0, 0, 0.55)',
 } as const;
 
+/**
+ * The stacked layout's type. Sizes that match a step of the app's TypeScale use it. The rest (the 22 title, the
+ * 20 and 26 lyric lines, the 17 live line, the 16 card title and the 11 times) are this layout's own sizes, set
+ * to the proportions of the stacked player, the same way PlayerType keeps the regular player's 16 and 11 here
+ * in constants rather than in the shared scale; adding them to TypeScale would make them app-wide steps.
+ */
 export const SpotifyType = {
   title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  artist: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
-  header: { fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  artist: { fontSize: TypeScale.body, lineHeight: 20, fontWeight: '400' },
+  header: { fontSize: TypeScale.caption, lineHeight: 16, fontWeight: '700' },
   time: { fontSize: 11, lineHeight: 14, fontWeight: '400', fontVariant: ['tabular-nums'] },
   cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
   cardLine: { fontSize: 20, lineHeight: 27, fontWeight: '700' },
   fullLine: { fontSize: 26, lineHeight: 34, fontWeight: '700' },
-  fullTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700' },
-  fullArtist: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
-  empty: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  fullTitle: { fontSize: TypeScale.body, lineHeight: 20, fontWeight: '700' },
+  fullArtist: { fontSize: TypeScale.secondary, lineHeight: 18, fontWeight: '400' },
+  empty: { fontSize: TypeScale.body, lineHeight: 21, fontWeight: '600' },
   /** The live line under the cover (Spotify, 2026): the line being sung, large enough to read at a glance. */
   liveLine: { fontSize: 17, lineHeight: 22, fontWeight: '700' },
 } satisfies Record<string, TextStyle>;

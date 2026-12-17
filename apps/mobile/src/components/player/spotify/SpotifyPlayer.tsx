@@ -11,8 +11,8 @@
  */
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, SharedValue, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Motion, Space } from '../../../constants/allegraTheme';
@@ -28,6 +28,7 @@ import SpotifyLyricLines, { type ShownLine } from './SpotifyLyricLines';
 import SpotifyScrubber from './SpotifyScrubber';
 import { spotifyRoom } from './spotifyRoom';
 import { useSungLine } from './useSungLine';
+import { lineStart } from './lyricLines';
 import type { SpotifyGeometry } from './spotifyLayout';
 
 export interface SpotifyPlayerProps {
@@ -77,7 +78,7 @@ const HIT = 12;
 const LiveLine: React.FC<{ lines: readonly ShownLine[]; live: boolean; onPress: () => void }> = ({ lines, live, onPress }) => {
   const reduce = useReducedMotion();
   const shown = useMemo(() => lines.filter(line => line.text.trim().length > 0), [lines]);
-  const timestamps = useMemo(() => shown.map(line => line.timestamp), [shown]);
+  const timestamps = useMemo(() => shown.map(lineStart), [shown]);
   const active = useSungLine(timestamps, live);
   const text = active >= 0 ? shown[active]?.text ?? '' : '';
   return (
@@ -112,6 +113,9 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = props => {
   const repeatMode = usePlaybackModesStore(s => s.repeatMode);
   const setRepeatMode = usePlaybackModesStore(s => s.setRepeatMode);
   const [canvasShown, setCanvasShown] = useState(false);
+  // A new canvas (or none) starts hidden: the cover shows until that video says it is on screen.
+  useEffect(() => { setCanvasShown(false); }, [canvas]);
+  const coverHidden = canvas !== null && canvasShown;
   const hasLyrics = lines.some(line => line.text.trim().length > 0);
 
   const coverStyle = useAnimatedStyle(() => ({ transform: [{ translateX: stageX.value }] }));
@@ -125,6 +129,94 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = props => {
   const repeatLabel = repeatMode === 'off' ? 'Repeat is off' : repeatMode === 'all' ? 'Repeating the queue' : 'Repeating this song';
   const play = status === 'error' ? props.onRetry : props.onTogglePlay;
   const coverFrame = { top: geometry.coverTop, left: geometry.coverLeft, width: geometry.coverSize, height: geometry.coverSize };
+
+  const columnTop = geometry.coverTop + geometry.coverSize - insets.top - SpotifyMetrics.header;
+  const columnBottom = insets.bottom + Space.md;
+  const column = (
+    <>
+      {geometry.liveLine ? <LiveLine lines={lines} live={lyricsLive} onPress={props.onOpenLyrics} /> : null}
+      <View style={styles.titleRow}>
+        <View style={styles.titleText}>
+          <Tactile onPress={props.onAlbum} pressScale={0.98} accessibilityRole="button" accessibilityLabel={title ?? ''} accessibilityHint="Opens the album">
+            <Text style={styles.title} numberOfLines={1}>{title ?? ''}</Text>
+          </Tactile>
+          <Tactile onPress={props.onArtist} disabled={!props.onArtist} pressScale={0.98} accessibilityRole="button" accessibilityLabel={artist ?? ''} accessibilityHint="Opens the artist">
+            <Text style={styles.artist} numberOfLines={1}>{artist ?? ''}</Text>
+          </Tactile>
+        </View>
+        <Tactile onPress={props.onToggleLike} hitSlop={HIT} haptic="select" accessibilityRole="button" accessibilityLabel={liked ? 'Remove from Liked songs' : 'Add to Liked songs'} accessibilityState={{ selected: liked, busy: likeSaving }} style={styles.rowButton}>
+          <MorphIcon on={liked} onIcon="heart" offIcon="heart-outline" size={SpotifyMetrics.modeGlyph + 2} color={SpotifyInk.bright} />
+        </Tactile>
+      </View>
+
+      <SpotifyScrubber onSeek={props.onSeek} />
+
+      <View style={styles.transport}>
+        <Tactile onPress={() => setShuffle(!shuffle)} hitSlop={HIT} haptic="select" accessibilityRole="button" accessibilityLabel={shuffle ? 'Shuffle is on' : 'Shuffle is off'} accessibilityState={{ selected: shuffle }} style={styles.rowButton}>
+          <ModeGlyph on={shuffle}>
+            <MaterialCommunityIcons name="shuffle-variant" size={SpotifyMetrics.modeGlyph} color={shuffle ? SpotifyInk.bright : SpotifyInk.idle} />
+          </ModeGlyph>
+        </Tactile>
+        <Tactile onPress={props.onPrevious} hitSlop={HIT} haptic="light" accessibilityRole="button" accessibilityLabel="Previous" style={styles.rowButton}>
+          <Ionicons name="play-skip-back" size={SpotifyMetrics.skipGlyph} color={SpotifyInk.bright} />
+        </Tactile>
+        <Tactile onPress={play} haptic="light" accessibilityRole="button" accessibilityLabel={status === 'error' ? 'Try again' : playing ? 'Pause' : 'Play'} style={styles.play}>
+          {status === 'loading' ? (
+            <ActivityIndicator color={SpotifyInk.onBright} />
+          ) : (
+            <Ionicons name={status === 'error' ? 'refresh' : playing ? 'pause' : 'play'} size={SpotifyMetrics.playGlyph} color={SpotifyInk.onBright} style={!playing && status !== 'error' ? styles.playNudge : undefined} />
+          )}
+        </Tactile>
+        <Tactile onPress={props.onNext} hitSlop={HIT} haptic="light" accessibilityRole="button" accessibilityLabel="Next" style={styles.rowButton}>
+          <Ionicons name="play-skip-forward" size={SpotifyMetrics.skipGlyph} color={SpotifyInk.bright} />
+        </Tactile>
+        <Tactile onPress={cycleRepeat} hitSlop={HIT} haptic="select" accessibilityRole="button" accessibilityLabel={repeatLabel} accessibilityState={{ selected: repeatMode !== 'off' }} style={styles.rowButton}>
+          <ModeGlyph on={repeatMode !== 'off'}>
+            <MaterialCommunityIcons name={repeatIcon} size={SpotifyMetrics.modeGlyph} color={repeatMode === 'off' ? SpotifyInk.idle : SpotifyInk.bright} />
+          </ModeGlyph>
+        </Tactile>
+      </View>
+
+      <View style={styles.extras}>
+        <Tactile onPress={props.onDevices} hitSlop={HIT} accessibilityRole="button" accessibilityLabel="Devices" style={styles.rowButton}>
+          <MaterialCommunityIcons name="monitor-speaker" size={SpotifyMetrics.rowGlyph} color={SpotifyInk.soft} />
+        </Tactile>
+        <View style={styles.extrasEnd}>
+          <Tactile onPress={props.onTimer} hitSlop={HIT} accessibilityRole="button" accessibilityLabel={sleepText ? `Sleep timer, ${sleepText}` : 'Sleep timer'} style={styles.timer}>
+            <Ionicons name="moon-outline" size={SpotifyMetrics.rowGlyph - 2} color={sleepText ? SpotifyInk.bright : SpotifyInk.soft} />
+            {sleepText ? <Text style={styles.timerText}>{sleepText}</Text> : null}
+          </Tactile>
+          <Tactile onPress={props.onShare} hitSlop={HIT} accessibilityRole="button" accessibilityLabel="Share" style={styles.rowButton}>
+            <Ionicons name="share-social-outline" size={SpotifyMetrics.rowGlyph} color={SpotifyInk.soft} />
+          </Tactile>
+          <Tactile onPress={props.onQueue} hitSlop={HIT} accessibilityRole="button" accessibilityLabel="Up next" style={styles.rowButton}>
+            <Ionicons name="list" size={SpotifyMetrics.rowGlyph} color={SpotifyInk.soft} />
+          </Tactile>
+        </View>
+      </View>
+
+      <Tactile
+        onPress={hasLyrics ? props.onOpenLyrics : props.onFindLyrics}
+        pressScale={0.98}
+        accessibilityRole="button"
+        accessibilityLabel={hasLyrics ? 'Lyrics, opens the full lyrics' : 'Find lyrics for this song'}
+        wrapperStyle={geometry.scroll ? styles.cardWrapFixed : styles.cardWrap}
+        style={[styles.card, { backgroundColor: room.lyrics }]}
+      >
+        <View style={styles.cardHead}>
+          <Text style={styles.cardTitle}>Lyrics</Text>
+          <Ionicons name={hasLyrics ? 'expand-outline' : 'search'} size={SpotifyMetrics.rowGlyph - 4} color={SpotifyInk.bright} />
+        </View>
+        {hasLyrics ? (
+          <View style={styles.cardLines}>
+            <SpotifyLyricLines lines={lines} variant="card" live={lyricsLive} />
+          </View>
+        ) : (
+          <Text style={styles.empty}>No lyrics yet. Tap to find them.</Text>
+        )}
+      </Tactile>
+    </>
+  );
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -154,7 +246,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = props => {
       </View>
 
       {/* The cover; the screen's swipe and double-tap area lies exactly over this square. */}
-      <Animated.View pointerEvents="none" style={[styles.cover, coverFrame, { opacity: canvasShown ? 0 : 1 }, coverStyle]}>
+      <Animated.View pointerEvents="none" style={[styles.cover, coverFrame, { opacity: coverHidden ? 0 : 1 }, coverStyle]}>
         <Artwork uri={coverUri} title={title ?? ''} artist={artist} size={geometry.coverSize} priority="high" continuous quiet style={StyleSheet.absoluteFill} />
       </Animated.View>
       {incomingCoverUri ? (
@@ -163,89 +255,14 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = props => {
         </Animated.View>
       ) : null}
 
-      <View style={[styles.column, { marginTop: geometry.coverTop + geometry.coverSize - insets.top - SpotifyMetrics.header, paddingBottom: insets.bottom + Space.md }]}>
-        {geometry.liveLine ? <LiveLine lines={lines} live={lyricsLive} onPress={props.onOpenLyrics} /> : null}
-        <View style={styles.titleRow}>
-          <View style={styles.titleText}>
-            <Tactile onPress={props.onAlbum} pressScale={0.98} accessibilityRole="button" accessibilityLabel={title ?? ''} accessibilityHint="Opens the album">
-              <Text style={styles.title} numberOfLines={1}>{title ?? ''}</Text>
-            </Tactile>
-            <Tactile onPress={props.onArtist} disabled={!props.onArtist} pressScale={0.98} accessibilityRole="button" accessibilityLabel={artist ?? ''} accessibilityHint="Opens the artist">
-              <Text style={styles.artist} numberOfLines={1}>{artist ?? ''}</Text>
-            </Tactile>
-          </View>
-          <Tactile onPress={props.onToggleLike} hitSlop={HIT} haptic="select" accessibilityRole="button" accessibilityLabel={liked ? 'Remove from Liked songs' : 'Add to Liked songs'} accessibilityState={{ selected: liked, busy: likeSaving }} style={styles.rowButton}>
-            <MorphIcon on={liked} onIcon="heart" offIcon="heart-outline" size={SpotifyMetrics.modeGlyph + 2} color={SpotifyInk.bright} />
-          </Tactile>
-        </View>
-
-        <SpotifyScrubber onSeek={props.onSeek} />
-
-        <View style={styles.transport}>
-          <Tactile onPress={() => setShuffle(!shuffle)} hitSlop={HIT} haptic="select" accessibilityRole="button" accessibilityLabel={shuffle ? 'Shuffle is on' : 'Shuffle is off'} accessibilityState={{ selected: shuffle }} style={styles.rowButton}>
-            <ModeGlyph on={shuffle}>
-              <MaterialCommunityIcons name="shuffle-variant" size={SpotifyMetrics.modeGlyph} color={shuffle ? SpotifyInk.bright : SpotifyInk.idle} />
-            </ModeGlyph>
-          </Tactile>
-          <Tactile onPress={props.onPrevious} hitSlop={HIT} haptic="light" accessibilityRole="button" accessibilityLabel="Previous" style={styles.rowButton}>
-            <Ionicons name="play-skip-back" size={SpotifyMetrics.skipGlyph} color={SpotifyInk.bright} />
-          </Tactile>
-          <Tactile onPress={play} haptic="light" accessibilityRole="button" accessibilityLabel={status === 'error' ? 'Try again' : playing ? 'Pause' : 'Play'} style={styles.play}>
-            {status === 'loading' ? (
-              <ActivityIndicator color={SpotifyInk.onBright} />
-            ) : (
-              <Ionicons name={status === 'error' ? 'refresh' : playing ? 'pause' : 'play'} size={SpotifyMetrics.playGlyph} color={SpotifyInk.onBright} style={!playing && status !== 'error' ? styles.playNudge : undefined} />
-            )}
-          </Tactile>
-          <Tactile onPress={props.onNext} hitSlop={HIT} haptic="light" accessibilityRole="button" accessibilityLabel="Next" style={styles.rowButton}>
-            <Ionicons name="play-skip-forward" size={SpotifyMetrics.skipGlyph} color={SpotifyInk.bright} />
-          </Tactile>
-          <Tactile onPress={cycleRepeat} hitSlop={HIT} haptic="select" accessibilityRole="button" accessibilityLabel={repeatLabel} accessibilityState={{ selected: repeatMode !== 'off' }} style={styles.rowButton}>
-            <ModeGlyph on={repeatMode !== 'off'}>
-              <MaterialCommunityIcons name={repeatIcon} size={SpotifyMetrics.modeGlyph} color={repeatMode === 'off' ? SpotifyInk.idle : SpotifyInk.bright} />
-            </ModeGlyph>
-          </Tactile>
-        </View>
-
-        <View style={styles.extras}>
-          <Tactile onPress={props.onDevices} hitSlop={HIT} accessibilityRole="button" accessibilityLabel="Devices" style={styles.rowButton}>
-            <MaterialCommunityIcons name="monitor-speaker" size={SpotifyMetrics.rowGlyph} color={SpotifyInk.soft} />
-          </Tactile>
-          <View style={styles.extrasEnd}>
-            <Tactile onPress={props.onTimer} hitSlop={HIT} accessibilityRole="button" accessibilityLabel={sleepText ? `Sleep timer, ${sleepText}` : 'Sleep timer'} style={styles.timer}>
-              <Ionicons name="moon-outline" size={SpotifyMetrics.rowGlyph - 2} color={sleepText ? SpotifyInk.bright : SpotifyInk.soft} />
-              {sleepText ? <Text style={styles.timerText}>{sleepText}</Text> : null}
-            </Tactile>
-            <Tactile onPress={props.onShare} hitSlop={HIT} accessibilityRole="button" accessibilityLabel="Share" style={styles.rowButton}>
-              <Ionicons name="share-social-outline" size={SpotifyMetrics.rowGlyph} color={SpotifyInk.soft} />
-            </Tactile>
-            <Tactile onPress={props.onQueue} hitSlop={HIT} accessibilityRole="button" accessibilityLabel="Up next" style={styles.rowButton}>
-              <Ionicons name="list" size={SpotifyMetrics.rowGlyph} color={SpotifyInk.soft} />
-            </Tactile>
-          </View>
-        </View>
-
-        <Tactile
-          onPress={hasLyrics ? props.onOpenLyrics : props.onFindLyrics}
-          pressScale={0.98}
-          accessibilityRole="button"
-          accessibilityLabel={hasLyrics ? 'Lyrics, opens the full lyrics' : 'Find lyrics for this song'}
-          wrapperStyle={styles.cardWrap}
-          style={[styles.card, { backgroundColor: room.lyrics }]}
-        >
-          <View style={styles.cardHead}>
-            <Text style={styles.cardTitle}>Lyrics</Text>
-            <Ionicons name={hasLyrics ? 'expand-outline' : 'search'} size={SpotifyMetrics.rowGlyph - 4} color={SpotifyInk.bright} />
-          </View>
-          {hasLyrics ? (
-            <View style={styles.cardLines}>
-              <SpotifyLyricLines lines={lines} variant="card" live={lyricsLive} />
-            </View>
-          ) : (
-            <Text style={styles.empty}>No lyrics yet. Tap to find them.</Text>
-          )}
-        </Tactile>
-      </View>
+      {geometry.scroll ? (
+        // Too short for everything: the column scrolls rather than pushing the lyrics card off the screen.
+        <ScrollView style={[styles.columnScroll, { marginTop: columnTop }]} contentContainerStyle={[styles.columnContent, { paddingBottom: columnBottom }]} showsVerticalScrollIndicator={false}>
+          {column}
+        </ScrollView>
+      ) : (
+        <View style={[styles.column, { marginTop: columnTop, paddingBottom: columnBottom }]}>{column}</View>
+      )}
     </View>
   );
 };
@@ -267,6 +284,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   column: { flex: 1, paddingHorizontal: SpotifyMetrics.gutter },
+  columnScroll: { flex: 1 },
+  columnContent: { paddingHorizontal: SpotifyMetrics.gutter },
   liveLine: { height: SpotifyMetrics.liveLine - Space.xs, marginTop: Space.xs, justifyContent: 'flex-end' },
   liveText: { ...SpotifyType.liveLine, color: SpotifyInk.bright },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginTop: Space.lg, marginBottom: Space.sm },
@@ -293,6 +312,7 @@ const styles = StyleSheet.create({
   timer: { flexDirection: 'row', alignItems: 'center', height: 40, gap: Space.xxs },
   timerText: { ...SpotifyType.time, color: SpotifyInk.bright },
   cardWrap: { flex: 1, marginTop: Space.md, minHeight: SpotifyMetrics.minCard },
+  cardWrapFixed: { marginTop: Space.md, height: SpotifyMetrics.minCard },
   card: {
     flex: 1,
     borderRadius: SpotifyMetrics.cardRadius,
