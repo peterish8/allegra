@@ -10,13 +10,23 @@ import type { AppServices } from '../services.js';
  * The SDK (with zod) costs about 400 ms of CPU to load, and every cold start of the function paid
  * it although almost no request is an MCP call. Loaded on the first authorised call instead.
  */
-async function loadMcp() {
-  const [{ McpServer }, { StreamableHTTPServerTransport }, { registerTools }] = await Promise.all([
+let mcpModules: ReturnType<typeof importMcp> | null = null;
+
+function importMcp() {
+  return Promise.all([
     import('@modelcontextprotocol/sdk/server/mcp.js'),
     import('@modelcontextprotocol/sdk/server/streamableHttp.js'),
     import('./tools.js')
-  ]);
-  return { McpServer, StreamableHTTPServerTransport, registerTools };
+  ]).then(([{ McpServer }, { StreamableHTTPServerTransport }, { registerTools }]) => ({ McpServer, StreamableHTTPServerTransport, registerTools }));
+}
+
+/** Loaded once per warm instance; a failed load is retried on the next call rather than cached. */
+function loadMcp(): ReturnType<typeof importMcp> {
+  mcpModules ??= importMcp().catch((error: unknown) => {
+    mcpModules = null;
+    throw error;
+  });
+  return mcpModules;
 }
 
 function unauthorized(request: Request, response: Response, hadToken: boolean): void {
@@ -48,21 +58,25 @@ export function mcpRouter(services: AppServices, signer: OAuthSigner): Router {
       return;
     }
 
-    const { McpServer, StreamableHTTPServerTransport, registerTools } = await loadMcp();
-    const server = new McpServer({ name: 'allegra', version: '1.0.0' });
-    registerTools(server, services, verified.userId);
     try {
+      const { McpServer, StreamableHTTPServerTransport, registerTools } = await loadMcp();
+      const server = new McpServer({ name: 'allegra', version: '1.1.0' });
+      registerTools(server, services, verified.userId);
       // Omitting sessionIdGenerator (rather than setting it to `undefined`) is what puts the
       // transport in stateless mode; the SDK's own optional-callback types collide with this
       // project's `exactOptionalPropertyTypes`, hence the cast on connect().
-      const transport = new StreamableHTTPServerTransport({});
-      await server.connect(transport as unknown as Transport);
-      await transport.handleRequest(request, response, request.body);
+      // enableJsonResponse: every answer is one plain JSON body instead of an SSE stream, so the
+      // function returns as soon as the tool does and never holds a connection open.
+      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+      // Registered before handling: a JSON answer can finish (and close) inside handleRequest.
       response.on('close', () => {
         void transport.close();
         void server.close();
       });
-    } catch {
+      await server.connect(transport as unknown as Transport);
+      await transport.handleRequest(request, response, request.body);
+    } catch (error) {
+      request.log?.error({ err: error }, 'mcp request failed');
       if (!response.headersSent) {
         response.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
       }

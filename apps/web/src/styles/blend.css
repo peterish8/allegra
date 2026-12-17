@@ -683,3 +683,12 @@
   .app-shell .panel-topbar .crumbs,
   .app-shell .panel-topbar .mood-pill { transition: none; }
 }
+
+/* /connect — an assistant asks to use the listener's library (ConnectAssistantPage). */
+.connect-assistant { max-width: 560px; }
+.connect-assistant__icon { color: var(--accent); }
+.connect-assistant__list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; text-align: left; color: var(--ink); }
+.connect-assistant__list li { position: relative; padding-left: 20px; }
+.connect-assistant__list li::before { content: ''; position: absolute; left: 4px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.connect-assistant__card .connect-assistant__fine { font-size: 0.875rem; }
+.connect-assistant__id { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8125rem; }
