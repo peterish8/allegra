@@ -31,6 +31,14 @@ export type MiniPlayerBackground = 'glow' | 'tint' | 'glass' | 'black';
  */
 export type PlayerBackground = 'blend' | 'apple' | 'youtube' | 'aura';
 
+/**
+ * Settings → Player → Player layout. 'luvlyrics' is the app's own Now Playing; 'spotify' is the familiar
+ * stacked layout: a big square cover, the song's name with the heart, a thin progress line, the transport in one
+ * row and a lyrics card under it that opens into full lyrics on the cover's colour.
+ */
+export type PlayerLayout = 'luvlyrics' | 'spotify';
+export const normalizePlayerLayout = (value: unknown): PlayerLayout => (value === 'spotify' ? 'spotify' : 'luvlyrics');
+
 /** The two styles that show the artwork as a card instead of a full-bleed cover. */
 export const isCardPlayerBackground = (value: PlayerBackground): boolean => value === 'youtube' || value === 'aura';
 /**
@@ -230,6 +238,9 @@ interface SettingsState {
   setPlayerBackground: (v: PlayerBackground) => void;
   /** YouTube Music / Shader wash players: the cover runs full-bleed (the default) or is a card (tap the cover). */
   playerCoverFull: boolean;
+  /** Settings → Player → Player layout. */
+  playerLayout: PlayerLayout;
+  setPlayerLayout: (v: PlayerLayout) => void;
   setPlayerCoverFull: (v: boolean) => void;
   setCanvasEnabled: (enabled: boolean) => void;
   /** Your own Apple MusicKit developer token â€” unlocks Apple motion artwork. */
@@ -295,6 +306,7 @@ const DEFAULT_SETTINGS = {
   hidePlayerVolume: true,
   playerBackground: 'blend' as PlayerBackground,
   playerCoverFull: false,
+  playerLayout: 'luvlyrics' as PlayerLayout,
   appleMusicToken: '',
   tidalToken: '',
   luvsStartAtHook: true,
@@ -394,6 +406,8 @@ export const useSettingsStore = create<SettingsState>()(
       setPlayerBackground: (playerBackground) => set(playerBackgroundChange(playerBackground)),
       playerCoverFull: false,
       setPlayerCoverFull: (playerCoverFull) => set({ playerCoverFull }),
+      playerLayout: 'luvlyrics',
+      setPlayerLayout: (value) => set({ playerLayout: normalizePlayerLayout(value) }),
       appleMusicToken: '',
       setAppleMusicToken: (appleMusicToken) => set({ appleMusicToken: appleMusicToken.trim() }),
       tidalToken: '',
@@ -417,7 +431,9 @@ export const useSettingsStore = create<SettingsState>()(
         const miniPlayerAppearance = 'miniPlayerAppearance' in saved
           ? normalizeMiniPlayerAppearance(saved.miniPlayerAppearance)
           : current.miniPlayerAppearance;
-        return { ...current, ...saved, miniPlayerAppearance };
+        // A damaged or unknown layout opens the app's own player.
+        const playerLayout = 'playerLayout' in saved ? normalizePlayerLayout(saved.playerLayout) : current.playerLayout;
+        return { ...current, ...saved, miniPlayerAppearance, playerLayout };
       },
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsState> & { lyricsFontSize?: string };

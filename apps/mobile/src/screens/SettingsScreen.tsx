@@ -47,7 +47,7 @@ import { convertAudioFileToSong, scanAudioFiles } from '../services/mediaScanner
 import { useLuvsPreferencesStore } from '../store/luvsPreferencesStore';
 import { usePlayerStore } from '../store/playerStore';
 import { usePlaylistStore } from '../store/playlistStore';
-import { LYRICS_SIZE_MAX, LYRICS_SIZE_MIN, LyricsAlign, LyricsHighlight, PlayerBackground, ReduceEffects, isCardPlayerBackground, useSettingsStore } from '../store/settingsStore';
+import { LYRICS_SIZE_MAX, LYRICS_SIZE_MIN, LyricsAlign, LyricsHighlight, PlayerBackground, PlayerLayout, ReduceEffects, isCardPlayerBackground, useSettingsStore } from '../store/settingsStore';
 import { useSongsStore } from '../store/songsStore';
 import { TabScreenProps } from '../types/navigation';
 import { Button, ConfirmSheet, IconButton, Sheet, SheetScrollView, TactileRow } from '../ui';
@@ -225,7 +225,7 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const ALIGN_NAME: Record<LyricsAlign, string> = { left: 'left', center: 'centre', right: 'right' };
   const timing = Math.round(settings.lyricsDelay * 10) / 10;
   const summaries = {
-    player: `${BG_NAME[settings.playerBackground]} · canvas ${settings.canvasEnabled ? 'on' : 'off'}`,
+    player: `${settings.playerLayout === 'spotify' ? 'Spotify layout' : BG_NAME[settings.playerBackground]} · canvas ${settings.canvasEnabled ? 'on' : 'off'}`,
     playback: `${settings.keepScreenOn ? 'Screen stays on' : 'Screen can sleep'} · haptics ${(settings.hapticsEnabled ?? true) ? 'on' : 'off'}`,
     lyrics: `Size ${settings.lyricsSize} · ${ALIGN_NAME[settings.lyricsAlign]} · ${settings.lyricsHighlight === 'letters' ? 'letter by letter' : 'line by line'} · ${timing === 0 ? 'in sync' : `${timing > 0 ? '+' : ''}${timing.toFixed(1)}s`}`,
     nav: `Library opens on ${settings.libraryStartTab} · widget ${settings.widgetPinnedPlaylistIds.length} pinned`,
@@ -296,6 +296,17 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               onChange={changeDisplaySize}
             />
           ) : null}
+          <Choice<PlayerLayout>
+            label="Player layout"
+            hint={settings.playerLayout === 'spotify'
+              ? 'One column like Spotify: a big cover, the controls under it and a lyrics card in the cover\u2019s colour. Tap the card for the full lyrics.'
+              : 'The LuvLyrics player, with the background you pick below.'}
+            value={settings.playerLayout}
+            options={[{ value: 'luvlyrics', label: 'LuvLyrics' }, { value: 'spotify', label: 'Spotify' }]}
+            onChange={settings.setPlayerLayout}
+          />
+          {settings.playerLayout === 'spotify' ? null : (
+          <>
           <Kit.Switch
             label="Apple Music inspired"
             hint="The cover runs full width and melts into its own blur. Off shows a floating artwork card."
@@ -317,6 +328,8 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             options={[{ value: 'apple', label: 'Apple Music' }, { value: 'blend', label: 'Apple + glow' }, { value: 'youtube', label: 'YouTube Music' }, { value: 'aura', label: 'Cover glow' }]}
             onChange={settings.setPlayerBackground}
           />
+          </>
+          )}
           <Choice<MiniPlayerAppearance>
             label="Mini-player appearance"
             hint={MINI_PLAYER_APPEARANCES.find(a => a.value === settings.miniPlayerAppearance)?.hint}

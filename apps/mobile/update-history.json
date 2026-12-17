@@ -1,6 +1,20 @@
 {
   "entries": [
     {
+      "version": "1.76.0",
+      "description": "A Spotify-style player",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Settings, Player, Player layout now has a Spotify option: a big cover, the controls under it and a lyrics card in the cover’s colour.",
+            "The line being sung shows right under the cover, and tapping it or the card opens the full lyrics in the same colour.",
+            "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.75.2",
       "description": "A smoother return to the mini player",
       "changelog": [
@@ -52,39 +66,6 @@
       ],
       "sourceCommit": "21d0d185540c983c595b4f6b506bb8d0530846c9",
       "rollbackAsset": "LuvLyrics-rollback-1.75.0.apk"
-    },
-    {
-      "version": "1.74.0",
-      "sourceCommit": "8fc935d56ce740e68eb1605a8cecf1f40784fd59",
-      "rollbackAsset": "LuvLyrics-rollback-1.74.0.apk",
-      "description": "A floating mini player, a calmer Up Next and smoother Now Playing",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "The mini player floats just above the bottom bar as a rounded card.",
-            "Choose the mini player's look in Settings: Animated Glow, or Solid in a colour from the album art.",
-            "Tap or drag the thin line along the bottom of the mini player to move through the song.",
-            "In Up Next, the menu at the top can keep only songs you've heard (Familiar) or only new ones (Discover)."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Now Playing opens and closes on one smooth, simple motion.",
-            "The canvas fades in straight from the album art, without going dark first.",
-            "The bottom bar fades smoothly into black behind the tabs.",
-            "Up Next and the sleep timer are more solid and easier to read, with song names and artists lined up neatly.",
-            "The save and play buttons in the mini player sit in line with the cover."
-          ]
-        },
-        {
-          "title": "Removed",
-          "items": [
-            "The All, Familiar and Discover pill in Up Next. Its choices moved to the menu."
-          ]
-        }
-      ]
     }
   ]
 }
