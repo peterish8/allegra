@@ -9,7 +9,7 @@ import { flags as defaultFlags, type Flags } from './flags';
 
 export type AppView =
   | 'home' | 'discover' | 'dj' | 'library' | 'album' | 'artist' | 'playlist' | 'liked' | 'shared' | 'settings'
-  | 'import' | 'blends' | 'blend' | 'blendJoin' | 'luvLink' | 'song' | 'quickPicksPreview'
+  | 'import' | 'blends' | 'blend' | 'blendJoin' | 'luvLink' | 'song' | 'quickPicksPreview' | 'connect'
   | LegalDocument;
 
 export function isLegalView(view: AppView): view is LegalDocument {
@@ -39,6 +39,8 @@ export const paths = {
   settings: '/settings',
   import: '/import',
   blends: '/blends',
+  /** The consent step when an assistant (Claude, ChatGPT…) connects over MCP. */
+  connect: '/connect',
   ...LEGAL_PATHS,
   blend: (id: string): string => `/blend/${encodeURIComponent(id)}`,
   blendJoin: (code: string): string => `/blend/join/${encodeURIComponent(code)}`,
@@ -89,6 +91,8 @@ export function parseRoute(pathname: string, enabled: Flags = defaultFlags): Rou
       }
       return { view: 'luvLink', ...NO_PARAMS };
     }
+    case 'connect':
+      return { view: second ? 'home' : 'connect', ...NO_PARAMS };
     case 'discover':
       return { view: 'discover', ...NO_PARAMS };
     case 'dj':

@@ -838,3 +838,28 @@ export async function fetchAccountSettings(signal?: AbortSignal): Promise<Record
 export async function setPersonalization(on: boolean): Promise<Record<string, string | number | boolean>> {
   return request('/api/me/settings', { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ personalization: on }) });
 }
+
+/* ---------- Connecting an assistant (MCP OAuth, docs/mcp-contract.md) ---------- */
+
+/** What the /connect page shows: the sealed request from /api/oauth/authorize, opened by the API. */
+export interface AssistantConnectRequest {
+  readonly clientName: string;
+  /** The client's own metadata URL when it registered that way, else null. */
+  readonly clientId: string | null;
+  /** Where the browser goes after Allow or Deny. */
+  readonly redirectHost: string;
+  /** True when that is an app on this computer (a localhost redirect). */
+  readonly localRedirect: boolean;
+  readonly scope: string;
+  /** True when only a Google account (not a guest) may connect. */
+  readonly requiresAccount: boolean;
+}
+
+export function getAssistantConnectRequest(sealed: string, signal?: AbortSignal): Promise<AssistantConnectRequest> {
+  return request(`/api/oauth/request?request=${encodeURIComponent(sealed)}`, signal ? { signal } : undefined);
+}
+
+/** Allow or deny. Answers the address to send the browser to: back to the assistant either way. */
+export function answerAssistantConnect(sealed: string, decision: 'allow' | 'deny'): Promise<{ readonly redirectTo: string }> {
+  return request('/api/oauth/approve', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ request: sealed, decision }) });
+}
