@@ -252,6 +252,12 @@ test('client metadata documents: fetched safely and must name themselves', async
   assert.deepEqual(ok?.redirectUris, [REDIRECT]);
   assert.equal(await new OAuthClients(signer, new MemoryCacheStore(), serve({ ...document, client_id: 'https://other.example/x' }), publicHost).resolve(id), null);
   assert.equal(await new OAuthClients(signer, new MemoryCacheStore(), serve(document), async () => ['10.1.2.3']).resolve(id), null);
+
+  // ChatGPT's document: prefers private_key_jwt but supports "none".
+  const chatgpt = { ...document, token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'] };
+  assert.deepEqual((await new OAuthClients(signer, new MemoryCacheStore(), serve(chatgpt), publicHost).resolve(id))?.redirectUris, [REDIRECT]);
+  const keyOnly = { ...document, token_endpoint_auth_method: 'private_key_jwt' };
+  assert.equal(await new OAuthClients(signer, new MemoryCacheStore(), serve(keyOnly), publicHost).resolve(id), null);
 });
 
 test('metadata deadline covers DNS and a stalled response body, then cancels the stream', async () => {
