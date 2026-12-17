@@ -131,7 +131,7 @@ export const importBackup = async (backup: Backup, skipped = 0): Promise<ImportS
   } catch (error) {
     // The backup was fine; saving it on this phone failed, and the transaction left nothing behind.
     diag('backup', `import failed: ${error instanceof Error ? error.message : String(error)}`);
-    throw new BackupError('This phone could not save the backup, so nothing was changed. Free up some space and try again.');
+    throw new BackupError('This phone could not save the backup, so nothing was changed. Free up some space and try again. If you used a code, make a new one on your old phone first.');
   }
 };
 
