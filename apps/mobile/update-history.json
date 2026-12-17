@@ -47,7 +47,9 @@
             "When nothing matches or the connection drops, one clear message says what to do next."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "7749c1bc84f696d1ab4db85eb6d125d3e055e83b",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.1.apk"
     },
     {
       "version": "1.79.0",
