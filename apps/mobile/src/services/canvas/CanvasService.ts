@@ -7,7 +7,6 @@ import {
   fetchAppleMusicCanvas,
   fetchArtistVideoCanvas,
   fetchEchoCanvas,
-  fetchTidalCanvas,
 } from './providers';
 import { CanvasArtwork, CanvasCredentials, CanvasQuery } from './types';
 import { AppleCanvasDeps } from './providers';
@@ -25,16 +24,13 @@ type Step = (q: CanvasQuery, c: CanvasCredentials) => Promise<CanvasArtwork | nu
 
 /**
  * Echo Music's player order: its own canvas list, then Apple Music (the web
- * player's token, or yours), then Tidal (your token). ArchiveTune's artist
+ * player's token). ArchiveTune's artist
  * video — not in Echo's player — is a last extra. Keyless steps are tried
  * for each artist spelling.
  */
 const appleDeps: AppleCanvasDeps = { webToken: getAppleWebToken, invalidateWebToken: invalidateAppleWebToken };
 const FIRST: Step[] = [q => fetchEchoCanvas(q)];
-const MIDDLE: Step[] = [
-  (q, c) => fetchAppleMusicCanvas(q, c, undefined, appleDeps),
-  (q, c) => fetchTidalCanvas(q, c),
-];
+const MIDDLE: Step[] = [(q, c) => fetchAppleMusicCanvas(q, c, undefined, appleDeps)];
 const LAST: Step[] = [q => fetchArtistVideoCanvas(q)];
 
 /** "A, B & C" -> "A": archives file a song under its lead artist. */
@@ -62,7 +58,7 @@ export const CanvasService = {
     if (!title || !artist) return null;
 
     const q: CanvasQuery = { ...query, title, artist };
-    const key = cacheKey(title, artist, query.album, creds.storefront, Boolean(creds.appleMusicToken), Boolean(creds.tidalToken));
+    const key = cacheKey(title, artist, query.album, creds.storefront);
     const cached = hits.get(key);
     if (cached) return cached;
     if (misses.has(key)) return null;
