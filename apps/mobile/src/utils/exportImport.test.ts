@@ -1,5 +1,6 @@
 jest.mock('expo-file-system/legacy', () => ({
   documentDirectory: 'file:///documents/',
+  cacheDirectory: 'file:///cache/',
   writeAsStringAsync: jest.fn(),
   readAsStringAsync: jest.fn(),
   getInfoAsync: jest.fn(),
@@ -25,7 +26,8 @@ jest.mock('../database/backupQueries', () => ({
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { applyBackup, readBackup } from '../database/backupQueries';
-import { BackupError, exportAllSongs, importSongsFromJson, sanitizeFilename } from './exportImport';
+import { BACKUP_LIMITS } from './backupFormat';
+import { BackupError, exportAllSongs, fileIsHere, importSongsFromJson, sanitizeFilename, TOO_BIG_TO_EXPORT } from './exportImport';
 
 const mockedWriteAsStringAsync = jest.mocked(FileSystem.writeAsStringAsync);
 const mockedReadAsStringAsync = jest.mocked(FileSystem.readAsStringAsync);
@@ -113,8 +115,15 @@ describe('exportAllSongs', () => {
 
     const fileUri = await exportAllSongs();
 
-    expect(fileUri).toMatch(/^file:\/\/\/documents\/luvlyrics-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(fileUri).toMatch(/^file:\/\/\/cache\/luvlyrics-backup-\d{4}-\d{2}-\d{2}\.json$/);
     expect(mockedWriteAsStringAsync).toHaveBeenCalledWith(fileUri, JSON.stringify(backup), { encoding: FileSystem.EncodingType.UTF8 });
+  });
+
+  it('refuses to write a backup its own import would turn down', async () => {
+    const songs = new Array(BACKUP_LIMITS.songs + 1).fill({ id: 's', title: 't' });
+    mockedReadBackup.mockResolvedValue({ app: 'luvlyrics', version: 2, exportDate: '', songs, playlists: [], likedOnline: [] } as never);
+    await expect(exportAllSongs()).rejects.toThrow(TOO_BIG_TO_EXPORT);
+    expect(mockedWriteAsStringAsync).not.toHaveBeenCalled();
   });
 });
 
@@ -164,5 +173,24 @@ describe('importSongsFromJson', () => {
 
     await expect(importSongsFromJson()).rejects.toThrow('too big');
     expect(mockedReadAsStringAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('fileIsHere', () => {
+  beforeEach(() => mockedGetInfoAsync.mockReset());
+
+  it('keeps only files inside the app folder', async () => {
+    mockedGetInfoAsync.mockResolvedValue({ exists: true, isDirectory: false, uri: '', size: 1, modificationTime: 0 } as never);
+    await expect(fileIsHere('file:///documents/covers/a.jpg')).resolves.toBe(true);
+    await expect(fileIsHere('file:///storage/emulated/0/DCIM/photo.jpg')).resolves.toBe(false);
+    await expect(fileIsHere('file:///documents/../storage/photo.jpg')).resolves.toBe(false);
+    await expect(fileIsHere('content://media/external/images/1')).resolves.toBe(false);
+  });
+
+  it('drops a folder or a missing file', async () => {
+    mockedGetInfoAsync.mockResolvedValue({ exists: true, isDirectory: true, uri: '', size: 0, modificationTime: 0 } as never);
+    await expect(fileIsHere('file:///documents/covers')).resolves.toBe(false);
+    mockedGetInfoAsync.mockResolvedValue({ exists: false, isDirectory: false, uri: '' } as never);
+    await expect(fileIsHere('file:///documents/gone.jpg')).resolves.toBe(false);
   });
 });

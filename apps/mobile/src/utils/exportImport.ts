@@ -50,9 +50,26 @@ export class BackupError extends Error {}
 export const backupFileName = (now: Date): string =>
   `${sanitizeFilename(`luvlyrics-backup-${now.toISOString().slice(0, 10)}`)}.json`;
 
-/** The library as backup JSON text (songs, lyrics, playlists and likes). */
-export const backupJson = async (now: Date = new Date()): Promise<string> =>
-  JSON.stringify(await readBackup(now));
+/** What the listener reads when the library is bigger than one backup can hold. */
+export const TOO_BIG_TO_EXPORT = 'Your library is too big for one backup. Remove some songs you no longer need and try again.';
+
+/**
+ * The library as backup JSON text (songs, lyrics, playlists and likes). Throws a BackupError when
+ * the result is past the limits an import accepts, so a phone never writes a backup it would refuse.
+ */
+export const backupJson = async (now: Date = new Date()): Promise<string> => {
+  const backup = await readBackup(now);
+  if (
+    backup.songs.length > BACKUP_LIMITS.songs ||
+    backup.playlists.length > BACKUP_LIMITS.playlists ||
+    backup.likedOnline.length > BACKUP_LIMITS.onlineLikes
+  ) {
+    throw new BackupError(TOO_BIG_TO_EXPORT);
+  }
+  const text = JSON.stringify(backup);
+  if (text.length > BACKUP_LIMITS.maxBytes) throw new BackupError(TOO_BIG_TO_EXPORT);
+  return text;
+};
 
 /**
  * Writes the whole library to a backup file in the app's cache.
@@ -88,11 +105,18 @@ export const shareExportedFile = async (fileUri: string): Promise<void> => {
   }
 };
 
-/** A local file is only worth pointing at when it is on this phone too. */
-const fileIsHere = async (uri: string): Promise<boolean> => {
+/**
+ * A local file from a backup is kept only when it is a file inside this app's own folder on this
+ * phone. Anything else is dropped: another phone's path means nothing here, and the app deletes a
+ * song's local cover when the song is deleted, so a backup must never point it at a file the
+ * listener keeps elsewhere.
+ */
+export const fileIsHere = async (uri: string): Promise<boolean> => {
+  const own = FileSystem.documentDirectory;
+  if (!own || !uri.startsWith(own) || uri.includes('/../') || uri.includes('%2e%2e') || uri.includes('%2E%2E')) return false;
   try {
     const info = await FileSystem.getInfoAsync(uri);
-    return info.exists;
+    return info.exists && !info.isDirectory;
   } catch {
     return false;
   }

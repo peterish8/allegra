@@ -136,12 +136,13 @@ const ReceiveSheet: React.FC<{ visible: boolean; onClose: () => void; onImported
   const [state, setState] = useState<ReceiveState>({ step: 'idle' });
   const busy = useRef(false);
 
+  // A receive keeps running if the sheet is closed (its code is already used up), so reopening
+  // shows it still working rather than starting a second one that the first could overwrite.
   useEffect(() => {
     if (!visible) return;
-    busy.current = false;
     setScanning(false);
     setTyped('');
-    setState({ step: 'idle' });
+    setState(busy.current ? { step: 'working' } : { step: 'idle' });
   }, [visible]);
 
   const receive = useCallback(async (input: string) => {
@@ -156,6 +157,7 @@ const ReceiveSheet: React.FC<{ visible: boolean; onClose: () => void; onImported
       setState({ step: 'done', message: importSummaryCopy(summary) });
     } catch (error) {
       setState({ step: 'idle', note: transferErrorCopy(error) });
+    } finally {
       busy.current = false;
     }
   }, [onImported]);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { internal } from './_generated/api';
 import schema from './schema';
-import { MAX_TRANSFER_BYTES, TRANSFER_TTL_MS } from './transfers';
+import { MAX_LIVE_TRANSFERS, MAX_TRANSFER_BYTES, TRANSFER_TTL_MS } from './transfers';
 
 const modules = {
   ...import.meta.glob('./**/*.ts'),
@@ -63,6 +63,7 @@ describe('phone transfers', () => {
     expect(sent.status).toBe(200);
     const { expiresAtMs } = (await sent.json()) as { expiresAtMs: number };
     expect(expiresAtMs - Date.now()).toBeLessThanOrEqual(TRANSFER_TTL_MS);
+    expect(expiresAtMs - Date.now()).toBeGreaterThan(TRANSFER_TTL_MS - 5_000);
     expect(sent.headers.get('cache-control')).toBe('no-store');
 
     const got = await receive(t, id(1));
@@ -136,6 +137,21 @@ describe('phone transfers', () => {
     expect((await receive(t, id(6))).status).toBe(200);
     vi.advanceTimersByTime(61_000);
     expect((await receive(t, id(170))).status).toBe(404);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  it('turns new uploads away once too much is waiting, so no one can fill storage', async () => {
+    const t = backend();
+    await t.run(async (ctx) => {
+      for (let n = 0; n < MAX_LIVE_TRANSFERS; n++) {
+        const storageId = await ctx.storage.store(new Blob([sealed()]));
+        await ctx.db.insert('transfers', { lookup: id(1000 + n), storageId, size: 64, expiresAtMs: Date.now() + TRANSFER_TTL_MS });
+      }
+    });
+    expect((await send(t, id(8), sealed())).status).toBe(429);
+    vi.advanceTimersByTime(TRANSFER_TTL_MS + 1000);
+    await t.mutation(internal.transfers.sweep, {});
+    expect((await send(t, id(8), sealed())).status).toBe(200);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

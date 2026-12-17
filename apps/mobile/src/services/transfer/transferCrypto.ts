@@ -60,8 +60,8 @@ export type CodeCheck = { ok: true; code: string } | { ok: false; reason: 'short
 
 /**
  * Reads a code as typed or scanned: case, spaces and dashes do not matter, O reads as 0 and
- * I or L as 1, and the QR prefix is accepted. A mistyped character fails the check locally,
- * so a typo never costs one of the server's limited guesses.
+ * I or L as 1, and the QR prefix is accepted. The check character catches about 31 in 32
+ * typos locally, so most typos are caught before they cost one of the server's limited guesses.
  */
 export const readTransferCode = (input: string): CodeCheck => {
   let text = input.trim().toUpperCase();

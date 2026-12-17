@@ -11,7 +11,8 @@
  *
  * Limits: one backup is at most 16 MB and lives ten minutes; the first download deletes it; new
  * uploads and failed lookups are rate-limited for the whole deployment (there is no account to
- * limit by). The code has 75 random bits, so the limits are a second wall, not the only one.
+ * limit by), and at most MAX_LIVE_TRANSFERS backups (MAX_LIVE_BYTES in all) wait at once. The code
+ * has 75 random bits, so the limits are a second wall, not the only one.
  *
  * Routes (convex/http.ts, on the deployment's .convex.site host):
  *   POST /transfer/send     body: encrypted bytes, header X-Transfer-Id: <lookup>  → { expiresAtMs }
@@ -33,6 +34,13 @@ const MIN_TRANSFER_BYTES = 32;
 const MAGIC = [0x4c, 0x4c, 0x4d, 0x31];
 const LOOKUP = /^[0-9a-f]{64}$/;
 const MAX_JSON_BODY = 256;
+/**
+ * A ceiling on what waits on the server at once, across everyone. Uploads need no account, so this
+ * is what stops one caller from filling storage: past it, new uploads get "busy" until old ones
+ * are taken or expire (ten minutes at most).
+ */
+export const MAX_LIVE_TRANSFERS = 40;
+export const MAX_LIVE_BYTES = 256 * 1024 * 1024;
 
 const limiter = new RateLimiter(components.rateLimiter, {
   // Deployment-wide: there is no account or device id to key on, and both would be free to forge.
@@ -51,13 +59,22 @@ async function deleteFile(ctx: MutationCtx, storageId: Id<'_storage'>): Promise<
   if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
 }
 
-/** Before storing an upload: a rate-limit token and an unused id. Returns a status, never throws, so the token is kept. */
+/**
+ * Before storing an upload: a rate-limit token, room under the storage ceiling and an unused id.
+ * Returns a status, never throws, so the token is kept.
+ */
 export const reserve = internalMutation({
-  args: { lookup: lookupArg },
-  handler: async (ctx, { lookup }): Promise<'ok' | 'rate_limited' | 'taken'> => {
+  args: { lookup: lookupArg, size: v.number() },
+  handler: async (ctx, { lookup, size }): Promise<'ok' | 'rate_limited' | 'taken'> => {
     assertLookup(lookup);
     const status = await limiter.limit(ctx, 'transferSend', { key: EVERYONE });
     if (!status.ok) return 'rate_limited';
+    const live = await ctx.db
+      .query('transfers')
+      .withIndex('by_expires', (q) => q.gt('expiresAtMs', Date.now()))
+      .take(MAX_LIVE_TRANSFERS);
+    const liveBytes = live.reduce((sum, row) => sum + row.size, 0);
+    if (live.length >= MAX_LIVE_TRANSFERS || liveBytes + size > MAX_LIVE_BYTES) return 'rate_limited';
     const existing = await ctx.db.query('transfers').withIndex('by_lookup', (q) => q.eq('lookup', lookup)).first();
     return existing ? 'taken' : 'ok';
   }
@@ -183,12 +200,19 @@ export const sendTransfer = httpAction(async (ctx, request) => {
   if (bytes.byteLength > MAX_TRANSFER_BYTES) return json(413, { error: 'too_large' });
   if (bytes.byteLength < MIN_TRANSFER_BYTES || MAGIC.some((b, i) => bytes[i] !== b)) return json(400, { error: 'bad_request' });
 
-  const reserved = await ctx.runMutation(internal.transfers.reserve, { lookup });
+  const reserved = await ctx.runMutation(internal.transfers.reserve, { lookup, size: bytes.byteLength });
   if (reserved === 'rate_limited') return json(429, { error: 'rate_limited' });
   if (reserved === 'taken') return json(409, { error: 'taken' });
 
   const storageId = await ctx.storage.store(new Blob([bytes], { type: 'application/octet-stream' }));
-  const recorded = await ctx.runMutation(internal.transfers.record, { lookup, storageId, size: bytes.byteLength });
+  let recorded: { status: 'ok'; expiresAtMs: number } | { status: 'taken' };
+  try {
+    recorded = await ctx.runMutation(internal.transfers.record, { lookup, storageId, size: bytes.byteLength });
+  } catch (error) {
+    // Without its row nothing would ever delete this file.
+    await ctx.runMutation(internal.transfers.dropFile, { storageId }).catch(() => undefined);
+    throw error;
+  }
   if (recorded.status !== 'ok') return json(409, { error: 'taken' });
   return json(200, { expiresAtMs: recorded.expiresAtMs });
 });

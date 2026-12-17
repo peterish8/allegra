@@ -8,9 +8,12 @@
  * than failing the whole backup, and only `file:`, `content:` and `https:` addresses survive. The
  * result is plain data for the parameterised writes in database/backupQueries.ts.
  *
- * Version 1 (`"version": "1.0"`) held songs only; version 2 adds playlists and online likes.
+ * Version 1 (`"version": "1.0"`) held songs only; version 2 adds playlists and online likes and is
+ * marked `"app": "luvlyrics"`. A list longer than its limit is refused, never quietly cut short.
  * Pure: no React Native imports, so it is unit-tested directly.
  */
+import { parseSongRef } from '@shared/songRef';
+
 import type { LyricLine, LyricWord, Song } from '../types/song';
 
 export const BACKUP_FORMAT = 2;
@@ -140,8 +143,11 @@ export const cleanUri = (value: unknown, schemes: readonly ('https:' | 'file:' |
   return text;
 };
 
-const list = (value: unknown, max: number): unknown[] | undefined =>
-  Array.isArray(value) ? value.slice(0, max) : undefined;
+/** The array, or undefined when it is not one. `'over'` when it is longer than `max`, so nothing is cut off without a sign. */
+const list = (value: unknown, max: number): unknown[] | 'over' | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  return value.length > max ? 'over' : value;
+};
 
 // ── Items ───────────────────────────────────────────────────────────────────
 
@@ -167,7 +173,7 @@ const parseLine = (value: unknown, index: number): LyricLine | undefined => {
   const align = oneOf(value.align, ['left', 'center', 'right'] as const);
   if (align) line.align = align;
   const rawWords = list(value.words, BACKUP_LIMITS.wordsPerLine);
-  if (rawWords) {
+  if (Array.isArray(rawWords)) {
     const words = rawWords.map(parseWord);
     // All or nothing: a line whose word timings are partly broken is shown without them.
     if (words.length > 0 && words.every((w): w is LyricWord => w !== undefined)) line.words = words;
@@ -175,16 +181,21 @@ const parseLine = (value: unknown, index: number): LyricLine | undefined => {
   return line;
 };
 
-const parseLines = (value: unknown): LyricLine[] =>
-  (list(value, BACKUP_LIMITS.linesPerSong) ?? [])
+/** Undefined when there are more lines than one song may have. */
+const parseLines = (value: unknown): LyricLine[] | undefined => {
+  const raw = list(value, BACKUP_LIMITS.linesPerSong);
+  if (raw === 'over') return undefined;
+  return (raw ?? [])
     .map((line, i) => parseLine(line, i))
     .filter((line): line is LyricLine => line !== undefined);
+};
 
 export const parseSong = (value: unknown, now: string): Song | undefined => {
   if (!isObj(value)) return undefined;
   const id = cleanId(value.id);
   const title = cleanText(value.title, 500);
-  if (!id || !title) return undefined;
+  const lyrics = parseLines(value.lyrics);
+  if (!id || !title || !lyrics) return undefined;
   const song: { -readonly [K in keyof Song]: Song[K] } = {
     id,
     title,
@@ -193,7 +204,7 @@ export const parseSong = (value: unknown, now: string): Song | undefined => {
     dateCreated: cleanDate(value.dateCreated, now),
     dateModified: cleanDate(value.dateModified, now),
     playCount: cleanInt(value.playCount, 0, 10_000_000) ?? 0,
-    lyrics: parseLines(value.lyrics),
+    lyrics,
   };
   const artist = cleanText(value.artist, 500);
   if (artist) song.artist = artist;
@@ -219,7 +230,6 @@ export const parseSong = (value: unknown, now: string): Song | undefined => {
   if (isHidden !== undefined) song.isHidden = isHidden;
   const playlistOnly = cleanBool(value.playlistOnly);
   if (playlistOnly !== undefined) song.playlistOnly = playlistOnly;
-  if (Array.isArray(value.transliteratedLyrics)) song.transliteratedLyrics = parseLines(value.transliteratedLyrics);
   if (typeof value.youtubeVideoId === 'string' && /^[\w-]{11}$/.test(value.youtubeVideoId)) song.youtubeVideoId = value.youtubeVideoId;
   const originId = cleanId(value.originId);
   if (originId) song.originId = originId;
@@ -232,7 +242,8 @@ export const parseOnlineSong = (value: unknown, nowMs: number): BackupOnlineSong
   if (!isObj(value)) return undefined;
   const ref = cleanId(value.ref);
   const title = cleanText(value.title, 500);
-  if (!ref || !title) return undefined;
+  // Only refs this app can play (saavn:<id>, gaana:<id>); anything else would sit in the list doing nothing.
+  if (!ref || !title || !parseSongRef(ref)) return undefined;
   const artist = cleanText(value.artist, 500);
   const album = cleanText(value.album, 500);
   const artwork = cleanUri(value.artwork, ['https:']);
@@ -247,9 +258,11 @@ export const parseOnlineSong = (value: unknown, nowMs: number): BackupOnlineSong
   };
 };
 
-const ids = (value: unknown, max: number): string[] => {
+const ids = (value: unknown, max: number): string[] | undefined => {
+  const raw = list(value, max);
+  if (raw === 'over') return undefined;
   const seen = new Set<string>();
-  for (const item of list(value, max) ?? []) {
+  for (const item of raw ?? []) {
     const id = cleanId(item);
     if (id) seen.add(id);
   }
@@ -262,7 +275,11 @@ const parsePlaylist = (value: unknown, now: string, nowMs: number): BackupPlayli
   const name = cleanText(value.name, 200);
   if (!id || !name) return undefined;
   const description = cleanText(value.description, 1_000);
-  const onlineSongs = (list(value.onlineSongs, BACKUP_LIMITS.itemsPerPlaylist) ?? [])
+  const rawOnline = list(value.onlineSongs, BACKUP_LIMITS.itemsPerPlaylist);
+  const songIds = ids(value.songIds, BACKUP_LIMITS.itemsPerPlaylist);
+  const itemOrder = ids(value.itemOrder, BACKUP_LIMITS.itemsPerPlaylist * 2);
+  if (rawOnline === 'over' || !songIds || !itemOrder) return undefined;
+  const onlineSongs = (rawOnline ?? [])
     .map(row => parseOnlineSong(row, nowMs))
     .filter((row): row is BackupOnlineSong => row !== undefined);
   return {
@@ -272,9 +289,9 @@ const parsePlaylist = (value: unknown, now: string, nowMs: number): BackupPlayli
     isDefault: value.isDefault === true,
     dateCreated: cleanDate(value.dateCreated, now),
     dateModified: cleanDate(value.dateModified, now),
-    songIds: ids(value.songIds, BACKUP_LIMITS.itemsPerPlaylist),
+    songIds,
     onlineSongs,
-    itemOrder: ids(value.itemOrder, BACKUP_LIMITS.itemsPerPlaylist * 2),
+    itemOrder,
   };
 };
 
@@ -298,8 +315,13 @@ export const parseBackup = (raw: unknown, now: Date = new Date()): ParsedBackup 
   // Version 1 wrote the string "1.0"; version 2 and later write a number.
   const version = raw.version === '1.0' ? 1 : typeof raw.version === 'number' && Number.isInteger(raw.version) ? raw.version : undefined;
   if (version === undefined || version < 1) return { ok: false, problem: 'not-backup' };
+  // Version 1 files carried no app name; from version 2 on, another app's JSON is not ours.
+  if (version >= 2 && raw.app !== BACKUP_APP) return { ok: false, problem: 'not-backup' };
   if (version > BACKUP_FORMAT) return { ok: false, problem: 'newer-version' };
   if (raw.songs.length > BACKUP_LIMITS.songs) return { ok: false, problem: 'too-large' };
+  const rawPlaylists = version >= 2 ? list(raw.playlists, BACKUP_LIMITS.playlists) ?? [] : [];
+  const rawLikes = version >= 2 ? list(raw.likedOnline, BACKUP_LIMITS.onlineLikes) ?? [] : [];
+  if (rawPlaylists === 'over' || rawLikes === 'over') return { ok: false, problem: 'too-large' };
 
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
@@ -316,7 +338,6 @@ export const parseBackup = (raw: unknown, now: Date = new Date()): ParsedBackup 
 
   const playlists: BackupPlaylist[] = [];
   const playlistIds = new Set<string>();
-  const rawPlaylists = version >= 2 ? list(raw.playlists, BACKUP_LIMITS.playlists) ?? [] : [];
   for (const item of rawPlaylists) {
     const playlist = parsePlaylist(item, nowIso, nowMs);
     if (!playlist || playlistIds.has(playlist.id)) { skipped++; continue; }
@@ -326,7 +347,6 @@ export const parseBackup = (raw: unknown, now: Date = new Date()): ParsedBackup 
 
   const likedOnline: BackupOnlineSong[] = [];
   const likedRefs = new Set<string>();
-  const rawLikes = version >= 2 ? list(raw.likedOnline, BACKUP_LIMITS.onlineLikes) ?? [] : [];
   for (const item of rawLikes) {
     const row = parseOnlineSong(item, nowMs);
     if (!row || likedRefs.has(row.ref)) { skipped++; continue; }
@@ -370,5 +390,6 @@ export const importSummaryCopy = (s: ImportSummary): string => {
     ? 'Nothing new to add'
     : `Added ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`}`;
   const kept = s.alreadyHere > 0 ? `. ${count(s.alreadyHere, 'song was', 'songs were')} already here` : '';
-  return `${added}${kept}.`;
+  const unread = s.skipped > 0 ? `. ${count(s.skipped, 'item', 'items')} in the backup could not be read` : '';
+  return `${added}${kept}${unread}.`;
 };
