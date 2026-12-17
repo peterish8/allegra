@@ -18,6 +18,7 @@ import { detectVersion, rankCandidates, SONG_VERSIONS } from './match.js';
 import { summarizeListening } from './stats.js';
 import { NotFoundError } from '../lib/errors.js';
 import { ToolThrottle } from './throttle.js';
+import { cupCatalogId } from '../shared/worldCup.js';
 import { WorldCupError, worldCupSummary, worldCupView } from '../services/worldCup.js';
 
 const SONG_ID = z.string().min(1).max(200);
@@ -64,6 +65,7 @@ function fail(message: string): CallToolResult {
 function leanSong(song: UnifiedSong) {
   return {
     id: song.id,
+    ...(song.source === 'Gaana' ? { cupSongId: cupCatalogId(song) } : {}),
     title: song.title,
     artist: song.artist,
     ...(song.album ? { album: song.album } : {}),
@@ -194,7 +196,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
     bound<A>((args, caller) => caller.user.isGuest ? Promise.resolve(fail('Sign in to use Music World Cup.')) : handler(args, caller));
 
   server.registerTool('create_world_cup', {
-    description: 'Create a private, ready-to-play Music World Cup for the listener. The same Cup appears on Allegra web and Android. Use 8, 16, 32 or 64 unique catalog song IDs.',
+    description: 'Create a private, ready-to-play Music World Cup for the listener. The same Cup appears on Allegra web and Android. Use 8, 16, 32 or 64 unique catalog song IDs. Use cupSongId for a search result when it has one.',
     inputSchema: { name: z.string().trim().min(1).max(100), description: z.string().trim().max(500).default(''),
       songIds: z.array(SONG_ID).min(8).max(64), matchupMode: z.enum(['random', 'ordered']), seed: z.string().max(120).optional(),
       roundNames: z.array(z.string().trim().min(1).max(60)).min(3).max(6).optional() },

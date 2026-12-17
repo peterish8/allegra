@@ -67,7 +67,7 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
     <Animated.View style={[styles.card, { bottom, maxHeight }, card]} onLayout={event => { cardHeight.value = event.nativeEvent.layout.height; }} accessibilityViewIsModal={open} accessibilityLabel="Create">
       <ScrollView bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
         {CREATE_ITEMS.map(item => (
-          <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={2} icon={item.icon}
+          <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={3} icon={item.icon}
             onPress={() => onPick(item.id)} style={styles.action}
             {...(open && promote && item.id === 'world-cup' ? {
               titleOverlay: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"

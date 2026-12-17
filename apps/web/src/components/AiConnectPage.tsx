@@ -167,17 +167,17 @@ const tools = [
   ],
   [
     "play_album",
-    "albumId or artist, optional fromSongId, shuffle",
+    "albumId, fromSongId?, shuffle?",
     "Plays album tracks or artist top tracks."
   ],
   [
     "play_artist",
-    "albumId or artist, optional fromSongId, shuffle",
+    "artist, fromSongId?, shuffle?",
     "Plays album tracks or artist top tracks."
   ],
   [
     "play_liked_songs",
-    "playlistId for a playlist, optional fromSongId, shuffle",
+    "fromSongId?, shuffle?",
     "Plays your selection using library order by default."
   ],
   [
@@ -257,12 +257,12 @@ const tools = [
   ],
   [
     "set_repeat",
-    "enabled (boolean), mode (off / all / one) respectively",
+    "mode (off, all, or one)",
     "Confirmed command ID and current playback state."
   ],
   [
     "set_shuffle",
-    "enabled (boolean), mode (off / all / one) respectively",
+    "enabled (boolean)",
     "Confirmed command ID and current playback state."
   ],
   [
@@ -297,7 +297,8 @@ const tools = [
   ]
 ] as const;
 
-export function AiConnectPage() {
+export function AiConnectPage({ accountKey }: { accountKey: string }) {
+  const setupKey = 'allegra.mcp-setup-completed:' + accountKey;
   const [client, setClient] = useState<keyof typeof clients>('ChatGPT');
   const [server, setServer] = useState('');
   const [copied, setCopied] = useState('');
@@ -308,8 +309,8 @@ export function AiConnectPage() {
   useEffect(() => {
     const origin = (process.env.NEXT_PUBLIC_API_BASE_URL || window.location.origin).replace(/\/+$/, '');
     setServer(`${origin}/api/mcp`);
-    try { setConnected(localStorage.getItem('allegra.mcp-setup-completed') === '1'); } catch { /* Storage is optional. */ }
-  }, []);
+    try { setConnected(localStorage.getItem(setupKey) === '1'); } catch { /* Storage is optional. */ }
+  }, [setupKey]);
 
   async function copy(value: string, label: string) {
     try {
@@ -360,7 +361,7 @@ export function AiConnectPage() {
       <Link href={paths.worldCup}>Open Music World Cup <ArrowUpRight size={15} /></Link>
     </section> : <button className="cup-secondary ai-connect-done" type="button" onClick={() => {
       setConnected(true);
-      try { localStorage.setItem('allegra.mcp-setup-completed', '1'); } catch { /* Storage is optional. */ }
+      try { localStorage.setItem(setupKey, '1'); } catch { /* Storage is optional. */ }
     }}>I’ve connected · Show me what to try</button>}
     <details className="ai-connect-tools">
       <summary><Braces size={19} /> Developer reference <ChevronDown size={16} /></summary>

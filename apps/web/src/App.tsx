@@ -1,5 +1,6 @@
 'use client';
 
+import { cupCatalogId } from '@shared/worldCup';
 import { Plug, Trophy, ArrowLeft, ArrowUpToLine, ChevronRight, House, Heart as HeartIcon, Disc3, Pause, Play, SkipBack, SkipForward, Waves, Clock, Compass, Library as LibraryIcon, ListMusic, PanelLeftClose, PanelLeftOpen, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
@@ -2088,12 +2089,12 @@ export default function App() {
         ) : view === 'blends' ? (
           <BlendsPage key={knownAccount?.userId ?? 'guest'} accountKey={knownAccount?.userId ?? null} signedIn={knownAccount !== null} onSignIn={() => setAuthOpen(true)} />
         ) : view === 'aiConnect' ? (
-          <AiConnectPage />
+          <AiConnectPage key={knownAccount?.userId ?? 'guest'} accountKey={knownAccount?.userId ?? 'guest'} />
         ) : view === 'worldCup' ? (
           <WorldCupPage key={`${knownAccount?.userId ?? 'guest'}:${worldCupId ?? 'home'}`} id={worldCupId}
             signedIn={knownAccount !== null} playlists={playlists.playlists} onSignIn={() => setAuthOpen(true)}
-            playingId={playerIsPlaying ? playerSong?.id ?? null : null}
-            onPlay={song => { if (playerSong?.id === song.id) togglePlayer(); else void playSong(song, [song], false); }}
+            playingId={playerIsPlaying && playerSong ? cupCatalogId(playerSong) : null}
+            onPlay={song => { if (playerSong && cupCatalogId(playerSong) === cupCatalogId(song)) togglePlayer(); else void playSong(song, [song], false); }}
             onPlaylist={id => { void playlists.reload(); router.push(paths.playlist(id)); }} />
         ) : view === 'blend' && blendId ? (
           <BlendPage key={`${knownAccount?.userId ?? 'guest'}:${blendId}`} blendId={blendId} currentSongId={playerSong?.id ?? null} isPlaying={playerIsPlaying} likedIds={likedIds} onPlay={(song, queue) => void playSong(song, queue)} onLike={toggleLike} />

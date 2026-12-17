@@ -27,7 +27,7 @@ export const list = query({
       .withIndex('by_userId_and_cup_status_and_cup_updatedAt', q => q.eq('userId', args.userId).eq('cup.status', status)
         .lt('cup.updatedAt', before)).order('desc').take(25);
     const entries = args.archived ? await rows('complete') : (await Promise.all([rows('ready'), rows('playing')])).flat();
-    return entries.map(({ cup }) => cup).sort((a, b) => b.updatedAt - a.updatedAt);
+    return entries.map(({ cup }) => cup).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 25);
   }
 });
 

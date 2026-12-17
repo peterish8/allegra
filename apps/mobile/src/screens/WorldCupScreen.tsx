@@ -2,7 +2,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useRef, useState } from 'react';
 import { AppState, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { CUP_POOLS, WORLD_CUP_SIZES, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
+import { CUP_POOLS, WORLD_CUP_SIZES, cupCatalogId, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
 import type { UnifiedSong as CatalogSong } from '@shared/types';
 import { AppSafeArea } from '../components/AppScreen';
 import { PageBack } from '../components/nav/PageBack';
@@ -149,8 +149,8 @@ function CupScreen({ navigation, route, token, signIn }: Props & { token: string
                 <Button label="Search" disabled={busy || !query.trim()} onPress={() => void run(() => searchCupTracks(token, query.trim()), result => setMatches(result.results))} />
                 <Button label="Cancel" onPress={() => setReplacement(null)} />
               </View>
-              {matches.filter(song => !currentCup.songs.some(entry => entry.id === song.id)).slice(0, 8).map(song =>
-                <ListRow key={song.id} title={song.title} subtitle={song.artist} onPress={() => change({ action: 'replace', songId: replacement.id, replacementId: song.id })} />)}
+              {matches.filter(song => !currentCup.songs.some(entry => entry.id === cupCatalogId(song))).slice(0, 8).map(song =>
+                <ListRow key={song.id} title={song.title} subtitle={song.artist} onPress={() => change({ action: 'replace', songId: replacement.id, replacementId: cupCatalogId(song) })} />)}
             </View>}
             {currentCup.songs.map(song => <ListRow key={song.id} title={song.title} subtitle={song.artist}
               {...(currentCup.mode === 'quick' ? { onPress: () => { setReplacement(song); setMatches([]); setQuery(''); } } : {})} />)}

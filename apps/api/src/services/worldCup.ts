@@ -4,7 +4,7 @@ import type { ConvexGateway } from '../db/convexGateway.js';
 import { NotFoundError } from '../lib/errors.js';
 import { songIdentity } from '../lib/normalize.js';
 import { songRef } from '../shared/songRef.js';
-import { applyCupCommand, cupBracket, cupPreference, cupSongKey, shuffleCupSongs, WORLD_CUP_SIZES,
+import { applyCupCommand, cupBracket, cupPreference, cupCatalogId, shuffleCupSongs, WORLD_CUP_SIZES,
   type CupCommand, type CupSong, type CupTransition, type QuickCupInput, type WorldCup } from '../shared/worldCup.js';
 import type { UnifiedSong } from '../types.js';
 import type { LibraryStore } from '../user/library.js';
@@ -16,7 +16,7 @@ export class WorldCupError extends Error {
 }
 
 function snapshot(song: UnifiedSong): CupSong {
-  const id = song.source === 'Gaana' && !song.id.startsWith('gaana:') ? `gaana:${song.id}` : song.id;
+  const id = cupCatalogId(song);
   return { id, title: song.title.slice(0, 300), artist: song.artist.slice(0, 300), artwork: song.artwork.slice(0, 2048),
     duration: song.duration, source: song.source, ...(song.language ? { language: song.language.slice(0, 40) } : {}) };
 }
@@ -101,7 +101,7 @@ export class WorldCupService {
     if (queries.length && (artist || language)) queries = artist ? [artist] : [`${language} hits`];
     const ids = [...weights].sort((a, b) => (b[1] - a[1])).slice(0, 128).map(([id]) => id);
     const [saved, ...found] = await Promise.all([this.catalog.getSongs(ids),
-      ...queries.map(query => this.catalog.search(query, 30, 0).then(result => result.results).catch((): UnifiedSong[] => []))]);
+      ...queries.map(query => this.catalog.search(query, 30, 0, { enrich: false, ...(input.source ? { source: input.source } : {}) }).then(result => result.results).catch((): UnifiedSong[] => []))]);
     const candidates = [...saved, ...found.flat()].filter(song => (!input.source || song.source === input.source)
       && (!artist || song.artist.toLowerCase().includes(artist)) && (!language || song.language?.toLowerCase() === language));
     const ranked = candidates.map(song => {
@@ -111,15 +111,12 @@ export class WorldCupService {
     const songs: CupSong[] = [];
     const artists = new Map<string, number>();
     const seen = new Set<string>();
-    const labels = new Set<string>();
     const artistCap = artist || input.pool === 'playlist' ? input.size : Math.ceil(input.size / 3);
     for (const { item, key } of ranked) {
-      const titleKey = cupSongKey(item);
       const artistKey = item.artist.split(',')[0]?.trim().toLowerCase() ?? '';
-      if (seen.has(key) || labels.has(titleKey) || (artists.get(artistKey) ?? 0) >= artistCap) continue;
+      if (seen.has(key) || (artists.get(artistKey) ?? 0) >= artistCap) continue;
       songs.push(item);
       seen.add(key);
-      labels.add(titleKey);
       artists.set(artistKey, (artists.get(artistKey) ?? 0) + 1);
       if (songs.length === input.size) break;
     }
@@ -175,7 +172,7 @@ export class WorldCupService {
     const losers = battles.slice().reverse().flatMap(battle => battle.songs.filter(song => song.id !== battle.winnerId));
     const ranked = [...new Map([...podium, ...losers].map(song => [song.id, song])).values()];
     const songs = size === 'all' ? ranked : ranked.slice(0, size);
-    const playlistId = createHash('sha256').update(`${id}:${size}`).digest('hex').slice(0, 32);
+    const playlistId = createHash('sha256').update(JSON.stringify([id, size, cup.votes.map(vote => vote.winnerId)])).digest('hex').slice(0, 32);
     const name = `${cup.name} · ${size === 'all' ? 'All songs' : `Top ${size}`}`.slice(0, 100);
     const at = Date.now();
     await this.library().apply(userId, [{ op: 'playlist_upsert', playlistId, name, isPublic: false, at },

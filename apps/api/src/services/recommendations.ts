@@ -146,10 +146,10 @@ export class RecommendationService {
     }
     const key = cacheKey(
       'recommend',
-      'catalog-v1',
+      'catalog-v2',
       String(limit),
       context.seeds.slice(0, MAX_SEEDS).map((song) => song.id).join('|'),
-      context.favoriteArtists.slice(0, MAX_ARTISTS).map((artist) => artist.name).join('|'),
+      JSON.stringify(context.favoriteArtists.slice(0, MAX_ARTISTS)),
       languagesKey(context.languages),
       languagesKey(context.favoriteLanguages.slice(0, 3))
     );

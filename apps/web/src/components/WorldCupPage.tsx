@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Archive, ArrowLeft, GitBranch, Play, Trophy, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CUP_POOLS, WORLD_CUP_SIZES, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
+import { CUP_POOLS, WORLD_CUP_SIZES, cupCatalogId, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
 import type { UnifiedSong } from '@shared/types';
 import { changeWorldCup, exportWorldCup, fetchWorldCupMix, getWorldCup, listWorldCups, makeQuickCup, searchSongs } from '../lib/api';
 import { paths } from '../lib/routes';
@@ -12,7 +12,7 @@ import '../styles/worldCup.css';
 
 const copy = (error: unknown) => error instanceof Error ? error.message : 'Try again in a moment.';
 const toSong = (song: CupSong): UnifiedSong => ({
-  ...song, streamUrl: `/api/stream/${encodeURIComponent(song.id)}`, playCount: 0, hasLyrics: false
+  ...song, id: song.source === 'Gaana' ? song.id.replace(/^gaana:/, '') : song.id, streamUrl: `/api/stream/${encodeURIComponent(cupCatalogId(song))}`, playCount: 0, hasLyrics: false
 });
 
 function Cover({ song }: { song: CupSong }) {
@@ -109,7 +109,7 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
   useEffect(() => {
     if (!archiveOpen || !signedIn) return;
     const controller = new AbortController();
-    void listWorldCups(true, undefined, controller.signal).then(setArchive).catch(reason => {
+    void listWorldCups(true, undefined, controller.signal).then(next => { if (!controller.signal.aborted) setArchive(next); }).catch(reason => {
       if (!controller.signal.aborted) setError(copy(reason));
     });
     return () => controller.abort();
@@ -173,14 +173,14 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
           {replacing && <div className="cup-replace">
             <form className="cup-toolbar" onSubmit={event => {
               event.preventDefault();
-              void run(async () => setMatches((await searchSongs(query)).results.filter(song => !cup.songs.some(item => item.id === song.id))));
+              void run(async () => setMatches((await searchSongs(query)).results.filter(song => !cup.songs.some(item => item.id === cupCatalogId(song)))));
             }}>
               <label>Replace {replacing.title}<input value={query} onChange={event => setQuery(event.target.value)} required /></label>
               <button className="cup-primary" disabled={busy}>Search</button>
               <button type="button" className="cup-secondary" onClick={() => setReplacing(null)}>Cancel</button>
             </form>
             {matches.slice(0, 8).map(song => <button key={song.id} className="cup-row" disabled={busy} onClick={() =>
-              move({ action: 'replace', songId: replacing.id, replacementId: song.id })}>{song.title} · {song.artist}</button>)}
+              move({ action: 'replace', songId: replacing.id, replacementId: cupCatalogId(song) })}>{song.title} · {song.artist}</button>)}
           </div>}
         </section>}
         {cup.status === 'playing' && battle && <section aria-label="Current battle">

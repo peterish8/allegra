@@ -37,6 +37,16 @@ test('every Cup size assigns a single winner, runner-up and third-place song', (
   }
 });
 
+test('replacing an entrant cannot introduce a second release of the same recording', () => {
+  const song = tracks[0]!;
+  const cup: WorldCup = { id: 'cup', name: 'Test Cup', description: '', mode: 'quick',
+    status: 'ready', songs: tracks.slice(0, 8), votes: [], revision: 0, updatedAt: 0 };
+  assert.deepEqual(applyCupCommand(cup, {
+    action: 'replace', revision: 0, songId: tracks[1]!.id,
+    song: { ...song, id: 'gaana:g1', source: 'Gaana', title: song.title + ' (From Film)' }
+  }, 1, Math.random), { error: 'That action is unavailable for this Cup.' });
+});
+
 test('private app routes resume on another device and accept one winner per current battle', async () => {
   const services = createServices({ jwtSecret: 'world-cup-test', accountVerifier: {
     verify: async token => token.startsWith('convex:') ? { userId: token.slice(7), source: 'convex' } : null

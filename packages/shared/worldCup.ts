@@ -1,3 +1,5 @@
+import { identityKey } from './identity';
+
 export const WORLD_CUP_SIZES = [8, 16, 32, 64] as const;
 export type WorldCupSize = (typeof WORLD_CUP_SIZES)[number];
 export type CupStatus = 'ready' | 'playing' | 'complete';
@@ -110,7 +112,12 @@ export function cupBracket(cup: WorldCup) {
 }
 
 export function cupSongKey(song: CupSong): string {
-  return JSON.stringify([song.title.trim().toLowerCase().normalize('NFKC'), song.artist.trim().toLowerCase().normalize('NFKC')]);
+  return identityKey(song.title, song.artist);
+}
+
+/** The catalog API routes only Gaana IDs with a provider prefix. */
+export function cupCatalogId(song: Pick<CupSong, 'id' | 'source'>): string {
+  return song.source === 'Gaana' && !song.id.startsWith('gaana:') ? 'gaana:' + song.id : song.id;
 }
 
 export function shuffleCupSongs(songs: CupSong[], random: () => number): CupSong[] {

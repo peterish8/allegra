@@ -1,4 +1,4 @@
-import type { CupAction, CupSong, CupSummary, CupView, QuickCupInput } from '@shared/worldCup';
+import { cupCatalogId, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
 import type { UnifiedSong as CatalogSong } from '@shared/types';
 import type { UnifiedSong } from '../types/song';
 import { ALLEGRA_API_URL } from './account/config';
@@ -19,7 +19,7 @@ export const searchCupTracks = (token: string, query: string) =>
   call<{ results: CatalogSong[] }>('GET', `/api/search?q=${encodeURIComponent(query)}`, token);
 
 export function cupTrack(song: CupSong): UnifiedSong {
-  const url = `${ALLEGRA_API_URL}/api/stream/${encodeURIComponent(song.id)}`;
-  return { id: song.id, artist: song.artist, title: song.title, highResArt: song.artwork, thumbnail: song.artwork,
+  const url = `${ALLEGRA_API_URL}/api/stream/${encodeURIComponent(cupCatalogId(song))}`;
+  return { id: song.source === 'Gaana' ? song.id.replace(/^gaana:/, '') : song.id, artist: song.artist, title: song.title, highResArt: song.artwork, thumbnail: song.artwork,
     downloadUrl: url, streamUrl: url, source: song.source, duration: song.duration, hasLyrics: false, language: song.language };
 }

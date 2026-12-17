@@ -266,6 +266,15 @@ function createRateLimiter(config: AppOptions['rateLimit']): (request: Request, 
       mcpPerIp(request, response, () => mcp(request, response, next));
       return;
     }
+    const normalizedPath = path.toLowerCase().replace(/\/+$/, '');
+    if (normalizedPath === '/api/world-cup/mix') {
+      discovery(request, response, next);
+      return;
+    }
+    if (request.method === 'POST' && normalizedPath.startsWith('/api/world-cup/')) {
+      writes(request, response, next);
+      return;
+    }
     if (path === '/api/search/suggest') {
       typeahead(request, response, next);
       return;
