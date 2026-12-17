@@ -85,6 +85,8 @@ export const Glass = {
   /** The player sheet's top sheen while it rises: three stops from the edge down, and its hairline rim. */
   sheen: ['rgba(255, 255, 255, 0.22)', 'rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0)'] as const,
   sheenRim: 'rgba(255, 255, 255, 0.38)',
+  /** The light that crosses a share code: clear, a faint white band, clear. */
+  codeSweep: ['rgba(255, 255, 255, 0)', 'rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0)'] as const,
 } as const;
 
 /** expo-blur intensities that approximate the web blur tokens (8/16/24/40px). */

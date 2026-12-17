@@ -11,7 +11,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useShare
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CODE_HEIGHT, CODE_WIDTH } from '@shared/luvCode';
-import { Motion } from '../../constants/allegraTheme';
+import { Glass, Motion } from '../../constants/allegraTheme';
 import { usePerformanceTier } from '../../utils/performanceTier';
 import { useBatterySaver } from '../../utils/batterySaver';
 
@@ -39,7 +39,8 @@ export const CodeGlow: React.FC<Props> = ({ width, color, children }) => {
   const breath = useSharedValue(0);
   const sweep = useSharedValue(0);
   useEffect(() => {
-    if (still) { breath.value = 0.5; sweep.value = 0; return; }
+    if (reduce) { breath.value = 0.5; sweep.value = 0; return undefined; }
+    if (saver) { breath.value = 0.5; sweep.value = 0; return undefined; }
     breath.value = withRepeat(withTiming(1, { duration: Motion.duration.codeBreath, easing: Motion.ease.standard }), -1, true);
     if (!low) {
       sweep.value = withRepeat(withSequence(
@@ -48,7 +49,7 @@ export const CodeGlow: React.FC<Props> = ({ width, color, children }) => {
       ), -1, false);
     }
     return () => { cancelAnimation(breath); cancelAnimation(sweep); };
-  }, [still, low, breath, sweep]);
+  }, [reduce, saver, low, breath, sweep]);
 
   const glow = useAnimatedStyle(() => ({
     opacity: 0.55 + 0.45 * breath.value,
@@ -78,7 +79,7 @@ export const CodeGlow: React.FC<Props> = ({ width, color, children }) => {
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
           <Animated.View style={[styles.band, { width: width * BAND }, band]}>
             <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill}
-              colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']} />
+              colors={Glass.codeSweep} />
           </Animated.View>
         </View>
       )}

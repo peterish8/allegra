@@ -91,15 +91,15 @@ export const ScanReveal: React.FC<Props> = ({ payload, frame, result, save, onSa
 
   // The code folds away as soon as it reads; the logo then beats until the lookup answers.
   useEffect(() => {
+    // Reduce Motion: the dark backdrop and the logo appear at once, with no fold and no beat.
+    if (reduce) { scrim.value = SCRIM; fold.value = 1; return undefined; }
     scrim.value = withTiming(SCRIM, { duration: Motion.duration.base, easing: Motion.ease.decelerate });
-    fold.value = withTiming(1, { duration: reduce ? Motion.duration.base : FOLD_MS, easing: Motion.ease.linear });
-    if (!reduce) {
-      beat.value = withDelay(FOLD_MS, withRepeat(withSequence(
-        withTiming(1, { duration: Motion.duration.luvsHeartIn * 2, easing: Motion.ease.decelerate }),
-        withTiming(0, { duration: Motion.duration.luvsHeartHold, easing: Motion.ease.standard }),
-        withTiming(0, { duration: Motion.duration.slow }),
-      ), -1, false));
-    }
+    fold.value = withTiming(1, { duration: FOLD_MS, easing: Motion.ease.linear });
+    beat.value = withDelay(FOLD_MS, withRepeat(withSequence(
+      withTiming(1, { duration: Motion.duration.luvsHeartIn * 2, easing: Motion.ease.decelerate }),
+      withTiming(0, { duration: Motion.duration.luvsHeartHold, easing: Motion.ease.standard }),
+      withTiming(0, { duration: Motion.duration.slow }),
+    ), -1, false));
     return () => { cancelAnimation(beat); };
   }, [reduce, scrim, fold, beat]);
 
@@ -107,11 +107,13 @@ export const ScanReveal: React.FC<Props> = ({ payload, frame, result, save, onSa
   useEffect(() => {
     if (!result) return;
     cancelAnimation(beat);
+    // Reduce Motion: the cover and the words are simply there.
+    if (reduce) { beat.value = 0; open.value = 1; words.value = 1; return; }
     beat.value = withTiming(0, { duration: Motion.duration.fast });
     // The cover opens as the last bars fold, never later: a slow lookup has already let the fold finish.
-    const wait = reduce ? 0 : Math.max(0, FOLD_MS - Motion.duration.base - (Date.now() - shown.current));
-    open.value = withDelay(wait, withTiming(1, { duration: reduce ? Motion.duration.base : Motion.duration.revealCover, easing: Motion.ease.morph }));
-    words.value = withDelay(wait + (reduce ? 0 : Motion.duration.revealCover * 0.6), withTiming(1, { duration: Motion.duration.revealWords, easing: Motion.ease.decelerate }));
+    const wait = Math.max(0, FOLD_MS - Motion.duration.base - (Date.now() - shown.current));
+    open.value = withDelay(wait, withTiming(1, { duration: Motion.duration.revealCover, easing: Motion.ease.morph }));
+    words.value = withDelay(wait + Motion.duration.revealCover * 0.6, withTiming(1, { duration: Motion.duration.revealWords, easing: Motion.ease.decelerate }));
   }, [result, reduce, beat, open, words]);
 
   const k = frame.width / CODE_WIDTH;
