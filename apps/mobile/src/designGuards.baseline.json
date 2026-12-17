@@ -52,7 +52,6 @@
     "components/NowPlayingControls.tsx": 10,
     "components/NowPlayingHeader.tsx": 4,
     "components/NowPlayingLyricsArea.tsx": 4,
-    "components/player/AmbientMode.tsx": 3,
     "components/player/AppleBackdrop.tsx": 4,
     "components/player/AppleSlider.tsx": 2,
     "components/player/GlowBackground.tsx": 3,
@@ -116,7 +115,6 @@
     "components/NowPlayingHeader.tsx": 1,
     "components/NowPlayingLyricsArea.tsx": 2,
     "components/PerformanceHUD.tsx": 2,
-    "components/player/AmbientMode.tsx": 2,
     "components/player/LyricsPicker.tsx": 7,
     "components/player/PlayerExtras.tsx": 6,
     "components/player/scrubberLayout.ts": 1,
@@ -136,7 +134,6 @@
   "motionLiteral": {
     "components/connect/ConnectRemotePlayer.tsx": 4,
     "components/NowPlayingControls.tsx": 7,
-    "components/player/AmbientMode.tsx": 2,
     "components/VoiceMicButton.tsx": 5,
     "navigation/TabNavigator.tsx": 4,
     "screens/NowPlayingScreen.tsx": 4

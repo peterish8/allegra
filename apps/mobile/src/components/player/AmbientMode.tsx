@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -34,6 +34,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Control, Glass, Motion, OnMedia, PlayerType, Signal, StatsTheme, Surface, TypeScale } from '../../constants/allegraTheme';
 import { useAppActive } from '../../hooks/useAppActive';
 import { durationSV, isSeeking, positionSV } from '../../playback/positionBus';
 import { usePlaybackModesStore } from '../../store/playbackModesStore';
@@ -63,19 +64,21 @@ interface AmbientModeProps {
 }
 
 /** One turn of the record. Slow on purpose: calm, not a DJ deck. */
-const TURN_MS = 9000;
+const TURN_MS = Motion.duration.drift;
 const DEG_PER_MS = 360 / TURN_MS;
 /** Spin-up and slow-down cover a few degrees and meet the turning speed, so there is no jolt. */
 const SPIN_UP_DEG = 30;
 const SPIN_UP_MS = (2 * SPIN_UP_DEG) / DEG_PER_MS; // an ease-in quad ends at 2·distance/time
 const SLOW_DEG = 24;
 const SLOW_MS = (3 * SLOW_DEG) / DEG_PER_MS; // an ease-out cubic starts at 3·distance/time
-const DRIFT_MS = 2400;
+const DRIFT_MS = Motion.duration.drift / 4;
 const TICK_MS = 20000;
 
-const INK = 'rgba(255,255,255,0.88)';
-const INK_SOFT = 'rgba(255,255,255,0.55)';
-const INK_FAINT = 'rgba(255,255,255,0.32)';
+const INK = OnMedia.secondary;
+const INK_SOFT = OnMedia.muted;
+const INK_FAINT = Signal.inkMuted;
+/** The record's fixed light: a soft glint top left, clear across the middle, a faint rim bottom right. */
+const SHEEN = [Glass.highlight, Glass.sheen[2], Glass.sheen[2], Glass.fillLight] as const;
 
 const usesTwelveHourClock = (): boolean => {
   try {
@@ -89,17 +92,17 @@ interface VinylProps {
   song: Song;
   size: number;
   spinning: boolean;
-  /** Reduce motion: the record stays still. */
-  still: boolean;
 }
 
 /** The record: a dark disc with faint grooves, the cover as its label, turning while the song plays. */
-const Vinyl: React.FC<VinylProps> = React.memo(({ song, size, spinning, still }) => {
+const Vinyl: React.FC<VinylProps> = React.memo(({ song, size, spinning }) => {
+  // Reduce motion: the record stays still.
+  const reduceMotion = useReducedMotion();
   const angle = useSharedValue(0);
   const wasSpinning = useRef(false);
 
   useEffect(() => {
-    if (still) {
+    if (reduceMotion) {
       cancelAnimation(angle);
       wasSpinning.current = false;
       return undefined;
@@ -118,7 +121,7 @@ const Vinyl: React.FC<VinylProps> = React.memo(({ song, size, spinning, still })
     }
     wasSpinning.current = spinning;
     return undefined;
-  }, [spinning, still, angle]);
+  }, [spinning, reduceMotion, angle]);
   useEffect(() => () => cancelAnimation(angle), [angle]);
 
   const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.value}deg` }] }));
@@ -150,7 +153,7 @@ const Vinyl: React.FC<VinylProps> = React.memo(({ song, size, spinning, still })
       {/* The light stays still while the record turns under it. */}
       <LinearGradient
         pointerEvents="none"
-        colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.05)']}
+        colors={SHEEN}
         locations={[0, 0.38, 0.62, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -204,8 +207,13 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
       const now = new Date();
       setClock(ambientClock(now, twelveHour));
       const { x, y } = ambientShift(now.getTime() / 60000);
-      driftX.value = reduceMotion ? x : withTiming(x, { duration: DRIFT_MS });
-      driftY.value = reduceMotion ? y : withTiming(y, { duration: DRIFT_MS });
+      if (reduceMotion) {
+        driftX.value = x;
+        driftY.value = y;
+        return;
+      }
+      driftX.value = withTiming(x, { duration: DRIFT_MS });
+      driftY.value = withTiming(y, { duration: DRIFT_MS });
     };
     tick();
     const id = setInterval(tick, TICK_MS);
@@ -247,13 +255,15 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
 
   return (
     <Animated.View
-      entering={FadeIn.duration(reduceMotion ? 200 : 520)}
-      exiting={FadeOut.duration(240)}
+      entering={reduceMotion ? undefined : FadeIn.duration(Motion.duration.morph)}
+      exiting={reduceMotion ? undefined : FadeOut.duration(Motion.duration.base)}
       style={[StyleSheet.absoluteFill, styles.room]}
     >
       <StatusBar hidden animated />
       {/* The black itself: a tap here asks whether to head back. */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={ask} accessibilityRole="button" accessibilityLabel="Ask to leave ambient mode" />
+      <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={ask} accessibilityRole="button" accessibilityLabel="Ask to leave ambient mode">
+        <View />
+      </Tactile>
 
       <Animated.View
         style={[styles.content, { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 22 }, driftStyle]}
@@ -262,7 +272,7 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
         <Text style={styles.clock}>{clock}</Text>
 
         <View style={styles.middle} pointerEvents="none">
-          <Vinyl song={song} size={disc} spinning={playing && appActive} still={reduceMotion} />
+          <Vinyl song={song} size={disc} spinning={playing && appActive} />
           <View style={styles.meta}>
             <View style={styles.stateRow}>
               <View style={[styles.stateDot, !playing && styles.stateDotPaused]} />
@@ -319,9 +329,15 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
       </Tactile>
 
       {asking ? (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} style={[StyleSheet.absoluteFill, styles.askShade]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={stay} accessibilityRole="button" accessibilityLabel="Stay in ambient mode" />
-          <Animated.View entering={reduceMotion ? FadeIn.duration(180) : FadeInDown.duration(260)} style={styles.askCard}>
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(Motion.duration.fast)}
+          exiting={reduceMotion ? undefined : FadeOut.duration(Motion.duration.fast)}
+          style={[StyleSheet.absoluteFill, styles.askShade]}
+        >
+          <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={stay} accessibilityRole="button" accessibilityLabel="Stay in ambient mode">
+            <View />
+          </Tactile>
+          <Animated.View entering={reduceMotion ? undefined : FadeInDown.duration(Motion.duration.base)} style={styles.askCard}>
             <Ionicons name="moon" size={26} color={INK} />
             <Text style={styles.askTitle}>Heading back?</Text>
             <Text style={styles.askBody}>The music keeps playing either way.</Text>
@@ -354,41 +370,41 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
 };
 
 const styles = StyleSheet.create({
-  room: { backgroundColor: '#000000', zIndex: 40 },
+  room: { backgroundColor: Surface.scrim, zIndex: 40 },
   back: { position: 'absolute', left: 14 },
-  backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)' },
+  backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: Surface.divider },
   content: { flex: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 28 },
-  clock: { color: INK_SOFT, fontSize: 15, fontWeight: '500', letterSpacing: 1, fontVariant: ['tabular-nums'] },
+  clock: { color: INK_SOFT, fontSize: TypeScale.body, fontWeight: '400', fontVariant: ['tabular-nums'] },
   middle: { alignItems: 'center' },
-  disc: { backgroundColor: '#0a0a0a', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  groove: { position: 'absolute', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.07)' },
+  disc: { backgroundColor: Surface.deep, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  groove: { position: 'absolute', borderWidth: StyleSheet.hairlineWidth, borderColor: Surface.divider },
   label: { overflow: 'hidden', opacity: 0.92 },
-  hole: { position: 'absolute', backgroundColor: '#000000', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  hole: { position: 'absolute', backgroundColor: Surface.scrim, borderWidth: 1, borderColor: Glass.hairlineStrong },
   meta: { marginTop: 26, alignItems: 'center', maxWidth: 320 },
   stateRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  stateDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(140,255,190,0.8)', marginRight: 7 },
+  stateDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: StatsTheme.up, marginRight: 7 },
   stateDotPaused: { backgroundColor: INK_FAINT },
-  state: { color: INK_FAINT, fontSize: 11, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase' },
-  title: { color: INK, fontSize: 19, fontWeight: '700', textAlign: 'center' },
-  artist: { color: INK_SOFT, fontSize: 14, marginTop: 4, textAlign: 'center' },
+  state: { ...PlayerType.meta, color: INK_FAINT, textTransform: 'uppercase' },
+  title: { color: INK, fontSize: TypeScale.lead, fontWeight: '700', textAlign: 'center' },
+  artist: { color: INK_SOFT, fontSize: TypeScale.secondary, marginTop: 4, textAlign: 'center' },
   controls: { alignSelf: 'stretch' },
   scrubber: { marginBottom: 10 },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sideBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sideBtn: { width: Control.button, height: Control.button, alignItems: 'center', justifyContent: 'center' },
   skipBtn: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
-  playBtn: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.3)' },
+  playBtn: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: Glass.selectedRim },
   playNudge: { marginLeft: 3 },
-  repeatOne: { position: 'absolute', top: 8, right: 6, color: INK, fontSize: 9, fontWeight: '800' },
+  repeatOne: { position: 'absolute', top: 6, right: 6, color: INK, fontSize: TypeScale.caption, fontWeight: '700' },
   repeatDot: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: INK },
-  askShade: { backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
-  askCard: { width: 272, borderRadius: 26, paddingVertical: 24, paddingHorizontal: 22, alignItems: 'center', backgroundColor: '#121212', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
-  askTitle: { color: INK, fontSize: 19, fontWeight: '700', marginTop: 10 },
-  askBody: { color: INK_SOFT, fontSize: 14, marginTop: 6, textAlign: 'center' },
+  askShade: { backgroundColor: Glass.scrimHeavy, alignItems: 'center', justifyContent: 'center' },
+  askCard: { width: 272, borderRadius: 26, paddingVertical: 24, paddingHorizontal: 22, alignItems: 'center', backgroundColor: Surface.raised, borderWidth: StyleSheet.hairlineWidth, borderColor: Glass.selected },
+  askTitle: { color: INK, fontSize: TypeScale.lead, fontWeight: '700', marginTop: 10 },
+  askBody: { color: INK_SOFT, fontSize: TypeScale.secondary, marginTop: 6, textAlign: 'center' },
   askBtnWrap: { alignSelf: 'stretch' },
-  askPrimary: { marginTop: 20, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
-  askPrimaryText: { color: '#000000', fontSize: 15, fontWeight: '700' },
-  askSecondary: { marginTop: 6, height: 40, alignItems: 'center', justifyContent: 'center' },
-  askSecondaryText: { color: INK_SOFT, fontSize: 14, fontWeight: '600' },
+  askPrimary: { marginTop: 20, height: Control.button, borderRadius: Control.button / 2, backgroundColor: OnMedia.primary, alignItems: 'center', justifyContent: 'center' },
+  askPrimaryText: { color: Signal.waveInk, fontSize: TypeScale.body, fontWeight: '700' },
+  askSecondary: { marginTop: 6, height: Control.button, alignItems: 'center', justifyContent: 'center' },
+  askSecondaryText: { color: INK_SOFT, fontSize: TypeScale.secondary, fontWeight: '600' },
 });
 
 export default React.memo(AmbientMode);
