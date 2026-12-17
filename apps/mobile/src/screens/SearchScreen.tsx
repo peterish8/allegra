@@ -1,26 +1,21 @@
 import { SearchCategories } from '../components/search/SearchCategories';
-import { SearchCategoryResults } from '../components/search/SearchCategoryResults';
-import { useSearchSessionStore } from '../store/searchSessionStore';
+import { LocalPlaylistRows, SearchCategoryResults, SearchLoading, openSearchItem, useMatchingPlaylists } from '../components/search/SearchCategoryResults';
+import { useSearchSessionStore, type SearchCategory } from '../store/searchSessionStore';
 import { AppScreen } from '../components/AppScreen';
 import { TypeScale } from '../constants/allegraTheme';
 /**
- * Search — one field for everything: what is on this phone (downloaded songs
- * and your playlists) and what is online (the streaming catalog).
+ * Search: one field for everything on this phone (downloaded songs and your playlists) and online.
  *
- *   All            best of both: phone matches first (they play instantly,
- *                  offline), then the catalog
- *   On this phone  every local song and playlist that matches
- *   Online         the catalog, streamable, with ↓ to save
+ * One row of chips picks what to show: All, Songs, Artists, Albums, Playlists, or only what is On this phone.
+ * All is a short overview: your downloaded matches, then online songs, artists, albums and your playlists, each
+ * with See all. Each recording shows once (searchResults.ts): YouTube Music's audio track and music video can match
+ * two catalog rows, and an online song that is already downloaded shows only under the phone.
  *
- * Phone results answer as you type (native index, ~120ms debounce). Online
- * results come from the hybrid search (services/search/hybrid): YouTube Music
- * first, JioSaavn if it is slow or down, after a pause in typing
- * (SEARCH_TIMINGS.fullDebounceMs). Songs paint as they are matched; a sequence
- * number drops any answer that arrives after a newer query. Empty field:
- * recent searches and moods.
- *
- * Same room as Stream: Allegra's live shader tinted by the playing cover, a
- * frosted field, sentence-case shelves, the shared SongRow.
+ * The results area has one state at a time (resultsState): one loading placeholder until something can show,
+ * then sections fill in, then one empty or error message if nothing matched. Phone results answer as you type
+ * (~120ms debounce). Online songs come from the hybrid search (services/search/hybrid): YouTube Music first,
+ * JioSaavn if it is slow or down, after a pause in typing (SEARCH_TIMINGS.fullDebounceMs); a sequence number drops
+ * any answer that arrives after a newer query. Empty field: recent searches and moods.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -29,7 +24,6 @@ import { PrefixCache } from '@shared/typeahead';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   Keyboard,
   ScrollView,
@@ -44,28 +38,26 @@ import { SectionHeading } from '../components/allegra/home';
 import { InfoTitleRow, InfoTour } from '../components/allegra/InfoTour';
 import { SEARCH_TOUR, searchScene } from '../components/allegra/infoTours';
 import { RiseIn, Tactile, TactileRow } from '../components/allegra/motion';
-import { GUTTER, MoodChips, SongRow, TrackItem } from '../components/stream/StreamHome';
+import { GUTTER, SongRow, TrackItem } from '../components/stream/StreamHome';
 import { useStreamSongActions } from '../components/stream/useStreamSongActions';
 import { Toast } from '../components/Toast';
 import { Glass, Radius, Signal, Space, Surface } from '../constants/allegraTheme';
 import { useVoiceField } from '../components/search/VoiceField';
 import { playVoicePick } from '../services/voicePlay';
 import { useVoiceSearchStore } from '../store/voiceSearchStore';
-import { Button, IconButton, Sheet, SheetOption, SongRow as SharedSongRow, TextButton } from '../ui';
+import { Button, CollectionCard, EmptyState, IconButton, ListRow, Sheet, SheetOption, SongRow as SharedSongRow, TextButton } from '../ui';
 import { navigationRef } from '../utils/navigationService';
 import { useBottomClearance } from '../hooks/useBottomClearance';
 import { openPlayerSheet } from '../navigation/playerSheet';
 import { androidPerformance } from '../services/performanceTrace';
 import { SEARCH_TIMINGS, searchDelayMs } from '../services/search/hybrid/config';
+import type { SearchSnapshot } from '../services/search/hybrid/engine';
 import { restoreRecentSearches, searchEngine, searchPrewarmer } from '../services/search/hybrid/searchService';
-import { letterCount } from '../hooks/useHybridSearch';
+import { letterCount, useHybridSearch } from '../hooks/useHybridSearch';
 import { StreamService } from '../services/stream/StreamService';
 import { streamIdFor } from '../services/stream/streamSong';
-import type { YTPageItem } from '../services/ytmusic/browse';
-import { YTMusicClient } from '../services/ytmusic/YTMusicClient';
 import { useDownloadQueueStore } from '../store/downloadQueueStore';
 import { usePlayerStore } from '../store/playerStore';
-import { usePlaylistStore } from '../store/playlistStore';
 import { useSearchHistoryStore } from '../store/searchHistoryStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useSongsStore } from '../store/songsStore';
@@ -73,20 +65,19 @@ import { TabScreenProps } from '../types/navigation';
 import { Song, UnifiedSong } from '../types/song';
 import * as Haptics from '../utils/haptics';
 import { ProfileButton } from '../components/nav/ProfileButton';
-import { onlineStatus } from './searchStatus';
-
-type YTArtistResult = YTPageItem<'artist'>;
+import { resultsState, uniqueBy, uniqueSongs } from './searchResults';
 
 type Props = TabScreenProps<'Search'>;
-type Scope = 'All' | 'On this phone' | 'Online';
-const SCOPES: Scope[] = ['All', 'On this phone', 'Online'];
 
 const LOCAL_DEBOUNCE_MS = 120;
 /** Catalog answers for the session, so typing on (or backspacing) shows something at once. */
 const onlineAnswers = new PrefixCache<UnifiedSong>();
 const songText = (song: UnifiedSong): string => `${song.title} ${song.artist}`;
-/** In "All", each side shows this many before "See all". */
-const PREVIEW = 4;
+/** How many of each kind the All overview shows before See all. */
+const PREVIEW = { phone: 3, songs: 5, shelf: 10, playlists: 3 } as const;
+
+/** Categories that list online songs, and so run the song search. */
+const listsSongs = (category: SearchCategory): boolean => category === 'All' || category === 'Songs';
 
 const MOODS = [
   { label: 'Chill', query: 'chill lofi', icon: 'cafe-outline' },
@@ -97,7 +88,9 @@ const MOODS = [
   { label: 'Heartbreak', query: 'sad songs', icon: 'rainy-outline' },
 ] as const;
 
-const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').trim();
+/** Still waiting with nothing to show: before the first answer, or while an empty kept answer is checked again. */
+const waitingFor = (snapshot: SearchSnapshot | null, active: boolean): boolean =>
+  active && (!snapshot || snapshot.status === 'loading' || (snapshot.status === 'partial' && snapshot.items.length === 0));
 
 const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
@@ -107,7 +100,6 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
 
   const searchSongs = useSongsStore(s => s.searchSongs);
   const librarySongs = useSongsStore(s => s.songs);
-  const playlists = usePlaylistStore(s => s.playlists);
   const currentSongId = usePlayerStore(s => s.currentSongId);
 
   const playInMiniPlayerOnly = useSettingsStore(s => s.playInMiniPlayerOnly);
@@ -118,11 +110,10 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const addToDownloads = useDownloadQueueStore(s => s.addToQueue);
 
   const query = useSearchSessionStore(s => s.sessions.search.query);
-  const scope = useSearchSessionStore(s => s.sessions.search.scope);
   const category = useSearchSessionStore(s => s.sessions.search.category);
   const patchSearch = useSearchSessionStore(s => s.patch);
   const setQuery = useCallback((text: string) => patchSearch('search', { query: text }), [patchSearch]);
-  const setScope = useCallback((nextScope: Scope) => patchSearch('search', { scope: nextScope }), [patchSearch]);
+  const setCategory = useCallback((next: SearchCategory) => patchSearch('search', { category: next }), [patchSearch]);
   const scrollRef = useRef<ScrollView>(null);
   const initialOffset = useRef(useSearchSessionStore.getState().sessions.search.offset);
   const restoredScroll = useRef(false);
@@ -137,7 +128,6 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   }, [leaveSearch]));
   const [local, setLocal] = useState<Song[]>([]);
   const [online, setOnline] = useState<UnifiedSong[] | null>(null);
-  const [artists, setArtists] = useState<YTArtistResult[]>([]);
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [onlineFailed, setOnlineFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -147,7 +137,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const localGeneration = useRef(0);
   const onlineGeneration = useRef(0);
   const measuredQuery = useRef('');
-  const measuredScope = useRef<Scope>('All');
+  const measuredCategory = useRef<SearchCategory>('All');
   const localAttempt = useRef<PerformanceAttempt | null>(null);
   const onlineAttempt = useRef<PerformanceAttempt | null>(null);
   const localResultsAttempt = useRef<PerformanceAttempt | null>(null);
@@ -156,20 +146,21 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const onlineCommittedAttempt = useRef<PerformanceAttempt | null>(null);
   const onlineSearchFailed = useRef(false);
 
-
   const q = query.trim();
+  const songsOnline = listsSongs(category);
+  const canSearchOnline = letterCount(q) >= SEARCH_TIMINGS.minChars;
 
-  const startSearch = useCallback((nextQuery: string, nextScope: Scope = scope) => {
+  const startSearch = useCallback((nextQuery: string, nextCategory: SearchCategory = category) => {
     setQuery(nextQuery);
-    setScope(nextScope);
+    setCategory(nextCategory);
     if (!androidPerformance.trace.enabled) return;
 
     const nextText = nextQuery.trim();
     const queryChanged = nextText !== measuredQuery.current;
-    const scopeChanged = nextScope !== measuredScope.current;
+    const songsChanged = listsSongs(nextCategory) !== listsSongs(measuredCategory.current);
     measuredQuery.current = nextText;
-    measuredScope.current = nextScope;
-    if (!queryChanged && !scopeChanged) return;
+    measuredCategory.current = nextCategory;
+    if (!queryChanged && !songsChanged) return;
 
     if (queryChanged) localResultsAttempt.current = null;
     onlineResultsAttempt.current = null;
@@ -182,7 +173,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       localAttempt.current = null;
     }
 
-    if (nextText && nextScope !== 'On this phone') {
+    if (nextText && listsSongs(nextCategory)) {
       const attempt = androidPerformance.beginSearchAttempt('online', ++onlineGeneration.current);
       onlineAttempt.current = attempt;
       onlineSearchFailed.current = false;
@@ -191,10 +182,12 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       androidPerformance.finish(onlineAttempt.current, 'aborted');
       onlineAttempt.current = null;
     }
-  }, [scope, setQuery, setScope]);
+  }, [category, setQuery, setCategory]);
 
-  const changeScope = useCallback((nextScope: Scope) => {
-    startSearch(query, nextScope);
+  const changeCategory = useCallback((next: SearchCategory) => {
+    Haptics.selectionAsync().catch(() => {});
+    startSearch(query, next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [query, startSearch]);
 
   // Opening Search from the ••• menu means "I want to type": focus the field.
@@ -250,18 +243,17 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   // Answers saved by the last launch, so a repeated search shows at once (each search also waits for this).
   useEffect(() => { restoreRecentSearches().catch(() => undefined); }, []);
 
-  // ── Online: the hybrid search, after a pause in typing ─────────────────
+  // ── Online songs: the hybrid search, after a pause in typing ───────────
   // The longest prefix already answered shows at once, narrowed; the live answer replaces it.
-  // Songs paint as they are matched; artists fill in on their own.
   useEffect(() => {
     const seq = ++onlineSeq.current;
     setOnlineBusy(false);
     setOnlineFailed(false);
     // The last query's songs are no longer what is shown, so nothing of theirs is prepared.
     searchPrewarmer.cancel();
-    if (!q) { setOnline(null); setArtists([]); return; }
-    // Scoped to the phone: keep the last catalog answer, don't fetch.
-    if (scope === 'On this phone') return;
+    if (!q) { setOnline(null); return; }
+    // Artists, albums, playlists and the phone don't list online songs: keep the last answer, don't fetch.
+    if (!songsOnline) return;
     const attempt = onlineAttempt.current;
     const known = onlineAnswers.instant(q, songText);
     if (known) setOnline([...known.items]);
@@ -274,7 +266,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     // One letter is too little to search online; the phone's answer and any narrowed prefix stay, and songs
     // from a longer query that this letter no longer narrows to are taken away.
     if (letterCount(q) < SEARCH_TIMINGS.minChars) {
-      if (!known) { setOnline(null); setArtists([]); }
+      if (!known) setOnline(null);
       return;
     }
     setOnlineBusy(true);
@@ -282,11 +274,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     let live = true;
     const delay = searchDelayMs(q, 'full', SEARCH_TIMINGS, searchEngine.cacheState(q, 'songs') === 'fresh') ?? SEARCH_TIMINGS.fullDebounceMs;
     const t = setTimeout(() => restoreRecentSearches().then(() => {
-      // Answers saved by the last launch are read first, so a repeated search can show at once.
       if (!live) return;
       androidPerformance.record(attempt, 'search.dispatched');
       const startedAt = androidPerformance.trace.enabled ? performance.now() : 0;
-      const elapsed = () => (androidPerformance.trace.enabled ? { durationMs: Math.max(0, performance.now() - startedAt) } : {});
       stop = searchEngine.search(q, 'songs', snapshot => {
         if (seq !== onlineSeq.current) return; // a newer query won
         const found = snapshot.items.flatMap(item => (item.song ? [item.song] : []));
@@ -297,7 +287,10 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           return;
         }
         const failed = snapshot.status === 'failed';
-        androidPerformance.record(attempt, 'catalog.completed', { resultCount: found.length, ...elapsed() });
+        androidPerformance.record(attempt, 'catalog.completed', {
+          resultCount: found.length,
+          ...(androidPerformance.trace.enabled ? { durationMs: Math.max(0, performance.now() - startedAt) } : {}),
+        });
         if (found.length > 0) onlineAnswers.set(q, found);
         onlineSearchFailed.current = failed;
         setOnlineFailed(failed);
@@ -306,44 +299,44 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         setOnlineBusy(false);
         searchPrewarmer.schedule(snapshot.items);
       }, 'search-screen');
-      YTMusicClient.searchArtists(q).catch(() => [] as YTArtistResult[]).then(people => {
-        androidPerformance.record(attempt, 'artists.completed', { resultCount: people.length, ...elapsed() });
-        if (seq === onlineSeq.current) setArtists(people.slice(0, 8));
-      });
     }), delay);
     return () => {
       live = false;
       clearTimeout(t);
       stop?.();
     };
-  }, [q, scope, retry]);
+  }, [q, songsOnline, retry]);
 
-  const matchingPlaylists = useMemo(() => {
-    if (!q) return [];
-    const needle = norm(q);
-    return playlists.filter(p => norm(p.name).includes(needle)).slice(0, 8);
-  }, [q, playlists]);
+  // ── All: artists and albums, shared with their own chips (one request per query, cached) ──
+  const overview = category === 'All';
+  const artistSearch = useHybridSearch(q, 'artists', overview, 'search-all-artists');
+  const albumSearch = useHybridSearch(q, 'albums', overview, 'search-all-albums');
+  const artists = useMemo(() => uniqueBy(artistSearch.snapshot?.items ?? [], a => a.browseId ?? a.key).slice(0, PREVIEW.shelf), [artistSearch.snapshot]);
+  const albums = useMemo(() => uniqueBy(albumSearch.snapshot?.items ?? [], a => a.browseId ?? a.key).slice(0, PREVIEW.shelf), [albumSearch.snapshot]);
+  useEffect(() => {
+    const status = artistSearch.snapshot?.status;
+    if (status === 'done' || status === 'failed') androidPerformance.record(onlineAttempt.current, 'artists.completed', { resultCount: artists.length });
+  }, [artistSearch.snapshot?.status, artists.length]);
 
-  // Online results that are already downloaded are shown once, under the phone.
-  const onlineFresh = useMemo(() => {
-    if (!online) return [];
-    const have = new Set(local.map(s => `${norm(s.title)}|${norm(s.artist ?? '')}`));
-    return online.filter(s => !have.has(`${norm(s.title)}|${norm(s.artist)}`));
-  }, [online, local]);
+  const playlistMatches = useMatchingPlaylists(q);
+
+  // Each recording once; an online song that is already downloaded shows only under the phone.
+  const phoneSongs = useMemo(() => uniqueBy(local, s => s.id), [local]);
+  const onlineSongs = useMemo(() => (online ? uniqueSongs(online, phoneSongs) : []), [online, phoneSongs]);
 
   useEffect(() => {
     const attempt = onlineResultsAttempt.current;
     if (!androidPerformance.trace.enabled || !q || !online || !attempt || onlineCommittedAttempt.current === attempt) return;
-    if (!androidPerformance.record(attempt, 'results.committed', { resultCount: onlineFresh.length })) return;
+    if (!androidPerformance.record(attempt, 'results.committed', { resultCount: onlineSongs.length })) return;
     onlineCommittedAttempt.current = attempt;
     const frame = requestAnimationFrame(() => {
-      if (!androidPerformance.record(attempt, 'results.presented', { resultCount: onlineFresh.length })) return;
-      if (onlineFresh.length === 0) {
+      if (!androidPerformance.record(attempt, 'results.presented', { resultCount: onlineSongs.length })) return;
+      if (onlineSongs.length === 0) {
         androidPerformance.finish(attempt, onlineSearchFailed.current ? 'search-failure' : 'empty', { resultCount: 0 });
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [online, onlineFresh, q]);
+  }, [online, onlineSongs, q]);
 
   // ── Actions ────────────────────────────────────────────────────────────
   const commit = useCallback(() => { if (q) remember(q); }, [q, remember]);
@@ -419,21 +412,27 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const songActions = useStreamSongActions({ onDone: setToast });
   const queueNext = songActions.open;
 
-  const searchFor = useCallback((text: string, nextScope: Scope = 'All') => {
+  const searchFor = useCallback((text: string, next: SearchCategory = 'All') => {
     Haptics.selectionAsync().catch(() => {});
-    startSearch(text, nextScope);
+    startSearch(text, next);
     remember(text);
     Keyboard.dismiss();
   }, [remember, startSearch]);
 
   const clearField = useCallback(() => {
-    startSearch('', scope);
+    startSearch('', category);
     inputRef.current?.focus();
-  }, [scope, startSearch]);
+  }, [category, startSearch]);
+
+  const retryOnline = useCallback(() => {
+    setRetry(n => n + 1);
+    artistSearch.retry();
+    albumSearch.retry();
+  }, [artistSearch, albumSearch]);
 
   // Round 7 item 6: voice search lives in the field. What was heard becomes the query (editable, remembered).
   const heard = useCallback((text: string) => { startSearch(text, 'All'); remember(text); Keyboard.dismiss(); }, [startSearch, remember]);
-  const typeInstead = useCallback((text: string) => { startSearch(text, scope); inputRef.current?.focus(); }, [scope, startSearch]);
+  const typeInstead = useCallback((text: string) => { startSearch(text, category); inputRef.current?.focus(); }, [category, startSearch]);
   const voice = useVoiceField({ onHeard: heard, onType: typeInstead });
   const voicePicks = useVoiceSearchStore(s => (s.origin === 'field' && s.phase === 'results' ? s.picks : null));
   const voiceSelected = useVoiceSearchStore(s => s.selected);
@@ -452,8 +451,35 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     key: streamIdFor(s), title: s.title, artist: s.artist, artwork: s.highResArt, isCurrent: currentSongId === streamIdFor(s), download: s,
   });
 
-  // ── Body ───────────────────────────────────────────────────────────────
-  let body: React.ReactNode;
+  const phoneRows = (list: Song[]) => (
+    <View style={styles.list}>
+      {list.map((s, i) => <SongRow key={s.id} item={localTrack(s)} onPress={() => playLocal(list, i)} />)}
+    </View>
+  );
+  const onlineRows = (list: UnifiedSong[]) => (
+    <View style={styles.list}>
+      {list.map((s, i) => (
+        <SongRow key={streamIdFor(s)} item={onlineTrack(s)} onPress={() => playOnline(list, i)} onLongPress={() => queueNext(s)} onSave={() => save(s)} />
+      ))}
+    </View>
+  );
+  // Online songs still loading or failed while something else already shows: said once, where the songs will be.
+  const onlineSongsPending = onlineBusy ? <SearchLoading rows={3} label="Loading songs" /> : onlineFailed ? (
+    <View style={styles.inlineError}>
+      <Text style={styles.note}>Could not reach the catalog.</Text>
+      <TextButton label="Try again" onPress={retryOnline} />
+    </View>
+  ) : null;
+
+  const openArtistNamed = useCallback((name: string) => {
+    commit();
+    Keyboard.dismiss();
+    navigation.navigate('Browse', { screen: 'Artist', params: { name } });
+  }, [commit, navigation]);
+  const localArtists = useMemo(() => uniqueBy(phoneSongs.flatMap(s => (s.artist ? [s.artist] : [])), name => name.toLowerCase()).slice(0, 6), [phoneSongs]);
+
+  // ── Body: one state for the whole results area ────────────────────────
+  let body: React.ReactNode = null;
   if (!q) {
     body = (
       <RiseIn>
@@ -473,7 +499,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
                     <Ionicons name="time-outline" size={18} color={Signal.inkMuted} />
                     <Text style={styles.recentText} numberOfLines={1}>{r}</Text>
                   </TactileRow>
-                  <Tactile onPress={() => forget(r)} hitSlop={10} pressScale={0.9} accessibilityRole="button" accessibilityLabel={`Remove ${r}`}>
+                  <Tactile onPress={() => forget(r)} pressScale={0.9} accessibilityRole="button" accessibilityLabel={`Remove ${r}`} style={styles.removeTarget}>
                     <Ionicons name="close" size={18} color={Signal.inkFaint} />
                   </Tactile>
                 </View>
@@ -487,7 +513,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           {MOODS.map((m, i) => (
             <Tactile
               key={m.label}
-              onPress={() => searchFor(m.query, 'Online')}
+              onPress={() => searchFor(m.query, 'Songs')}
               pressScale={0.96}
               accessibilityRole="button"
               accessibilityLabel={`${m.label} music`}
@@ -507,105 +533,121 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         </View>
       </RiseIn>
     );
-  } else {
-    const showPhone = scope !== 'Online';
-    const showOnline = scope !== 'On this phone';
-    const phoneSongs = scope === 'All' ? local.slice(0, PREVIEW) : local;
-    const onlineSongs = scope === 'All' ? onlineFresh.slice(0, PREVIEW * 2) : onlineFresh;
-    const nothingLocal = local.length === 0 && matchingPlaylists.length === 0;
+  } else if (category === 'All' || category === 'Songs' || category === 'On this phone') {
+    const phoneOnly = category === 'On this phone';
+    const shown = phoneOnly
+      ? phoneSongs.length + playlistMatches.count
+      : phoneSongs.length + onlineSongs.length + (overview ? artists.length + albums.length + playlistMatches.count : 0);
+    const pending = !phoneOnly && (onlineBusy || (overview && (waitingFor(artistSearch.snapshot, artistSearch.active) || waitingFor(albumSearch.snapshot, albumSearch.active))));
+    const state = resultsState({ shown, pending, failed: !phoneOnly && onlineFailed, online: phoneOnly || canSearchOnline, query: true });
 
-    body = (
-      <View>
-        {showPhone ? (
-          <>
-            <SectionHeading
-              title="On this phone"
-              subtitle={local.length ? `${local.length} ${local.length === 1 ? 'song' : 'songs'} · plays offline` : undefined}
-              action={scope === 'All' && local.length > PREVIEW ? 'See all' : undefined}
-              onAction={() => changeScope('On this phone')}
-            />
-            {local.length === 0 ? (
-              <Text style={styles.empty}>
-                {nothingLocal ? 'Nothing downloaded matches. Online results are below.' : 'No songs match, only playlists.'}
-              </Text>
-            ) : (
+    if (state === 'loading') body = <SearchLoading />;
+    else if (state === 'hint') body = <EmptyState icon="search" title="Keep typing" body="Type one more letter to search online." />;
+    else if (state === 'failed') body = <EmptyState icon="cloud-offline-outline" title="Could not reach the catalog" body="Check your connection and try again." action={{ label: 'Try again', onPress: retryOnline }} />;
+    else if (state === 'empty') {
+      body = phoneOnly
+        ? <EmptyState icon="phone-portrait-outline" title="Nothing on this phone matches" body="Songs you download show here and play offline." action={{ label: 'Search online', onPress: () => changeCategory('All') }} />
+        : <EmptyState icon="search" title={`No results for \u201c${q}\u201d`} body="Check the spelling or try the artist's name." />;
+    } else if (phoneOnly) {
+      // Headings only when there is more than one kind to tell apart.
+      const kinds = [phoneSongs.length, playlistMatches.count, localArtists.length].filter(n => n > 0).length;
+      body = (
+        <View>
+          {phoneSongs.length > 0 ? <>{kinds > 1 ? <SectionHeading title="Songs" subtitle="Plays offline" /> : null}{phoneRows(phoneSongs)}</> : null}
+          {localArtists.length > 0 && kinds > 1 ? (
+            <>
+              <SectionHeading title="Artists" />
               <View style={styles.list}>
-                {phoneSongs.map((s, i) => (
-                  <SongRow key={s.id} item={localTrack(s)} onPress={() => playLocal(phoneSongs, i)} />
-                ))}
+                {localArtists.map(name => <ListRow key={name} title={name} artwork={{ title: name, round: true }} chevron onPress={() => openArtistNamed(name)} />)}
               </View>
-            )}
-          </>
-        ) : null}
+            </>
+          ) : null}
+          {playlistMatches.count > 0 ? <>{kinds > 1 ? <SectionHeading title="Your playlists" /> : null}<LocalPlaylistRows query={q} /></> : null}
+        </View>
+      );
+    } else if (category === 'Songs') {
+      const both = phoneSongs.length > 0;
+      body = (
+        <View>
+          {both ? <><SectionHeading title="On this phone" subtitle="Plays offline" />{phoneRows(phoneSongs)}<SectionHeading title="Online" /></> : null}
+          {onlineSongs.length > 0 ? onlineRows(onlineSongs) : onlineSongsPending}
+        </View>
+      );
+    } else {
+      body = (
+        <View>
+          {phoneSongs.length > 0 ? (
+            <>
+              <SectionHeading
+                title="On this phone"
+                subtitle="Plays offline"
+                action={phoneSongs.length > PREVIEW.phone ? 'See all' : undefined}
+                onAction={() => changeCategory('On this phone')}
+              />
+              {phoneRows(phoneSongs.slice(0, PREVIEW.phone))}
+            </>
+          ) : null}
 
-        {showOnline && category === 'All' && artists.length > 0 ? (
-          <>
-            <SectionHeading title="Artists" />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} keyboardShouldPersistTaps="handled">
-              {artists.map(a => (
-                <Tactile
-                  key={a.browseId}
-                  onPress={() => { commit(); Keyboard.dismiss(); navigation.navigate('Browse', { screen: 'Artist', params: { name: a.title, browseId: a.browseId } }); }}
-                  pressScale={0.96}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Artist ${a.title}`}
-                  style={styles.personCard}
-                >
-                  <View style={styles.personArt}>
-                    <Artwork uri={a.thumbnail} title={a.title} size={96} style={StyleSheet.absoluteFill} />
-                  </View>
-                  <Text style={[styles.cardTitle, styles.center]} numberOfLines={1}>{a.title}</Text>
-                </Tactile>
-              ))}
-            </ScrollView>
-          </>
-        ) : null}
+          {onlineSongs.length > 0 || onlineSongsPending ? (
+            <>
+              <SectionHeading
+                title="Songs"
+                action={onlineSongs.length > PREVIEW.songs ? 'See all' : undefined}
+                onAction={() => changeCategory('Songs')}
+              />
+              {onlineSongs.length > 0 ? onlineRows(onlineSongs.slice(0, PREVIEW.songs)) : onlineSongsPending}
+            </>
+          ) : null}
 
-        {showOnline ? (
-          <>
-            <SectionHeading
-              title="Online"
-              subtitle={onlineBusy ? 'Finding official releases…' : online ? `${onlineFresh.length} to stream` : undefined}
-              action={scope === 'All' && onlineFresh.length > PREVIEW * 2 ? 'See all' : undefined}
-              onAction={() => changeScope('Online')}
-            />
-            {onlineBusy && onlineFresh.length === 0 ? (
-              <ActivityIndicator color={Signal.wave} style={styles.spinner} />
-            ) : null}
-            {(() => {
-              const status = onlineStatus({ busy: onlineBusy, online, fresh: onlineFresh.length, failed: onlineFailed });
-              if (status === 'failed') return (
-                <View style={styles.failed}>
-                  <Text style={styles.empty}>Could not reach the catalog. Check your connection and try again.</Text>
-                  <View style={styles.retry}>
-                    <TextButton label="Try again" onPress={() => setRetry(n => n + 1)} />
-                  </View>
-                </View>
-              );
-              if (status === 'empty') return <Text style={styles.empty}>Nothing streamable for that. Try the artist name or another spelling.</Text>;
-              return null;
-            })()}
-            <View style={styles.list}>
-              {onlineSongs.map((s, i) => (
-                <SongRow
-                  key={streamIdFor(s)}
-                  item={onlineTrack(s)}
-                  onPress={() => playOnline(onlineSongs, i)}
-                  onLongPress={() => queueNext(s)}
-                  onSave={() => save(s)}
-                />
-              ))}
-            </View>
-          </>
-        ) : null}
-      </View>
-    );
-  }
+          {artists.length > 0 ? (
+            <>
+              <SectionHeading title="Artists" action="See all" onAction={() => changeCategory('Artists')} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} keyboardShouldPersistTaps="handled">
+                {artists.map(a => (
+                  <Tactile
+                    key={a.key}
+                    onPress={() => { commit(); Keyboard.dismiss(); openSearchItem(a); }}
+                    pressScale={0.96}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Artist ${a.title}`}
+                    style={styles.personCard}
+                  >
+                    <View style={styles.personArt}>
+                      <Artwork uri={a.thumbnail} title={a.title} size={96} style={StyleSheet.absoluteFill} />
+                    </View>
+                    <Text style={[styles.cardTitle, styles.center]} numberOfLines={1}>{a.title}</Text>
+                  </Tactile>
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
 
-  if (q && category !== 'All' && category !== 'Songs') {
-    body = <SearchCategoryResults query={q} category={category} scope={scope} localSongs={local} />;
-  } else if (q && category === 'All') {
-    body = <>{body}<SearchCategoryResults query={q} category={category} scope={scope} localSongs={local} /></>;
+          {albums.length > 0 ? (
+            <>
+              <SectionHeading title="Albums" action="See all" onAction={() => changeCategory('Albums')} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} keyboardShouldPersistTaps="handled">
+                {albums.map(a => (
+                  <CollectionCard key={a.key} title={a.title} meta={a.subtitle} uri={a.thumbnail} size={ALBUM_CARD} onPress={() => { commit(); Keyboard.dismiss(); openSearchItem(a); }} />
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
+
+          {playlistMatches.count > 0 ? (
+            <>
+              <SectionHeading
+                title="Your playlists"
+                action={playlistMatches.count > PREVIEW.playlists ? 'See all' : undefined}
+                onAction={() => changeCategory('Playlists')}
+              />
+              <LocalPlaylistRows query={q} limit={PREVIEW.playlists} />
+            </>
+          ) : null}
+        </View>
+      );
+    }
+  } else {
+    body = <SearchCategoryResults query={q} category={category} />;
   }
 
   return (
@@ -671,12 +713,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : null}
 
-        {q ? <SearchCategories selected={category} onSelect={nextCategory => patchSearch('search', { category: nextCategory })} /> : null}
-        {q && category !== 'Playlists' ? (
-          <View style={styles.chips}>
-            <MoodChips moods={SCOPES} selected={scope} onSelect={s => changeScope((s as Scope | null) ?? 'All')} />
-          </View>
-        ) : null}
+        {q ? <View style={styles.chips}><SearchCategories selected={category} onSelect={changeCategory} /></View> : null}
 
         <View style={voice.busy ? styles.dim : undefined} pointerEvents={voice.busy ? 'none' : 'auto'}>{body}</View>
       </ScrollView>
@@ -694,6 +731,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     </AppScreen>
   );
 };
+
+/** Album covers on the All overview: a little smaller than a library card, so two and a bit fit on a phone. */
+const ALBUM_CARD = 132;
 
 /** Quiet duotones for the mood tiles — Allegra's warm/cool support colours. */
 const MOOD_TONES: readonly [string, string][] = [
@@ -735,13 +775,10 @@ const styles = StyleSheet.create({
   topMatch: { marginTop: Space.sm },
   dim: { opacity: 0.32 },
   searchInput: { flex: 1, color: Signal.ink, fontSize: TypeScale.body, paddingVertical: 0 },
-  chips: { marginTop: Space.sm },
+  chips: { marginTop: Space.xs },
   list: { paddingHorizontal: GUTTER },
-  spinner: { marginTop: Space.md },
-  empty: { color: Signal.inkMuted, fontSize: TypeScale.body, paddingHorizontal: GUTTER, marginBottom: Space.xs },
-  failed: { alignItems: 'flex-start' },
-  // TextButton has no side padding of its own; this lines it up with the copy's gutter.
-  retry: { paddingHorizontal: GUTTER },
+  note: { color: Signal.inkMuted, fontSize: TypeScale.body },
+  inlineError: { paddingHorizontal: GUTTER, alignItems: 'flex-start', gap: Space.xxs },
   recentRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -752,6 +789,7 @@ const styles = StyleSheet.create({
   recentMainCell: { flex: 1 },
   recentMain: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, paddingVertical: Space.sm },
   recentText: { flex: 1, color: Signal.ink, fontSize: TypeScale.body },
+  removeTarget: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   moodGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -771,13 +809,10 @@ const styles = StyleSheet.create({
   },
   moodLabel: { color: Signal.ink, fontSize: TypeScale.body, fontWeight: '700' },
   shelf: { paddingHorizontal: GUTTER, gap: Space.sm },
-  playlistCard: { width: 120 },
   personCard: { width: 96 },
   personArt: { width: 96, height: 96, borderRadius: 48, overflow: 'hidden', backgroundColor: Signal.bgSubtle },
   center: { textAlign: 'center' },
-  playlistArt: { width: 120, height: 120, borderRadius: Radius.art, overflow: 'hidden', backgroundColor: Signal.bgSubtle },
   cardTitle: { color: Signal.ink, fontSize: TypeScale.body, fontWeight: '600', marginTop: Space.xs },
-  cardSub: { color: Signal.inkMuted, fontSize: TypeScale.caption, marginTop: 1 },
   statusScrim: { position: 'absolute', top: 0, left: 0, right: 0 },
 });
 

@@ -35,6 +35,21 @@
       ]
     },
     {
+      "version": "1.79.1",
+      "description": "A cleaner Search page",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Search shows one row of choices: All, Songs, Artists, Albums, Playlists or On this phone.",
+            "Each song shows once, even when it was found twice online, and a song you have downloaded shows only under On this phone.",
+            "While results load you see one placeholder list instead of two spinning circles.",
+            "When nothing matches or the connection drops, one clear message says what to do next."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.79.0",
       "description": "A Spotify-style player",
       "changelog": [
