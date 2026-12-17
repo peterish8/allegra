@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "1.79.2",
+      "description": "One search inside playlists",
+      "changelog": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Playlists show one search bar, and the keyboard waits until you tap the search field."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.79.1",
       "description": "A cleaner Search page",
       "changelog": [
@@ -52,22 +64,6 @@
       ],
       "sourceCommit": "a47def7c14b84cdd6640bca6c8c91395407f707a",
       "rollbackAsset": "LuvLyrics-rollback-1.78.0.apk"
-    },
-    {
-      "version": "1.75.3",
-      "description": "A tidier Settings page",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "Settings no longer shows the YouTube video preview or the YouTube, Apple Music and Tidal key fields, which most people never used.",
-            "Moving canvas videos still come from Echo Canvas, Apple Music and artist videos, with nothing to set up.",
-            "The frame rate readout is still there: tap the version in Settings, About, seven times quickly."
-          ]
-        }
-      ],
-      "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
     }
   ]
 }
