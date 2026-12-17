@@ -63,7 +63,14 @@ describe('token contrast (WCAG 2.1 AA)', () => {
   });
 
   it('icon and state colours reach 3:1 on the page and on raised surfaces', () => {
-    check(['--icon-active', '--accent', '--accent-bright', '--wave'], 3);
+    check(['--icon-active', '--accent', '--accent-bright', '--wave', '--focus-ring'], 3);
+  });
+
+  it('keeps shared colour tokens neutral except for the logo', () => {
+    for (const name of ['--bg', '--ink', '--ink-soft', '--ink-muted', '--ink-faint', '--accent', '--accent-bright', '--accent-deep', '--wave', '--stage-blue', '--danger']) {
+      const [r, g, b] = toRgba('var(' + name + ')', tokens);
+      assert.ok(r === g && g === b, name + ' contains a non-neutral colour');
+    }
   });
 
   it('keeps the faint text step visibly weaker than the muted one', () => {

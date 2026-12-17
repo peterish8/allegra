@@ -37,9 +37,9 @@ use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 const TITLE: &str = "Allegra";
 const ALLEGRA_URL: &str = "https://allegravibe.vercel.app";
 /// Allegra's page background, 0xRRGGBB. The frame uses it so the bar melts into the page.
-const BG: u32 = 0x050506;
+const BG: u32 = 0x0b0b0b;
 /// The mini player's card colour (`mini.html` `.card`).
-const MINI_BG: u32 = 0x0b0b0d;
+const MINI_BG: u32 = 0x101010;
 const BRIDGE_JS: &str = include_str!("bridge.js");
 const MINI_HTML: &str = include_str!("mini.html");
 /// How many playlists the jump list remembers.

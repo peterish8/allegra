@@ -28,8 +28,8 @@ describe('the full player wash (YouTube Music recipe)', () => {
     assert.match(layers[3]!, new RegExp(`${WASH_BASE} 100%\\)$`));
   });
 
-  it('falls back to the default blue for a palette it cannot read, so the player is never bare', () => {
-    assert.match(playerWash({ primary: 'not-a-colour', secondary: 'nope' }), /rgba\(91, 157, 255, 0\.55\)/);
+  it('falls back to neutral gray when the palette cannot be read', () => {
+    assert.match(playerWash({ primary: 'not-a-colour', secondary: 'nope' }), /rgba\(119, 119, 119, 0\.55\)/);
   });
 
   describe('white text over a pale cover', () => {

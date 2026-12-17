@@ -222,12 +222,12 @@
   border-radius: 26px;
   background: linear-gradient(160deg, color-mix(in srgb, var(--white) 7%, transparent), color-mix(in srgb, var(--white) 2%, transparent) 60%);
   box-shadow: 0 40px 90px -52px color-mix(in srgb, var(--black) 85%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 16%, transparent);
-  -webkit-backdrop-filter: blur(26px) saturate(150%);
-  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
 }
 @media (hover: hover) { .blend-tile:hover { border-color: color-mix(in srgb, var(--white) 24%, transparent); } }
 /* A sheet floats over everything, so it keeps a solid veil: its text must stay readable. */
-.blend-sheet { border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 26px; background: linear-gradient(170deg, rgba(14, 15, 19, 0.9), rgba(9, 10, 13, 0.96)); -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%); }
+.blend-sheet { border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 26px; background: linear-gradient(170deg, rgba(15, 15, 15, 0.9), rgba(10, 10, 10, 0.96)); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
 
 /* Spotify panel: round icon buttons (label in aria-label and the hover title). */
 .spotify-icon-btn { display: inline-grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--white) 6%, transparent); color: var(--ink); cursor: pointer; transition: transform var(--d-fast) var(--ease-press), opacity var(--d-fast) var(--ease-standard); }
@@ -251,8 +251,8 @@
   border-radius: 30px;
   background: linear-gradient(160deg, color-mix(in srgb, var(--white) 7%, transparent), color-mix(in srgb, var(--white) 2%, transparent) 70%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 14%, transparent), 0 40px 90px -52px color-mix(in srgb, var(--black) 85%, transparent);
-  -webkit-backdrop-filter: blur(26px) saturate(150%);
-  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
 }
 .blend-stage { --orb: clamp(150px, 28vw, 260px); position: relative; display: grid; height: calc(var(--orb) * 1.3); place-items: center; }
 .blend-stage.is-group { --orb: clamp(130px, 22vw, 210px); height: calc(var(--orb) * 1.6); }
@@ -329,7 +329,7 @@
   padding: 4px 10px 4px 8px;
   border: 1px solid color-mix(in srgb, var(--white) 14%, transparent);
   border-radius: 999px;
-  background: rgba(9, 10, 13, 0.36);
+  background: rgba(10, 10, 10, 0.36);
   color: var(--white);
   font-size: 13px;
   font-weight: 600;
@@ -395,8 +395,8 @@
   border-radius: 24px;
   background: linear-gradient(160deg, color-mix(in srgb, var(--white) 7%, transparent), color-mix(in srgb, var(--white) 2%, transparent) 70%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 14%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
 }
 .story-card::before {
   position: absolute;
@@ -433,7 +433,7 @@
 .spotify-source:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) { .spotify-source:not(:disabled):hover { background: color-mix(in srgb, var(--white) 4%, transparent); } .spotify-source.is-on:not(:disabled):hover { background: color-mix(in srgb, var(--white) 8%, transparent); } }
 .spotify-source__cover { display: grid; flex: none; width: 52px; height: 52px; place-items: center; border-radius: 10px; object-fit: cover; box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--black) 90%, transparent); }
-.spotify-source__cover.is-liked { background: linear-gradient(135deg, var(--accent-deep), var(--accent) 50%, #7bafd4); color: var(--ink); }
+.spotify-source__cover.is-liked { background: linear-gradient(135deg, var(--accent-deep), var(--accent) 50%, #a7a7a7); color: var(--ink); }
 .spotify-source__cover.is-blank { background: linear-gradient(140deg, color-mix(in srgb, var(--white) 14%, transparent), color-mix(in srgb, var(--white) 4%, transparent)); color: var(--ink-soft); font-size: 20px; font-weight: 600; }
 .spotify-source__text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
 .spotify-source__name { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -491,7 +491,7 @@
 
 /* ---------- Joining from an invite link: a popup over the player and phone nav, under sign-in (120) ---------- */
 .blend-join-layer { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
-.blend-join__popup { position: relative; width: min(100%, 440px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 28px 22px; background: linear-gradient(170deg, rgba(14, 15, 19, 0.9), rgba(9, 10, 13, 0.96)); }
+.blend-join__popup { position: relative; width: min(100%, 440px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 28px 22px; background: linear-gradient(170deg, rgba(15, 15, 15, 0.9), rgba(10, 10, 10, 0.96)); }
 .blend-join__consent { font-size: 13px; line-height: 1.55; }
 .blend-join__consent a { color: var(--ink); }
 .blend-join__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
@@ -544,7 +544,7 @@
 /* Sleeves: a cover-shaped card with a faint record groove peeking from its edge. */
 .info-tour__sleeve { position: relative; display: block; width: 104px; height: 104px; border: 1px solid color-mix(in srgb, var(--white) 18%, transparent); border-radius: 14px; box-shadow: 0 24px 40px -22px color-mix(in srgb, var(--black) 90%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 22%, transparent); overflow: hidden; }
 .info-tour__groove { position: absolute; inset: 18%; border-radius: 50%; background: repeating-radial-gradient(circle, color-mix(in srgb, var(--white) 10%, transparent) 0 1px, transparent 1px 5px); opacity: 0.7; }
-.info-tour__badge { position: relative; z-index: 4; display: grid; width: 52px; height: 52px; place-items: center; border: 1px solid color-mix(in srgb, var(--white) 22%, transparent); border-radius: 50%; background: rgba(12, 13, 16, 0.72); color: var(--ink); box-shadow: 0 12px 30px -12px color-mix(in srgb, var(--black) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.info-tour__badge { position: relative; z-index: 4; display: grid; width: 52px; height: 52px; place-items: center; border: 1px solid color-mix(in srgb, var(--white) 22%, transparent); border-radius: 50%; background: rgba(13, 13, 13, 0.72); color: var(--ink); box-shadow: 0 12px 30px -12px color-mix(in srgb, var(--black) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .info-tour__badge-icon { display: grid; place-items: center; }
 .info-tour__words { position: relative; min-height: 118px; }
 .info-tour__step { display: flex; flex-direction: column; gap: 6px; }
@@ -580,7 +580,7 @@
 @keyframes blends-info-turn { to { transform: rotate(360deg); } }
 /* Step 4: a small playlist card, and its songs as glowing points streaming up into the light. */
 .blends-info__playlist { z-index: 2; display: flex; align-items: center; gap: 10px; width: 150px; padding: 8px 12px 8px 8px; border: 1px solid color-mix(in srgb, var(--white) 18%, transparent); border-radius: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--white) 12%, transparent), color-mix(in srgb, var(--white) 4%, transparent)); box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--black) 90%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 18%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.blends-info__playlist-art { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 8px; background: linear-gradient(135deg, var(--accent-deep), var(--accent) 50%, #7bafd4); color: var(--ink); }
+.blends-info__playlist-art { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 8px; background: linear-gradient(135deg, var(--accent-deep), var(--accent) 50%, #a7a7a7); color: var(--ink); }
 .blends-info__playlist-lines { display: flex; flex: 1; flex-direction: column; gap: 6px; }
 .blends-info__playlist-lines span { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--white) 45%, transparent); }
 .blends-info__playlist-lines span + span { width: 62%; background: color-mix(in srgb, var(--white) 22%, transparent); }
@@ -606,7 +606,7 @@
 .info-scene__cover--small { width: 42px; height: 42px; border-radius: 9px; }
 .info-scene__cover--drop { width: 52px; height: 52px; z-index: 3; }
 .info-scene__cover.is-now { outline: 2px solid var(--wave); outline-offset: 3px; }
-.info-scene__play { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: rgba(12, 13, 16, 0.6); color: var(--ink); }
+.info-scene__play { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: rgba(13, 13, 13, 0.6); color: var(--ink); }
 .info-scene__ripple { width: 100px; height: 100px; border: 2px solid var(--wave); border-radius: 18px; }
 .info-scene__ripple--wide { width: 70px; height: 70px; border-color: color-mix(in srgb, var(--white) 50%, transparent); border-radius: 50%; }
 .info-scene__disc { width: 34px; height: 34px; border: 1.5px solid color-mix(in srgb, var(--white) 30%, transparent); border-radius: 50%; }
@@ -630,7 +630,7 @@
 .info-scene__row-line { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--white) 32%, transparent); }
 .info-scene__row--check { width: 200px; height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--white) 5%, transparent); }
 .info-scene__tick { display: grid; flex: none; width: 18px; height: 18px; place-items: center; border-radius: 50%; background: var(--wave); color: var(--wave-ink); }
-.info-scene__badge { width: 56px; height: 56px; border: 1px solid color-mix(in srgb, var(--white) 22%, transparent); border-radius: 50%; background: rgba(12, 13, 16, 0.72); color: var(--ink); z-index: 2; }
+.info-scene__badge { width: 56px; height: 56px; border: 1px solid color-mix(in srgb, var(--white) 22%, transparent); border-radius: 50%; background: rgba(13, 13, 13, 0.72); color: var(--ink); z-index: 2; }
 .info-scene__badge--shield { color: var(--wave); }
 .info-scene__badge--small { width: 38px; height: 38px; }
 .info-scene__node { width: 52px; height: 52px; border: 1px solid color-mix(in srgb, var(--white) 20%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--white) 8%, transparent); color: var(--ink); font-weight: 600; z-index: 2; }
@@ -647,7 +647,7 @@
 .info-scene__part.info-scene__switch { display: flex; }
 .info-scene__switch { width: 46px; height: 26px; align-items: center; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--white) 18%, transparent); }
 .info-scene__switch-knob { width: 20px; height: 20px; border-radius: 50%; background: var(--wave); }
-.info-scene__bar { width: 12px; height: 70px; border-radius: 6px; background: linear-gradient(180deg, var(--wave), #7bafd4); transform-origin: 50% 100%; }
+.info-scene__bar { width: 12px; height: 70px; border-radius: 6px; background: linear-gradient(180deg, var(--wave), #a7a7a7); transform-origin: 50% 100%; }
 .info-scene__swatch { width: 44px; height: 44px; border-radius: 50%; }
 .info-scene__swatch-ring { width: 58px; height: 58px; border: 2px solid var(--ink); border-radius: 50%; }
 .info-scene__phone { width: 74px; height: 128px; align-items: end; padding: 8px; border: 2px solid color-mix(in srgb, var(--white) 35%, transparent); border-radius: 18px; background: linear-gradient(170deg, color-mix(in srgb, var(--white) 10%, transparent), color-mix(in srgb, var(--white) 2%, transparent)); }
@@ -659,7 +659,7 @@
 /* Settings → Browse: the Top 10 region picker, in the settings' glass. */
 .settings-select { min-width: 190px; min-height: 40px; padding: 0 36px 0 14px; border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--white) 6%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cfcfd4' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; color: var(--ink); font: inherit; font-size: 14px; appearance: none; cursor: pointer; }
 .settings-select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.settings-select option { background: #121419; color: var(--ink); }
+.settings-select option { background: #141414; color: var(--ink); }
 
 /* ---------- The top bar over a bright background ----------
  * The path ("Library › Your music") and Quick picks are quiet grey, which vanishes when the moving

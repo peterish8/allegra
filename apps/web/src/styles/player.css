@@ -374,8 +374,8 @@
     border: 1px solid color-mix(in srgb, var(--on-art) 16%, transparent);
     border-radius: 14px;
     background: color-mix(in srgb, var(--scrim-sheet) 72%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(150%);
-    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
     box-shadow: 0 14px 34px -14px color-mix(in srgb, var(--on-art-shadow) 70%, transparent);
     color: color-mix(in srgb, var(--on-art) 88%, transparent);
     font-size: 0.75rem;
@@ -436,8 +436,8 @@
     border: 1px solid color-mix(in srgb, var(--on-art) 16%, transparent);
     border-radius: 999px;
     background: color-mix(in srgb, var(--on-art) 7%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     color: color-mix(in srgb, var(--on-art) 86%, transparent);
     font-size: 0.72rem;
   }
@@ -481,11 +481,11 @@
   border: 1px solid color-mix(in srgb, var(--on-art) 16%, transparent);
   background: linear-gradient(160deg, color-mix(in srgb, var(--on-art) 10%, transparent), color-mix(in srgb, var(--on-art) 2%, transparent) 45%), color-mix(in srgb, var(--scrim-card) 34%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-art) 14%, transparent), 0 30px 70px -30px color-mix(in srgb, var(--on-art-shadow) 60%, transparent);
-  backdrop-filter: blur(34px) saturate(170%);
+  backdrop-filter: blur(34px);
 }
 
 .listening-collapse,
-.player-tabs { backdrop-filter: blur(24px) saturate(160%); }
+.player-tabs { backdrop-filter: blur(24px); }
 
 .listening-collapse { background: color-mix(in srgb, var(--on-art) 10%, transparent); }
 
@@ -516,8 +516,8 @@
     inset: 0;
     border-radius: inherit;
     background: color-mix(in srgb, var(--on-art) 10%, transparent);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
-    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
     transform: translateX(calc(44px - 100%));
     transition: transform var(--d-slow) var(--ease-press);
   }
@@ -592,7 +592,7 @@
   mask-image: linear-gradient(180deg, transparent 0, var(--on-art-shadow) 5%, var(--on-art-shadow) 94%, transparent 100%);
 }
 
-/* Inside the player the focus ring is chartreuse, like the playback state it sits next to. */
+/* Keep the player focus ring visible over the artwork. */
 .listening-world {
   --focus-ring: color-mix(in srgb, var(--wave) 72%, white);
   overscroll-behavior: none;
@@ -676,8 +676,8 @@
    * and the remainder at a quarter. */
   --track-height: 7px;
   --thumb-size: 13px;
-  --track-rest: color-mix(in srgb, var(--on-art) 26%, transparent);
-  --track-done: color-mix(in srgb, var(--on-art) 92%, transparent);
+  --track-rest: var(--karaoke-track-rest);
+  --track-done: var(--karaoke-track-played);
   width: 100%;
   height: var(--thumb-size);
   margin: 0;
@@ -694,21 +694,23 @@
 .listening-progress .progress-range::-webkit-slider-runnable-track {
   height: var(--track-height);
   border-radius: var(--track-height);
+  background-color: var(--karaoke-track-rest);
   background-image: linear-gradient(
     90deg,
     var(--track-done) var(--progress),
-    var(--track-rest) var(--progress)
-  ), var(--karaoke-coverage, none);
+    transparent var(--progress)
+  ), var(--karaoke-coverage, none), var(--karaoke-pattern, none);
 }
 
 .listening-progress .progress-range::-moz-range-track {
   height: var(--track-height);
   border-radius: var(--track-height);
+  background-color: var(--karaoke-track-rest);
   background-image: linear-gradient(
     90deg,
     var(--track-done) var(--progress),
-    var(--track-rest) var(--progress)
-  ), var(--karaoke-coverage, none);
+    transparent var(--progress)
+  ), var(--karaoke-coverage, none), var(--karaoke-pattern, none);
 }
 
 .listening-progress .progress-range::-webkit-slider-thumb {
@@ -947,7 +949,7 @@
 
 .listening-world .np-actions .tactile-icon-control:hover,
 .listening-world .np-btns .tactile-icon-control:hover { background: color-mix(in srgb, var(--on-art) 24%, transparent); color: var(--on-art); }
-/* Playback state inside the player is chartreuse (DESIGN.md accent roles): shuffle, repeat, mute and the lyrics tools
+/* Playback state uses a light neutral shade: shuffle, repeat, mute and the lyrics tools
  * that are on. The white above would otherwise hide which ones are. */
 .listening-world :is(.np-btns, .np-actions) .tactile-icon-control.text-icon-active,
 .listening-world :is(.np-btns, .np-actions) .tactile-icon-control.text-icon-active svg { color: var(--wave); }
@@ -966,8 +968,8 @@
     0 10px 24px -14px color-mix(in srgb, var(--on-art-shadow) 50%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--on-art) 36%, transparent),
     inset 0 -1px 0 color-mix(in srgb, var(--on-art) 7%, transparent);
-  -webkit-backdrop-filter: blur(46px) saturate(210%) brightness(1.06);
-  backdrop-filter: blur(46px) saturate(210%) brightness(1.06);
+  -webkit-backdrop-filter: blur(46px) brightness(1.06);
+  backdrop-filter: blur(46px) brightness(1.06);
 }
 
 /* A soft specular sheen that brightens as the pointer arrives. */
@@ -1608,8 +1610,8 @@
     grid-column: 1 / -1;
     align-self: stretch;
     z-index: -1;
-    -webkit-backdrop-filter: blur(28px) saturate(1.5);
-    backdrop-filter: blur(28px) saturate(1.5);
+    -webkit-backdrop-filter: blur(28px);
+    backdrop-filter: blur(28px);
   }
   .listening-world .now-playing { display: contents; }
 
@@ -1899,3 +1901,19 @@
 }
 
 @keyframes np-marquee { from { transform: translateX(0); } to { transform: translateX(calc(var(--marquee-shift, 50%) * -1)); } }
+
+/* The scrubber uses opaque tones so the artwork cannot obscure its states. */
+:root {
+  --karaoke-track-rest: color-mix(in srgb, var(--white) 33%, var(--black));
+  --karaoke-track-played: var(--white);
+}
+
+.has-karaoke-coverage {
+  --karaoke-pattern: repeating-linear-gradient(135deg, color-mix(in srgb, var(--white) 65%, var(--black)) 0 2px, var(--white) 2px 4px);
+}
+
+.listening-world .np-mode[aria-pressed="true"],
+.np-live-karaoke-btn.is-on,
+.np-karaoke-btn.is-on {
+  box-shadow: inset 0 0 0 2px var(--white);
+}

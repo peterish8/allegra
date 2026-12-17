@@ -5,17 +5,15 @@
 <title>Allegra mini player</title>
 <style>
 /* A small always-on-top card: cover, song, three controls, a hairline of progress. The cover,
-   blurred, is the background, so the card takes the song's colour like the main player does.
+   blurred and desaturated, adds texture behind the controls.
    Windows rounds the window's corners and draws its border. Only transform and opacity animate. */
 :root {
-  --ink: #f6f6f4;
-  --ink-2: rgba(246,246,244,.62);
-  --line: rgba(255,255,255,.14);
-  --lime: #c8f92e;
+  --ink: #fafafa;
+  --ink-2: #d0d0d0;
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #0b0b0d; }
+html, body { height: 100%; overflow: hidden; background: #101010; }
 body {
   font: 500 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color: var(--ink); user-select: none; -webkit-font-smoothing: antialiased;
@@ -27,10 +25,10 @@ body {
 }
 .wash {
   position: absolute; inset: -40%; background-size: cover; background-position: center;
-  filter: blur(34px) saturate(1.5); opacity: 0; transform: scale(1.1);
+  filter: grayscale(1) blur(34px); opacity: 0; transform: scale(1.1);
   transition: opacity .6s ease;
 }
-.wash.on { opacity: .5; }
+.wash.on { opacity: .18; }
 .cover, .text, .controls { position: relative; }
 .cover {
   width: 72px; height: 72px; border-radius: 12px; background: rgba(255,255,255,.06) center/cover;
@@ -49,9 +47,9 @@ button {
 button:hover { background: rgba(255,255,255,.1); }
 button:active { transform: scale(.9); }
 button:disabled { opacity: .35; pointer-events: none; }
-button:focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 button svg { width: 18px; height: 18px; fill: currentColor; }
-#toggle { width: 40px; height: 40px; background: var(--ink); color: #0b0b0d; }
+#toggle { width: 40px; height: 40px; background: var(--ink); color: #101010; }
 #toggle:hover { background: #fff; }
 #toggle svg[hidden] { display: none; }
 .corner {
@@ -62,9 +60,12 @@ body:hover .corner, .corner:focus-within { opacity: 1; }
 .corner button { width: 24px; height: 24px; color: var(--ink-2); }
 .corner button:hover { color: var(--ink); }
 .corner svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; cursor: pointer; }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; cursor: pointer; }
+.bar:focus-visible { outline-offset: -2px; }
+.bar::before, .fill { position: absolute; inset: auto 0 0; height: 4px; pointer-events: none; }
+.bar::before { content: ""; background: #707070; }
 .fill {
-  position: absolute; inset: 0; background: var(--lime); transform-origin: left; transform: scaleX(0);
+  background: var(--ink); transform-origin: left; transform: scaleX(0);
 }
 .fill.run { transition: transform 1s linear; }
 .empty .title { color: var(--ink-2); }
@@ -90,7 +91,7 @@ body:hover .corner, .corner:focus-within { opacity: 1; }
     <button id="expand" title="Open Allegra" aria-label="Open Allegra"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 8.5 7.5M6.5 13.5h-4v-4M2.5 13.5l5-5"/></svg></button>
     <button id="close" title="Close mini player (Ctrl+Alt+M)" aria-label="Close mini player"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
   </div>
-  <div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+  <div class="bar" id="bar" role="slider" aria-label="Seek" aria-valuemin="0"><div class="fill" id="fill"></div></div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -99,15 +100,27 @@ let state = { title: "", artist: "", cover: null, playing: false, duration: 0, p
 
 for (const id of ["prev", "next", "toggle", "expand"]) $(id).onclick = () => send(id);
 $("close").onclick = () => send("mini");
-$("bar").onclick = (e) => {
-  if (state.duration > 0) send("seek " + (e.offsetX / e.currentTarget.clientWidth) * state.duration);
+const bar = $("bar");
+bar.onclick = (e) => {
+  if (state.duration > 0) send("seek " + (e.offsetX / bar.clientWidth) * state.duration);
+};
+bar.onkeydown = (e) => {
+  if (!(state.duration > 0)) return;
+  const targets = {
+    ArrowLeft: state.position - 5, ArrowDown: state.position - 5,
+    ArrowRight: state.position + 5, ArrowUp: state.position + 5,
+    Home: 0, End: state.duration,
+  };
+  if (!Object.hasOwn(targets, e.key)) return;
+  e.preventDefault();
+  send("seek " + Math.max(0, Math.min(state.duration, targets[e.key])));
 };
 // Drag the card from anywhere that isn't a control.
 addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button, .bar")) send("drag");
 });
 addEventListener("keydown", (e) => {
-  if (e.key === " ") { e.preventDefault(); send("toggle"); }
+  if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); send("toggle"); }
   if (e.key === "Escape") send("mini");
 });
 
@@ -122,12 +135,17 @@ window.__now = (n) => {
   $("cover").style.backgroundImage = art;
   $("wash").style.backgroundImage = art;
   $("wash").classList.toggle("on", !!art);
-  $("playIcon").hidden = n.playing;
-  $("pauseIcon").hidden = !n.playing;
+  $("playIcon").toggleAttribute("hidden", n.playing);
+  $("pauseIcon").toggleAttribute("hidden", !n.playing);
   $("toggle").setAttribute("aria-label", n.playing ? "Pause" : "Play");
   $("toggle").title = (n.playing ? "Pause" : "Play") + " (Ctrl+Alt+Space)";
   for (const id of ["prev", "toggle", "next"]) $(id).disabled = !has;
   const f = n.duration > 0 ? Math.min(1, n.position / n.duration) : 0;
+  bar.tabIndex = n.duration > 0 ? 0 : -1;
+  bar.setAttribute("aria-disabled", String(!(n.duration > 0)));
+  bar.setAttribute("aria-valuemax", String(Math.round(n.duration)));
+  bar.setAttribute("aria-valuenow", String(Math.round(f * n.duration)));
+  bar.setAttribute("aria-valuetext", Math.round(f * n.duration) + " of " + Math.round(n.duration) + " seconds");
   // While playing, glide to where the song will be when the next update arrives.
   const ahead = n.playing && n.duration > 0 ? Math.min(1, (n.position + 1) / n.duration) : f;
   const fill = $("fill");

@@ -258,6 +258,22 @@ checkBaselineUpdate(measuredBaseline);
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8')) as CssBaseline;
 
 describe('CSS guards', () => {
+  it('keeps player and listening controls free of colored literal paint', () => {
+    const colored: string[] = [];
+    for (const name of ['components.css', 'player.css', 'dj.css', 'blend.css']) {
+      const root = postcss.parse(readFileSync(join(styles, name), 'utf8'));
+      root.walkDecls((decl) => {
+        for (const match of decl.value.matchAll(/#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b|rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/gi)) {
+          const hex = match[1];
+          const channels = hex
+            ? (hex.length <= 4 ? [...hex.slice(0, 3)].map((c) => parseInt(c + c, 16)) : [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)))
+            : [Number(match[2]), Number(match[3]), Number(match[4])];
+          if (channels.some((channel) => channel !== channels[0])) colored.push(`${name}:${decl.source?.start?.line} ${match[0]}`);
+        }
+      });
+    }
+    assert.deepEqual(colored, []);
+  });
   it('audits every web style sheet, including the app, DJ, Blend, and component sheets', () => {
     const names = cssSources.map(({ name }) => name);
     for (const name of ['app.css', 'dj.css', 'blend.css', 'components.css', 'global.css', 'tokens.css']) {

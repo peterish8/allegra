@@ -29,8 +29,8 @@ export function BarScrubber({
       karaokeCoverage
         ? coverageGradient(
             coverageRuns(karaokeCoverage.ready, karaokeCoverage.segmentSeconds, karaokeCoverage.totalSeconds),
-            'var(--karaoke-ready)',
-            'transparent'
+            'transparent',
+            'var(--karaoke-track-rest)'
           )
         : 'none',
     [karaokeCoverage]
@@ -47,7 +47,7 @@ export function BarScrubber({
       <time>{formatTime(time)}</time>
       <input
         type="range"
-        className="am-range"
+        className={`am-range${karaokeCoverage ? ' has-karaoke-coverage' : ''}`}
         aria-label="Track position"
         min={0}
         max={span}

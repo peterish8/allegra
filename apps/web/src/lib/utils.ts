@@ -12,7 +12,7 @@ export function clamp(value: number, min: number, max: number): number {
 export function titleAccent(title: string): string {
   let hash = 0;
   for (const character of title) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  const accents = ['#a7e1ff', '#62b4ff', '#6e9dff', '#8fa3ff', '#b9d8ff'];
+  const accents = ['#bcbcbc', '#999999', '#aaaaaa', '#888888', '#cccccc'];
   return accents[hash % accents.length] ?? accents[0];
 }
 

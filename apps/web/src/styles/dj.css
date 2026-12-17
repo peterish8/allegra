@@ -51,7 +51,7 @@
   border: 1px solid var(--dj-glass-border);
   background: var(--dj-glass-fill);
   box-shadow: var(--dj-glass-shadow);
-  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
 }
 
 /* A cross-fading wash of the song's colours. Two slots, one visible; a new song fades in over --d-song-change. */
@@ -117,7 +117,7 @@
   .dj-chip-button:hover { transform: translateY(-1px); }
 }
 .dj-chip-button:active { transform: scale(.97); }
-.dj-chip-button--accent { border-color: transparent; color: #15170c; background: var(--wave); }
+.dj-chip-button--accent { border-color: transparent; color: #161616; background: var(--wave); }
 
 /* ---------- Compose ---------- */
 .dj-compose {
@@ -164,11 +164,11 @@
 }
 .dj-gear-button:hover, .dj-mic-button:hover { color: var(--ink); background: var(--dj-hover); }
 /* The mic says where it is: ready (plain), listening (warm and pulsing), writing it down (a spinner). */
-.dj-mic-button[data-state='listening'] { color: var(--white); background: #dc7568; animation: dj-mic-pulse var(--d-loop-live) var(--ease-standard) infinite alternate; }
+.dj-mic-button[data-state='listening'] { color: var(--white); background: #8a8a8a; animation: dj-mic-pulse var(--d-loop-live) var(--ease-standard) infinite alternate; }
 .dj-mic-button[data-state='writing'] { color: var(--ink); background: color-mix(in srgb, var(--white) 12%, transparent); cursor: progress; }
-.dj-send-button.is-stop { color: #111214; background: var(--ink); }
+.dj-send-button.is-stop { color: #121212; background: var(--ink); }
 /* Send: a plain arrow in a white circle; faint until there is something to send. */
-.dj-send-button { width: 34px; height: 34px; margin-left: 2px; color: #111214; background: var(--ink); }
+.dj-send-button { width: 34px; height: 34px; margin-left: 2px; color: #121212; background: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
   .dj-send-button:not(:disabled):hover { transform: scale(1.06); }
 }
@@ -182,7 +182,7 @@
 .dj-command-menu {
   position: absolute; z-index: 12; right: 0; bottom: calc(100% + 9px); width: min(340px, 100%); max-height: min(280px, 40vh);
   overflow: auto; padding: 6px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 18px;
-  background: rgba(24, 25, 28, .94); box-shadow: 0 20px 50px color-mix(in srgb, var(--black) 40%, transparent);
+  background: rgba(25, 25, 25, .94); box-shadow: 0 20px 50px color-mix(in srgb, var(--black) 40%, transparent);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
 }
 .dj-command-menu button { display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 10px; border: 0; border-radius: 12px; color: var(--ink); background: transparent; font: inherit; text-align: left; cursor: pointer; }
@@ -197,8 +197,8 @@
   position: absolute; z-index: 14; top: calc(100% + 10px); right: 0; width: min(460px, calc(100cqw - 28px));
   max-height: calc(100cqh - 80px); overflow: auto; text-align: left;
   padding: 16px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 22px; color-scheme: dark;
-  background: rgba(22, 23, 26, .95); box-shadow: 0 28px 70px -24px color-mix(in srgb, var(--black) 85%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  background: rgba(23, 23, 23, .95); box-shadow: 0 28px 70px -24px color-mix(in srgb, var(--black) 85%, transparent);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
 }
 .dj-provider-heading { display: flex; align-items: center; justify-content: space-between; color: var(--ink); font-size: 13px; }
 .dj-provider-heading button { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 50%; color: var(--ink-muted); background: transparent; cursor: pointer; }
@@ -218,7 +218,7 @@
   background-repeat: no-repeat; background-position: right 12px center;
 }
 .dj-provider-fields select:hover, .dj-provider-fields input:hover { border-color: color-mix(in srgb, var(--white) 24%, transparent); }
-.dj-provider-fields option { color: #f4f4f1; background: #1c1d22; }
+.dj-provider-fields option { color: #f4f4f4; background: #1d1d1d; }
 .dj-model-picker { display: grid; gap: 6px; min-width: 0; }
 
 /* The settings' own dropdown (DjSelect): a glass field that opens a frosted list. */
@@ -243,7 +243,7 @@
   border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 14px;
   /* Nearly solid: inside the settings sheet (itself blurred) a second backdrop blur has nothing to
      blur, and the rows underneath would read through a thinner list. */
-  background: rgba(32, 34, 40, .97);
+  background: rgba(34, 34, 34, .97);
   box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--black) 75%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 8%, transparent);
   transform-origin: top center; animation: dj-select-in var(--d-fast) var(--ease-standard);
 }
@@ -272,7 +272,7 @@
 .dj-load-models .dj-chip-button { height: 40px; }
 .dj-load-models .dj-chip-button:disabled { opacity: .45; cursor: default; transform: none; }
 .dj-provider-note code { padding: 1px 5px; border-radius: 6px; color: var(--ink); background: color-mix(in srgb, var(--white) 8%, transparent); font-size: 10.5px; word-break: break-all; }
-.dj-provider-fields input[aria-invalid='true'] { border-color: rgba(255, 170, 120, .55); }
+.dj-provider-fields input[aria-invalid='true'] { border-color: rgba(184, 184, 184, .55); }
 .dj-key-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .dj-key-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-soft, var(--ink)); font-size: 11px; text-decoration: underline; text-underline-offset: 2px; }
 .dj-key-link:hover { color: var(--ink); }
@@ -298,7 +298,7 @@
   color: var(--ink-soft, var(--ink-muted)); background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
   transition: transform var(--d-fast) var(--ease-standard), opacity var(--d-fast) var(--ease-standard);
 }
-.dj-mode-option[aria-checked='true'] { color: #15170c; background: var(--ink); }
+.dj-mode-option[aria-checked='true'] { color: #161616; background: var(--ink); }
 .dj-mode-option[aria-checked='false']:hover { color: var(--ink); background: var(--dj-hover); }
 .dj-mode-option:active { transform: scale(.96); }
 /* Secondary: the set's planned shape and how far it explores, two words that each cycle. */
@@ -364,7 +364,7 @@
 .dj-crate-empty { margin: 4px 10px 12px; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
 .dj-primary {
   display: inline-flex; min-height: 36px; align-items: center; gap: 6px; padding: 0 15px; border: 0; border-radius: 999px;
-  color: #15170c; background: var(--wave); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  color: #161616; background: var(--wave); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
   transition: transform var(--d-fast) var(--ease-standard), opacity var(--d-fast) var(--ease-standard);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -434,7 +434,7 @@
 .dj-mix-info__pop {
   position: absolute; z-index: 30; top: calc(100% + 8px); left: -6px; width: min(320px, calc(100vw - 48px));
   display: grid; gap: 8px; padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 14px; background: rgba(32, 34, 40, .97);
+  border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 14px; background: rgba(34, 34, 34, .97);
   box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--black) 75%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 8%, transparent);
   transform-origin: top left; animation: dj-select-in var(--d-fast) var(--ease-standard);
 }
@@ -506,7 +506,7 @@
 .dj-icon-button:active { transform: scale(.92); }
 .dj-icon-button--solid { color: var(--ink); background: color-mix(in srgb, var(--white) 14%, transparent); }
 .dj-icon-button--solid:hover { background: color-mix(in srgb, var(--white) 20%, transparent); }
-.dj-icon-button.is-liked { color: #ff7a8f; }
+.dj-icon-button.is-liked { color: #989898; }
 .dj-icon-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--white) 82%, transparent); outline-offset: 2px; }
 
 /* Coming up. */
@@ -632,15 +632,15 @@
    highlight and a soft rim), shaded underneath, so it reads as round rather than as a flat disc. */
 .dj-m-orb {
   overflow: hidden; border-radius: 50%;
-  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--white) 7%, transparent), rgba(8, 8, 12, .32) 78%);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--white) 7%, transparent), rgba(8, 8, 8, .32) 78%);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--white) 16%, transparent),
     inset 0 calc(var(--m-size) * .04) calc(var(--m-size) * .09) color-mix(in srgb, var(--white) 14%, transparent),
     inset 0 calc(var(--m-size) * -.09) calc(var(--m-size) * .16) color-mix(in srgb, var(--black) 38%, transparent),
     0 calc(var(--m-size) * .1) calc(var(--m-size) * .32) calc(var(--m-size) * -.06) color-mix(in srgb, var(--black) 32%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
 }
-.dj-m--mini .dj-m-orb { -webkit-backdrop-filter: blur(10px) saturate(150%); backdrop-filter: blur(10px) saturate(150%); }
+.dj-m--mini .dj-m-orb { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
 /* The colour inside: two soft blobs of the song's colours turning slowly in opposite directions,
    a little brighter on the bass. Transform only; the blur is drawn once. */
@@ -695,7 +695,7 @@
 .dj-m-eye::before {
   position: absolute; inset: 0; border-radius: 999px; content: '';
   /* Soft, solid eyes: a gentle edge, no halo. */
-  background: linear-gradient(180deg, #fdfaf3 0%, #f1e9dc 100%);
+  background: linear-gradient(180deg, #fafafa 0%, #eaeaea 100%);
   box-shadow: 0 0 calc(var(--m-size) * .025) color-mix(in srgb, var(--white) 25%, transparent);
   /* Open eyes give way to the happy curves as the loop squints (a boop, a drop, a hello). */
   opacity: calc(1 - var(--dj-squint, 0));
@@ -704,7 +704,7 @@
 /* Happy eyes: closed upward curves. Drawn always, shown by opacity. */
 .dj-m-eye i {
   position: absolute; top: 22%; left: -18%; width: 136%; height: 58%; opacity: var(--dj-squint, 0);
-  border-top: max(2px, calc(var(--m-size) * .026)) solid #fffaf0; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  border-top: max(2px, calc(var(--m-size) * .026)) solid #fafafa; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
   filter: drop-shadow(0 0 calc(var(--m-size) * .015) color-mix(in srgb, var(--white) 30%, transparent));
   transition: opacity var(--d-base) var(--ease-standard);
 }
@@ -716,14 +716,14 @@
   transform-origin: 50% 40%;
   transition: scale var(--d-base) var(--ease-standard), rotate var(--d-base) var(--ease-standard), translate var(--d-base) var(--ease-standard), opacity var(--d-base) var(--ease-standard);
 }
-.dj-m-smile path { fill: none; stroke: #fffaf0; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--white) 45%, transparent)); }
+.dj-m-smile path { fill: none; stroke: #fafafa; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--white) 45%, transparent)); }
 .dj-m--mini .dj-m-smile path { stroke-width: 3; }
 
 /* Cheeks: a soft blush of the song's colour that warms when it is pleased. */
 .dj-m-cheeks { position: absolute; inset: 0; }
 .dj-m-cheeks i {
   position: absolute; top: 56%; width: 17%; height: 9%; border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--m-a, #ff8fa3) 45%, #ff9fb4), transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--m-a, #a8a8a8) 45%, #b5b5b5), transparent);
   /* Warms when stroked or when you like the song (`--dj-blush` from the loop). */
   opacity: calc(.14 + var(--dj-blush, 0) * .45); transition: opacity var(--d-slow) var(--ease-standard);
 }
@@ -812,9 +812,9 @@
   .dj-session-live i { animation: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .dj-hero, .dj-input-wrap, .dj-crate { background: rgba(32, 34, 38, .94); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .dj-m-orb { background: rgba(32, 34, 38, .72); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .dj-command-menu, .dj-settings-sheet { background: #1d1f20; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dj-hero, .dj-input-wrap, .dj-crate { background: rgba(34, 34, 34, .94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dj-m-orb { background: rgba(34, 34, 34, .72); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dj-command-menu, .dj-settings-sheet { background: #1f1f1f; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* ---------- The DJ across the site ---------- */
@@ -835,9 +835,9 @@
 .am-queue-dj {
   display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; gap: 3px;
   border: 1px solid color-mix(in srgb, var(--white) 20%, transparent); border-radius: 50%;
-  background: radial-gradient(circle at 50% 60%, rgba(255, 190, 120, .35), color-mix(in srgb, var(--white) 5%, transparent) 70%);
+  background: radial-gradient(circle at 50% 60%, rgba(199, 199, 199, .35), color-mix(in srgb, var(--white) 5%, transparent) 70%);
 }
-.am-queue-dj i { width: 3px; height: 5px; border-radius: 50%; background: #fffefa; }
+.am-queue-dj i { width: 3px; height: 5px; border-radius: 50%; background: #fefefe; }
 
 /* The quick prompt: a glass pill above the player bar, on every page except /dj. */
 .dj-quick {
@@ -847,22 +847,22 @@
 .dj-quick-reply {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 100%; margin: 0; padding: 9px 14px;
   border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 16px 16px 16px 6px; justify-self: start;
-  color: var(--ink); background: rgba(22, 23, 26, .9); font-size: 13px; line-height: 1.4;
+  color: var(--ink); background: rgba(23, 23, 23, .9); font-size: 13px; line-height: 1.4;
   box-shadow: 0 18px 40px -20px color-mix(in srgb, var(--black) 80%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
 }
 .dj-quick-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: var(--wave); background: transparent; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .dj-quick-pill {
   display: flex; width: 100%; min-height: 56px; align-items: center; gap: 6px; padding: 6px 8px 6px 10px;
   border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 999px;
-  background: rgba(22, 23, 26, .9); box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--black) 90%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 10%, transparent);
-  -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
+  background: rgba(23, 23, 23, .9); box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--black) 90%, transparent), inset 0 1px 0 color-mix(in srgb, var(--white) 10%, transparent);
+  -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px);
 }
 .dj-quick-pill .dj-m { --m-size: 34px; }
 .dj-quick-pill input { flex: 1; min-width: 0; height: 42px; padding: 0 6px; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: 15px; }
 .dj-quick-pill input::placeholder { color: var(--ink-faint); }
 .dj-quick-send, .dj-quick-icon { display: grid; width: 38px; height: 38px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer; transition: transform var(--d-fast) var(--ease-standard), opacity var(--d-fast) var(--ease-standard); }
-.dj-quick-send { color: #111214; background: var(--ink); }
+.dj-quick-send { color: #121212; background: var(--ink); }
 .dj-quick-send:disabled { opacity: .28; cursor: default; }
 .dj-quick-icon { color: var(--ink-muted); background: transparent; }
 .dj-quick-icon:hover { color: var(--ink); background: color-mix(in srgb, var(--white) 8%, transparent); }
@@ -896,9 +896,9 @@
 .cmdk-trigger.cmdk-trigger--icon:focus-visible { outline: 2px solid color-mix(in srgb, var(--white) 82%, transparent); outline-offset: 2px; }
 
 /* "Hey DJ": an ear that glows while it waits for the wake phrase. */
-.dj-wake-button.is-on { color: #15170c; background: color-mix(in srgb, var(--wave) 85%, transparent); }
-.dj-wake-button.is-on:hover { color: #15170c; background: var(--wave); }
-.dj-quick-icon.is-listening { color: var(--white); background: #dc7568; animation: dj-mic-pulse var(--d-loop-live) var(--ease-standard) infinite alternate; }
+.dj-wake-button.is-on { color: #161616; background: color-mix(in srgb, var(--wave) 85%, transparent); }
+.dj-wake-button.is-on:hover { color: #161616; background: var(--wave); }
+.dj-quick-icon.is-listening { color: var(--white); background: #8a8a8a; animation: dj-mic-pulse var(--d-loop-live) var(--ease-standard) infinite alternate; }
 .am-dj.is-awake::after {
   position: absolute; inset: 2px; border: 1.5px solid color-mix(in srgb, var(--wave) 80%, transparent); border-radius: 50%; content: '';
   animation: dj-live var(--d-loop-live) var(--ease-standard) infinite alternate; pointer-events: none;
@@ -910,7 +910,7 @@
 .dj-voice-settings p { margin: 0; }
 .dj-voice-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .dj-voice-row .dj-chip-button:disabled { opacity: .45; cursor: default; transform: none; }
-.dj-voice-row .dj-chip-button[aria-pressed='true'] { border-color: transparent; color: #15170c; background: var(--wave); }
+.dj-voice-row .dj-chip-button[aria-pressed='true'] { border-color: transparent; color: #161616; background: var(--wave); }
 
 @media (max-width: 760px) {
   .dj-stage-tools { top: 10px; right: 10px; gap: 6px; }
@@ -945,7 +945,7 @@
 .dj-settings-part .dj-provider-fields { margin-top: 2px; }
 .dj-settings-part p { margin: 0; }
 .dj-mic-line { color: var(--ink-muted); }
-.dj-mic-line.is-warning { color: #ffb4a6; }
+.dj-mic-line.is-warning { color: #c3c3c3; }
 
 /* ---------- The DJ's "i": a walkthrough acted out by the DJ (components/dj/DjTour.tsx) ---------- */
 .dj-stage-info { position: absolute; z-index: 6; top: 14px; left: 14px; display: flex; align-items: center; gap: 8px; }
@@ -955,8 +955,8 @@
 .dj-history-panel {
   position: absolute; z-index: 14; top: calc(100% + 10px); left: 0; width: min(380px, calc(100cqw - 28px));
   max-height: min(60cqh, 420px); overflow: auto; padding: 12px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 20px;
-  background: rgba(22, 23, 26, .95); box-shadow: 0 28px 70px -24px color-mix(in srgb, var(--black) 85%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  background: rgba(23, 23, 23, .95); box-shadow: 0 28px 70px -24px color-mix(in srgb, var(--black) 85%, transparent);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
 }
 .dj-history-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 8px; color: var(--ink); font-size: 13px; }
 .dj-history-head button { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 50%; color: var(--ink-muted); background: transparent; cursor: pointer; }
@@ -973,13 +973,13 @@
 @media (max-width: 760px) { .dj-stage-info { top: 10px; left: 10px; } .dj-stage-info .info-tour__button { width: 38px; height: 38px; } }
 
 .dj-tour__mascot .dj-m { --m-size: var(--tour-size, 112px); }
-.dj-tour__mascot .dj-m-orb { -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
+.dj-tour__mascot .dj-m-orb { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .dj-tour__mascot .dj-m-cheeks { display: block; }
-.dj-tour__ripple { width: 150px; height: 150px; border-radius: 50%; border-color: color-mix(in srgb, #e0894a 70%, white); }
-.dj-tour__note { color: color-mix(in srgb, #e0894a 40%, white); font-size: 20px; }
+.dj-tour__ripple { width: 150px; height: 150px; border-radius: 50%; border-color: color-mix(in srgb, #979797 70%, white); }
+.dj-tour__note { color: color-mix(in srgb, #979797 40%, white); font-size: 20px; }
 .info-scene__part.dj-tour__bar {
   display: flex; width: 260px; height: 42px; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--white) 12%, transparent);
-  border-radius: 999px; background: color-mix(in srgb, var(--black) 25%, transparent); box-shadow: inset 0 2px 6px color-mix(in srgb, var(--black) 35%, transparent); color: #e0894a;
+  border-radius: 999px; background: color-mix(in srgb, var(--black) 25%, transparent); box-shadow: inset 0 2px 6px color-mix(in srgb, var(--black) 35%, transparent); color: #979797;
 }
 .dj-tour__typed { overflow: hidden; color: var(--ink); font-size: 13px; white-space: nowrap; }
 .dj-tour__typed i { display: inline-block; width: 1.5px; height: 14px; margin-left: 2px; background: var(--ink); vertical-align: -2px; animation: dj-live var(--d-slow) steps(2) infinite alternate; }
@@ -992,32 +992,32 @@
 /* The key scene's three settings fields, each a wide pill with its dropdown chevron. */
 .info-scene__part.dj-tour__field { min-width: 196px; justify-content: flex-start; }
 .dj-tour__field .dj-tour__chevron { margin-left: auto; color: var(--ink-muted); }
-.dj-tour__mic { width: 64px; height: 64px; border-radius: 50%; color: var(--white); background: #dc7568; }
+.dj-tour__mic { width: 64px; height: 64px; border-radius: 50%; color: var(--white); background: #8a8a8a; }
 .dj-tour__mic > * { grid-area: 1 / 1; }
-.dj-tour__mic-ring { width: 64px; height: 64px; border: 2px solid #dc7568; border-radius: 50%; }
+.dj-tour__mic-ring { width: 64px; height: 64px; border: 2px solid #8a8a8a; border-radius: 50%; }
 .info-scene__part.dj-tour__speaker { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 18px; color: var(--ink); background: color-mix(in srgb, var(--white) 7%, transparent); }
 .dj-tour__bars { display: flex; height: 28px; align-items: center; gap: 3px; }
 .dj-tour__bars > * { height: 28px; }
 .dj-tour__bars i { display: block; width: 4px; height: 100%; border-radius: 2px; background: var(--wave); }
 .info-scene__part.dj-tour__queue { position: relative; display: grid; width: 230px; gap: 2px; padding: 6px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--white) 5%, transparent); }
 .dj-tour__row, .info-scene__part.dj-tour__row { display: grid; grid-template-columns: auto 24px 1fr auto; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 10px; text-align: left; }
-.dj-tour__row.is-now { grid-template-columns: 24px 1fr auto; background: linear-gradient(105deg, rgba(224, 137, 74, .35), rgba(154, 90, 160, .15)); }
+.dj-tour__row.is-now { grid-template-columns: 24px 1fr auto; background: linear-gradient(105deg, rgba(151, 151, 151, .35), rgba(109, 109, 109, .15)); }
 .dj-tour__row em { width: 10px; color: var(--ink-faint); font-size: 11px; font-style: normal; }
 .dj-tour__row b { width: 24px; height: 24px; border-radius: 6px; background: var(--cover); }
 .dj-tour__row span { display: grid; gap: 1px; }
 .dj-tour__row strong { color: var(--ink); font-size: 11px; line-height: 1.2; }
 .dj-tour__row small { color: var(--ink-faint); font-size: 9.5px; line-height: 1.2; }
-.dj-tour__row svg { color: #ff7a8f; }
-.info-scene__part.dj-tour__undo { position: absolute; top: -12px; right: -10px; padding: 4px 9px; font-size: 10.5px; background: rgba(30, 31, 36, .92); }
+.dj-tour__row svg { color: #989898; }
+.info-scene__part.dj-tour__undo { position: absolute; top: -12px; right: -10px; padding: 4px 9px; font-size: 10.5px; background: rgba(31, 31, 31, .92); }
 .info-scene__part.dj-tour__dial { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--white) 6%, transparent); }
 .dj-tour__mix { padding: 5px 12px; border-radius: 999px; color: var(--ink); background: color-mix(in srgb, var(--white) 14%, transparent); font-size: 12px; font-weight: 600; }
 .dj-tour__dots { display: inline-flex; gap: 6px; }
 .dj-tour__dots i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--white) 22%, transparent); transition: opacity var(--d-fast) var(--ease-standard); }
-.dj-tour__dots i.is-lit { background: #e0894a; }
+.dj-tour__dots i.is-lit { background: #979797; }
 .dj-tour__search { width: 52px; height: 52px; border: 1px solid color-mix(in srgb, var(--white) 18%, transparent); border-radius: 50%; color: var(--ink); background: color-mix(in srgb, var(--white) 8%, transparent); }
 .dj-tour__flying { width: 46px; height: 46px; border-radius: 10px; box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--black) 80%, transparent); }
 .info-scene__part.dj-tour__card { display: grid; width: 96px; justify-items: center; gap: 5px; padding: 12px 8px; border: 1px solid color-mix(in srgb, var(--white) 14%, transparent); border-radius: 16px; color: var(--ink); background: color-mix(in srgb, var(--white) 6%, transparent); text-align: center; }
-.dj-tour__card > svg { color: #e0894a; }
+.dj-tour__card > svg { color: #979797; }
 .dj-tour__card strong { font-size: 13px; }
 .dj-tour__card span { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-faint); font-size: 10px; }
 .dj-tour__card span.is-free { color: var(--wave); }
@@ -1031,7 +1031,7 @@
   border: 1px solid color-mix(in srgb, var(--white) 16%, transparent); border-radius: 20px; color: var(--ink);
   background: linear-gradient(160deg, color-mix(in srgb, var(--white) 10%, transparent), color-mix(in srgb, var(--white) 3%, transparent) 70%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 20%, transparent), 0 24px 60px -40px color-mix(in srgb, var(--black) 90%, transparent);
-  -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px);
 }
 /* A soft pool of the app's light behind the code, so the card glows from within instead of sitting dark. */
 .app-qr::before {
@@ -1060,8 +1060,8 @@
    or Esc goes back to the small card. */
 .app-qr-full {
   position: fixed; z-index: 130; inset: 0; display: grid; place-items: center; padding: 24px;
-  background: rgba(8, 9, 12, .3);
-  -webkit-backdrop-filter: blur(28px) saturate(130%); backdrop-filter: blur(28px) saturate(130%);
+  background: rgba(9, 9, 9, .3);
+  -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px);
 }
 .app-qr-full__code { position: relative; display: grid; place-items: center; padding: clamp(14px, 2vw, 22px); border-radius: 28px; background: var(--white); box-shadow: 0 30px 80px -36px color-mix(in srgb, var(--black) 80%, transparent); }
 .app-qr-full__code > img:first-child, .app-qr-full__code .app-qr__placeholder { display: block; width: min(52vmin, 400px); height: min(52vmin, 400px); }
@@ -1073,6 +1073,6 @@
 .app-qr-full__close:hover { background: color-mix(in srgb, var(--white) 14%, transparent); }
 .app-qr-full__close:focus-visible { outline: 2px solid color-mix(in srgb, var(--white) 82%, transparent); outline-offset: 2px; }
 @media (prefers-reduced-transparency: reduce) {
-  .app-qr { background: rgba(32, 34, 38, .96); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .app-qr-full { background: rgba(14, 15, 18, .92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .app-qr { background: rgba(34, 34, 34, .96); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .app-qr-full { background: rgba(15, 15, 15, .92); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

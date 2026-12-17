@@ -48,7 +48,7 @@ export function DjSessionChips({
   const exploreOption = DJ_EXPLORATIONS.find(({ value }) => value === exploration) ?? DJ_EXPLORATIONS[1]!;
   return (
     <ul className="dj-chips" aria-label="What your DJ works on and remembers">
-      <li className="dj-mode" role="radiogroup" aria-label="What your DJ works on">
+      <li><div className="dj-mode" role="radiogroup" aria-label="What your DJ works on">
         {(['mix', 'playlist'] as const).map((option) => (
           <button
             key={option}
@@ -62,7 +62,7 @@ export function DjSessionChips({
             {option === 'mix' ? 'Live DJ' : draftCount > 0 ? `Playlist · ${draftCount}` : 'Playlist'}
           </button>
         ))}
-      </li>
+      </div></li>
       <li className="dj-energy">
         <span className="dj-energy-bars" role="radiogroup" aria-label={`Energy: ${word}`}>
           {LEVELS.map((level) => (

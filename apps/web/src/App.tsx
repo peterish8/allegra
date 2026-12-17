@@ -228,7 +228,7 @@ export default function App() {
   const [suggestions, setSuggestions] = useState<UnifiedSong[]>([]);
   const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
   const [playingPalette, setPlayingPalette] = useState<Palette | null>(null);
-  const [ambientColor, setAmbientColor] = useState('#2d7fe4');
+  const [ambientColor, setAmbientColor] = useState('#777777');
   const [settings, updateSettings] = useSettings();
   // Background motion is a saved setting; the header button is a shortcut to it.
   const motionPaused = !settings.animatedBackground;

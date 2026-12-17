@@ -13,8 +13,8 @@
  */
 import { relativeLuminance, type Palette } from './palette';
 
-/** The near-black the wash settles into. A touch of blue so it never reads as a dead grey. */
-export const WASH_BASE = '#060509';
+/** The near-black the wash settles into. The neutral base. */
+export const WASH_BASE = '#060606';
 
 interface Rgb { readonly r: number; readonly g: number; readonly b: number }
 
@@ -90,7 +90,7 @@ export function glowAlpha(primary: Rgb): number {
 /** The CSS `background` for the full player, from the cover's palette. */
 export function playerWash(palette: Pick<Palette, 'primary' | 'secondary'>): string {
   const base = parseHex(WASH_BASE)!;
-  const primary = parseHex(palette.primary) ?? parseHex('#5b9dff')!;
+  const primary = parseHex(palette.primary) ?? parseHex('#777777')!;
   const secondary = parseHex(palette.secondary) ?? primary;
   return [
     'linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0) 38%)',
