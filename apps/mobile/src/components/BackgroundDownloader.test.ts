@@ -28,8 +28,7 @@ jest.mock('../store/onlineLibraryStore', () => ({ useOnlineLibraryStore: { getSt
 jest.mock('../database/syncQueries', () => ({ removeOnlineLike: jest.fn() }));
 jest.mock('../database/playlistQueries', () => ({}));
 jest.mock('../services/DownloadManager', () => ({ downloadManager: { finalizeDownload: (...args: unknown[]) => mockFinalize(...args) }, clearDownloadReceipt: jest.fn() }));
-jest.mock('../services/YouTubeSearchService', () => ({ findYouTubeVideoId: jest.fn() }));
-jest.mock('../database/queries', () => ({ patchYoutubeVideoId: jest.fn(), setPlaylistOnly: jest.fn() }));
+jest.mock('../database/queries', () => ({ setPlaylistOnly: jest.fn() }));
 jest.mock('../services/offlinePlaylistPlan', () => ({ reuseBeforeDownload: () => null }));
 jest.mock('../store/downloadQueueSelectors', () => ({ useQueueShape: () => 'pending' }));
 import { BackgroundDownloader } from './BackgroundDownloader';
