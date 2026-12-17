@@ -150,8 +150,9 @@ export const ShellFrost = {
   /** The profile side menu (1.44.0, owner): true black, like Spotify's. */
   menuBlack: '#000000',
   miniGlowOpacity: 1,
-  miniCoverOpacity: 0.22,
-  miniTint: 'rgba(5, 5, 5, 0.3)',
+  // 1.76.0: less of the grey blurred cover and a lighter scrim, so the moving glow carries the surface.
+  miniCoverOpacity: 0.12,
+  miniTint: 'rgba(5, 5, 5, 0.24)',
 } as const;
 
 /**
@@ -272,6 +273,13 @@ export const Motion = {
     waveBars: [420, 360, 300, 380, 440] as readonly number[], // one beat of each instrumental-waveform bar, left to right
     drift: 9000, // one leg of the header glow's slow drift (Stream, Library)
     scan: 1600, // the scanner's light crossing its frame, one way
+    codeBreath: 3600, // one breath of the glow behind a share code, in or out
+    codeSweep: 2400, // the light crossing a share code, one way
+    codeRest: 2200, // the pause between two crossings
+    revealBars: 300, // a scanned code's bars folding away, each
+    revealStagger: 12, // between one bar folding and the next
+    revealCover: 520, // the logo opening into the cover
+    revealWords: 320, // the name and the question arriving under the cover
     luvsPulse: 560,
     luvsHeartIn: 80,
     luvsHeartHold: 360,

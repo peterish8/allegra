@@ -72,6 +72,8 @@ const MINI_PLAYER_HIDES_ON: Readonly<Record<string, readonly string[]>> = {
   EditLyrics: ['Editor'],
   // The Add songs / Add to playlist sheet: the pill was drawn over its Add button and last row.
   AddToPlaylist: ['AddToPlaylist'],
+  // The scanner (1.76.0, owner): the pill sat over the camera and the scanned song's reveal.
+  ScanCode: ['ScanCode'],
 };
 
 /** The flags that are still earned with `routeName` in front. Unknown (`undefined`) leaves them alone. */

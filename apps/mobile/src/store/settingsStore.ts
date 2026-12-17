@@ -121,6 +121,9 @@ interface SettingsState {
   /** The mini player's sideways swipe skips on Android's main thread (components/NativeSwipeSkip). Off by default. */
   nativeMiniSwipe: boolean;
   setNativeMiniSwipe: (v: boolean) => void;
+  /** 1.76.0 (owner): the playing cover's colours at the top of the pages. Off: the plain grey of the rest of the page. */
+  headerGlow: boolean;
+  setHeaderGlow: (v: boolean) => void;
   /** Listening stats (1.45.0): keep a log of what is heard on this phone. On by default; never leaves the phone. */
   listeningStats: boolean;
   hapticsEnabled: boolean;
@@ -262,6 +265,7 @@ const DEFAULT_SETTINGS = {
   keepScreenOn: true,
   autoQueueRefill: true,
   nativeMiniSwipe: false,
+  headerGlow: true,
   listeningStats: true,
   hapticsEnabled: true,
   showTimeRemaining: true,
@@ -324,6 +328,7 @@ export const useSettingsStore = create<SettingsState>()(
       streamCacheLimitMb: '512',
       setStreamCacheLimitMb: (streamCacheLimitMb) => set({ streamCacheLimitMb }),
       setNativeMiniSwipe: (nativeMiniSwipe) => set({ nativeMiniSwipe }),
+      setHeaderGlow: (headerGlow) => set({ headerGlow }),
       setListeningStats: (listeningStats) => set({ listeningStats }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setShowTimeRemaining: (showTimeRemaining) => set({ showTimeRemaining }),

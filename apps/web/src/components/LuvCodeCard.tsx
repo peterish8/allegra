@@ -8,7 +8,7 @@ export function codeTint(seed: string): string {
 }
 
 /**
- * A LuvLyrics code (packages/shared/luvCode.ts): the mark and 25 bars, white on the cover's colour. Scanning it with
+ * A LuvLyrics code (packages/shared/luvCode.ts): the LuvLyrics logo and 25 bars, white on the cover's colour. Scanning it with
  * the LuvLyrics app (Search → camera) opens the song or playlist. Nothing renders for a share that has no code.
  */
 export function LuvCodeCard({ payload, tint, label }: { readonly payload: LuvCodePayload; readonly tint: string; readonly label: string }) {
@@ -19,8 +19,7 @@ export function LuvCodeCard({ payload, tint, label }: { readonly payload: LuvCod
     <figure className="luv-code">
       <svg viewBox={`0 0 ${CODE_WIDTH} ${CODE_HEIGHT}`} role="img" aria-label={`LuvLyrics code for ${label}. Scan it with the LuvLyrics app.`}>
         <rect width={CODE_WIDTH} height={CODE_HEIGHT} rx={14} fill={tint} />
-        <circle cx={layout.mark.cx} cy={layout.mark.cy} r={layout.mark.r} fill="#ffffff" />
-        <path d={layout.mark.heart} fill={tint} />
+        <path d={layout.mark.logo} fill="#ffffff" fillRule="evenodd" />
         {layout.bars.map((bar, i) => (
           <rect key={i} x={bar.x} y={bar.y} width={bar.width} height={bar.height} rx={bar.width / 2} fill="#ffffff" />
         ))}

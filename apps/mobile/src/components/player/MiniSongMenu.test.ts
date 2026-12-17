@@ -3,6 +3,8 @@ import type { Song } from '../../types/song';
 jest.mock('react', () => ({ ...jest.requireActual('react'), useState: (value: unknown) => [value, jest.fn()] }));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' }, StyleSheet: { create: (s: unknown) => s }, View: 'View' }));
 jest.mock('./RecentCovers', () => ({ RecentCovers: 'RecentCovers' }));
+jest.mock('../share/ShareSheet', () => ({ ShareSheet: 'ShareSheet' }));
+jest.mock('../../constants/allegraTheme', () => ({ Motion: { duration: { base: 240 } } }));
 jest.mock('../../ui', () => ({
   Button: 'Button', Sheet: 'Sheet', SheetIdentity: 'Identity', SheetScrollView: 'Scroll', SheetOption: 'Option', SheetDivider: 'Divider', Text: 'Text',
   Space: { sm: 8, md: 16, lg: 24 }, Control: { target: 48 }, identityMeta: (...parts: string[]) => parts.join(' · '),

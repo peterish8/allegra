@@ -3,7 +3,7 @@
  * Player.kt / MiniPlayer.kt (PlayerBackgroundStyle.GLOW_ANIMATED):
  *
  *   - near-black base (#050505)
- *   - radial glows (six on the player, two on the mini player) whose colours
+ *   - radial glows (six on the player, four on the mini player since 1.76.0) whose colours
  *     walk through the cover's palette — rotatedColorAt(i) lerps between
  *     neighbouring palette entries as `progress` runs 0→1 over 20s, linear
  *   - each glow's centre and radius drift on a sine: oscillate(min, max, phase)
@@ -20,7 +20,7 @@ import { Easing, useDerivedValue, useFrameCallback, useReducedMotion, useSharedV
 import type { FrameInfo } from 'react-native-reanimated';
 import { useVisualBudget } from '../../hooks/useVisualBudget';
 
-import { Blob, BASE, CYCLE_S, FADE_MS, MINI_BLOBS, oscillate, PLAYER_BLOBS, rgba, rotatedColorAt, shouldAdvanceGlow, toRgb } from './glowMath';
+import { Blob, BASE, CYCLE_S, FADE_MS, liftColor, MINI_BLOBS, MINI_CYCLE_S, oscillate, PLAYER_BLOBS, rgba, rotatedColorAt, shouldAdvanceGlow, toRgb } from './glowMath';
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
@@ -43,7 +43,7 @@ const GlowBlob: React.FC<{
     const next = rotatedColorAt(to.value, index, p);
     const prev = from.value.length > 0 ? rotatedColorAt(from.value, index, p) : next;
     const m = mix.value;
-    const c = [prev[0] + (next[0] - prev[0]) * m, prev[1] + (next[1] - prev[1]) * m, prev[2] + (next[2] - prev[2]) * m];
+    const c = liftColor([prev[0] + (next[0] - prev[0]) * m, prev[1] + (next[1] - prev[1]) * m, prev[2] + (next[2] - prev[2]) * m], blob.lift ?? 0);
     return [...blob.alphas.map(a => rgba(c, a)), rgba(c, 0)];
   });
   return (
@@ -81,7 +81,8 @@ const GlowBackground: React.FC<GlowBackgroundProps> = ({ colors, variant = 'play
     if (!reduceMotion) mix.value = withTiming(1, { duration: FADE_MS, easing: Easing.linear });
   }, [palette, reduceMotion, from, to, mix]);
 
-  // progress: 0→1 every 20s, linear, restarting (Echo's infiniteRepeatable tween).
+  // progress: 0→1 every 20s (9s on the mini player), linear, restarting (Echo's infiniteRepeatable tween).
+  const cycle = variant === 'mini' ? MINI_CYCLE_S : CYCLE_S;
   const budget = useVisualBudget();
   const minStep = useSharedValue(budget.minStepSeconds);
   useEffect(() => {
@@ -93,9 +94,9 @@ const GlowBackground: React.FC<GlowBackgroundProps> = ({ colors, variant = 'play
     'worklet';
     pending.value += Math.min(info.timeSincePreviousFrame ?? 16, 66) / 1000;
     if (pending.value < minStep.value) return;
-    progress.value = (progress.value + pending.value / CYCLE_S) % 1;
+    progress.value = (progress.value + pending.value / cycle) % 1;
     pending.value = 0;
-  }, [minStep, pending, progress]);
+  }, [cycle, minStep, pending, progress]);
   const frame = useFrameCallback(tick, false);
   const running = shouldAdvanceGlow(active, budget.running, reduceMotion);
   useEffect(() => {
