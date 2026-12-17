@@ -21,10 +21,11 @@ const faceOf = (name: string): Promise<ArtistFace> => {
   const key = name.toLowerCase();
   const known = faces.get(key);
   if (known) return known;
-  const found = YTMusicClient.searchArtists(name)
-    .then(rows => {
+  const found = YTMusicClient.searchPage(name, 'artists')
+    .then(page => {
+      const rows = page?.items.filter(item => item.kind === 'artist') ?? [];
       const row = pickArtistRow(name, rows);
-      // The search answers [] when offline: keep nothing, so the next open asks again.
+      // Don't cache a missing or offline result; the next open can retry.
       if (!row) faces.delete(key);
       return { name, browseId: row?.browseId, photo: row?.thumbnail };
     })
