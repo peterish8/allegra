@@ -19,7 +19,7 @@ const log = (msg: string, data?: any) => {
 };
 
 /** A line's word timings as stored: JSON, or null for a line-synced line. */
-const wordsColumn = (line: LyricLine): string | null =>
+export const wordsColumn = (line: LyricLine): string | null =>
   line.words && line.words.length > 0 ? JSON.stringify(line.words) : null;
 
 /** The stored word timings back, dropping anything that isn't a list of timed words. */

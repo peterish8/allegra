@@ -21,5 +21,7 @@ crons.interval('sweep blend invites and unjoined blends', { hours: 24 }, interna
 // Spotify transfer is explicitly opted in per account. The scheduler only fans out bounded API steps.
 crons.interval('run opted-in Spotify playlist transfers', { hours: 24 }, internal.spotifyCron.scheduleDaily, {});
 crons.interval('sweep expired Spotify connect states', { hours: 24 }, internal.spotifyCron.sweepStates, {});
+// Move-to-a-new-phone backups live ten minutes; each schedules its own deletion and this catches any left over.
+crons.interval('sweep expired phone transfers', { minutes: 15 }, internal.transfers.sweep, {});
 
 export default crons;

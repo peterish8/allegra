@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "version": "1.75.4",
+      "version": "1.78.1",
       "description": "A cleaner Search page",
       "changelog": [
         {
@@ -16,6 +16,28 @@
       ]
     },
     {
+      "version": "1.78.0",
+      "description": "Move your library to a new phone with a code",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "The Move to a new phone option in Settings shows a code. Scan it on the new phone and your songs, lyrics, playlists and likes come across. No account or file needed.",
+            "The code works once and for ten minutes. Your library is locked with it before it leaves the phone."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Backup files saved to Downloads can be picked again when you import.",
+            "Export library now includes your playlists and likes, and importing never replaces songs already on the phone."
+          ]
+        }
+      ],
+      "sourceCommit": "a47def7c14b84cdd6640bca6c8c91395407f707a",
+      "rollbackAsset": "LuvLyrics-rollback-1.78.0.apk"
+    },
+    {
       "version": "1.75.3",
       "description": "A tidier Settings page",
       "changelog": [
@@ -28,7 +50,7 @@
           ]
         }
       ],
-      "sourceCommit": "f7d50de61c408955252fa973ac0afcbfc0084110",
+      "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
       "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
     },
     {
@@ -45,21 +67,6 @@
       ],
       "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
       "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
-    },
-    {
-      "version": "1.75.1",
-      "description": "Keep playlists and Up next in sync",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "Removing a streamed song from the playlist you’re playing also removes it from Up next.",
-            "Saved in shows playlists for both the streamed song and your downloaded copy."
-          ]
-        }
-      ],
-      "sourceCommit": "c04ea613bb14bbcc5ee6a7e6ffce237bc3d5074b",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.1.apk"
     }
   ]
 }
