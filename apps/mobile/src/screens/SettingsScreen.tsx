@@ -32,6 +32,7 @@ import AllegraAccountSettings from '../components/settings/AllegraAccountSetting
 import LuvLinkSettings from '../components/settings/LuvLinkSettings';
 import ListenbrainzSettings from '../components/settings/ListenbrainzSettings';
 import DownloadsFolderRows from '../components/settings/DownloadsFolderRows';
+import MoveToNewPhone from '../components/settings/MoveToNewPhone';
 import SettingsGlow from '../components/settings/SettingsGlow';
 import * as Kit from '../components/settings/SettingsKit';
 import { Action, Choice, JumpChips, Row, Section, SettingsAccordion } from '../components/settings/SettingsKit';
@@ -45,13 +46,15 @@ import { clearAllData } from '../database/queries';
 import { useBottomClearance } from '../hooks/useBottomClearance';
 import { convertAudioFileToSong, scanAudioFiles } from '../services/mediaScanner';
 import { useLuvsPreferencesStore } from '../store/luvsPreferencesStore';
+import { useOnlineLibraryStore } from '../store/onlineLibraryStore';
 import { usePlayerStore } from '../store/playerStore';
 import { usePlaylistStore } from '../store/playlistStore';
 import { LYRICS_SIZE_MAX, LYRICS_SIZE_MIN, LyricsAlign, LyricsHighlight, PlayerBackground, ReduceEffects, isCardPlayerBackground, useSettingsStore } from '../store/settingsStore';
 import { useSongsStore } from '../store/songsStore';
 import { TabScreenProps } from '../types/navigation';
 import { Button, ConfirmSheet, IconButton, Sheet, SheetScrollView, TactileRow } from '../ui';
-import { exportAllSongs, importSongsFromJson, shareExportedFile } from '../utils/exportImport';
+import { importSummaryCopy } from '../utils/backupFormat';
+import { BackupError, exportAllSongs, importSongsFromJson, shareExportedFile } from '../utils/exportImport';
 import { countOf } from '../utils/formatters';
 import * as Haptics from '../utils/haptics';
 import { deviceTier } from '../utils/performanceTier';
@@ -132,20 +135,27 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, []);
 
+  // After an import or a move from another phone: songs, playlists and likes all changed underneath.
+  const fetchPlaylists = usePlaylistStore(state => state.fetchPlaylists);
+  const refreshLibrary = React.useCallback(async () => {
+    await Promise.all([fetchSongs(), fetchPlaylists(), fetchHiddenSongs(), useOnlineLibraryStore.getState().load()]);
+    useOnlineLibraryStore.getState().bumpPlaylists();
+  }, [fetchSongs, fetchPlaylists, fetchHiddenSongs]);
+
   const handleImport = React.useCallback(async () => {
     try {
       setIsImporting(true);
-      const imported = await importSongsFromJson();
-      if (imported > 0) {
-        await fetchSongs();
-        setNotice(`${imported} ${imported === 1 ? 'song' : 'songs'} imported`);
+      const summary = await importSongsFromJson();
+      if (summary) {
+        await refreshLibrary();
+        setNotice(importSummaryCopy(summary));
       }
-    } catch {
-      setNotice('Could not read that backup. Pick a file exported from LuvLyrics.');
+    } catch (error) {
+      setNotice(error instanceof BackupError ? error.message : 'Could not read that backup. Pick a file exported from LuvLyrics.');
     } finally {
       setIsImporting(false);
     }
-  }, [fetchSongs]);
+  }, [refreshLibrary]);
 
   const handleImportLocalAudio = React.useCallback(async () => {
     try {
@@ -425,8 +435,9 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         <Section id="library" summary={summaries.library} icon="folder-open-outline" title="Library and data" lead="Your songs, backups and clean-up." onLayout={at('library')}>
           <DownloadsFolderRows onNotice={setNotice} />
           <Action label="Add songs from this phone" hint="Find music files already on your device." onPress={handleImportLocalAudio} />
-          <Action label="Export library" hint="Songs, lyrics and playlists as one file." onPress={handleExport} />
-          <Action label="Import a backup" onPress={handleImport} />
+          <MoveToNewPhone onImported={refreshLibrary} />
+          <Action label="Export library" hint="Songs, lyrics, playlists and likes as one file." onPress={handleExport} />
+          <Action label="Import a backup" hint="Pick a LuvLyrics backup file. Songs already here stay as they are." onPress={handleImport} />
           <Action label="Hidden songs" value={`${hiddenSongs.length}`} onPress={() => { fetchHiddenSongs(); setHiddenSongsVisible(true); }} />
           <Action
             label="Delete all library data"
