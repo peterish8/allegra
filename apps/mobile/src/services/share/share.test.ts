@@ -155,8 +155,8 @@ describe('the scanner', () => {
     const scanner = read('src/screens/ScanCodeScreen.tsx');
     expect(scanner).toMatch(/takePictureAsync\(\{ quality: 0\.55, skipProcessing: true, shutterSound: false \}\)/);
     // The centre band, upright, most of the time; the whole frame every few stills.
-    expect(scanner).toMatch(/readCodeFromBand\(still\.uri, SCAN_BUDGET_MS\)/);
-    expect(scanner).toMatch(/readCodeFromPhoto\(still\.uri, SCAN_BUDGET_MS\)/);
+    expect(scanner).toMatch(/const whole = \+\+stills % WHOLE_EVERY === 0;[\s\S]*whole \? await readCodeFromPhoto\(still\.uri, SCAN_BUDGET_MS\) : await readCodeFromBand\(still\.uri, SCAN_BUDGET_MS\)/);
+    expect(scanner).toMatch(/getAvailablePictureSizesAsync\(\)[\s\S]*pickPictureSize\(sizes\)[\s\S]*setPictureSize\(pick\)/);
     expect(scanner).toMatch(/pictureSize=\{pictureSize\}/);
     expect(scanner).not.toMatch(/fetch\(/);
   });
@@ -167,7 +167,8 @@ describe('the scanner', () => {
     expect(read('src/screens/PlaylistDetailScreen.tsx')).toMatch(/<ShareSheet visible=\{shareOpen\}/);
     // 1.76.0 (owner): every song, downloaded or streaming, shares through the code sheet, from its menu and Now Playing.
     expect(read('src/components/player/MiniSongMenu.tsx')).toMatch(/<ShareSheet visible=\{shareOpen\}/);
-    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/case 'share':\s*setSheet\(null\);\s*setShareOpen\(true\);/);
+    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/case 'share':\s*setSheet\(null\);\s*setShareSong\(song\);\s*setShareOpen\(true\);/);
+    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/target=\{\{ kind: 'song', song: shareSong \}\}/);
     // No picture option for a song that has no code.
     expect(read('src/components/share/ShareSheet.tsx')).toMatch(/\{payload \? <SheetOption label=\{imageState/);
   });

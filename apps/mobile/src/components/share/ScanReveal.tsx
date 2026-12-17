@@ -47,8 +47,14 @@ const FOLD_MS = Motion.duration.revealBars + Motion.duration.revealStagger * (BA
 /** How dark the camera gets behind the reveal. */
 const SCRIM = 0.92;
 
-const saveLabel = (kind: ScanResult['kind'], state: SaveState): string => {
-  if (state === 'saved') return kind === 'song' ? 'Saving to library' : 'Saved';
+/** Height the bottom dock takes: a note line, Play, Save, Scan another and their gaps. */
+const DOCK_H = 20 + Control.target * 3 + Space.sm * 3 + Space.lg;
+/** Height of the title (two lines), artist and the question under the cover. */
+const WORDS_H = 140;
+const MIN_COVER = 96;
+
+const saveLabel = (state: SaveState): string => {
+  if (state === 'saved') return 'Saved';
   if (state === 'saving') return 'Saving…';
   return 'Save';
 };
@@ -111,9 +117,13 @@ export const ScanReveal: React.FC<Props> = ({ payload, frame, result, save, onSa
   const k = frame.width / CODE_WIDTH;
   const levels = encodeLuvCode(payload);
   const bars = levels ? luvCodeLayout(levels).bars : [];
-  const cover = Math.min(screenW * 0.56, 240);
+  // Short screens: the cover shrinks so the words always end above the action dock.
+  const topLimit = insets.top + Space.xl;
+  const wordsBottom = screenH - insets.bottom - DOCK_H - Space.md;
+  const coverRoom = wordsBottom - WORDS_H - Space.lg - topLimit;
+  const cover = Math.max(MIN_COVER, Math.min(screenW * 0.56, 240, coverRoom));
   const coverX = (screenW - cover) / 2;
-  const coverY = Math.max(insets.top + Space.xxl * 2, screenH * 0.36 - cover / 2);
+  const coverY = Math.max(topLimit, Math.min(Math.max(insets.top + Space.xxl * 2, screenH * 0.36 - cover / 2), wordsBottom - WORDS_H - Space.lg - cover));
   // Where the logo is in the camera's frame, relative to where the cover comes to rest.
   const logoSize = MARK.size * k;
   const fromX = frame.x + (MARK.x + MARK.size / 2) * k - (coverX + cover / 2);
@@ -184,7 +194,7 @@ export const ScanReveal: React.FC<Props> = ({ payload, frame, result, save, onSa
         <Animated.View style={[styles.actions, { paddingBottom: insets.bottom + Space.lg }, wordsStyle]}>
           {note ? <Text variant="secondary" tone="secondary" align="center">{note}</Text> : null}
           <Button block label={song ? 'Play' : 'Open playlist'} icon={song ? 'play' : 'albums-outline'} variant="primary" style={styles.action} onPress={onOpen} />
-          <Button block label={saveLabel(result.kind, save)} icon={save === 'saved' ? 'checkmark' : 'add'} variant="secondary" style={styles.action}
+          <Button block label={saveLabel(save)} icon={save === 'saved' ? 'checkmark' : 'add'} variant="secondary" style={styles.action}
             disabled={save === 'saving' || save === 'saved'} onPress={onSave} />
           <TextButton label="Scan another" onPress={onAgain} />
         </Animated.View>

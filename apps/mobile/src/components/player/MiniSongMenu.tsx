@@ -23,7 +23,6 @@ import { openSavedIn } from '../../store/savedInStore';
 import { songActionGroups, songActionRows, type SongActionRow } from './songActionRows';
 import { RecentCovers } from './RecentCovers';
 import { ShareSheet } from '../share/ShareSheet';
-import { Motion } from '../../constants/allegraTheme';
 
 /**
  * What only the library can do to a song file on this phone. Present for a song opened from Library, a playlist,
@@ -76,6 +75,8 @@ export function MiniSongMenu({ song, visible, onClose, remote, current = true, c
   const [resolving, setResolving] = useState(false);
   // Every song shares through the same sheet (code, picture and link), downloaded or not (owner, 2026-12-17).
   const [shareOpen, setShareOpen] = useState(false);
+  /** Share was picked: the share sheet rises once this sheet has finished closing, never over it. */
+  const [shareNext, setShareNext] = useState(false);
   const stream = isStreamSongId(song.id);
   const targetId = parseStreamId(song.id)?.providerId ?? song.id;
   const download = useDownloadState({ ...song, id: targetId });
@@ -168,7 +169,7 @@ export function MiniSongMenu({ song, visible, onClose, remote, current = true, c
 
   return (
     <>
-    <Sheet visible={visible} onClose={onClose} tall tintUri={song.coverImageUri}>
+    <Sheet visible={visible} onClose={onClose} tall tintUri={song.coverImageUri} onClosed={() => { if (shareNext) { setShareNext(false); setShareOpen(true); } }}>
       <SheetIdentity title={song.title} meta={identityMeta(remote ? 'Playing on another device' : 'Song', song.artist)}
         artwork={{ uri: song.coverImageUri, title: song.title, artist: song.artist }} onClose={onClose} />
       <SheetScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
@@ -180,9 +181,9 @@ export function MiniSongMenu({ song, visible, onClose, remote, current = true, c
           <Button style={styles.quickButton} icon={like.liked ? 'heart' : 'heart-outline'} label={like.liked ? 'Liked' : 'Like'} onPress={() => { void toggleLike(); }} />
           <Button style={styles.quickButton} icon="share-outline" label="Share" onPress={() => {
             if (library) { leave(library.shareLink)(); return; }
-            // This sheet closes first, then the share sheet rises in its place.
+            // This sheet closes first, then the share sheet rises in its place (Sheet onClosed).
+            setShareNext(true);
             onClose();
-            setTimeout(() => setShareOpen(true), Motion.duration.base);
           }} />
         </View>
         {songActionGroups(rows).map(group => (

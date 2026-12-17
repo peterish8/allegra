@@ -32,8 +32,8 @@ const NEUTRAL_START = [NEUTRAL_AURA.secondary, NEUTRAL_AURA.primary, NEUTRAL_AUR
 export const useHeaderGlow = ():{ props: HeaderGlowProps; onScroll: (y: number) => void } => {
   // Settings, Header glow off (1.76.0, owner): no cover is read, so the header stays the page's plain grey.
   const enabled = useSettingsStore(s => s.headerGlow);
-  const playing = usePlayerStore(s => s.currentSong?.coverImageUri ?? s.currentSong?.coverRemoteUri);
-  const cover = enabled ? playing : undefined;
+  // Off means no store subscription to the cover either: a song change re-renders nothing behind a grey header.
+  const cover = usePlayerStore(s => (enabled ? (s.currentSong?.coverImageUri ?? s.currentSong?.coverRemoteUri) : undefined));
   // Neutral until the cover's own colours are read, so a new song never flashes Allegra's default coral first.
   const palette = useArtworkPalette(cover, NEUTRAL_START);
   const { height } = useWindowDimensions();
@@ -56,7 +56,7 @@ export const useHeaderGlow = ():{ props: HeaderGlowProps; onScroll: (y: number) 
     setScrolledAway(prev => (prev === away ? prev : away));
   }, [frame.extent, scrollY]);
 
-  const animate = glowAnimates({ focused, appActive, reduceMotion, lowEnd, batterySaver, reduceTransparency, scrolledAway });
+  const animate = enabled && glowAnimates({ focused, appActive, reduceMotion, lowEnd, batterySaver, reduceTransparency, scrolledAway });
   useEffect(() => {
     if (!animate) {
       cancelAnimation(drift);

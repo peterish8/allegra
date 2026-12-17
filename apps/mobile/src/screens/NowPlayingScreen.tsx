@@ -698,6 +698,8 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const songActions = useSongActions();
   // Share opens the code, picture and link sheet for any song, downloaded or streaming (owner, 2026-12-17).
   const [shareOpen, setShareOpen] = useState(false);
+  // The song Share was chosen for: the sheet keeps its code even if the queue moves on while it is open.
+  const [shareSong, setShareSong] = useState<typeof currentSong | null>(null);
   const enterLyricsFullscreen = useCallback(() => {
     setShowLyrics(true);
     setLyricsFullscreen(true);
@@ -774,6 +776,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
         return;
       case 'share':
         setSheet(null);
+        setShareSong(song);
         setShareOpen(true);
         return;
       case 'cast':
@@ -1026,7 +1029,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
           <SleepTimerList onPicked={closeSheet} />
         </PlayerSheet>
         {songActions.element}
-        {currentSong ? <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} target={{ kind: 'song', song: currentSong }} /> : null}
+        {shareSong ? <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} target={{ kind: 'song', song: shareSong }} /> : null}
         <PlayerSheet visible={sheet === 'details'} title="Details" onClose={closeSheet}>
           {currentSong ? (
             <SongDetails
