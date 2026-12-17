@@ -8,7 +8,8 @@
           "title": "Improved",
           "items": [
             "Settings no longer shows the YouTube video preview or the YouTube, Apple Music and Tidal key fields, which most people never used.",
-            "Moving canvas videos still come from Echo Canvas, Apple Music and artist videos, with nothing to set up."
+            "Moving canvas videos still come from Echo Canvas, Apple Music and artist videos, with nothing to set up.",
+            "The frame rate readout is still there: tap the version in Settings, About, seven times quickly."
           ]
         }
       ]

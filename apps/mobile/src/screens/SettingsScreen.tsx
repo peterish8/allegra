@@ -444,7 +444,13 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
 
         <Section id="about" summary={summaries.about} icon="information-circle-outline" title="About" lead="Version, credits and a fresh start." onLayout={at('about')}>
           {/* Seven quick taps on the version turn the frame rate readout on or off (for checking smoothness). */}
-          <Tactile onPress={tapVersion} accessible={false} pressScale={1}>
+          <Tactile
+            onPress={tapVersion}
+            pressScale={1}
+            accessibilityRole="button"
+            accessibilityLabel={`LuvLyrics version ${APP_VERSION}`}
+            accessibilityHint="Tap seven times quickly to turn the frame rate readout on or off"
+          >
             <Row label="LuvLyrics" hint={`Version ${APP_VERSION}. ${countOf(songs.length, 'song')}, ${likedCount} liked.`} />
           </Tactile>
           <Row

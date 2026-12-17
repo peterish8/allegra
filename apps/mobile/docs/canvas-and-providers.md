@@ -13,9 +13,11 @@ first hit:
 | # | Provider | Needs | What it returns |
 |---|----------|-------|-----------------|
 | 1 | Echo Canvas manifest (`canvas.echomusic.fun/canvas.json`) | nothing | community-mapped mp4 / m3u8 loops |
-| 2 | ArchiveTune artwork service | nothing | animated covers by song + artist |
-| 3 | Tidal search | a Tidal client token in Settings | album video covers (mp4) |
-| 4 | Apple Music API (`api.music.apple.com`) | **your** MusicKit developer token in Settings | album editorial motion (HLS) |
+| 2 | Apple Music (`amp-api.music.apple.com`) | nothing to set up (web player token, below) | album editorial motion (HLS) |
+| 3 | ArchiveTune artwork service | nothing | animated covers by song + artist |
+
+Each step is tried with the full artist and then the lead artist, and titles lose
+"(From …)" and similar tags first.
 
 - Hits are cached for 24 h and misses for 30 min, so an offline moment doesn't
   hide a canvas for the rest of the day.
@@ -32,12 +34,11 @@ first hit:
 
 ### About the Apple Music token
 
-Echo Music gets its Apple token by scraping the web player's JavaScript bundle.
-LuvLyrics does **not** do that. That token is Apple's credential and using it is
-against Apple's terms. Instead, the Apple provider is off until you paste a
-MusicKit developer token (Apple Developer Program → Keys → MusicKit) into
-Settings → Appearance → Canvas. It is stored only on the device. Providers 1 and 2
-cover many popular songs without any token.
+Like Echo Music, the Apple step reads the web player's token live from
+music.apple.com (`canvas/appleWebToken.ts`: page → index-*.js → JWT) and reads it
+again once when Apple rejects it. Never hard-code a copied token. There is no
+token field in Settings any more (the MusicKit and Tidal fields were removed in
+1.75.3).
 
 ## Lyrics
 

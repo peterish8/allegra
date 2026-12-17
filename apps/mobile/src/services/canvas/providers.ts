@@ -2,9 +2,9 @@
  * Canvas providers, in the order Echo Music tries them.
  *
  * 1. EchoCanvas  — community manifest of hand-mapped song -> mp4/m3u8 loops.
- * 2. ArtistVideo — ArchiveTune's public artwork service (animated covers).
- * 3. AppleMusic  — album motion artwork, using Apple's web-player token read
+ * 2. AppleMusic  — album motion artwork, using Apple's web-player token read
  *                  live from music.apple.com (appleWebToken.ts), as Echo does.
+ * 3. ArtistVideo — ArchiveTune's public artwork service (animated covers), last.
  *
  * Each provider returns null on any failure; none of them throw.
  */
