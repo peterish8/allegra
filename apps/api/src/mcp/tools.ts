@@ -11,11 +11,43 @@ import type { UnifiedSong } from '../types.js';
 import { tasteSummary } from '../user/taste.js';
 import { refForId } from '../user/libraryOps.js';
 import type { LibraryRecord } from '../user/store.js';
+import { searchBatch } from './batch.js';
 import { loadCaller, type McpCaller } from './context.js';
+import { detectVersion, rankCandidates, SONG_VERSIONS } from './match.js';
 import { summarizeListening } from './stats.js';
 import { ToolThrottle } from './throttle.js';
 
 const SONG_ID = z.string().min(1).max(200);
+/** Most songs one playlist tool call may carry. */
+const MAX_BATCH_SONGS = 500;
+const SONG_IDS = z.array(SONG_ID).min(1).max(MAX_BATCH_SONGS);
+const VERSION = z.enum(SONG_VERSIONS);
+
+/**
+ * Ids as a playlist write can use them: valid ones once each, in first-seen order, plus what was
+ * dropped. An id is valid when it can cross devices (the same rule every library write applies).
+ */
+function checkIds(ids: readonly string[]): { valid: string[]; duplicates: number; invalid: string[] } {
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  let duplicates = 0;
+  for (const id of ids) {
+    if (!refForId(id)) {
+      if (!invalid.includes(id)) invalid.push(id);
+    } else if (seen.has(id)) duplicates += 1;
+    else {
+      seen.add(id);
+      valid.push(id);
+    }
+  }
+  return { valid, duplicates, invalid };
+}
+
+/** At most this many ids are echoed back in an error; the count says the rest. */
+function listIds(ids: readonly string[]): string {
+  return ids.length <= 10 ? ids.join(', ') : `${ids.slice(0, 10).join(', ')} and ${ids.length - 10} more`;
+}
 
 function ok(data: unknown): CallToolResult {
   // Compact: every byte here is read by the assistant's model and counted against its context.
@@ -77,8 +109,21 @@ async function songPage(catalog: AppServices['catalog'], ids: readonly string[],
   };
 }
 
+/** Total length of a song list in seconds, for the songs the catalog can still resolve; nothing when it can't be read. */
+async function durationOf(catalog: AppServices['catalog'], ids: readonly string[]): Promise<{ totalDurationSeconds?: number; resolvedSongs?: number }> {
+  if (ids.length === 0) return {};
+  try {
+    const songs = await catalog.getSongs([...ids]);
+    return songs.length > 0 ? { totalDurationSeconds: songs.reduce((sum, song) => sum + song.duration, 0), resolvedSongs: songs.length } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Translation spends a shared daily provider quota; recommendations fan out to the catalog. */
 const heavyTools = new ToolThrottle(20, 60_000);
+/** One batch search is up to 100 provider searches, so a listener gets a handful a minute. */
+const batchSearches = new ToolThrottle(10, 60_000);
 
 /** Read-only tools don't change anything; the assistant can call them without asking. */
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
@@ -133,7 +178,7 @@ function safely<A>(handler: (args: A) => Promise<CallToolResult>): (args: A) => 
  * see server.ts.
  */
 export function registerTools(server: McpServer, services: AppServices, userId: string): void {
-  const { auth, catalog, lyrics, translation, recommendations, actions } = services;
+  const { auth, catalog, lyrics, translation, recommendations, actions, topChart } = services;
   const bound = <A>(handler: (args: A, caller: McpCaller) => Promise<CallToolResult>) => withUser(auth, userId, handler);
   const owns = (caller: McpCaller, playlistId: string): LibraryRecord | undefined => caller.user.libraries.find((library) => library.id === playlistId);
 
@@ -154,13 +199,102 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
   server.registerTool(
     'search_catalog',
     {
-      description: 'Search the Allegra music catalog by title, artist, or lyrics fragment.',
-      inputSchema: { query: z.string().min(1).max(200), limit: z.number().int().min(1).max(25).optional() },
+      description:
+        'Search the Allegra music catalog by title, artist, or lyrics fragment for ONE song or a browse. ' +
+        'To look up two or more songs, use search_catalog_batch instead: it takes up to 50 queries in one call and says which are matched. ' +
+        'Optional artist, language and excludeVersions (remix, karaoke, instrumental, ...) re-rank the results; each result says which version it is.',
+      inputSchema: {
+        query: z.string().min(1).max(200),
+        limit: z.number().int().min(1).max(25).optional(),
+        artist: z.string().min(1).max(200).optional(),
+        language: z.string().min(1).max(40).optional(),
+        excludeVersions: z.array(VERSION).max(SONG_VERSIONS.length).optional()
+      },
       annotations: LOOKUP
     },
     safely(async (args) => {
-      const { results } = await catalog.search(args.query, args.limit ?? 10, 0);
-      return ok(results.map(leanSong));
+      const limit = args.limit ?? 10;
+      const refine = args.artist !== undefined || args.language !== undefined || (args.excludeVersions?.length ?? 0) > 0;
+      // Plain query/limit callers get the provider's own order, exactly as before.
+      const { results } = await catalog.search(args.query, refine ? Math.min(25, limit * 2) : limit, 0);
+      if (!refine) return ok(results.map((song) => ({ ...leanSong(song), version: detectVersion(song.title) })));
+      const ranked = rankCandidates({ query: args.query, artist: args.artist, language: args.language, excludeVersions: args.excludeVersions }, results);
+      return ok(ranked.slice(0, limit).map((entry) => ({ ...leanSong(entry.candidate), version: entry.version })));
+    })
+  );
+
+  server.registerTool(
+    'search_catalog_batch',
+    {
+      description:
+        'Look up many songs in ONE call (up to 50). Prefer this over repeated search_catalog calls whenever you need two or more songs, ' +
+        'for example to build a playlist: send every song as {title, artist} (or a free-text query) and get back, per query in the same order, ' +
+        'status matched | ambiguous | unmatched | error, the best song and a few alternatives. Each song carries id, duration in seconds, version ' +
+        '(original, remix, karaoke, ...) and a confidence from 0 to 1. Only use ids from status "matched" (or pick one from an "ambiguous" list yourself); ' +
+        'an "unmatched" query means the catalog has no convincing song, so leave it out or ask rather than substituting another one. ' +
+        'releaseYear is accepted but the catalog does not store release years, so it is not used.',
+      inputSchema: {
+        queries: z
+          .array(
+            z.object({
+              queryId: z.string().max(80).optional(),
+              query: z.string().min(1).max(200).optional(),
+              title: z.string().min(1).max(200).optional(),
+              artist: z.string().min(1).max(200).optional(),
+              album: z.string().min(1).max(200).optional()
+            })
+          )
+          .min(1)
+          .max(50),
+        language: z.string().min(1).max(40).optional(),
+        releaseYear: z.number().int().min(1900).max(2100).optional(),
+        excludeVersions: z.array(VERSION).max(SONG_VERSIONS.length).optional(),
+        limitPerQuery: z.number().int().min(1).max(5).optional()
+      },
+      annotations: LOOKUP
+    },
+    safely(async (args) => {
+      const empty = args.queries.flatMap((query, index) => (query.query || query.title ? [] : [index]));
+      if (empty.length > 0) return fail(`Each query needs a "query" or a "title". Missing at position ${empty.join(', ')}.`);
+      if (!batchSearches.take(userId)) return fail('Too many batch searches in a minute. Try again shortly.');
+      const { summary, results } = await searchBatch(catalog, args.queries, {
+        language: args.language,
+        excludeVersions: args.excludeVersions,
+        limitPerQuery: args.limitPerQuery ?? 3
+      });
+      return ok({ ...summary, ...(args.releaseYear !== undefined ? { releaseYearIgnored: true } : {}), results });
+    })
+  );
+
+  server.registerTool(
+    'discover_music',
+    {
+      description:
+        'What is popular right now. category "top_songs" is a country’s most-played songs chart (Apple’s public chart), each song found in the Allegra catalog, in chart order. ' +
+        'Returns the source, when the chart was last updated and when it was fetched. This is the only discovery category with real data behind it: ' +
+        'for new releases or a genre, use search_catalog_batch.',
+      inputSchema: { category: z.enum(['top_songs']), country: z.string().regex(/^[A-Za-z]{2}$/).optional() },
+      annotations: LOOKUP
+    },
+    safely(async (args) => {
+      const country = (args.country ?? 'IN').toUpperCase();
+      const chart = await topChart.get(country);
+      if (!chart.available) return fail('The chart for that country is not available right now.');
+      return ok({
+        category: args.category,
+        country,
+        source: 'Apple Music most-played chart (public RSS), matched to the Allegra catalog',
+        chartUpdatedAt: chart.updatedAt,
+        fetchedAt: new Date().toISOString(),
+        songs: chart.songs.map((song) => ({
+          id: song.id,
+          title: song.title,
+          artist: song.artist,
+          ...(song.album ? { album: song.album } : {}),
+          ...(song.language ? { language: song.language } : {}),
+          duration: song.duration
+        }))
+      });
     })
   );
 
@@ -250,15 +384,69 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
   server.registerTool(
     'create_playlist',
     {
-      description: 'Create a new, empty playlist in the listener’s library. Add songs with add_song_to_playlist.',
-      inputSchema: { name: z.string().min(1).max(100), description: z.string().max(500).optional(), isPublic: z.boolean().optional() },
+      description:
+        'Create a playlist in the listener’s library. Pass songIds (ids from search_catalog_batch, up to 500) to create and fill it in ONE call, in that order; ' +
+        'repeated ids are added once. Without songIds the playlist is empty. If any id is invalid nothing is created and the invalid ids are listed ' +
+        '(set skipInvalid to add the valid ones anyway). The playlist is private unless isPublic is true. Returns the playlist, counts, total length in seconds and its app path.',
+      inputSchema: {
+        name: z.string().min(1).max(100),
+        description: z.string().max(500).optional(),
+        isPublic: z.boolean().optional(),
+        songIds: SONG_IDS.optional(),
+        skipInvalid: z.boolean().optional()
+      },
       annotations: { ...WRITE, idempotentHint: false }
     },
     bound(async (args, caller) => {
       if (!args.name.trim()) return fail('Give the playlist a name.');
-      const library = await actions.createPlaylist(caller.user, {
-        name: args.name,
-        ...(args.description ? { description: args.description } : {}),
+      const requested = args.songIds ?? [];
+      const { valid, duplicates, invalid } = checkIds(requested);
+      if (invalid.length > 0 && !args.skipInvalid) {
+        return fail(`Nothing was created: ${invalid.length} song id${invalid.length === 1 ? ' is' : 's are'} invalid (${listIds(invalid)}). Fix them, or set skipInvalid to add only the valid ones.`);
+      }
+      const library = await actions.createPlaylist(
+        caller.user,
+        {
+          name: args.name,
+          ...(args.description ? { description: args.description } : {}),
+          ...(args.isPublic !== undefined ? { isPublic: args.isPublic } : {})
+        },
+        valid
+      );
+      return ok({
+        ...playlistSummary(library),
+        path: `/playlist/${encodeURIComponent(library.id)}`,
+        requested: requested.length,
+        added: library.songIds.length,
+        duplicates,
+        invalid: invalid.length,
+        ...(invalid.length > 0 ? { invalidIds: invalid } : {}),
+        ...(await durationOf(catalog, library.songIds))
+      });
+    })
+  );
+
+  server.registerTool(
+    'update_playlist',
+    {
+      description:
+        'Change a playlist’s name, description (empty clears it) and/or visibility in one call. Only the fields you pass change. ' +
+        'isPublic true makes the playlist public: only set it when the listener asked.',
+      inputSchema: {
+        playlistId: PLAYLIST_ID,
+        name: z.string().min(1).max(100).optional(),
+        description: z.string().max(500).optional(),
+        isPublic: z.boolean().optional()
+      },
+      annotations: { ...WRITE, idempotentHint: true }
+    },
+    bound(async (args, caller) => {
+      if (!owns(caller, args.playlistId)) return fail("Couldn't find that playlist.");
+      if (args.name === undefined && args.description === undefined && args.isPublic === undefined) return fail('Pass a name, description or isPublic to change.');
+      if (args.name !== undefined && !args.name.trim()) return fail('Give the playlist a name.');
+      const library = await actions.updatePlaylist(caller.user, args.playlistId, {
+        ...(args.name !== undefined ? { name: args.name } : {}),
+        ...(args.description !== undefined ? { description: args.description.trim() || null } : {}),
         ...(args.isPublic !== undefined ? { isPublic: args.isPublic } : {})
       });
       return ok(playlistSummary(library));
@@ -301,7 +489,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
   server.registerTool(
     'add_song_to_playlist',
     {
-      description: 'Add a song to one of the listener’s existing playlists.',
+      description: 'Add ONE song to one of the listener’s existing playlists. For two or more songs use add_songs_to_playlist (one call, keeps order).',
       inputSchema: { playlistId: PLAYLIST_ID, songId: SONG_ID },
       annotations: { ...WRITE, idempotentHint: true }
     },
@@ -315,7 +503,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
   server.registerTool(
     'remove_song_from_playlist',
     {
-      description: 'Remove a song from one of the listener’s playlists.',
+      description: 'Remove ONE song from one of the listener’s playlists. For several songs use remove_songs_from_playlist.',
       inputSchema: { playlistId: PLAYLIST_ID, songId: SONG_ID },
       annotations: { ...DESTRUCTIVE, idempotentHint: true }
     },
@@ -324,6 +512,82 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
       if (!library) return fail("Couldn't find that playlist.");
       if (!library.songIds.includes(args.songId)) return fail("That song isn't in this playlist.");
       return ok(playlistSummary(await actions.removeFromPlaylist(caller.user, library.id, args.songId)));
+    })
+  );
+
+  server.registerTool(
+    'add_songs_to_playlist',
+    {
+      description:
+        'Add many songs (up to 500) to one of the listener’s playlists in ONE call, keeping the order you give. Songs already in the playlist and repeated ids are skipped. ' +
+        'position is "end" (default), "start", or a 0-based index where the first new song goes. Invalid ids are reported and skipped; the valid ones are still added.',
+      inputSchema: { playlistId: PLAYLIST_ID, songIds: SONG_IDS, position: z.union([z.enum(['end', 'start']), z.number().int().min(0).max(MAX_OFFSET)]).optional() },
+      annotations: { ...WRITE, idempotentHint: true }
+    },
+    bound(async (args, caller) => {
+      if (!owns(caller, args.playlistId)) return fail("Couldn't find that playlist.");
+      const { valid, duplicates, invalid } = checkIds(args.songIds);
+      if (valid.length === 0) return fail(`Nothing was added: no valid song ids${invalid.length > 0 ? ` (invalid: ${listIds(invalid)})` : ''}.`);
+      const result = await actions.addManyToPlaylist(caller.user, args.playlistId, valid, args.position ?? 'end');
+      return ok({
+        ...playlistSummary(result.library),
+        requested: args.songIds.length,
+        added: result.added.length,
+        alreadyInPlaylist: result.alreadyPresent.length,
+        duplicates,
+        invalid: invalid.length,
+        ...(invalid.length > 0 ? { invalidIds: invalid } : {}),
+        ...(result.superseded > 0 ? { conflicts: result.superseded } : {})
+      });
+    })
+  );
+
+  server.registerTool(
+    'remove_songs_from_playlist',
+    {
+      description:
+        'Remove many songs from one of the listener’s playlists in ONE call. Only listed songs that are in the playlist are removed; the rest keep their order. ' +
+        'Songs that were not in it come back as notFound. Confirm with the listener before removing many songs.',
+      inputSchema: { playlistId: PLAYLIST_ID, songIds: SONG_IDS },
+      annotations: { ...DESTRUCTIVE, idempotentHint: true }
+    },
+    bound(async (args, caller) => {
+      if (!owns(caller, args.playlistId)) return fail("Couldn't find that playlist.");
+      const result = await actions.removeManyFromPlaylist(caller.user, args.playlistId, args.songIds);
+      return ok({ ...playlistSummary(result.library), removed: result.removed.length, notFound: result.notFound });
+    })
+  );
+
+  server.registerTool(
+    'reorder_playlist',
+    {
+      description:
+        'Put a playlist in a new order. songIds must be every song currently in the playlist, each exactly once, in the order you want (read it with get_playlist first); ' +
+        'if the playlist changed since you read it the call fails before anything moves. expectedSongCount, if given, must match the playlist’s current size.',
+      inputSchema: { playlistId: PLAYLIST_ID, songIds: z.array(SONG_ID).min(1).max(5000), expectedSongCount: z.number().int().min(0).max(100_000).optional() },
+      annotations: { ...WRITE, idempotentHint: true }
+    },
+    bound(async (args, caller) => {
+      const library = owns(caller, args.playlistId);
+      if (!library) return fail("Couldn't find that playlist.");
+      if (args.expectedSongCount !== undefined && args.expectedSongCount !== library.songIds.length) {
+        return fail(`The playlist has ${library.songIds.length} songs now, not ${args.expectedSongCount}. Read it again with get_playlist and retry.`);
+      }
+      const wanted = new Set(args.songIds);
+      const current = new Set(library.songIds);
+      const missing = library.songIds.filter((id) => !wanted.has(id));
+      const unknown = args.songIds.filter((id) => !current.has(id));
+      if (wanted.size !== args.songIds.length || missing.length > 0 || unknown.length > 0 || args.songIds.length !== library.songIds.length) {
+        const parts = [
+          wanted.size !== args.songIds.length ? 'some ids are repeated' : '',
+          missing.length > 0 ? `${missing.length} playlist songs are missing from your list (${listIds(missing)})` : '',
+          unknown.length > 0 ? `${unknown.length} ids are not in the playlist (${listIds(unknown)})` : ''
+        ].filter(Boolean);
+        return fail(`Nothing was changed: songIds must list every song in the playlist exactly once; ${parts.join('; ')}. Read it again with get_playlist and retry.`);
+      }
+      const result = await actions.reorderPlaylist(caller.user, library.id, args.songIds);
+      if (result.superseded > 0) return fail('The playlist was changed by another device while reordering. Read it again with get_playlist and retry.');
+      return ok({ ...playlistSummary(result.library), reordered: true });
     })
   );
 

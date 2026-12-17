@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "version": "1.78.1",
+      "version": "1.79.1",
       "description": "A cleaner Search page",
       "changelog": [
         {
@@ -14,6 +14,22 @@
           ]
         }
       ]
+    },
+    {
+      "version": "1.79.0",
+      "description": "A Spotify-style player",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "In Settings, under Player, Player layout, you can now choose Spotify: a big cover, the controls under it and a lyrics card in the cover’s colour.",
+            "The line being sung shows right under the cover, and tapping it or the card opens the full lyrics in the same colour.",
+            "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
+          ]
+        }
+      ],
+      "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
     },
     {
       "version": "1.78.0",
@@ -52,21 +68,6 @@
       ],
       "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
       "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
-    },
-    {
-      "version": "1.75.2",
-      "description": "A smoother return to the mini player",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Reopening Now Playing quickly keeps it open, even when the previous song screen is still closing.",
-            "The mini player takes over as Now Playing closes, without briefly showing two players."
-          ]
-        }
-      ],
-      "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     }
   ]
 }

@@ -1,6 +1,6 @@
 jest.mock('react-native', () => ({ AppState: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) } }));
 
-import { DEFAULT_LYRICS_DELAY, DEFAULT_LYRICS_SIZE, dropRetiredSettings, isCardPlayerBackground, lyricsTextStyle, migrateLyricsDelay, normalizeMiniPlayerBackground, normalizePlayerBackground, playerBackgroundChange } from './settingsStore';
+import { DEFAULT_LYRICS_DELAY, DEFAULT_LYRICS_SIZE, dropRetiredSettings, isCardPlayerBackground, lyricsTextStyle, migrateLyricsDelay, normalizeMiniPlayerBackground, normalizePlayerBackground, normalizePlayerLayout, playerBackgroundChange, useSettingsStore } from './settingsStore';
 
 describe('lyrics timing', () => {
   it('starts in sync', () => {
@@ -122,5 +122,24 @@ describe('normalizeMiniPlayerBackground', () => {
   it('falls back to the glow for anything unknown', () => {
     expect(normalizeMiniPlayerBackground(undefined)).toBe('glow');
     expect(normalizeMiniPlayerBackground('neon')).toBe('glow');
+  });
+});
+
+describe('player layout', () => {
+  it('keeps the two layouts and reads anything else as the app\'s own player', () => {
+    expect(normalizePlayerLayout('spotify')).toBe('spotify');
+    expect(normalizePlayerLayout('luvlyrics')).toBe('luvlyrics');
+    expect(normalizePlayerLayout('Spotify')).toBe('luvlyrics');
+    expect(normalizePlayerLayout(undefined)).toBe('luvlyrics');
+    expect(normalizePlayerLayout(42)).toBe('luvlyrics');
+  });
+
+  it('restores a saved layout, repairs a damaged one and keeps the one in memory when none was saved', () => {
+    const merge = useSettingsStore.persist.getOptions().merge!;
+    const current = useSettingsStore.getState();
+    expect(merge({ playerLayout: 'spotify' }, current).playerLayout).toBe('spotify');
+    expect(merge({ playerLayout: 'stacked' }, current).playerLayout).toBe('luvlyrics');
+    expect(merge({}, { ...current, playerLayout: 'spotify' }).playerLayout).toBe('spotify');
+    expect(merge(undefined, current).playerLayout).toBe('luvlyrics');
   });
 });
