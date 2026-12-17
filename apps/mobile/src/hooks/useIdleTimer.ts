@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+
+export interface IdleTimer {
+  /** A finger came down: stop counting until it lifts. */
+  hold: () => void;
+  /** The finger lifted (or anything else counts as use): count again from zero. */
+  restart: () => void;
+}
 
 /**
- * Calls `onIdle` once `delayMs` passes with no `restart()` while `armed`.
- * `restart` is stable and cheap (no state, no render), so it can run on every
- * touch: it clears the countdown and, while armed, starts it again. Becoming
- * armed starts it; becoming unarmed stops it.
+ * Calls `onIdle` once `delayMs` passes untouched while `armed`. `hold` and
+ * `restart` are stable and cheap (no state, no render), so they can run on
+ * every touch. A held finger never counts as idle. Becoming armed starts the
+ * count (unless a finger is down); becoming unarmed stops it.
  */
-export const useIdleTimer = (armed: boolean, delayMs: number, onIdle: () => void): (() => void) => {
+export const useIdleTimer = (armed: boolean, delayMs: number, onIdle: () => void): IdleTimer => {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
   const armedRef = useRef(armed);
   armedRef.current = armed;
   const delayRef = useRef(delayMs);
@@ -22,19 +30,28 @@ export const useIdleTimer = (armed: boolean, delayMs: number, onIdle: () => void
     }
   }, []);
 
-  const restart = useCallback(() => {
+  const start = useCallback(() => {
     clear();
-    if (!armedRef.current) return;
+    if (!armedRef.current || held.current) return;
     timer.current = setTimeout(() => {
       timer.current = null;
       if (armedRef.current) onIdleRef.current();
     }, delayRef.current);
   }, [clear]);
 
-  useEffect(() => {
-    restart();
-    return clear;
-  }, [armed, delayMs, restart, clear]);
+  const hold = useCallback(() => {
+    held.current = true;
+    clear();
+  }, [clear]);
+  const restart = useCallback(() => {
+    held.current = false;
+    start();
+  }, [start]);
 
-  return restart;
+  useEffect(() => {
+    start();
+    return clear;
+  }, [armed, delayMs, start, clear]);
+
+  return useMemo(() => ({ hold, restart }), [hold, restart]);
 };

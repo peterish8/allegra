@@ -2,6 +2,7 @@ import {
   ambientClock,
   ambientIdleLabel,
   ambientShift,
+  msToNextMinute,
   canAutoAmbient,
   DEFAULT_AMBIENT_IDLE_SECONDS,
   nextAmbientRepeat,
@@ -41,6 +42,7 @@ describe('auto ambient mode', () => {
   it('shows the clock in 12 or 24 hour style', () => {
     expect(ambientClock(new Date(2026, 11, 17, 21, 5), false)).toBe('21:05');
     expect(ambientClock(new Date(2026, 11, 17, 21, 5), true)).toBe('9:05');
+    expect(ambientClock(new Date(2026, 11, 17, 9, 5), false)).toBe('09:05');
     expect(ambientClock(new Date(2026, 11, 17, 0, 30), true)).toBe('12:30');
   });
 
@@ -51,5 +53,19 @@ describe('auto ambient mode', () => {
       expect(Math.abs(y)).toBeLessThanOrEqual(6);
     }
     expect(ambientShift(8)).toEqual(ambientShift(0));
+    for (let step = 0; step < 8; step++) {
+      expect(ambientShift(step + 1)).not.toEqual(ambientShift(step));
+    }
+  });
+
+  it('hands out a copy, so changing it moves nothing later', () => {
+    const first = ambientShift(1);
+    first.x = 99;
+    expect(ambientShift(1).x).not.toBe(99);
+  });
+
+  it('wakes the clock right as the minute turns', () => {
+    expect(msToNextMinute(new Date(2026, 11, 17, 21, 5, 0, 0))).toBe(60000);
+    expect(msToNextMinute(new Date(2026, 11, 17, 21, 5, 59, 500))).toBe(500);
   });
 });

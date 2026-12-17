@@ -44,13 +44,17 @@ export const nextAmbientRepeat = (mode: AmbientRepeat): AmbientRepeat =>
 export const ambientRepeatLabel = (mode: AmbientRepeat): string =>
   mode === 'one' ? 'Repeating this song' : mode === 'all' ? 'Repeating the queue' : 'Repeat off';
 
-/** The clock in the phone's 12 or 24 hour style: "9:05" or "21:05". */
+const twoDigits = (n: number): string => `${n < 10 ? '0' : ''}${n}`;
+
+/** The clock in the phone's 12 or 24 hour style: "9:05" or "09:05" / "21:05". */
 export const ambientClock = (date: Date, hour12: boolean): string => {
   const h = date.getHours();
-  const hour = hour12 ? (h % 12 === 0 ? 12 : h % 12) : h;
-  const minutes = date.getMinutes();
-  return `${hour}:${minutes < 10 ? '0' : ''}${minutes}`;
+  const hour = hour12 ? String(h % 12 === 0 ? 12 : h % 12) : twoDigits(h);
+  return `${hour}:${twoDigits(date.getMinutes())}`;
 };
+
+/** How long until the clock next shows a new minute. */
+export const msToNextMinute = (date: Date): number => 60000 - (date.getSeconds() * 1000 + date.getMilliseconds());
 
 /**
  * Where the content sits for the given minute: a few points off centre, moving
@@ -60,8 +64,9 @@ const SHIFTS: readonly { x: number; y: number }[] = [
   { x: 0, y: 0 }, { x: 4, y: -3 }, { x: 6, y: 2 }, { x: 2, y: 5 },
   { x: -3, y: 4 }, { x: -6, y: 0 }, { x: -4, y: -4 }, { x: 1, y: -6 },
 ];
-export const ambientShift = (step: number): { x: number; y: number } =>
-  SHIFTS[((Math.floor(step) % SHIFTS.length) + SHIFTS.length) % SHIFTS.length];
+export const ambientShift = (step: number): { x: number; y: number } => ({
+  ...SHIFTS[((Math.floor(step) % SHIFTS.length) + SHIFTS.length) % SHIFTS.length],
+});
 
 /** How long the leave prompt stays up after a tap before it tucks itself away. */
 export const LEAVE_PROMPT_MS = 4500;

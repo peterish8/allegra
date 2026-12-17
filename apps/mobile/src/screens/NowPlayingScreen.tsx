@@ -914,16 +914,17 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
     appActive,
     playing: storePlaying,
     ambient,
-    busy: showLyrics || lyricsFullscreen || sheet !== null || upNextOpen || showCoverSearch || Boolean(swipePreview),
+    busy: showLyrics || lyricsFullscreen || sheet !== null || upNextOpen || showCoverSearch || songActions.busy || Boolean(swipePreview),
   });
   const enterAmbientWhenIdle = useCallback(() => {
+    if (closing.value) return; // Back closes the player without a touch.
     diag('player', 'ambient on (idle)');
     setAmbient(true);
-  }, []);
-  const restartAmbientIdle = useIdleTimer(autoAmbientArmed, ambientIdleSeconds * 1000, enterAmbientWhenIdle);
+  }, [closing]);
+  const ambientIdle = useIdleTimer(autoAmbientArmed, ambientIdleSeconds * 1000, enterAmbientWhenIdle);
 
   return (
-    <View style={styles.root} onTouchStart={restartAmbientIdle}>
+    <View style={styles.root} onTouchStart={ambientIdle.hold} onTouchEnd={ambientIdle.restart} onTouchCancel={ambientIdle.restart}>
       <StatusBar hidden={false} animated />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} />
       <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.sheetClip, sheetClipStyle]}>

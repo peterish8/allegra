@@ -17,7 +17,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -44,6 +44,7 @@ import {
   ambientRepeatLabel,
   ambientShift,
   LEAVE_PROMPT_MS,
+  msToNextMinute,
   nextAmbientRepeat,
 } from '../../utils/ambientIdle';
 import Artwork from '../allegra/Artwork';
@@ -56,9 +57,9 @@ interface AmbientModeProps {
   song: Song;
   playing: boolean;
   onExit: () => void;
-  onTogglePlay: () => void;
-  onNext: () => void;
-  onPrevious: () => void;
+  onTogglePlay: () => void | Promise<void>;
+  onNext: () => void | Promise<void>;
+  onPrevious: () => void | Promise<void>;
   /** Seek to seconds; resumes if it was playing (the player's own scrub flow). */
   onSeek: (seconds: number) => void | Promise<void>;
 }
@@ -72,7 +73,13 @@ const SPIN_UP_MS = (2 * SPIN_UP_DEG) / DEG_PER_MS; // an ease-in quad ends at 2Â
 const SLOW_DEG = 24;
 const SLOW_MS = (3 * SLOW_DEG) / DEG_PER_MS; // an ease-out cubic starts at 3Â·distance/time
 const DRIFT_MS = Motion.duration.drift / 4;
-const TICK_MS = 20000;
+
+/** A transport tap: the player reports its own errors, so a failed skip only has to not crash. */
+const press = (action: () => void | Promise<void>) => () => {
+  Promise.resolve()
+    .then(action)
+    .catch(() => {});
+};
 
 const INK = OnMedia.secondary;
 const INK_SOFT = OnMedia.muted;
@@ -196,7 +203,7 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
     return () => { deactivateKeepAwake('ambient').catch(() => {}); };
   }, []);
 
-  // The clock and the burn-in drift share one slow tick, paused in the background.
+  // The clock and the burn-in drift share one tick on each new minute, paused in the background.
   const [twelveHour] = useState(usesTwelveHourClock);
   const [clock, setClock] = useState(() => ambientClock(new Date(), twelveHour));
   const driftX = useSharedValue(0);
@@ -215,9 +222,16 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
       driftX.value = withTiming(x, { duration: DRIFT_MS });
       driftY.value = withTiming(y, { duration: DRIFT_MS });
     };
+    let id: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      id = setTimeout(() => {
+        tick();
+        schedule();
+      }, msToNextMinute(new Date()));
+    };
     tick();
-    const id = setInterval(tick, TICK_MS);
-    return () => clearInterval(id);
+    schedule();
+    return () => clearTimeout(id);
   }, [appActive, twelveHour, reduceMotion, driftX, driftY]);
   const driftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: driftX.value }, { translateY: driftY.value }] as const }));
 
@@ -236,6 +250,10 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
   const stay = useCallback(() => { clearAsk(); setAsking(false); }, [clearAsk]);
   const leave = useCallback(() => { clearAsk(); onExit(); }, [clearAsk, onExit]);
   useEffect(() => clearAsk, [clearAsk]);
+
+  const onPreviousPress = useMemo(() => press(onPrevious), [onPrevious]);
+  const onTogglePress = useMemo(() => press(onTogglePlay), [onTogglePlay]);
+  const onNextPress = useMemo(() => press(onNext), [onNext]);
 
   // The scrubber: the native one on Android follows the player's own clock; elsewhere the shared slider.
   const nativeScrubber = shouldUseNativeScrubber(nativeScrubberAvailable(), song.id);
@@ -301,13 +319,13 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
           </View>
           <View style={styles.transport}>
             <View style={styles.sideBtn} />
-            <Tactile onPress={onPrevious} haptic="light" hitSlop={12} pressScale={0.84} accessibilityRole="button" accessibilityLabel="Previous" style={styles.skipBtn}>
+            <Tactile onPress={onPreviousPress} haptic="light" hitSlop={12} pressScale={0.84} accessibilityRole="button" accessibilityLabel="Previous" style={styles.skipBtn}>
               <Ionicons name="play-back" size={30} color={INK} />
             </Tactile>
-            <Tactile onPress={onTogglePlay} haptic="light" pressScale={0.9} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={styles.playBtn}>
+            <Tactile onPress={onTogglePress} haptic="light" pressScale={0.9} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={styles.playBtn}>
               <Ionicons name={playing ? 'pause' : 'play'} size={30} color={INK} style={playing ? undefined : styles.playNudge} />
             </Tactile>
-            <Tactile onPress={onNext} haptic="light" hitSlop={12} pressScale={0.84} accessibilityRole="button" accessibilityLabel="Next" style={styles.skipBtn}>
+            <Tactile onPress={onNextPress} haptic="light" hitSlop={12} pressScale={0.84} accessibilityRole="button" accessibilityLabel="Next" style={styles.skipBtn}>
               <Ionicons name="play-forward" size={30} color={INK} />
             </Tactile>
             <RepeatButton />
@@ -384,7 +402,7 @@ const styles = StyleSheet.create({
   stateRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   stateDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: StatsTheme.up, marginRight: 7 },
   stateDotPaused: { backgroundColor: INK_FAINT },
-  state: { ...PlayerType.meta, color: INK_FAINT, textTransform: 'uppercase' },
+  state: { ...PlayerType.meta, color: INK_FAINT },
   title: { color: INK, fontSize: TypeScale.lead, fontWeight: '700', textAlign: 'center' },
   artist: { color: INK_SOFT, fontSize: TypeScale.secondary, marginTop: 4, textAlign: 'center' },
   controls: { alignSelf: 'stretch' },
