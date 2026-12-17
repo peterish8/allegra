@@ -168,6 +168,8 @@ describe('the scanner', () => {
     // 1.76.0 (owner): every song, downloaded or streaming, shares through the code sheet, from its menu and Now Playing.
     expect(read('src/components/player/MiniSongMenu.tsx')).toMatch(/<ShareSheet visible=\{shareOpen\}/);
     expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/case 'share':\s*setSheet\(null\);\s*setShareSong\(song\);\s*setShareOpen\(true\);/);
+    // The Spotify-style controls' Share opens the same sheet, not the system share.
+    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/onShare=\{\(\) => \{ if \(currentSong\) \{ setShareSong\(currentSong\); setShareOpen\(true\); \} \}\}/);
     expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/target=\{\{ kind: 'song', song: shareSong \}\}/);
     // No picture option for a song that has no code.
     expect(read('src/components/share/ShareSheet.tsx')).toMatch(/\{payload \? <SheetOption label=\{imageState/);

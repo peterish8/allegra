@@ -957,7 +957,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
               onArtist={openArtist}
               onDevices={openConnectDevices}
               onTimer={() => setSheet('timer')}
-              onShare={() => { if (currentSong) shareSong(currentSong); }}
+              onShare={() => { if (currentSong) { setShareSong(currentSong); setShareOpen(true); } }}
               onQueue={() => openUpNext(0)}
               onOpenLyrics={enterLyricsFullscreen}
               onFindLyrics={() => setSheet('lyrics')}
