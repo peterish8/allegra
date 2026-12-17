@@ -137,7 +137,7 @@ export const RootNavigator: React.FC = () => {
         <VoiceSearchCard />
         {/* "Saved in": the mini player's ⊕ / ✓ and every Add to playlist. */}
         <SavedInSheet />
-        {/* Settings → About → Show frame rate: over every screen, last so nothing covers it. */}
+        {/* Frame rate readout (seven taps on the version in Settings → About): over every screen, last so nothing covers it. */}
         <PerformanceHUD />
       </View>
     </NavigationContainer>

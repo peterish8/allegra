@@ -1,5 +1,5 @@
 /**
- * Settings → About → Show frame rate: a small readout over every screen.
+ * Seven quick taps on the version row in Settings → About: a small readout over every screen.
  *
  *   UI  — frames the UI thread drew (Reanimated's frame callback); animations
  *         and gestures live here

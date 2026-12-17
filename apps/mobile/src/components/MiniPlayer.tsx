@@ -27,7 +27,6 @@ import { NativeSkip, useNativeSkip } from './NativeSkip';
 import { useSongActions } from './library/useSongActions';
 import SynchronizedLyrics from './SynchronizedLyrics';
 import TimelineScrubber from './TimelineScrubber';
-import { YtMiniPlayer } from './YtMiniPlayer';
 const { Gesture, GestureDetector } = GestureHandler;
 
 import { Control, Glass, Motion, OnMedia, Signal, Surface, TypeScale } from '../constants/allegraTheme';
@@ -253,13 +252,6 @@ export const MiniPlayer: React.FC = () => {
   const [expanded, setExpanded] = useState(false);
   const [classicFullExpanded, setClassicFullExpanded] = useState(false);
   const [lyricExpandedAt, setLyricExpandedAt] = useState(0);
-  const [showYtButton, setShowYtButton] = useState(false);
-  const [showYtMini, setShowYtMini] = useState(false);
-  const ytButtonOpacity = useSharedValue(0);
-  const ytButtonScale = useSharedValue(0.6);
-  const ytButtonTimer = useRef<NodeJS.Timeout | null>(null);
-  const wasPlayingBeforeYt = useRef(false);
-  const ytVideoPreview = useSettingsStore(state => state.ytVideoPreview);
 
   // Animation values
   const expansionProgress = useSharedValue(0); // 0 = collapsed, 1 = half-opened
@@ -368,44 +360,6 @@ export const MiniPlayer: React.FC = () => {
       setLyricExpandedAt(Date.now());
     }
   }, [expanded, classicFullExpanded]);
-
-  // Show YouTube button for 5s when classic bar expands (beta feature)
-  useEffect(() => {
-    if (expanded && ytVideoPreview && currentSong?.youtubeVideoId) {
-      setShowYtButton(true);
-      if (reduceMotion) {
-        ytButtonOpacity.value = 1;
-        ytButtonScale.value = 1;
-      } else {
-        ytButtonOpacity.value = withSpring(1, Motion.spring.breathe);
-        ytButtonScale.value = withSpring(1, Motion.spring.breathe);
-      }
-      if (ytButtonTimer.current) clearTimeout(ytButtonTimer.current);
-      ytButtonTimer.current = setTimeout(() => {
-        if (reduceMotion) {
-          ytButtonOpacity.value = 0;
-          ytButtonScale.value = 0.6;
-          setShowYtButton(false);
-        } else {
-          ytButtonOpacity.value = withTiming(0, { duration: Motion.duration.fast });
-          ytButtonScale.value = withTiming(0.6, { duration: Motion.duration.fast });
-          setTimeout(() => setShowYtButton(false), Motion.duration.fast);
-        }
-      }, 5000);
-    } else {
-      if (ytButtonTimer.current) clearTimeout(ytButtonTimer.current);
-      if (reduceMotion) {
-        ytButtonOpacity.value = 0;
-        ytButtonScale.value = 0.6;
-      } else {
-        ytButtonOpacity.value = withTiming(0, { duration: Motion.duration.fast });
-        ytButtonScale.value = withTiming(0.6, { duration: Motion.duration.fast });
-      }
-      setShowYtButton(false);
-    }
-    return () => { if (ytButtonTimer.current) clearTimeout(ytButtonTimer.current); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, reduceMotion, ytVideoPreview, currentSong?.youtubeVideoId]);
 
   // Classic Height Animation — three stages: collapsed → half → full (95%).
   // Keep the shell at its full static height and reveal it with a bottom-anchored
@@ -825,31 +779,6 @@ export const MiniPlayer: React.FC = () => {
           />
         </View>
 
-        {/* Beta: YouTube video preview button — floats above play/pause row. */}
-        {showYtButton && (
-          <Animated.View
-            style={[
-              styles.ytPreviewBtn,
-              {
-                opacity: ytButtonOpacity,
-                transform: [{ scale: ytButtonScale }],
-              },
-            ]}
-          >
-            <Tactile
-              onPress={() => {
-                if (ytButtonTimer.current) clearTimeout(ytButtonTimer.current);
-                setShowYtButton(false);
-                setShowYtMini(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Watch the video"
-              style={[styles.ytPreviewBtnInner, { backgroundColor: Glass.fillLight }]}
-            >
-              <Ionicons name="logo-youtube" size={18} color={Signal.ink} />
-            </Tactile>
-          </Animated.View>
-        )}
       </Animated.View>
 
       <AnimatedPressable
@@ -951,20 +880,6 @@ export const MiniPlayer: React.FC = () => {
 
                 </View>
       </AnimatedPressable>
-      {showYtMini && currentSong?.youtubeVideoId && (
-        <YtMiniPlayer
-          videoId={currentSong.youtubeVideoId}
-          songTitle={currentSong.title}
-          onOpen={() => {
-            wasPlayingBeforeYt.current = usePlayerStore.getState().isPlaying;
-            if (wasPlayingBeforeYt.current) player?.pause();
-          }}
-          onDismiss={() => {
-            if (wasPlayingBeforeYt.current) player?.play();
-          }}
-          onClose={() => setShowYtMini(false)}
-        />
-      )}
     </Animated.View>
   );
 };
@@ -1063,19 +978,6 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: 'transparent', // Transparent to show blurred background
     paddingTop: 10,
-  },
-  ytPreviewBtn: {
-    position: 'absolute',
-    bottom: 78,
-    right: 16,
-    zIndex: 50,
-  },
-  ytPreviewBtnInner: {
-    width: Control.target,
-    height: Control.target,
-    borderRadius: Control.target / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   coverThumbnail: {

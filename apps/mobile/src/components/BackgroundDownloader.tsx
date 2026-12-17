@@ -9,8 +9,7 @@ import { useOnlineLibraryStore } from '../store/onlineLibraryStore';
 import { removeOnlineLike } from '../database/syncQueries';
 import * as playlistQueries from '../database/playlistQueries';
 import { clearDownloadReceipt, downloadManager } from '../services/DownloadManager';
-import { findYouTubeVideoId } from '../services/YouTubeSearchService';
-import { patchYoutubeVideoId, setPlaylistOnly } from '../database/queries';
+import { setPlaylistOnly } from '../database/queries';
 import { reuseBeforeDownload } from '../services/offlinePlaylistPlan';
 import { useQueueShape } from '../store/downloadQueueSelectors';
 import { shareableArtwork } from '@shared/artwork';
@@ -192,18 +191,6 @@ export const BackgroundDownloader = () => {
                     const playlists = usePlaylistStore.getState();
                     if (!playlists.likedSongIds.has(newSong.id)) playlists.toggleLiked(newSong.id).catch(() => {});
                     removeOnlineLike(newSong.originId).then(() => useOnlineLibraryStore.getState().load()).catch(() => {});
-                }
-
-                // Beta: silently fetch YouTube videoId after song saved
-                const apiKey = useSettingsStore.getState().youtubeApiKey;
-                if (apiKey) {
-                  findYouTubeVideoId(newSong.title, newSong.artist ?? '', apiKey)
-                    .then(videoId => {
-                      if (videoId) {
-                        patchYoutubeVideoId(newSong.id, videoId).catch(() => {});
-                      }
-                    })
-                    .catch(() => {});
                 }
 
                 // Enqueue lyrics scan after the row is in the store (addSong patches in place).
