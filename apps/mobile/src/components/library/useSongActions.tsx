@@ -217,5 +217,8 @@ export const useSongActions = () => {
     </>
   );
 
-  return { open, findLyrics, element };
+  /** The song sheet, or a dialog it opened, is on screen. */
+  const busy = sheet || shareOpen || confirmDelete || coverSearch || versions || editing;
+
+  return { open, findLyrics, element, busy };
 };

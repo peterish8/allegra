@@ -4,7 +4,7 @@
  * decoder the scanner uses, and only then handed to the system share sheet. A card that does not read back is never
  * sent. Nothing is uploaded.
  */
-import { ImageFormat, matchFont, PaintStyle, Skia } from '@shopify/react-native-skia';
+import { FillType, ImageFormat, matchFont, PaintStyle, Skia } from '@shopify/react-native-skia';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { encodeLuvCode, luvCodeLayout, type LuvCodePayload } from '@shared/luvCode';
@@ -38,13 +38,12 @@ export async function drawCodeCard(payload: LuvCodePayload, opts: { tint: string
   canvas.save();
   canvas.translate(plan.dx, plan.dy);
   canvas.scale(plan.scale, plan.scale);
-  canvas.drawCircle(layout.mark.cx, layout.mark.cy, layout.mark.r, fill);
-  const heart = Skia.Path.MakeFromSVGString(layout.mark.heart);
-  if (heart) {
-    fill.setColor(Skia.Color(opts.tint));
-    canvas.drawPath(heart, fill);
+  // The LuvLyrics logo: a heart with the music note cut out (even-odd), so the card shows through the note.
+  const logo = Skia.Path.MakeFromSVGString(layout.mark.logo);
+  if (logo) {
+    logo.setFillType(FillType.EvenOdd);
+    canvas.drawPath(logo, fill);
   }
-  fill.setColor(Skia.Color(opts.ink));
   for (const bar of layout.bars) {
     canvas.drawRRect(Skia.RRectXY(Skia.XYWHRect(bar.x, bar.y, bar.width, bar.height), bar.width / 2, bar.width / 2), fill);
   }

@@ -85,6 +85,8 @@ export const Glass = {
   /** The player sheet's top sheen while it rises: three stops from the edge down, and its hairline rim. */
   sheen: ['rgba(255, 255, 255, 0.22)', 'rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0)'] as const,
   sheenRim: 'rgba(255, 255, 255, 0.38)',
+  /** The light that crosses a share code: clear, a faint white band, clear. */
+  codeSweep: ['rgba(255, 255, 255, 0)', 'rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0)'] as const,
 } as const;
 
 /** expo-blur intensities that approximate the web blur tokens (8/16/24/40px). */
@@ -150,8 +152,9 @@ export const ShellFrost = {
   /** The profile side menu (1.44.0, owner): true black, like Spotify's. */
   menuBlack: '#000000',
   miniGlowOpacity: 1,
-  miniCoverOpacity: 0.22,
-  miniTint: 'rgba(5, 5, 5, 0.3)',
+  // 1.76.0: less of the grey blurred cover and a lighter scrim, so the moving glow carries the surface.
+  miniCoverOpacity: 0.12,
+  miniTint: 'rgba(5, 5, 5, 0.24)',
 } as const;
 
 /**
@@ -272,6 +275,13 @@ export const Motion = {
     waveBars: [420, 360, 300, 380, 440] as readonly number[], // one beat of each instrumental-waveform bar, left to right
     drift: 9000, // one leg of the header glow's slow drift (Stream, Library)
     scan: 1600, // the scanner's light crossing its frame, one way
+    codeBreath: 3600, // one breath of the glow behind a share code, in or out
+    codeSweep: 2400, // the light crossing a share code, one way
+    codeRest: 2200, // the pause between two crossings
+    revealBars: 300, // a scanned code's bars folding away, each
+    revealStagger: 12, // between one bar folding and the next
+    revealCover: 520, // the logo opening into the cover
+    revealWords: 320, // the name and the question arriving under the cover
     luvsPulse: 560,
     luvsHeartIn: 80,
     luvsHeartHold: 360,
@@ -320,8 +330,11 @@ export const Motion = {
     fling: criticallyDamped(1500),
     /** Coming to rest after a drag that didn't commit. */
     settle: { stiffness: 320, damping: 34, mass: 1, overshootClamping: true },
-    /** Luvs taste-map camera: follows the swipe with a soft, interruptible settle. */
-    luvsCamera: { stiffness: 230, damping: 25, mass: 1 },
+    /**
+     * Luvs taste-map camera: follows the swipe with a soft, interruptible settle. 1.76.0 (owner: swiping glitches):
+     * critically damped and clamped, so a flick lands on the card instead of swinging past it and back.
+     */
+    luvsCamera: criticallyDamped(230),
     /** The single allowed overshoot in the Luvs taste map: its double-tap heart. */
     luvsHeartPop: { stiffness: 520, damping: 25, mass: 0.8 },
   },

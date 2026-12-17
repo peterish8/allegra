@@ -35,6 +35,7 @@ import DownloadsFolderRows from '../components/settings/DownloadsFolderRows';
 import MoveToNewPhone from '../components/settings/MoveToNewPhone';
 import SettingsGlow from '../components/settings/SettingsGlow';
 import * as Kit from '../components/settings/SettingsKit';
+import { AMBIENT_IDLE_CHOICES, ambientIdleLabel, normalizeAmbientIdleSeconds } from '../utils/ambientIdle';
 import { Action, Choice, JumpChips, Row, Section, SettingsAccordion } from '../components/settings/SettingsKit';
 import { MINI_PLAYER_APPEARANCES, type MiniPlayerAppearance } from '../store/miniPlayerAppearance';
 import { SongCacheSettings } from '../components/settings/SongCacheSettings';
@@ -363,6 +364,8 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             options={MINI_PLAYER_APPEARANCES.map(a => ({ value: a.value, label: a.label }))}
             onChange={settings.setMiniPlayerAppearance}
           />
+          <Kit.Switch label="Header glow" hint="The top of each page takes the colours of the song playing. Turn it off for the plain grey of the rest of the page."
+            value={settings.headerGlow ?? true} onChange={settings.setHeaderGlow} />
           <Choice<ReduceEffects>
             label="Reduce effects"
             hint={reduceHint[settings.reduceEffects]}
@@ -386,9 +389,22 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             onChange={settings.setPlayInMiniPlayerOnly}
           />
           <Kit.Switch label="Keep screen on" hint="While Now Playing is open." value={settings.keepScreenOn} onChange={settings.setKeepScreenOn} />
+          <Kit.Switch
+            label="Ambient mode when idle"
+            hint="While a song plays and you leave Now Playing alone, it turns into a calm dark screen with a spinning cover and the controls."
+            value={settings.ambientAuto}
+            onChange={settings.setAmbientAuto}
+          />
+          {settings.ambientAuto ? (
+            <Choice<string>
+              label="Start ambient mode after"
+              value={String(settings.ambientIdleSeconds)}
+              options={AMBIENT_IDLE_CHOICES.map(seconds => ({ value: String(seconds), label: ambientIdleLabel(seconds) }))}
+              onChange={next => settings.setAmbientIdleSeconds(normalizeAmbientIdleSeconds(Number(next)))}
+            />
+          ) : null}
           <Kit.Switch label="Keep playing similar songs" hint="When the queue is about to end, songs like the one playing are added." value={settings.autoQueueRefill ?? true} onChange={settings.setAutoQueueRefill} />
           <SongCacheSettings />
-          <Kit.Switch label="Native mini player swipes" hint="Android only. Swiping the mini player to skip runs in Kotlin like the island, so it stays instant while the app is busy. Try it, and turn it off if a swipe feels wrong." value={settings.nativeMiniSwipe ?? false} onChange={settings.setNativeMiniSwipe} />
           <Kit.Switch label="Haptics" hint="Little taps you feel on buttons and swipes." value={settings.hapticsEnabled ?? true} onChange={settings.setHapticsEnabled} />
         </Section>
 

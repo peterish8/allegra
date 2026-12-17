@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "version": "1.79.2",
+      "version": "1.81.1",
       "description": "One search inside playlists",
       "changelog": [
         {
@@ -11,6 +11,59 @@
           ]
         }
       ]
+    },
+    {
+      "version": "1.81.0",
+      "description": "Ambient mode that starts by itself",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Leave Now Playing alone while a song plays and it turns into a calm dark screen after 30 seconds, with a small spinning record, the clock and the controls.",
+            "Ambient mode has the scrubber, previous, play and pause, next and repeat, and no lyrics.",
+            "Tap anywhere and it asks if you want to head back, or use the small back button to leave at once.",
+            "Settings → Playback lets you turn it off or choose how long it waits."
+          ]
+        }
+      ],
+      "sourceCommit": "6c3e466393543b3ba23b650c8740b7f8fac41e92",
+      "rollbackAsset": "LuvLyrics-rollback-1.81.0.apk"
+    },
+    {
+      "version": "1.80.0",
+      "description": "Scan a code, play the song, and a smoother mini player",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Scanning a LuvLyrics code opens the song: the code folds into its cover and asks if you want to play it.",
+            "Share codes show the LuvLyrics logo, with a soft glow that moves.",
+            "Settings has a Header glow switch, to keep the top of Home and Library plain grey.",
+            "Luvs shows just the song name. Tap the info button to see every artist on it, with their photo."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "The scanner reads codes faster and from further away.",
+            "The mini player stays out of the way while the camera is open.",
+            "The mini player’s glow moves more and catches the light.",
+            "Share on any song shows its code and can send it as a picture, downloaded or not.",
+            "Dragging the mini player follows your finger and lets go cleanly: past halfway or with a flick it opens Now Playing, otherwise it drops back.",
+            "Swiping the mini player to the next or previous song slides out and in smoothly.",
+            "Tapping a song plays it straight away, with no bounce or grey box, and scrolling a list no longer flashes rows.",
+            "Swiping on Luvs lands on the card without swinging past it, and the cards no longer flicker over each other."
+          ]
+        },
+        {
+          "title": "Removed",
+          "items": [
+            "There’s no separate swipe setting for the mini player any more. Swiping it still skips songs, on its own."
+          ]
+        }
+      ],
+      "sourceCommit": "72927530d5a1e31c5828112e48f0578519e720e4",
+      "rollbackAsset": "LuvLyrics-rollback-1.80.0.apk"
     },
     {
       "version": "1.79.1",
@@ -25,45 +78,9 @@
             "When nothing matches or the connection drops, one clear message says what to do next."
           ]
         }
-      ]
-    },
-    {
-      "version": "1.79.0",
-      "description": "A Spotify-style player",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "In Settings, under Player, Player layout, you can now choose Spotify: a big cover, the controls under it and a lyrics card in the cover’s colour.",
-            "The line being sung shows right under the cover, and tapping it or the card opens the full lyrics in the same colour.",
-            "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
-          ]
-        }
       ],
-      "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
-      "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
-    },
-    {
-      "version": "1.78.0",
-      "description": "Move your library to a new phone with a code",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "The Move to a new phone option in Settings shows a code. Scan it on the new phone and your songs, lyrics, playlists and likes come across. No account or file needed.",
-            "The code works once and for ten minutes. Your library is locked with it before it leaves the phone."
-          ]
-        },
-        {
-          "title": "Fixed",
-          "items": [
-            "Backup files saved to Downloads can be picked again when you import.",
-            "Export library now includes your playlists and likes, and importing never replaces songs already on the phone."
-          ]
-        }
-      ],
-      "sourceCommit": "a47def7c14b84cdd6640bca6c8c91395407f707a",
-      "rollbackAsset": "LuvLyrics-rollback-1.78.0.apk"
+      "sourceCommit": "7749c1bc84f696d1ab4db85eb6d125d3e055e83b",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.1.apk"
     }
   ]
 }

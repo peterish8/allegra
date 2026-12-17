@@ -1,4 +1,4 @@
-import { MINI_BLOBS, oscillate, PLAYER_BLOBS, rgba, rotatedColorAt, shouldAdvanceGlow, toRgb } from './glowMath';
+import { liftColor, MINI_BLOBS, oscillate, PLAYER_BLOBS, rgba, rotatedColorAt, shouldAdvanceGlow, toRgb } from './glowMath';
 
 describe("Echo's glow maths", () => {
   it('oscillate follows min + (max - min) * ((sin(2π(p + phase)) + 1) / 2)', () => {
@@ -19,10 +19,21 @@ describe("Echo's glow maths", () => {
     expect(rotatedColorAt(palette, 4, 0)).toEqual([0, 255, 0]);
   });
 
-  it('keeps Echo’s six player glows and two mini glows', () => {
+  it('keeps Echo’s six player glows, and four livelier mini glows with one highlight', () => {
     expect(PLAYER_BLOBS).toHaveLength(6);
     expect(PLAYER_BLOBS.map(b => b.alphas)).toEqual([[0.85, 0.5], [0.8, 0.45], [0.75, 0.4], [0.7, 0.35], [0.65, 0.3], [0.6, 0.25]]);
-    expect(MINI_BLOBS.map(b => b.r)).toEqual([1.2, 1.0]);
+    expect(MINI_BLOBS).toHaveLength(4);
+    // Pools narrower than the bar, so its colour visibly moves, and one lifted toward white.
+    for (const b of MINI_BLOBS) {
+      // Every mini pool breathes: an animated radius range, never a fixed size.
+      expect(typeof b.r).not.toBe('number');
+      if (typeof b.r === 'number') continue;
+      expect(b.r[0]).toBeLessThan(b.r[1]);
+      expect(b.r[1]).toBeLessThanOrEqual(0.6);
+    }
+    expect(MINI_BLOBS.filter(b => (b.lift ?? 0) > 0)).toHaveLength(1);
+    expect(liftColor([0, 100, 200], 0.5)).toEqual([127.5, 177.5, 227.5]);
+    expect(liftColor([0, 100, 200], 0)).toEqual([0, 100, 200]);
     expect(rgba([10, 20, 30], 0.5)).toBe('rgba(10, 20, 30, 0.5)');
   });
 

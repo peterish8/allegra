@@ -212,6 +212,7 @@ export const VoiceSearchCard: React.FC = () => {
           <View style={styles.others}>
             {others.map(({ p, i }) => (
               <TactileRow
+                feedback={false}
                 key={`${p.kind}-${p.song.id}`}
                 onPress={() => { Haptics.selectionAsync().catch(() => {}); select(i); }}
                 style={styles.other}
