@@ -321,15 +321,6 @@ export const updateSong = async (song: Song): Promise<void> => {
   });
 };
 
-export const patchYoutubeVideoId = async (songId: string, videoId: string): Promise<void> => {
-  await withDbWrite(async (db) => {
-    await db.runAsync(
-      `UPDATE songs SET youtube_video_id = ? WHERE id = ?`,
-      [videoId, songId]
-    );
-  });
-};
-
 /**
  * Narrow write for cover backfill — touches one column only, so it can never
  * clobber lyrics or edits made by a full updateSong() in flight.
