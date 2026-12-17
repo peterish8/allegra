@@ -30,6 +30,7 @@ import LaneRail from '../components/luvs/LaneRail';
 import { DoubleTapHeart, LuvAction, LuvScrubber, SpinningIcon } from '../components/luvs/LuvControls';
 import TasteCard from '../components/luvs/TasteCard';
 import TasteExplorer from '../components/luvs/TasteExplorer';
+import { LuvArtistsSheet } from '../components/luvs/LuvArtistsSheet';
 import { LuvsVaultModal } from '../components/LuvsVaultModal';
 import { PlaylistSelectionModal } from '../components/PlaylistSelectionModal';
 import { Toast } from '../components/Toast';
@@ -85,6 +86,8 @@ const placeholder = (laneId: string, title: string, empty: boolean): UnifiedSong
   source: 'Saavn',
 });
 const isPlaceholder = (song: UnifiedSong | undefined) => !song || /^(loading|empty):/.test(song.id);
+/** The song's name row: one line of title type and the 32 (i) beside it. */
+const META_H = 40;
 
 const LuvsScreen: React.FC = () => {
   const reduceMotion = useReducedMotion();
@@ -111,12 +114,13 @@ const LuvsScreen: React.FC = () => {
   const [burst, setBurst] = useState(0);
   const [hint, setHint] = useState(!hintSeen);
   const [lastDir, setLastDir] = useState(1);
+  const [showArtists, setShowArtists] = useState(false);
   const camX = useSharedValue(laneIndex);
 
   // ── Layout: the card fills what the header, rail, controls and bar leave ──
-  // Title and artist (50), scrubber or hint (46), actions (12 + 84), and the 8
+  // The song's name and its (i) (40), scrubber or hint (46), actions (12 + 84), and the 8
   // over the tab bar clearance: short of this, the controls overflow up into the card.
-  const controlsH = 50 + 46 + 12 + 84 + 8;
+  const controlsH = META_H + 46 + 12 + 84 + 8;
   const available = screenH - insets.top - 58 - 52 - controlsH - (TAB_BAR_CLEARANCE + insets.bottom) - 34;
   // A short screen narrows the card rather than letting it run into the title.
   const cardW = Math.round(Math.min(screenW * 0.8, 440, Math.max(160, available / 0.9)));
@@ -271,7 +275,9 @@ const LuvsScreen: React.FC = () => {
   // ── Moves ────────────────────────────────────────────────────────────────
   const onCommit = useCallback((nextLane: number, nextDepth: number) => {
     const { laneIndex: fromLane, depths: fromDepths } = useLuvsLanesStore.getState();
-    setLastDir(nextLane !== fromLane ? (nextLane > fromLane ? 1 : -1) : nextDepth >= (fromDepths[fromLane] ?? 0) ? 1 : -1);
+    // Across: the name slides the way the lanes turn. Deeper: it rises in place with the card (it used to slide
+    // sideways while the card went up, 1.76.0).
+    setLastDir(prev => (nextLane !== fromLane ? (nextLane > fromLane ? 1 : -1) : nextDepth === (fromDepths[fromLane] ?? 0) ? prev : 0));
     Haptics.selectionAsync().catch(() => {});
     useLuvsLanesStore.getState().moveTo(nextLane, nextDepth);
   }, []);
@@ -466,9 +472,16 @@ const LuvsScreen: React.FC = () => {
           </View>
 
           <View style={[styles.controls, { paddingBottom: TAB_BAR_CLEARANCE + insets.bottom + 8 }]}>
+            {/* 1.76.0 (owner): only the song's name here; who sings it is behind the (i), one row per artist. */}
             <View style={styles.meta}>
-              <SwapText style={styles.songTitle} numberOfLines={1} direction={lastDir}>{song && !isPlaceholder(song) ? song.title : ' '}</SwapText>
-              <SwapText style={styles.songArtist} numberOfLines={1} direction={lastDir}>{song && !isPlaceholder(song) ? song.artist || ' ' : ' '}</SwapText>
+              {/* As wide as the (i), so the name stays centred on the card. */}
+              {song && !isPlaceholder(song) ? <View style={styles.info} /> : null}
+              <SwapText style={styles.songTitle} numberOfLines={1} ellipsizeMode="tail" direction={lastDir}>{song && !isPlaceholder(song) ? song.title : ' '}</SwapText>
+              {song && !isPlaceholder(song) ? (
+                <Tactile onPress={() => setShowArtists(true)} pressScale={0.9} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Who sings ${song.title}`} style={styles.info}>
+                  <Ionicons name="information-circle-outline" size={22} color={Signal.inkSoft} />
+                </Tactile>
+              ) : null}
             </View>
             {hint ? (
               <Animated.Text
@@ -499,6 +512,7 @@ const LuvsScreen: React.FC = () => {
       )}
 
       <LuvsVaultModal visible={showVault} onClose={() => setShowVault(false)} />
+      <LuvArtistsSheet visible={showArtists} credit={song && !isPlaceholder(song) ? song.artist : undefined} title={song?.title ?? ''} onClose={() => setShowArtists(false)} />
       <PlaylistSelectionModal visible={showPlaylists} onClose={() => setShowPlaylists(false)} onSelect={onPickPlaylist} />
       <Toast visible={toast !== null} message={toast?.message ?? ''} type={toast?.type ?? 'success'} onDismiss={() => setToast(null)} duration={2400} />
     </View>
@@ -526,9 +540,9 @@ const styles = StyleSheet.create({
   badgeText: { color: '#fff', fontSize: TypeScale.caption, fontWeight: '700' },
   mapArea: { justifyContent: 'flex-end', marginTop: 10 },
   controls: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 24 },
-  meta: { alignItems: 'center', minHeight: 50 },
-  songTitle: { color: Signal.ink, fontSize: TypeScale.detail, fontWeight: '700' },
-  songArtist: { color: Signal.inkMuted, fontSize: TypeScale.body, marginTop: 2 },
+  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: META_H, paddingHorizontal: 8 },
+  songTitle: { flexShrink: 1, color: Signal.ink, fontSize: TypeScale.detail, fontWeight: '700', textAlign: 'center' },
+  info: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   hint: { height: 46, textAlignVertical: 'center', textAlign: 'center', lineHeight: 46, color: Signal.inkSoft, fontSize: TypeScale.meta },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
   placeholder: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: Signal.bgSubtle },

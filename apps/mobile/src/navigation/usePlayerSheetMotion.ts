@@ -66,9 +66,18 @@ export function settleSheet(sheet: SheetControls, velocity: number): void {
 export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMotion: boolean, revealMini: () => void, ridesPill = true) {
   const [holdRoute, setHoldRoute] = useState(true);
   const [session] = useState(nextSheetSession);
-  const [opening] = useState(() => ({ tracking: takeOpenTracking() && playerDrag.tracking.value, velocity: takeOpenVelocity() }));
+  // `dragged`: a mini player drag asked for this route. The finger may already be up by the time it mounts (a quick
+  // flick beats navigation), so the sheet still starts where the finger left it and settles by the release velocity,
+  // up or back down, instead of always opening. `endedAt` is the release count at mount: a release that lands between
+  // mount and the reaction's first run is still seen (comparing with the reaction's `previous` missed it, and the
+  // sheet stayed half open under no finger).
+  const [opening] = useState(() => {
+    const dragged = takeOpenTracking();
+    return { dragged, tracking: dragged && playerDrag.tracking.value, endedAt: playerDrag.ended.value, velocity: takeOpenVelocity() };
+  });
   const tracked = useSharedValue(opening.tracking);
-  const sheetY = useSharedValue(instant ? 0 : opening.tracking ? Math.min(restY, Math.max(0, playerDrag.y.value)) : restY);
+  const seenEnded = useSharedValue(opening.endedAt);
+  const sheetY = useSharedValue(instant ? 0 : opening.dragged ? Math.min(restY, Math.max(0, playerDrag.y.value)) : restY);
   const closing = useSharedValue(false);
   const handedOff = useSharedValue(false);
   const generation = useSharedValue(0);
@@ -107,8 +116,10 @@ export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMoti
   useAnimatedReaction(() => playerDrag.y.value, y => {
     if (tracked.value) sheetY.value = sheetYForDrag(y, 0, restY);
   });
-  useAnimatedReaction(() => playerDrag.ended.value, (count, previous) => {
-    if (previous === null || count === previous || !tracked.value) return;
+  useAnimatedReaction(() => playerDrag.ended.value, count => {
+    if (count === seenEnded.value) return;
+    seenEnded.value = count;
+    if (!tracked.value) return;
     tracked.value = false;
     settleSheet(sheet, playerDrag.velocity.value);
   });
@@ -117,8 +128,12 @@ export function usePlayerSheetMotion(restY: number, instant: boolean, reduceMoti
     playerDrag.mounted.value = true;
     // A quick release can beat route mounting: start from the captured position and settle once.
     if (!instant) {
-      if (opening.tracking && !playerDrag.tracking.value) settleSheet(sheet, playerDrag.velocity.value);
-      else if (!opening.tracking) sheetY.value = reduceMotion
+      if (opening.dragged) {
+        if (!playerDrag.tracking.value && (tracked.value || !opening.tracking)) {
+          tracked.value = false;
+          settleSheet(sheet, playerDrag.velocity.value);
+        }
+      } else sheetY.value = reduceMotion
         ? withTiming(0, { duration: Motion.duration.fast, reduceMotion: ReduceMotion.Never })
         : withTiming(0, sheetTiming(sheetY.value, 0, restY));
     }

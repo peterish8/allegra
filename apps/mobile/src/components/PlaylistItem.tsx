@@ -90,6 +90,7 @@ const PlaylistItemComponent: React.FC<PlaylistItemProps> = ({
       onLongPress={isEditMode ? drag : onMore ? () => onMore(item) : undefined}
       delayLongPress={isEditMode ? 200 : 350}
       disabled={isActive}
+      feedback={false}
       accessibilityRole="button"
       accessibilityLabel={`${item.title}, ${artist}`}
       accessibilityState={{ selected: isActiveSong }}

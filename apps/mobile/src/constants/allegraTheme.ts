@@ -330,8 +330,11 @@ export const Motion = {
     fling: criticallyDamped(1500),
     /** Coming to rest after a drag that didn't commit. */
     settle: { stiffness: 320, damping: 34, mass: 1, overshootClamping: true },
-    /** Luvs taste-map camera: follows the swipe with a soft, interruptible settle. */
-    luvsCamera: { stiffness: 230, damping: 25, mass: 1 },
+    /**
+     * Luvs taste-map camera: follows the swipe with a soft, interruptible settle. 1.76.0 (owner: swiping glitches):
+     * critically damped and clamped, so a flick lands on the card instead of swinging past it and back.
+     */
+    luvsCamera: criticallyDamped(230),
     /** The single allowed overshoot in the Luvs taste map: its double-tap heart. */
     luvsHeartPop: { stiffness: 520, damping: 25, mass: 0.8 },
   },
