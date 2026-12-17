@@ -178,13 +178,13 @@ const json = (status: number, body: Record<string, unknown>): Response =>
  * The request body, or null once it passes max bytes. The cap holds while reading, so a body
  * with a missing or false Content-Length is never buffered past it.
  */
-async function readCapped(request: Request, max: number): Promise<Uint8Array | null> {
+async function readCapped(request: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const declared = request.headers.get('content-length');
   if (declared !== null) {
     const n = Number(declared);
     if (!Number.isFinite(n) || n < 0 || n > max) return null;
   }
-  if (!request.body) return new Uint8Array(0);
+  if (!request.body) return new Uint8Array(new ArrayBuffer(0));
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -198,7 +198,7 @@ async function readCapped(request: Request, max: number): Promise<Uint8Array | n
     }
     chunks.push(value);
   }
-  const out = new Uint8Array(total);
+  const out = new Uint8Array(new ArrayBuffer(total));
   let at = 0;
   for (const chunk of chunks) {
     out.set(chunk, at);
