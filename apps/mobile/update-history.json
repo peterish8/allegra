@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "version": "1.76.0",
+      "version": "1.79.0",
       "description": "Scan a code, play the song, and a smoother mini player",
       "changelog": [
         {
@@ -33,6 +33,28 @@
           ]
         }
       ]
+    },
+    {
+      "version": "1.78.0",
+      "description": "Move your library to a new phone with a code",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "The Move to a new phone option in Settings shows a code. Scan it on the new phone and your songs, lyrics, playlists and likes come across. No account or file needed.",
+            "The code works once and for ten minutes. Your library is locked with it before it leaves the phone."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Backup files saved to Downloads can be picked again when you import.",
+            "Export library now includes your playlists and likes, and importing never replaces songs already on the phone."
+          ]
+        }
+      ],
+      "sourceCommit": "a47def7c14b84cdd6640bca6c8c91395407f707a",
+      "rollbackAsset": "LuvLyrics-rollback-1.78.0.apk"
     },
     {
       "version": "1.75.3",
@@ -79,31 +101,6 @@
       ],
       "sourceCommit": "c04ea613bb14bbcc5ee6a7e6ffce237bc3d5074b",
       "rollbackAsset": "LuvLyrics-rollback-1.75.1.apk"
-    },
-    {
-      "version": "1.75.0",
-      "description": "Faster search that shows results as they come in",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Search looks in YouTube Music first and brings in JioSaavn when YouTube Music is slow or not answering.",
-            "Songs, Artists, Albums and Playlists each have their own tab, with Load more at the bottom.",
-            "Search understands Tamil, Hindi and English, including song names typed in English letters."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Results show up as soon as the first ones are found, and the list fills in as more arrive.",
-            "Searches you made before come back straight away, then refresh in the background.",
-            "The top results start loading in the background, so they can start sooner when you tap them.",
-            "Typing quickly no longer leaves older results flashing up after newer ones."
-          ]
-        }
-      ],
-      "sourceCommit": "21d0d185540c983c595b4f6b506bb8d0530846c9",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.0.apk"
     }
   ]
 }

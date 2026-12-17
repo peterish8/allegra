@@ -422,6 +422,20 @@ export default defineSchema({
     .index('by_ref', ['ref'])
     .index('by_matchKey', ['matchKey']),
 
+  /**
+   * Move to a new phone (convex/transfers.ts): one encrypted backup waiting to be picked up, for at
+   * most ten minutes. The server holds only ciphertext; the key is derived from the code on the
+   * phones and never sent. `lookup` is a 64-hex id derived from that code, not the code itself.
+   */
+  transfers: defineTable({
+    lookup: v.string(),
+    storageId: v.id('_storage'),
+    size: v.number(),
+    expiresAtMs: v.number()
+  })
+    .index('by_lookup', ['lookup'])
+    .index('by_expires', ['expiresAtMs']),
+
   /** A playlist someone chose to share. Live: it points at the owner's playlist, so edits show up for everyone with the link. */
   shares: defineTable({
     code: v.string(),
