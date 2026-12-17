@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "version": "1.79.1",
+      "description": "A cleaner Search page",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Search shows one row of choices: All, Songs, Artists, Albums, Playlists or On this phone.",
+            "Each song shows once, even when it was found twice online, and a song you have downloaded shows only under On this phone.",
+            "While results load you see one placeholder list instead of two spinning circles.",
+            "When nothing matches or the connection drops, one clear message says what to do next."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.79.0",
       "description": "A Spotify-style player",
       "changelog": [
@@ -12,7 +27,9 @@
             "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
     },
     {
       "version": "1.78.0",
@@ -51,21 +68,6 @@
       ],
       "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
       "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
-    },
-    {
-      "version": "1.75.2",
-      "description": "A smoother return to the mini player",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Reopening Now Playing quickly keeps it open, even when the previous song screen is still closing.",
-            "The mini player takes over as Now Playing closes, without briefly showing two players."
-          ]
-        }
-      ],
-      "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     }
   ]
 }

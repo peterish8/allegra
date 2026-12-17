@@ -1,122 +1,83 @@
 import React from 'react';
-const mockSlots: unknown[] = [];
-let mockCursor = 0;
-let mockPending: (() => void)[] = [];
-type EffectSlot = { deps: unknown[]; cleanup?: () => void };
-jest.mock('react', () => ({ ...jest.requireActual('react'),
-  useState: (initial: unknown) => {
-    const i = mockCursor++;
-    if (!(i in mockSlots)) mockSlots[i] = initial;
-    return [mockSlots[i], (next: unknown) => { mockSlots[i] = typeof next === 'function' ? next(mockSlots[i]) : next; }];
-  },
-  useEffect: (effect: () => (() => void) | undefined, deps: unknown[]) => {
-    const i = mockCursor++;
-    const old = mockSlots[i] as EffectSlot | undefined;
-    if (!old || deps.some((d, j) => d !== old.deps[j])) mockPending.push(() => {
-      old?.cleanup?.(); mockSlots[i] = { deps, cleanup: effect() };
-    });
-  },
+jest.mock('react-native', () => ({ View: 'View', StyleSheet: { create: (s: unknown) => s } }));
+jest.mock('../../ui', () => ({
+  Button: 'Button', EmptyState: 'EmptyState', GUTTER: 16, ListRow: 'ListRow', RowPlaceholder: 'RowPlaceholder',
+  SectionHeading: 'Heading', Space: { sm: 12 }, Text: 'Text',
 }));
-jest.mock('react-native', () => ({ ActivityIndicator: 'Spinner', ScrollView: 'Scroll', View: 'View', StyleSheet: { create: (s: unknown) => s } }));
-jest.mock('../../ui', () => ({ CollectionCard: 'CollectionCard', Button: 'Button', ListRow: 'ListRow', Text: 'Text', Signal: { ink: 'white' }, Space: { md: 16, sm: 8 } }));
-jest.mock('../allegra/home', () => ({ SectionHeading: 'Heading' }));
-jest.mock('../library/SavedQuickPicks', () => ({ SavedQuickPicks: 'Saved', useSavedQuickPicks: () => ({}) }));
-const mockAlbums = jest.fn();
+jest.mock('../library/SavedQuickPicks', () => ({ useSavedQuickPicks: () => ({}) }));
 const mockHybrid = jest.fn();
-jest.mock('../../services/search/catalogSearch', () => ({ searchAlbums: (...args: unknown[]) => mockAlbums(...args) }));
+const mockPlaylists: { id: string; name: string }[] = [];
 jest.mock('../../hooks/useHybridSearch', () => ({ useHybridSearch: (...args: unknown[]) => mockHybrid(...args) }));
-jest.mock('../../store/playlistStore', () => ({ usePlaylistStore: (select: (s: unknown) => unknown) => select({ playlists: [] }) }));
+jest.mock('../../store/playlistStore', () => ({ usePlaylistStore: (select: (s: unknown) => unknown) => select({ playlists: mockPlaylists }) }));
 jest.mock('../../utils/navigationService', () => ({ navigationRef: { navigate: jest.fn() } }));
-import { OnlineResults, SearchCategoryResults } from './SearchCategoryResults';
-import type { SearchCategory } from '../../store/searchSessionStore';
-function render(query: string, category: SearchCategory) {
-  mockCursor = 0;
-  const node = SearchCategoryResults({ query, category });
-  const pending = mockPending; mockPending = []; pending.forEach(run => run());
-  return node;
-}
-function labels(node: React.ReactNode): string[] {
-  return React.Children.toArray(node).flatMap(child => {
-    if (typeof child === 'string') return [child];
-    if (!React.isValidElement<{ children?: React.ReactNode; title?: string; label?: string }>(child)) return [];
-    return [child.props.title ?? '', child.props.label ?? '', ...labels(child.props.children)];
-  });
-}
-/** The YouTube Music lists a node asks for, by tab. */
-function onlineTabs(node: React.ReactNode): string[] {
-  return React.Children.toArray(node).flatMap(child => {
-    if (!React.isValidElement<{ children?: React.ReactNode; tab?: string }>(child)) return [];
-    return [...(child.type === OnlineResults && child.props.tab ? [child.props.tab] : []), ...onlineTabs(child.props.children)];
-  });
-}
-beforeEach(() => { jest.useFakeTimers(); mockSlots.length = 0; mockCursor = 0; mockPending = []; jest.clearAllMocks(); });
-afterEach(() => { for (const slot of mockSlots) (slot as EffectSlot | undefined)?.cleanup?.(); jest.useRealTimers(); });
-test('An older album request cannot replace the selected artist category', async () => {
-  let albumArrived!: (value: unknown[]) => void;
-  mockAlbums.mockReturnValue(new Promise(resolve => { albumArrived = resolve; }));
-  render('old-query', 'Albums');
-  await jest.advanceTimersByTimeAsync(350);
-  render('new-query', 'Artists');
-  await jest.advanceTimersByTimeAsync(350);
-  albumArrived([{ id: 'old', name: 'Wrong album', artist: 'Old artist' }]);
-  await Promise.resolve(); await Promise.resolve();
-  const node = render('new-query', 'Artists');
-  expect(onlineTabs(node)).toEqual(['artists']);
-  expect(labels(node)).not.toContain('Wrong album');
-});
-test('Failed album search offers retry and successful empty search has a different message', async () => {
-  mockAlbums.mockRejectedValue(new Error('offline'));
-  render('failed-query', 'Albums');
-  await jest.advanceTimersByTimeAsync(350);
-  expect(labels(render('failed-query', 'Albums'))).toContain('Retry results');
-  mockAlbums.mockResolvedValue([]);
-  render('empty-query', 'Albums');
-  await jest.advanceTimersByTimeAsync(350);
-  const empty = labels(render('empty-query', 'Albums'));
-  expect(empty).toContain('No albums match this search.');
-  expect(empty).not.toContain('Retry results');
-});
-test('a query too short to search online shows nothing, not a spinner that never stops', () => {
-  mockHybrid.mockReturnValue({ snapshot: null, loadMore: jest.fn(), retry: jest.fn(), active: false });
-  expect(OnlineResults({ query: 'l', tab: 'artists', enabled: true, empty: 'None' })).toBeNull();
-});
+import { OnlineResults, SearchCategoryResults, SearchLoading } from './SearchCategoryResults';
 
-test('Each category asks YouTube Music for its own kind, and none when searching only this phone', () => {
-  mockAlbums.mockReturnValue(new Promise(() => undefined));
-  expect(onlineTabs(render('leo', 'Artists'))).toEqual(['artists']);
-  expect(onlineTabs(render('leo', 'Albums'))).toEqual(['albums']);
-  expect(onlineTabs(render('leo', 'Playlists'))).toEqual(['playlists']);
-  expect(onlineTabs(render('leo', 'All'))).toEqual([]);
-  mockCursor = 0;
-  const phone = SearchCategoryResults({ query: 'leo', category: 'Artists', scope: 'On this phone' });
-  const enabled = React.Children.toArray(phone).flatMap(function find(child): boolean[] {
-    if (!React.isValidElement<{ children?: React.ReactNode; enabled?: boolean }>(child)) return [];
-    return [...(child.type === OnlineResults ? [!!child.props.enabled] : []), ...React.Children.toArray(child.props.children).flatMap(find)];
+/** Renders function components (not host strings) so the tree can be read without a renderer. */
+function expand(node: React.ReactNode): React.ReactNode {
+  return React.Children.map(node, child => {
+    if (!React.isValidElement<{ children?: React.ReactNode }>(child)) return child;
+    if (typeof child.type === 'function') return expand((child.type as (p: unknown) => React.ReactNode)(child.props));
+    return React.cloneElement(child, undefined, expand(child.props.children));
   });
-  expect(enabled).toEqual([false]);
-});
+}
+function find(node: React.ReactNode, type: string): Record<string, unknown>[] {
+  return (React.Children.toArray(node) as React.ReactNode[]).flatMap(child => {
+    if (!React.isValidElement<{ children?: React.ReactNode }>(child)) return [];
+    return [...(child.type === type ? [child.props as Record<string, unknown>] : []), ...find(child.props.children, type)];
+  });
+}
 const snapshot = (over: Record<string, unknown>) => ({
   query: 'leo', tab: 'albums', generation: 1, status: 'done', items: [], cache: 'miss', loadingMore: false, moreFailed: false, ...over,
 });
 const album = (id: string, title: string) => ({ key: `ytmusic:album:${id}`, kind: 'album', provider: 'ytmusic', title, artists: [], browseId: id, rank: 0 });
-test('YouTube Music results show a page at a time, with Load more while there are more', () => {
-  const loadMore = jest.fn();
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ items: [album('a', 'Leo'), album('b', 'Leo (Telugu)')], continuation: 'NEXT' }), loadMore, retry: jest.fn(), active: true });
-  const shown = labels(OnlineResults({ query: 'leo', tab: 'albums', title: 'More albums', enabled: true, empty: 'None' }));
-  expect(shown).toEqual(expect.arrayContaining(['More albums', 'Leo', 'Leo (Telugu)', 'Load more']));
-  expect(mockHybrid).toHaveBeenCalledWith('leo', 'albums', true, 'category-albums');
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ items: [album('a', 'Leo')] }), loadMore, retry: jest.fn(), active: true });
-  expect(labels(OnlineResults({ query: 'leo', tab: 'albums', enabled: true, empty: 'None' }))).not.toContain('Load more');
+const hybrid = (over: Record<string, unknown> | null, active = true) =>
+  mockHybrid.mockReturnValue({ snapshot: over && snapshot(over), loadMore: jest.fn(), retry: jest.fn(), active });
+
+beforeEach(() => { jest.clearAllMocks(); mockPlaylists.length = 0; });
+
+test('each kind asks YouTube Music for its own tab and draws no heading of its own', () => {
+  hybrid({ items: [album('a', 'Leo')] });
+  for (const [category, tab] of [['Artists', 'artists'], ['Albums', 'albums'], ['Playlists', 'playlists']] as const) {
+    const tree = expand(SearchCategoryResults({ query: 'leo', category }));
+    expect(mockHybrid).toHaveBeenLastCalledWith('leo', tab, true, `category-${tab}`);
+    expect(find(tree, 'Heading')).toEqual([]);
+  }
+  expect(SearchCategoryResults({ query: 'leo', category: 'All' })).toBeNull();
 });
-test('YouTube Music results offer a retry when they fail and say so when nothing matches', () => {
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ status: 'failed' }), loadMore: jest.fn(), retry: jest.fn(), active: true });
-  expect(labels(OnlineResults({ query: 'leo', tab: 'playlists', enabled: true, empty: 'No playlists match this search.' }))).toContain('Retry results');
-  mockHybrid.mockReturnValue({ snapshot: snapshot({ status: 'done' }), loadMore: jest.fn(), retry: jest.fn(), active: true });
-  const empty = labels(OnlineResults({ query: 'leo', tab: 'playlists', enabled: true, empty: 'No playlists match this search.' }));
-  expect(empty).toContain('No playlists match this search.');
-  expect(empty).not.toContain('Retry results');
+
+test('waiting shows one placeholder list, never a spinner', () => {
+  hybrid(null);
+  const tree = expand(OnlineResults({ query: 'leo', tab: 'albums', enabled: true, empty: 'None' }));
+  expect(find(tree, 'View').filter(v => v.accessibilityRole === 'progressbar')).toHaveLength(1);
+  expect(find(expand(React.createElement(SearchLoading, { rows: 3 })), 'RowPlaceholder')).toHaveLength(3);
 });
-test('a query too short to search online shows nothing, not a spinner that never stops', () => {
-  mockHybrid.mockReturnValue({ snapshot: null, loadMore: jest.fn(), retry: jest.fn(), active: false });
+
+test('results show a page at a time, with Load more while there are more', () => {
+  hybrid({ items: [album('a', 'Leo'), album('b', 'Leo (Telugu)')], continuation: 'NEXT' });
+  const tree = expand(OnlineResults({ query: 'leo', tab: 'albums', enabled: true, empty: 'None' }));
+  expect(find(tree, 'ListRow').map(r => r.title)).toEqual(['Leo', 'Leo (Telugu)']);
+  expect(find(tree, 'Button').map(b => b.label)).toEqual(['Load more']);
+});
+
+test('a failure offers one retry and an empty answer says nothing matched', () => {
+  hybrid({ status: 'failed' });
+  const failed = find(expand(OnlineResults({ query: 'leo', tab: 'playlists', enabled: true, empty: 'No playlists match' })), 'EmptyState');
+  expect(failed).toHaveLength(1);
+  expect((failed[0].action as { label: string }).label).toBe('Retry results');
+  hybrid({ status: 'done' });
+  const empty = find(expand(OnlineResults({ query: 'leo', tab: 'playlists', enabled: true, empty: 'No playlists match' })), 'EmptyState');
+  expect(empty.map(e => e.title)).toEqual(['No playlists match']);
+});
+
+test('a query too short to search online shows nothing', () => {
+  hybrid(null, false);
   expect(OnlineResults({ query: 'l', tab: 'artists', enabled: true, empty: 'None' })).toBeNull();
+});
+
+test('Playlists heads your own playlists apart from the online ones only when you have a match', () => {
+  mockPlaylists.push({ id: 'p1', name: 'Leo nights' });
+  hybrid({ items: [] });
+  const tree = expand(SearchCategoryResults({ query: 'leo', category: 'Playlists' }));
+  expect(find(tree, 'Heading').map(h => h.title)).toEqual(['Your playlists', 'More playlists']);
+  expect(find(tree, 'ListRow').map(r => r.title)).toEqual(['Leo nights']);
 });

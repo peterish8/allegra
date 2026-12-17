@@ -1,99 +1,96 @@
-import { SavedQuickPicks, useSavedQuickPicks } from '../library/SavedQuickPicks';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import type { AlbumSummary } from '@shared/types';
-import { CollectionCard, Button, ListRow, Text, Signal, Space } from '../../ui';
-import { SectionHeading } from '../allegra/home';
+/**
+ * Search results by kind: artists, albums and playlists from YouTube Music a page at a time, plus your own playlists.
+ * Each list has one loading state (row placeholders), one empty message and one retry. The chip above already
+ * names the kind, so a list carries no heading of its own.
+ */
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button, EmptyState, GUTTER, ListRow, RowPlaceholder, SectionHeading, Space, Text } from '../../ui';
+import { useSavedQuickPicks } from '../library/SavedQuickPicks';
 import { useHybridSearch } from '../../hooks/useHybridSearch';
 import type { SearchTab } from '../../services/search/hybrid/engine';
 import type { SearchItem } from '../../services/search/hybrid/normalize';
-import { searchAlbums } from '../../services/search/catalogSearch';
-import type { SearchCategory, SearchScope } from '../../store/searchSessionStore';
+import type { SearchCategory } from '../../store/searchSessionStore';
 import { usePlaylistStore } from '../../store/playlistStore';
 import { navigationRef } from '../../utils/navigationService';
-import type { Song } from '../../types/song';
-interface Results { albums: AlbumSummary[] }
-const cache = new Map<string, Results>();
-export function SearchCategoryResults({ query, category, scope = 'All', localSongs = [] }: { query: string; category: SearchCategory; scope?: SearchScope; localSongs?: Song[] }) {
-  const { entry: livePicks } = useSavedQuickPicks();
-  const playlists = usePlaylistStore(s => s.playlists);
-  const [answer, setAnswer] = useState<{ key: string; data: Results } | null>(null);
-  const [error, setError] = useState<{ key: string; message: string } | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const key = `${query.trim().toLowerCase()}|${category}|${scope}`;
-  useEffect(() => {
-    if (!query.trim() || category === 'Songs' || category === 'Artists' || category === 'Playlists' || scope === 'On this phone') return;
-    let current = true;
-    const controller = new AbortController();
-    setError(null);
-    const known = cache.get(key);
-    if (known) { setAnswer({ key, data: known }); return; }
-    const timer = setTimeout(() => {
-      searchAlbums(query, controller.signal).then(albums => {
-        if (!current) return;
-        const data = { albums };
-        if (cache.size >= 40) cache.delete(cache.keys().next().value!);
-        cache.set(key, data); setAnswer({ key, data });
-      }).catch(() => { if (current) setError({ key, message: 'Could not load these results. Check your connection and try again.' }); });
-    }, 350);
-    return () => { current = false; clearTimeout(timer); controller.abort(); };
-  }, [key, query, category, scope, attempt]);
-  if (!query.trim() || category === 'Songs') return null;
-  const data = answer?.key === key ? answer.data : cache.get(key);
-  const failed = error?.key === key;
-  const online = (category === 'Albums' || category === 'All') && scope !== 'On this phone';
-  const youTubeMusic = scope !== 'On this phone';
-  const matching = playlists.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const openArtist = (name: string, browseId?: string) => navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'Artist', params: { name, browseId } } });
-  const localArtists = [...new Set(localSongs.map(s => s.artist).filter((a): a is string => !!a))];
-  const localAlbums = [...new Set(localSongs.map(s => s.album).filter((a): a is string => !!a))];
-  return <View style={styles.section}>
-    {online && !data && !failed ? <ActivityIndicator accessibilityLabel={`Loading ${category.toLowerCase()} results`} color={Signal.ink} /> : null}
-    {failed ? <><Text tone="secondary">{error.message}</Text><Button label="Retry results" onPress={() => setAttempt(n => n + 1)} /></> : null}
-    {category === 'Artists' ? <>
-      <SectionHeading title="Artists" />
-      {scope === 'On this phone' ? localArtists.map(name => <Button key={name} label={name} onPress={() => openArtist(name)} />) : null}
-      {scope === 'On this phone' && !localArtists.length ? <Text tone="secondary">No artists match this search.</Text> : null}
-      <OnlineResults query={query} tab="artists" enabled={youTubeMusic} empty="No artists match this search." />
-    </> : null}
-    {category === 'Albums' || category === 'All' ? <>
-      <SectionHeading title="Albums" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
-        {scope === 'On this phone' ? localAlbums.map(name => <CollectionCard key={name} title={name} meta="On this phone" onPress={() => navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'Mix', params: { title: name, kind: 'local', songs: localSongs.filter(s => s.album === name) } } })} />) : (data?.albums ?? []).map(album => <CollectionCard key={album.id} title={album.name} meta={album.artist} uri={album.artwork ?? undefined} onPress={() => navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'CatalogAlbum', params: { id: album.id } } })} />)}
-      </ScrollView>
-      {((scope === 'On this phone' && !localAlbums.length) || (data && !data.albums.length)) ? <Text tone="secondary">No albums match this search.</Text> : null}
-      {category === 'Albums' ? <OnlineResults query={query} tab="albums" title="More albums" enabled={youTubeMusic} empty="No more albums match this search." /> : null}
-    </> : null}
-    {category === 'Playlists' || category === 'All' ? <>
-      <SectionHeading title="Your playlists" />
-      <SavedQuickPicks query={query} />
-      {matching.map(p => <Button key={p.id} label={p.name} icon="albums-outline" onPress={() => navigationRef.navigate('Main', { screen: 'Library', params: { screen: 'PlaylistDetail', params: { playlistId: p.id } } })} />)}
-      {!matching.length && !(livePicks?.saved && 'quick picks'.includes(query.toLowerCase())) ? <Text tone="secondary">No saved playlists match this search.</Text> : null}
-      {category === 'Playlists' ? <OnlineResults query={query} tab="playlists" title="Playlists" enabled={youTubeMusic} empty="No playlists match this search." /> : null}
-    </> : null}
-  </View>;
-}
-const openItem = (item: SearchItem) => {
+import type { Playlist } from '../../types/song';
+
+const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim();
+
+/** Placeholder rows in the shape of the results they stand for: the one loading state on Search. */
+export const SearchLoading: React.FC<{ rows?: number; label?: string }> = ({ rows = 4, label = 'Searching' }) => (
+  <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={styles.loading}>
+    {Array.from({ length: rows }, (_, i) => <RowPlaceholder key={i} />)}
+  </View>
+);
+
+export const openSearchItem = (item: SearchItem) => {
   if (!item.browseId) return;
   if (item.kind === 'artist') navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'Artist', params: { name: item.title, browseId: item.browseId } } });
   else navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'Collection', params: { browseId: item.browseId, title: item.title, thumbnail: item.thumbnail } } });
 };
+
+const openPlaylist = (playlist: Playlist) =>
+  navigationRef.navigate('Main', { screen: 'Library', params: { screen: 'PlaylistDetail', params: { playlistId: playlist.id } } });
+const openQuickPicks = () => navigationRef.navigate('Main', { screen: 'Browse', params: { screen: 'QuickPicks' } });
+
+/** Your playlists whose name matches, and the saved Quick picks when the words fit it. */
+export function useMatchingPlaylists(query: string) {
+  const playlists = usePlaylistStore(s => s.playlists);
+  const { entry } = useSavedQuickPicks();
+  const needle = fold(query);
+  const matching = needle ? playlists.filter(p => fold(p.name).includes(needle)) : [];
+  const quickPicks = !!needle && !!entry?.saved && 'quick picks'.includes(needle);
+  return { matching, quickPicks, art: entry?.songs[0]?.highResArt, count: matching.length + (quickPicks ? 1 : 0) };
+}
+
+/** Rows for your matching playlists, with no heading: the caller decides whether one is needed. */
+export function LocalPlaylistRows({ query, limit }: { query: string; limit?: number }) {
+  const { matching, quickPicks, art } = useMatchingPlaylists(query);
+  const rows = limit === undefined ? matching : matching.slice(0, limit);
+  return <View style={styles.list}>
+    {quickPicks ? <ListRow title="Quick picks" subtitle="Live · Updates on this phone" artwork={{ uri: art, title: 'Quick picks' }} chevron onPress={openQuickPicks} /> : null}
+    {rows.map(p => <ListRow key={p.id} title={p.name} subtitle="Your playlist" artwork={{ uri: p.coverImageUri, title: p.name }} chevron onPress={() => openPlaylist(p)} />)}
+  </View>;
+}
+
 /** Artists, albums or playlists from YouTube Music, a page at a time. */
-export function OnlineResults({ query, tab, title, enabled, empty }: { query: string; tab: Exclude<SearchTab, 'songs'>; title?: string; enabled: boolean; empty: string }) {
+export function OnlineResults({ query, tab, enabled, empty }: { query: string; tab: Exclude<SearchTab, 'songs'>; enabled: boolean; empty: string }) {
   const { snapshot, loadMore, retry, active } = useHybridSearch(query, tab, enabled, `category-${tab}`);
-  // Too short to search online yet (one letter): nothing to wait for, so no spinner.
+  // Too short to search online yet (one letter): nothing to wait for, so no placeholder.
   if (!enabled || !active) return null;
   const items = snapshot?.items ?? [];
   // Waiting with nothing to show: before the first answer, or while an empty kept answer is checked again.
-  const waiting = !snapshot || snapshot.status === 'loading' || (snapshot.status === 'partial' && items.length === 0);
+  if (!snapshot || snapshot.status === 'loading' || (snapshot.status === 'partial' && items.length === 0)) {
+    return <SearchLoading label={`Loading ${tab}`} />;
+  }
+  if (snapshot.status === 'failed' && items.length === 0) {
+    return <EmptyState icon="cloud-offline-outline" title="Could not load these results" body="Check your connection and try again." action={{ label: 'Retry results', onPress: retry }} />;
+  }
+  if (items.length === 0) return <EmptyState icon="search" title={empty} body="Check the spelling or try fewer words." />;
+  return <View style={styles.list}>
+    {items.map(item => <ListRow key={item.key} title={item.title} subtitle={item.subtitle} artwork={{ uri: item.thumbnail, title: item.title, round: item.kind === 'artist' }} chevron onPress={() => openSearchItem(item)} />)}
+    {snapshot.continuation ? <View style={styles.more}><Button label="Load more" variant="secondary" busy={snapshot.loadingMore} onPress={loadMore} /></View> : null}
+    {snapshot.moreFailed ? <Text tone="secondary">Could not load more. Try again.</Text> : null}
+  </View>;
+}
+
+/** The Artists, Albums and Playlists chips. All, Songs and On this phone are drawn by the screen. */
+export function SearchCategoryResults({ query, category }: { query: string; category: SearchCategory }) {
+  const { count } = useMatchingPlaylists(query);
+  if (!query.trim()) return null;
+  if (category === 'Artists') return <OnlineResults query={query} tab="artists" enabled empty="No artists match this search" />;
+  if (category === 'Albums') return <OnlineResults query={query} tab="albums" enabled empty="No albums match this search" />;
+  if (category !== 'Playlists') return null;
   return <>
-    {title ? <SectionHeading title={title} /> : null}
-    {waiting ? <ActivityIndicator accessibilityLabel={`Loading ${tab}`} color={Signal.ink} /> : null}
-    {snapshot?.status === 'failed' ? <><Text tone="secondary">Could not load these results. Check your connection and try again.</Text><Button label="Retry results" onPress={retry} /></> : null}
-    {items.map(item => <ListRow key={item.key} title={item.title} subtitle={item.subtitle} artwork={{ uri: item.thumbnail, title: item.title, round: item.kind === 'artist' }} chevron onPress={() => openItem(item)} />)}
-    {snapshot?.status === 'done' && items.length === 0 ? <Text tone="secondary">{empty}</Text> : null}
-    {snapshot?.continuation ? <Button label="Load more" busy={snapshot.loadingMore} onPress={loadMore} /> : null}
-    {snapshot?.moreFailed ? <Text tone="secondary">Could not load more. Try again.</Text> : null}
+    {count > 0 ? <><SectionHeading title="Your playlists" /><LocalPlaylistRows query={query} /><SectionHeading title="More playlists" /></> : null}
+    <OnlineResults query={query} tab="playlists" enabled empty="No playlists match this search" />
   </>;
 }
-const styles = StyleSheet.create({ section: { paddingHorizontal: Space.md, gap: Space.sm, paddingBottom: Space.md }, shelf: { gap: Space.sm } });
+
+const styles = StyleSheet.create({
+  list: { paddingHorizontal: GUTTER },
+  // RowPlaceholder pads itself by Space.sm; this lines its cover up with the rows' gutter.
+  loading: { paddingHorizontal: GUTTER - Space.sm },
+  more: { alignItems: 'center', paddingVertical: Space.sm },
+});
