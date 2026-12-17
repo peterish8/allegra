@@ -82,7 +82,9 @@ is never listed as a tool argument.
 |---|---|---|
 | `get_taste_profile` | *(none)* | `{ topArtists, languages, signals, onboarded }` — identical shape to `GET /api/me/taste` |
 | `get_listening_stats` | *(none)* | `{ totalPlaysLogged, playsLast7Days, minutesListenedLast7Days, distinctSongsLast30Days, topArtists, topLanguages, signals, onboarded }` |
-| `search_catalog` | `query`, `limit?` (≤25) | `{ id, title, artist, album?, duration, language?, artwork }[]` — no `streamUrl`, on purpose: an external AI has no reason to hold a playback URL |
+| `search_catalog` | `query`, `limit?` (≤25), `artist?`, `language?`, `excludeVersions?` | `{ id, title, artist, album?, duration, language?, artwork, version }[]` — no `streamUrl`, on purpose: an external AI has no reason to hold a playback URL. With only `query`/`limit` the provider's order is kept; `artist`, `language` or `excludeVersions` re-rank by the match score and drop excluded versions. |
+| `search_catalog_batch` | `queries` (1–50 of `{ queryId?, query?, title?, artist?, album? }`, each needs `query` or `title`), `language?`, `releaseYear?` (accepted, unused: the catalog has no release years), `excludeVersions?`, `limitPerQuery?` (1–5, default 3) | `{ total, matched, ambiguous, unmatched, error, results[] }`; one result per input query, in order: `{ queryId, status: 'matched' \| 'ambiguous' \| 'unmatched' \| 'error', best?, alternatives[] }`. A song is `{ id, title, artist, album?, language?, duration (seconds), version, confidence }` with no artwork. Identical queries run once; at most 5 searches in flight; a provider failure only marks its own query `error`. `unmatched` means nothing scored above 0.62, so the tool never substitutes another song. Scoring and versions: `src/mcp/match.ts`. |
+| `discover_music` | `category: 'top_songs'`, `country?` (two letters, default `IN`) | `{ category, country, source, chartUpdatedAt, fetchedAt, songs[] }`: the country's most-played chart (the `TopChartService` behind `GET /api/charts/top`, cached an hour). It is the only discovery category with real data behind it, so there are no "new releases" or "trending" categories. |
 | `get_lyrics` | `songId`, `syncedOnly?` | `LyricsPayload` (`{ source, type, matchScore, matchReason, lines }`), same as `GET /api/lyrics` |
 | `translate_lyrics` | `songId`, `targetLanguage?` (default `English`) | `{ lines, provider }` |
 | `get_recommendations` | *(none)* | `{ reasoning, songs }` — same catalogue-and-taste engine as `GET /api/recommendations`, via the shared `buildRecommendationInput` helper |
@@ -93,8 +95,9 @@ is never listed as a tool argument.
 Every playlist tool checks the playlist is in the caller's own library and otherwise answers
 "Couldn't find that playlist." Tools carry MCP annotations: reads are `readOnlyHint` (the catalog, lyrics, translation and
 recommendation tools are also `openWorldHint`, since they call outside providers), and
-`delete_playlist` and `remove_song_from_playlist` are `destructiveHint`, so hosts such as Claude
-ask the listener before running them.
+`delete_playlist`, `remove_song_from_playlist` and `remove_songs_from_playlist` are `destructiveHint`,
+so hosts such as Claude ask the listener before running them. `search_catalog_batch` also has a
+per-listener budget of 10 calls a minute (`src/mcp/tools.ts`).
 
 ### Write
 
@@ -102,7 +105,11 @@ ask the listener before running them.
 |---|---|---|
 | `log_listen` | `songId`, `playedSeconds` (0–3600) | Runs the same `playWeight` → `applySignal` fold as the player's own `/api/me/taste/signal`. Returns the updated taste summary. |
 | `record_feedback` | `songId`, `action: 'like' \| 'unlike' \| 'skip'` | `like`/`unlike` mirror `/api/me/liked` (mutates the liked list **and** the taste signal); `skip` is signal-only. Returns `{ songId, action, liked? }`. |
-| `create_playlist` | `name`, `description?`, `isPublic?` | Adds an empty playlist to the caller's library. Returns its summary. |
+| `create_playlist` | `name`, `description?`, `isPublic?`, `songIds?` (≤500), `skipInvalid?` | Adds a playlist to the caller's library, private unless `isPublic: true`. With `songIds` the playlist and its songs are one library write, in the order given, repeats dropped (first kept). Any id that is not a valid song id refuses the whole call (nothing is created) unless `skipInvalid`. Returns the summary plus `path` (`/playlist/<id>`), `requested`, `added`, `duplicates`, `invalid`, `invalidIds?`, and `totalDurationSeconds`/`resolvedSongs` when the catalog could be read. |
+| `update_playlist` | `playlistId`, `name?`, `description?`, `isPublic?` | Changes only the fields passed (at least one); an empty `description` clears it. |
+| `add_songs_to_playlist` | `playlistId`, `songIds` (≤500), `position?: 'end' \| 'start' \| index` | One library write; songs already in the playlist and repeated ids are skipped, invalid ids reported. Returns the summary plus `requested`, `added`, `alreadyInPlaylist`, `duplicates`, `invalid`, `invalidIds?`. |
+| `remove_songs_from_playlist` | `playlistId`, `songIds` (≤500) | Destructive. One write; removes only listed songs that are in the playlist. Returns the summary plus `removed` and `notFound[]`. |
+| `reorder_playlist` | `playlistId`, `songIds`, `expectedSongCount?` | `songIds` must be exactly the current songs, each once; otherwise nothing changes and the error says what differs. One write. |
 | `rename_playlist` | `playlistId`, `name`, `description?` | Mirrors `PATCH /api/libraries/:id`; an empty `description` clears it. Returns the summary. |
 | `delete_playlist` | `playlistId` | Mirrors `DELETE /api/libraries/:id`. Returns `{ deleted: true, id, name }`. |
 | `add_song_to_playlist` | `playlistId`, `songId` | Mirrors `POST /api/libraries/:id/songs`, including the `playlistAdd` taste signal on first add. Returns the summary. |
