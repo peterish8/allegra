@@ -6,6 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { applyBackup, readBackup } from '../database/backupQueries';
+import { diag } from './diag';
 import { BACKUP_LIMITS, backupProblemCopy, parseBackupText, type Backup, type ImportSummary } from './backupFormat';
 
 /**
@@ -124,8 +125,14 @@ export const fileIsHere = async (uri: string): Promise<boolean> => {
 
 /** Adds a checked backup to this phone (file import and transfer code). Nothing here is overwritten. */
 export const importBackup = async (backup: Backup, skipped = 0): Promise<ImportSummary> => {
-  const applied = await applyBackup(backup, fileIsHere);
-  return { ...applied, skipped };
+  try {
+    const applied = await applyBackup(backup, fileIsHere);
+    return { ...applied, skipped };
+  } catch (error) {
+    // The backup was fine; saving it on this phone failed, and the transaction left nothing behind.
+    diag('backup', `import failed: ${error instanceof Error ? error.message : String(error)}`);
+    throw new BackupError('This phone could not save the backup, so nothing was changed. Free up some space and try again.');
+  }
 };
 
 /** Reads and checks backup JSON text; throws a BackupError with readable copy when it cannot be used. */

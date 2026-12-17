@@ -174,14 +174,45 @@ const NO_STORE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosni
 const json = (status: number, body: Record<string, unknown>): Response =>
   new Response(JSON.stringify(body), { status, headers: { ...NO_STORE, 'Content-Type': 'application/json' } });
 
+/**
+ * The request body, or null once it passes max bytes. The cap holds while reading, so a body
+ * with a missing or false Content-Length is never buffered past it.
+ */
+async function readCapped(request: Request, max: number): Promise<Uint8Array | null> {
+  const declared = request.headers.get('content-length');
+  if (declared !== null) {
+    const n = Number(declared);
+    if (!Number.isFinite(n) || n < 0 || n > max) return null;
+  }
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
 /** The id from a tiny JSON body, or null. Bounded before parsing. */
 async function readId(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get('content-length') ?? '0');
-  if (declared > MAX_JSON_BODY) return null;
-  const text = await request.text();
-  if (text.length > MAX_JSON_BODY) return null;
+  const raw = await readCapped(request, MAX_JSON_BODY);
+  if (!raw) return null;
   try {
-    const body: unknown = JSON.parse(text);
+    const body: unknown = JSON.parse(new TextDecoder().decode(raw));
     if (typeof body !== 'object' || body === null) return null;
     const id = (body as { id?: unknown }).id;
     return typeof id === 'string' && LOOKUP.test(id) ? id : null;
@@ -193,11 +224,8 @@ async function readId(request: Request): Promise<string | null> {
 export const sendTransfer = httpAction(async (ctx, request) => {
   const lookup = request.headers.get('x-transfer-id') ?? '';
   if (!LOOKUP.test(lookup)) return json(400, { error: 'bad_request' });
-  const declared = Number(request.headers.get('content-length') ?? '0');
-  if (declared > MAX_TRANSFER_BYTES) return json(413, { error: 'too_large' });
-
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength > MAX_TRANSFER_BYTES) return json(413, { error: 'too_large' });
+  const bytes = await readCapped(request, MAX_TRANSFER_BYTES);
+  if (!bytes) return json(413, { error: 'too_large' });
   if (bytes.byteLength < MIN_TRANSFER_BYTES || MAGIC.some((b, i) => bytes[i] !== b)) return json(400, { error: 'bad_request' });
 
   const reserved = await ctx.runMutation(internal.transfers.reserve, { lookup, size: bytes.byteLength });

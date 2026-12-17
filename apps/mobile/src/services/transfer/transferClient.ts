@@ -138,7 +138,13 @@ export async function receiveLibrary(input: string): Promise<ImportSummary> {
   const response = await post('/transfer/receive', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lookup }) });
   if (!response.ok) throw await failure(response);
 
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  // The server has already given up the backup, so a dropped download reads as a network problem.
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await response.arrayBuffer());
+  } catch {
+    throw new TransferError('offline');
+  }
   if (bytes.byteLength > MAX_TRANSFER_BYTES) throw new TransferError('broken');
   let json: string;
   try {

@@ -138,9 +138,9 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   // After an import or a move from another phone: songs, playlists and likes all changed underneath.
   const fetchPlaylists = usePlaylistStore(state => state.fetchPlaylists);
   const refreshLibrary = React.useCallback(async () => {
-    await Promise.all([fetchSongs(), fetchPlaylists(), useOnlineLibraryStore.getState().load()]);
+    await Promise.all([fetchSongs(), fetchPlaylists(), fetchHiddenSongs(), useOnlineLibraryStore.getState().load()]);
     useOnlineLibraryStore.getState().bumpPlaylists();
-  }, [fetchSongs, fetchPlaylists]);
+  }, [fetchSongs, fetchPlaylists, fetchHiddenSongs]);
 
   const handleImport = React.useCallback(async () => {
     try {

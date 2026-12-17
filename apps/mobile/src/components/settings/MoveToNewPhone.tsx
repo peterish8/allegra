@@ -58,8 +58,9 @@ const SendSheet: React.FC<{ visible: boolean; onClose: () => void }> = ({ visibl
 
   // Tick the countdown, keep the screen on while the code is showing, and stop when time is up.
   useEffect(() => {
-    if (!ready) return;
+    if (!visible || !ready) return;
     activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
+    setNow(Date.now());
     const timer = setInterval(() => {
       const t = Date.now();
       setNow(t);
@@ -69,13 +70,12 @@ const SendSheet: React.FC<{ visible: boolean; onClose: () => void }> = ({ visibl
       clearInterval(timer);
       deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
     };
-  }, [ready]);
+  }, [visible, ready]);
 
   // Closing the sheet takes the backup off the server straight away instead of waiting out the ten minutes.
   const close = useCallback(() => {
     if (ready) void stopSharing(ready.code);
     run.current++;
-    setState({ step: 'making' });
     onClose();
   }, [ready, onClose]);
 

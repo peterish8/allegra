@@ -215,6 +215,8 @@ const applyPlaylistsIn = async (db: Db, backup: Backup, likedSongIds: ReadonlySe
       if (!defaultRow) continue;
       targetId = defaultRow.id;
     } else {
+      // An ordinary playlist can never write into Liked songs by borrowing its id.
+      if (defaultRow && playlist.id === defaultRow.id) continue;
       targetId = playlist.id;
       if (!presentPlaylists.has(playlist.id)) {
         await db.runAsync(
