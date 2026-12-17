@@ -46,7 +46,7 @@ describe('parseBackup', () => {
     expect(parseBackupText('not json', NOW)).toEqual({ ok: false, problem: 'not-json' });
     expect(parseBackup({ hello: 'world' }, NOW)).toEqual({ ok: false, problem: 'not-backup' });
     expect(parseBackup({ version: 'x', songs: [] }, NOW)).toEqual({ ok: false, problem: 'not-backup' });
-    expect(parseBackup({ version: 3, songs: [] }, NOW)).toEqual({ ok: false, problem: 'newer-version' });
+    expect(parseBackup({ app: 'luvlyrics', version: 3, songs: [] }, NOW)).toEqual({ ok: false, problem: 'newer-version' });
     expect(parseBackup(['songs'], NOW)).toEqual({ ok: false, problem: 'not-backup' });
   });
 
