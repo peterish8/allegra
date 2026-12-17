@@ -304,6 +304,7 @@ describe('stale mini player hides', () => {
     expect([...liveMiniPlayerHides(sources('Editor'), 'EditLyrics')]).toEqual(['Editor']);
     expect([...liveMiniPlayerHides(sources('AddToPlaylist'), 'AddToPlaylist')]).toEqual(['AddToPlaylist']);
     expect([...liveMiniPlayerHides(sources('AddToPlaylist'), 'Stream')]).toEqual([]);
+    expect([...liveMiniPlayerHides(sources('ScanCode'), 'ScanCode')]).toEqual(['ScanCode']);
   });
 
   // The Downloader is a tab and tabs stay mounted: it once hid the pill for good after the first visit.

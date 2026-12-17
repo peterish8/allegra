@@ -61,7 +61,7 @@
     "components/player/PlayerExtras.tsx": 12,
     "components/player/scrubberLayout.ts": 1,
     "components/player/SeekRipple.tsx": 3,
-    "components/player/UpNextPanel.tsx": 10,
+    "components/player/UpNextPanel.tsx": 9,
     "components/player/YouTubeBackdrop.tsx": 1,
     "components/playlist/CoverFlipCard.tsx": 2,
     "components/playlist/heroFade.ts": 2,
@@ -162,7 +162,6 @@
     "components/playlist/CoverFlipCard.tsx": 1,
     "components/PlaylistItem.tsx": 1,
     "components/share/ScanFrame.tsx": 1,
-    "components/share/ScanResultCard.tsx": 1,
     "components/stream/DownloadButton.tsx": 1,
     "components/stream/SavedBadge.tsx": 1,
     "components/Toast.tsx": 1,
@@ -175,8 +174,7 @@
     "screens/PlaylistDetailScreen.tsx": 1,
     "ui/Chip.tsx": 1,
     "ui/HeaderGlow.tsx": 1,
-    "ui/Sheet.tsx": 1,
-    "ui/SongRow.tsx": 1
+    "ui/Sheet.tsx": 1
   },
   "layoutAnim": {
     "components/allegra/infoTours.tsx": 5,

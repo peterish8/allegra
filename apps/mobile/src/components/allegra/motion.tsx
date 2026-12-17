@@ -127,6 +127,11 @@ interface TactileRowProps extends Omit<PressableProps, 'style'> {
   /** The pressed surface's colour; the glass step by default. */
   pressedColor?: string;
   haptic?: 'select' | 'light';
+  /**
+   * 1.76.0 (owner): false for song rows. A tap plays the song with no sink and no lit surface, and a row the finger
+   * lands on as a scroll starts does not flash or bounce either.
+   */
+  feedback?: boolean;
   children: React.ReactNode;
 }
 
@@ -135,7 +140,7 @@ interface TactileRowProps extends Omit<PressableProps, 'style'> {
  * content (following the row's own radius) and sinks only 1.5%. A long press ticks before its handler runs.
  * Reduce Motion keeps the light and drops the sink.
  */
-export const TactileRow: React.FC<TactileRowProps> = ({ style, wrapperStyle, pressedColor = Surface.control, haptic, children, onPress, onPressIn, onPressOut, onLongPress, ...rest }) => {
+export const TactileRow: React.FC<TactileRowProps> = ({ style, wrapperStyle, pressedColor = Surface.control, haptic, feedback = true, children, onPress, onPressIn, onPressOut, onLongPress, ...rest }) => {
   const reduce = useReducedMotion();
   const pressed = useSharedValue(0);
   const downAt = useRef(0);
@@ -155,17 +160,17 @@ export const TactileRow: React.FC<TactileRowProps> = ({ style, wrapperStyle, pre
       onLongPress={onLongPress ? e => { Haptics.toggle(); onLongPress(e); } : undefined}
       onPressIn={e => {
         downAt.current = Date.now();
-        pressed.value = withSpring(1, Motion.spring.tactile);
+        if (feedback) pressed.value = withSpring(1, Motion.spring.tactile);
         onPressIn?.(e);
       }}
       onPressOut={e => {
         const held = Date.now() - downAt.current;
-        pressed.value = withDelay(Math.max(0, MIN_PRESS_MS - held), withSpring(0, Motion.spring.tactile));
+        if (feedback) pressed.value = withDelay(Math.max(0, MIN_PRESS_MS - held), withSpring(0, Motion.spring.tactile));
         onPressOut?.(e);
       }}
     >
       <Animated.View style={[style, lift]}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: pressedColor, borderRadius: radius }, light]} />
+        {feedback ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: pressedColor, borderRadius: radius }, light]} /> : null}
         {children}
       </Animated.View>
     </Pressable>

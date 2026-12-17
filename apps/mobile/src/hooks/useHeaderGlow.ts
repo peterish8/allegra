@@ -19,6 +19,7 @@ import { NEUTRAL_AURA, shadePalette } from '../components/allegra/palette';
 import { useArtworkPalette } from '../components/allegra/useArtworkPalette';
 import { Motion } from '../constants/allegraTheme';
 import { usePlayerStore } from '../store/playerStore';
+import { useSettingsStore } from '../store/settingsStore';
 import type { HeaderGlowProps } from '../ui/HeaderGlow';
 import { glowAnimates, glowFrame } from '../ui/headerGlowMath';
 import { useBatterySaver } from '../utils/batterySaver';
@@ -29,7 +30,10 @@ import { useReduceTransparency } from './useReduceTransparency';
 const NEUTRAL_START = [NEUTRAL_AURA.secondary, NEUTRAL_AURA.primary, NEUTRAL_AURA.tertiary];
 
 export const useHeaderGlow = ():{ props: HeaderGlowProps; onScroll: (y: number) => void } => {
-  const cover = usePlayerStore(s => s.currentSong?.coverImageUri ?? s.currentSong?.coverRemoteUri);
+  // Settings, Header glow off (1.76.0, owner): no cover is read, so the header stays the page's plain grey.
+  const enabled = useSettingsStore(s => s.headerGlow);
+  // Off means no store subscription to the cover either: a song change re-renders nothing behind a grey header.
+  const cover = usePlayerStore(s => (enabled ? (s.currentSong?.coverImageUri ?? s.currentSong?.coverRemoteUri) : undefined));
   // Neutral until the cover's own colours are read, so a new song never flashes Allegra's default coral first.
   const palette = useArtworkPalette(cover, NEUTRAL_START);
   const { height } = useWindowDimensions();
@@ -52,7 +56,7 @@ export const useHeaderGlow = ():{ props: HeaderGlowProps; onScroll: (y: number) 
     setScrolledAway(prev => (prev === away ? prev : away));
   }, [frame.extent, scrollY]);
 
-  const animate = glowAnimates({ focused, appActive, reduceMotion, lowEnd, batterySaver, reduceTransparency, scrolledAway });
+  const animate = enabled && glowAnimates({ focused, appActive, reduceMotion, lowEnd, batterySaver, reduceTransparency, scrolledAway });
   useEffect(() => {
     if (!animate) {
       cancelAnimation(drift);

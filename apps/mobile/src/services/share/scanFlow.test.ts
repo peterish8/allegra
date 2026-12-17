@@ -47,15 +47,18 @@ describe('the words under the frame', () => {
 describe('the scanner screen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const read = (rel: string) => (require('fs') as typeof import('fs')).readFileSync(require('path').join(__dirname, '..', '..', rel), 'utf8');
-  test('shows a result card with Save and Open instead of leaving at once, and keeps the camera off while it resolves', () => {
+  test('folds the code into its song and asks before playing, and keeps the camera off while it resolves', () => {
     const screen = read('screens/ScanCodeScreen.tsx');
-    expect(screen).toMatch(/<ScanResultCard /);
-    expect(screen).toMatch(/resolveScanned\(payload\)/);
+    expect(screen).toMatch(/<ScanReveal /);
+    expect(read('components/share/ScanReveal.tsx')).toMatch(/'Play this song\?'/);
+    // The mini player is out of the way while the camera is open.
+    expect(screen).toMatch(/setMiniPlayerHiddenSource\('ScanCode', true\)/);
+    expect(screen).toMatch(/onCode = useCallback\(async \(found: LuvCodePayload\)[\s\S]*resolveScanned\(found\)/);
     expect(screen).toMatch(/!looking\) return/);
     expect(screen).not.toMatch(/checkShareTarget/);
   });
   test('animates transform and opacity only, with times from the tokens', () => {
-    for (const file of ['components/share/ScanFrame.tsx', 'components/share/ScanResultCard.tsx']) {
+    for (const file of ['components/share/ScanFrame.tsx', 'components/share/ScanReveal.tsx', 'components/share/CodeGlow.tsx']) {
       const src = read(file);
       expect(src).not.toMatch(/\b(width|height|top|left|boxShadow)\s*:\s*[a-z]+\.value/);
       expect(src).not.toMatch(/duration:\s*\d/);

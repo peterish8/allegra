@@ -125,10 +125,12 @@ export interface SheetProps {
   keyboard?: boolean;
   /** A faint glow of this cover across the top (an actions sheet for a song or a mix). */
   tintUri?: string;
+  /** Called once the close has finished and the sheet is gone (so another sheet can rise in its place). */
+  onClosed?: () => void;
   children: React.ReactNode;
 }
 
-export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = false, expandable = false, startFull = false, topBar, footer, palette, surface = palette ? 'player' : 'deep', presentation = 'modal', keyboard = false, tintUri, children }) => {
+export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = false, expandable = false, startFull = false, topBar, footer, palette, surface = palette ? 'player' : 'deep', presentation = 'modal', keyboard = false, tintUri, onClosed, children }) => {
   const insets = useSafeAreaInsets();
   const { height: windowH, width: windowW } = useWindowDimensions();
   const reduce = useReducedMotion();
@@ -178,6 +180,14 @@ export const Sheet: React.FC<SheetProps> = ({ visible, onClose, title, tall = fa
   const expanded = useDerivedValue(() => (expandable ? progressBetween(pos.value, shortY.value, 0) : 1));
 
   const unmount = useCallback(() => setMounted(false), []);
+  // After the commit that removed the sheet's modal, not inside the close animation's callback.
+  const wasMounted = useRef(mounted);
+  const closedRef = useRef(onClosed);
+  useEffect(() => { closedRef.current = onClosed; });
+  useEffect(() => {
+    if (wasMounted.current && !mounted) closedRef.current?.();
+    wasMounted.current = mounted;
+  }, [mounted]);
 
   useEffect(() => {
     if (visible) {

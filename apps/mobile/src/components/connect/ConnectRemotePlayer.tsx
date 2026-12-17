@@ -406,6 +406,7 @@ export const ConnectRemotePlayer: React.FC<Props> = ({ navigation, route }) => {
                     {view.queue.length ? view.queue.map((queued, index) => (
                       <View key={`${queued.ref}-${index}`} style={styles.queued}>
                         <TactileRow
+                          feedback={false}
                           style={styles.row}
                           onPress={() => {
                             control({ kind: 'play_song', song: queued, queue: view.queue.slice(index + 1) });

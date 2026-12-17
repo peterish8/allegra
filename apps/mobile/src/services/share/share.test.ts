@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { decodeLuvCodeImage, encodeLuvCode, luvCodeLayout, CODE_HEIGHT, CODE_WIDTH } from '@shared/luvCode';
 import { codePayloadFor, shareMessage, songRefOf, songShareTarget, targetForPayload } from './shareService';
-import { scanSize, toGrey, SCAN_MAX } from './scanImage';
+import { bandPlan, pickPictureSize, scanSize, toGrey, SCAN_MAX } from './scanImage';
 import {
   coverSizeFor, deckStartIndex, playlistLength, playlistShareText, playlistWash, settledCard, swipeChangesSong,
 } from '../../components/playlist/playlistPage';
@@ -46,6 +46,22 @@ describe('reading a code from a photo', () => {
     expect(Array.from(toGrey([255, 255, 255, 255, 0, 0, 0, 255, 255, 0, 0, 255], 3, 1).data)).toEqual([255, 0, 76]);
     expect(scanSize(4000, 3000)).toEqual({ width: SCAN_MAX, height: 480 });
     expect(scanSize(300, 200)).toEqual({ width: 300, height: 200 });
+  });
+
+  // 1.76.0: a code across a 640-pixel still had bars about 6 pixels apart and did not read, and raw stills come sideways.
+  it('reads the centre band of a still upright and large enough, turning a sideways still', () => {
+    // An upright 1536x2048 still: the band is the full width, 0.55 of it tall, across the middle, read 800 wide.
+    expect(bandPlan(1536, 2048)).toEqual({ turn: false, src: { x: 0, y: 602, width: 1536, height: 845 }, out: { width: 800, height: 440 } });
+    // The same still handed over sideways: the band runs down the middle and is turned as it is drawn.
+    expect(bandPlan(2048, 1536)).toEqual({ turn: true, src: { x: 602, y: 0, width: 845, height: 1536 }, out: { width: 800, height: 440 } });
+    // A small still is never scaled up.
+    expect(bandPlan(480, 640).out).toEqual({ width: 480, height: 264 });
+  });
+
+  it('asks the camera for a 4:3 still near 2048 pixels long, or leaves its own choice', () => {
+    expect(pickPictureSize(['4032x3024', '2560x1920', '2048x1536', '1920x1080', '640x480'])).toBe('2048x1536');
+    expect(pickPictureSize(['4000x3000', '1920x1080', '1280x720'])).toBe('1920x1080');
+    expect(pickPictureSize(['4000x3000', '640x480', 'Photo'])).toBeUndefined();
   });
 
   it('reads a code drawn the way the share sheet draws it, from RGBA pixels like a screenshot', () => {
@@ -138,7 +154,10 @@ describe('the scanner', () => {
     // Stills are taken quietly and read on the phone; nothing is uploaded.
     const scanner = read('src/screens/ScanCodeScreen.tsx');
     expect(scanner).toMatch(/takePictureAsync\(\{ quality: 0\.55, skipProcessing: true, shutterSound: false \}\)/);
-    expect(scanner).toMatch(/readCodeFromPhoto\(still\.uri, SCAN_BUDGET_MS\)/);
+    // The centre band, upright, most of the time; the whole frame every few stills.
+    expect(scanner).toMatch(/const whole = \+\+stills % WHOLE_EVERY === 0;[\s\S]*whole \? await readCodeFromPhoto\(still\.uri, SCAN_BUDGET_MS\) : await readCodeFromBand\(still\.uri, SCAN_BUDGET_MS\)/);
+    expect(scanner).toMatch(/getAvailablePictureSizesAsync\(\)[\s\S]*pickPictureSize\(sizes\)[\s\S]*setPictureSize\(pick\)/);
+    expect(scanner).toMatch(/pictureSize=\{pictureSize\}/);
     expect(scanner).not.toMatch(/fetch\(/);
   });
 
@@ -146,5 +165,13 @@ describe('the scanner', () => {
     expect(read('src/components/library/useSongActions.tsx')).toMatch(/<ShareSheet visible=\{shareOpen\}/);
     expect(read('src/components/library/useSongActions.tsx')).toMatch(/shareLink: \(\) => later\(\(\) => setShareOpen\(true\)\)/);
     expect(read('src/screens/PlaylistDetailScreen.tsx')).toMatch(/<ShareSheet visible=\{shareOpen\}/);
+    // 1.76.0 (owner): every song, downloaded or streaming, shares through the code sheet, from its menu and Now Playing.
+    expect(read('src/components/player/MiniSongMenu.tsx')).toMatch(/<ShareSheet visible=\{shareOpen\}/);
+    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/case 'share':\s*setSheet\(null\);\s*setShareSong\(song\);\s*setShareOpen\(true\);/);
+    // The Spotify-style controls' Share opens the same sheet, not the system share.
+    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/onShare=\{\(\) => \{ if \(currentSong\) \{ setShareSong\(currentSong\); setShareOpen\(true\); \} \}\}/);
+    expect(read('src/screens/NowPlayingScreen.tsx')).toMatch(/target=\{\{ kind: 'song', song: shareSong \}\}/);
+    // No picture option for a song that has no code.
+    expect(read('src/components/share/ShareSheet.tsx')).toMatch(/\{payload \? <SheetOption label=\{imageState/);
   });
 });

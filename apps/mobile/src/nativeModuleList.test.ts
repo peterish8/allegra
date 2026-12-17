@@ -51,8 +51,9 @@ describe('ExpoModulesPackageList.kt', () => {
 });
 
 describe('the mini player’s native swipe', () => {
-  it('is registered, so the setting does something on Android', () => {
+  // 1.76.0 (owner): the native swipe option is gone, and so is its Android view and module.
+  it('is no longer registered', () => {
     const list = fs.readFileSync(listPath, 'utf8');
-    expect(list).toContain('com.lyricflow.app.modules.NativeSwipeSkipModule::class.java');
+    expect(list).not.toContain('NativeSwipeSkipModule');
   });
 });
