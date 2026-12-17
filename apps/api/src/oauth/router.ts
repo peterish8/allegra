@@ -82,6 +82,23 @@ function redirectWith(redirectUri: string, params: Record<string, string | undef
 }
 
 /**
+ * A client that still sends HTTP Basic credentials (client_secret_basic) carries its client_id
+ * there and not in the body. Every client is public, so only the id is read; any secret is ignored.
+ */
+function basicClientId(header: string | undefined): string {
+  const match = /^Basic\s+([A-Za-z0-9+/=]{1,8192})$/i.exec(header?.trim() ?? '');
+  if (!match?.[1]) return '';
+  const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+  const colon = decoded.indexOf(':');
+  const id = colon >= 0 ? decoded.slice(0, colon) : decoded;
+  try {
+    return text(decodeURIComponent(id), 4096);
+  } catch {
+    return '';
+  }
+}
+
+/**
  * OAuth 2.1 authorization server for the MCP endpoint, per the MCP authorization spec:
  * protected-resource and authorization-server metadata, client registration (metadata documents
  * and RFC 7591), authorization code + PKCE (S256 only), refresh token rotation, RFC 8707 resource
@@ -262,7 +279,7 @@ export function oauthRouter(deps: OAuthRouterDeps): Router {
     const origin = publicOrigin(request);
     const body = request.body && typeof request.body === 'object' ? (request.body as Record<string, unknown>) : {};
     const grantType = text(body.grant_type);
-    const clientId = text(body.client_id, 4096);
+    const clientId = text(body.client_id, 4096) || basicClientId(request.header('authorization'));
     const resource = text(body.resource, 512);
     if (resource && !sameResource(resource, mcpResource(origin))) {
       oauthError(response, 400, 'invalid_target', 'This server only issues tokens for its own MCP endpoint.');

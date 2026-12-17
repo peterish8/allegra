@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Express, type NextFunction, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { createHash } from 'node:crypto';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 
@@ -67,7 +68,10 @@ export interface AppOptions extends Omit<ServiceOptions, 'jwtSecret'> {
     readonly djTurn?: RateLimitConfig;
     readonly djTranscribe?: RateLimitConfig;
     readonly djSpeak?: RateLimitConfig;
+    /** Per connected assistant (per bearer token), since assistants share a few egress IPs. */
     readonly mcp?: RateLimitConfig;
+    /** Looser per-IP ceiling on the MCP endpoint, whatever tokens arrive from that IP. */
+    readonly mcpPerIp?: RateLimitConfig;
     readonly oauth?: RateLimitConfig;
     readonly lookup?: RateLimitConfig;
     readonly typeahead?: RateLimitConfig;
@@ -224,7 +228,10 @@ function createRateLimiter(config: AppOptions['rateLimit']): (request: Request, 
   // Import matching: 50 tracks a request, so 1,500 tracks a minute, each a catalog search on a miss.
   const imports = limiter(limits.imports ?? { windowMs: 60_000, limit: 30 });
   // A connected assistant can call tools in quick bursts, but not unboundedly.
-  const mcp = limiter(limits.mcp ?? { windowMs: 60_000, limit: 120 });
+  // Keyed per access token: Claude's calls for every user leave from a few shared IPs, so a
+  // per-IP bucket would let one busy user throttle everyone else. A per-IP ceiling still caps a flood.
+  const mcp = limiter(limits.mcp ?? { windowMs: 60_000, limit: 120 }, mcpClientKey);
+  const mcpPerIp = limiter(limits.mcpPerIp ?? { windowMs: 60_000, limit: 1_200 });
   // Sign-in, code exchange and client registration: a handful per connect.
   const oauth = limiter(limits.oauth ?? { windowMs: 60_000, limit: 30 });
 
@@ -253,7 +260,7 @@ function createRateLimiter(config: AppOptions['rateLimit']): (request: Request, 
       return;
     }
     if (path === '/api/mcp') {
-      mcp(request, response, next);
+      mcpPerIp(request, response, () => mcp(request, response, next));
       return;
     }
     if (path === '/api/search/suggest') {
@@ -318,10 +325,24 @@ function sendTooMany(response: Response): void {
   });
 }
 
-function limiter(config: RateLimitConfig) {
+/**
+ * The MCP bucket key: a hash of the bearer token, so each connected assistant gets its own
+ * allowance and the token itself never sits in memory as a map key. No token falls back to the IP.
+ */
+export function mcpClientKey(request: Request): string {
+  const header = request.header('authorization') ?? '';
+  const match = /^Bearer\s+(\S{1,4096})$/i.exec(header);
+  if (match?.[1]) {
+    return `t:${createHash('sha256').update(match[1]).digest('base64url')}`;
+  }
+  return `ip:${ipKeyGenerator(request.ip ?? '')}`;
+}
+
+function limiter(config: RateLimitConfig, keyGenerator?: (request: Request) => string) {
   return rateLimit({
     windowMs: config.windowMs,
     limit: config.limit,
+    ...(keyGenerator ? { keyGenerator } : {}),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (_request, response) => sendTooMany(response)

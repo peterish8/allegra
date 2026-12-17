@@ -96,14 +96,19 @@ test('discovery documents advertise what MCP clients require', async () => {
   assert.deepEqual(as.body.token_endpoint_auth_methods_supported, ['none']);
 });
 
-test('registration only accepts https or loopback redirects, and only public clients', async () => {
+test('registration only accepts https or loopback redirects, and registers every client as public', async () => {
   const server = app();
   const bad = async (body: Record<string, unknown>) => (await at(server).post('/api/oauth/register').send(body)).status;
   assert.equal(await bad({ redirect_uris: ['http://evil.example/cb'] }), 400);
   assert.equal(await bad({ redirect_uris: ['javascript:alert(1)'] }), 400);
   assert.equal(await bad({ redirect_uris: ['https://ok.example/cb#frag'] }), 400);
   assert.equal(await bad({ redirect_uris: [] }), 400);
-  assert.equal(await bad({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'client_secret_basic' }), 400);
+  assert.equal(await bad({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'private_key_jwt' }), 400);
+  // A host that asks for a shared secret is registered as a public client, and told so.
+  const asked = await at(server).post('/api/oauth/register').send({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'client_secret_post' });
+  assert.equal(asked.status, 201);
+  assert.equal(asked.body.token_endpoint_auth_method, 'none');
+  assert.equal(asked.body.client_secret, undefined);
   assert.equal(await bad({ redirect_uris: ['http://127.0.0.1:33418/cb'] }), 201);
 });
 
@@ -181,6 +186,16 @@ test('refresh tokens rotate, and a replayed one is refused', async () => {
   assert.notEqual(refreshed.body.refresh_token, first.body.refresh_token);
   const replay = await exchange(server, { grant_type: 'refresh_token', refresh_token: first.body.refresh_token, client_id: clientId });
   assert.equal(replay.body.error, 'invalid_grant');
+});
+
+test('a client that sends its id in HTTP Basic auth (with any secret) can still exchange its code', async () => {
+  const server = app();
+  const { clientId, verifier, code } = await codeFor(server);
+  const basic = Buffer.from(`${encodeURIComponent(clientId)}:ignored-secret`).toString('base64');
+  const response = await at(server).post('/api/oauth/token').type('form').set('authorization', `Basic ${basic}`)
+    .send({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: verifier });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.token_type, 'Bearer');
 });
 
 test('OAuth tokens and app sessions never stand in for each other', async () => {
