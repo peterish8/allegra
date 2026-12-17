@@ -17,7 +17,7 @@ const song = (over: Record<string, unknown> = {}) => ({
 
 const ok = (raw: unknown) => {
   const parsed = parseBackup(raw, NOW);
-  if (!parsed.ok) throw new Error(`expected a backup, got ${parsed.problem}`);
+  if ('problem' in parsed) throw new Error(`expected a backup, got ${parsed.problem}`);
   return parsed;
 };
 

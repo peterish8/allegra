@@ -107,7 +107,7 @@ export const importBackup = async (backup: Backup, skipped = 0): Promise<ImportS
 /** Reads and checks backup JSON text; throws a BackupError with readable copy when it cannot be used. */
 export const readBackupText = (text: string): { backup: Backup; skipped: number } => {
   const parsed = parseBackupText(text);
-  if (!parsed.ok) throw new BackupError(backupProblemCopy(parsed.problem));
+  if ('problem' in parsed) throw new BackupError(backupProblemCopy(parsed.problem));
   return { backup: parsed.backup, skipped: parsed.skipped };
 };
 

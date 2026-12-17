@@ -133,7 +133,7 @@ export async function stopSharing(code: string): Promise<void> {
  */
 export async function receiveLibrary(input: string): Promise<ImportSummary> {
   const read = readTransferCode(input);
-  if (!read.ok) throw new TransferError(read.reason);
+  if ('reason' in read) throw new TransferError(read.reason);
   const { lookup, key } = deriveTransferKeys(read.code);
   const response = await post('/transfer/receive', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lookup }) });
   if (!response.ok) throw await failure(response);
