@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "version": "1.80.0",
+      "description": "Ambient mode that starts by itself",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Leave Now Playing alone while a song plays and it turns into a calm dark screen after 30 seconds, with a small spinning record, the clock and the controls.",
+            "Ambient mode has the scrubber, previous, play and pause, next and repeat, and no lyrics.",
+            "Tap anywhere and it asks if you want to head back, or use the small back button to leave at once.",
+            "Settings → Playback lets you turn it off or choose how long it waits."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.79.0",
       "description": "A Spotify-style player",
       "changelog": [
@@ -12,7 +27,9 @@
             "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
     },
     {
       "version": "1.78.0",
@@ -51,21 +68,6 @@
       ],
       "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
       "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
-    },
-    {
-      "version": "1.75.2",
-      "description": "A smoother return to the mini player",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Reopening Now Playing quickly keeps it open, even when the previous song screen is still closing.",
-            "The mini player takes over as Now Playing closes, without briefly showing two players."
-          ]
-        }
-      ],
-      "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     }
   ]
 }
