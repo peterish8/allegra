@@ -63,6 +63,9 @@ import { displaySizeAvailable, readDisplaySize, saveDisplaySize } from '../servi
 type Props = TabScreenProps<'Settings'>;
 
 const APP_VERSION = appConfig.expo.version;
+/** Taps on the version, each within this long of the last, that turn the frame rate readout on or off. */
+const VERSION_TAPS = 7;
+const VERSION_TAP_WINDOW_MS = 1500;
 
 const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
@@ -97,6 +100,19 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const unhideSong = useSongsStore(s => s.hideSong);
 
   const [notice, setNotice] = React.useState<string | null>(null);
+  // About → version: seven taps within a few seconds of each other turn the frame rate readout on or off.
+  const versionTaps = React.useRef<{ count: number; at: number }>({ count: 0, at: 0 });
+  const tapVersion = React.useCallback(() => {
+    const now = Date.now();
+    const taps = versionTaps.current;
+    taps.count = now - taps.at < VERSION_TAP_WINDOW_MS ? taps.count + 1 : 1;
+    taps.at = now;
+    if (taps.count < VERSION_TAPS) return;
+    taps.count = 0;
+    const { showPerformanceHUD, setShowPerformanceHUD } = useSettingsStore.getState();
+    setShowPerformanceHUD(!showPerformanceHUD);
+    setNotice(showPerformanceHUD ? 'Frame rate off' : 'Frame rate on');
+  }, []);
   // Display size lives natively (it must apply before React starts); saving it redraws the screen at that size.
   const [displaySize, setDisplaySize] = React.useState<DisplaySize>(readDisplaySize);
   const changeDisplaySize = React.useCallback((size: DisplaySize) => {
@@ -350,28 +366,6 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             value={settings.canvasEnabled}
             onChange={settings.setCanvasEnabled}
           />
-          {settings.canvasEnabled ? (
-            <Row label="Your own tokens" hint="Optional. Apple Music already works without one. Stored on this phone only." stack>
-              {([
-                { label: 'Apple MusicKit token', value: settings.appleMusicToken, onChange: settings.setAppleMusicToken, placeholder: 'eyJhbGciOiJFUzI1NiIs\u2026' },
-                { label: 'Tidal client token', value: settings.tidalToken, onChange: settings.setTidalToken, placeholder: 'Unlocks Tidal video covers' },
-              ] as const).map(field => (
-                <View key={field.label} style={styles.tokenField}>
-                  <Text style={styles.tokenLabel}>{field.label}{field.value ? ' \u00b7 saved' : ''}</Text>
-                  <TextInput
-                    style={styles.tokenInput}
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    placeholder={field.placeholder}
-                    placeholderTextColor={Signal.inkFaint}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    secureTextEntry
-                  />
-                </View>
-              ))}
-            </Row>
-          ) : null}
         </Section>
 
         <Section id="playback" summary={summaries.playback} icon="musical-notes-outline" title="Playback" lead="What happens when you press play." onLayout={at('playback')}>
@@ -435,20 +429,6 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         <Section id="discover" summary={summaries.discover} icon="compass-outline" title="Discover" lead="What Luvs and Stream bring you." onLayout={at('discover')}>
           <Action label="Song languages" hint="Luvs, mood mixes and new songs lean towards these." value={luvsLanguageSummary} onPress={() => setLanguagePickerVisible(true)} />
           <Kit.Switch label="Luvs clips start at the hook" hint="Jump straight to the best part of each song." value={settings.luvsStartAtHook} onChange={settings.setLuvsStartAtHook} />
-          <Kit.Switch label="YouTube video preview" hint="Beta. Shows a song's video in the player; needs your own YouTube Data API key." value={settings.ytVideoPreview} onChange={settings.setYtVideoPreview} />
-          {settings.ytVideoPreview ? (
-            <Row label="YouTube API key" hint="console.cloud.google.com → enable YouTube Data API v3 → Credentials → Create API key." stack>
-              <TextInput
-                style={styles.tokenInput}
-                value={settings.youtubeApiKey}
-                onChangeText={settings.setYoutubeApiKey}
-                placeholder="AIzaSy\u2026"
-                placeholderTextColor={Signal.inkFaint}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </Row>
-          ) : null}
         </Section>
 
         <LuvLinkSettings onLayout={at('together')} onNotice={setNotice} />
@@ -476,12 +456,20 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         </Section>
 
         <Section id="about" summary={summaries.about} icon="information-circle-outline" title="About" lead="Version, credits and a fresh start." onLayout={at('about')}>
-          <Row label="LuvLyrics" hint={`Version ${APP_VERSION}. ${countOf(songs.length, 'song')}, ${likedCount} liked.`} />
+          {/* Seven quick taps on the version turn the frame rate readout on or off (for checking smoothness). */}
+          <Tactile
+            onPress={tapVersion}
+            pressScale={1}
+            accessibilityRole="button"
+            accessibilityLabel={`LuvLyrics version ${APP_VERSION}`}
+            accessibilityHint="Tap seven times quickly to turn the frame rate readout on or off"
+          >
+            <Row label="LuvLyrics" hint={`Version ${APP_VERSION}. ${countOf(songs.length, 'song')}, ${likedCount} liked.`} />
+          </Tactile>
           <Row
             label="Credits"
             hint="Music data from YouTube Music, audio from Saavn and Gaana, lyrics from LRCLIB and community providers, canvases from Echo Canvas and Apple Music. Design after Allegra."
           />
-          <Kit.Switch label="Show frame rate" hint="For checking smoothness." value={settings.showPerformanceHUD} onChange={settings.setShowPerformanceHUD} />
           <Action
             label="Reset settings"
             hint="Put everything on this page back to how it started. Your songs stay."
@@ -685,18 +673,6 @@ const styles = StyleSheet.create({
   resetWrap: { alignItems: 'flex-start', marginTop: 4 },
   resetPill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: Control.target, paddingHorizontal: 14, borderRadius: Radius.pill, backgroundColor: Signal.wave },
   resetText: { color: Signal.waveInk, fontSize: TypeScale.meta, fontWeight: '600' },
-  tokenField: { marginBottom: 12 },
-  tokenLabel: { color: Signal.inkSoft, fontSize: TypeScale.meta, fontWeight: '600', marginBottom: 6 },
-  tokenInput: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    color: Signal.ink,
-    fontSize: TypeScale.body,
-    backgroundColor: Glass.fillLight,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Glass.hairline,
-  },
   container: { flex: 1 },
 
   // Selection modal

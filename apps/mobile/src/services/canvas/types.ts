@@ -1,9 +1,9 @@
 /**
  * Canvas = the looping motion artwork shown behind the player (Spotify-style
- * canvas / Apple Music motion artwork / Tidal video cover).
+ * canvas / Apple Music motion artwork / artist video).
  */
 
-export type CanvasSource = 'EchoCanvas' | 'ArtistVideo' | 'Tidal' | 'AppleMusic';
+export type CanvasSource = 'EchoCanvas' | 'ArtistVideo' | 'AppleMusic';
 
 export interface CanvasArtwork {
   /** Playable video URL — mp4 or an HLS (.m3u8) playlist. */
@@ -27,10 +27,6 @@ export interface CanvasQuery {
 }
 
 export interface CanvasCredentials {
-  /** User-supplied Apple MusicKit developer token (JWT). Optional. */
-  appleMusicToken?: string;
-  /** User-supplied Tidal client token. Optional. */
-  tidalToken?: string;
   /** Two-letter storefront / country code. Defaults to "us". */
   storefront?: string;
 }

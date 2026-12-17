@@ -28,8 +28,6 @@ interface CanvasSongLike {
  */
 export const useCanvasArtwork = (song: CanvasSongLike | null | undefined): CanvasArtwork | null => {
   const canvasEnabled = useSettingsStore(s => s.canvasEnabled);
-  const appleMusicToken = useSettingsStore(s => s.appleMusicToken);
-  const tidalToken = useSettingsStore(s => s.tidalToken);
   const [canvas, setCanvas] = useState<CanvasArtwork | null>(null);
 
   const title = song?.title ?? '';
@@ -43,7 +41,7 @@ export const useCanvasArtwork = (song: CanvasSongLike | null | undefined): Canva
 
     // A skip mid-lookup must not paint the previous song's canvas.
     let cancelled = false;
-    CanvasService.resolve({ title, artist, album, duration }, { appleMusicToken, tidalToken, storefront: deviceStorefront() })
+    CanvasService.resolve({ title, artist, album, duration }, { storefront: deviceStorefront() })
       .then(result => {
         if (!cancelled) setCanvas(result);
       })
@@ -53,7 +51,7 @@ export const useCanvasArtwork = (song: CanvasSongLike | null | undefined): Canva
     return () => {
       cancelled = true;
     };
-  }, [canvasEnabled, title, artist, album, duration, appleMusicToken, tidalToken]);
+  }, [canvasEnabled, title, artist, album, duration]);
 
   return canvas;
 };

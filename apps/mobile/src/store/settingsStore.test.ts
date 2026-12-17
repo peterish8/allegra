@@ -1,6 +1,6 @@
 jest.mock('react-native', () => ({ AppState: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) } }));
 
-import { DEFAULT_LYRICS_DELAY, DEFAULT_LYRICS_SIZE, isCardPlayerBackground, lyricsTextStyle, migrateLyricsDelay, normalizeMiniPlayerBackground, normalizePlayerBackground, normalizePlayerLayout, playerBackgroundChange, useSettingsStore } from './settingsStore';
+import { DEFAULT_LYRICS_DELAY, DEFAULT_LYRICS_SIZE, dropRetiredSettings, isCardPlayerBackground, lyricsTextStyle, migrateLyricsDelay, normalizeMiniPlayerBackground, normalizePlayerBackground, normalizePlayerLayout, playerBackgroundChange, useSettingsStore } from './settingsStore';
 
 describe('lyrics timing', () => {
   it('starts in sync', () => {
@@ -64,6 +64,33 @@ describe('lyricsTextStyle', () => {
     expect(lyricsTextStyle(90, 'normal').fontSize).toBe(44);
     expect(lyricsTextStyle(4, 'normal').fontSize).toBe(20);
     expect(lyricsTextStyle(Number.NaN, 'normal').fontSize).toBe(DEFAULT_LYRICS_SIZE);
+  });
+});
+
+describe('line spacing', () => {
+  // Line spacing is its own setting: it moves lines apart without changing the text size.
+  it('changes only the gap between lines, never the text size', () => {
+    const compact = lyricsTextStyle(30, 'compact');
+    const relaxed = lyricsTextStyle(30, 'relaxed');
+    expect(relaxed.fontSize).toBe(compact.fontSize);
+    expect(relaxed.lineHeight).toBe(compact.lineHeight);
+    expect(relaxed.marginVertical).toBeGreaterThan(compact.marginVertical);
+  });
+
+  it('keeps the gap when the text size changes', () => {
+    expect(lyricsTextStyle(22, 'relaxed').marginVertical).toBe(lyricsTextStyle(40, 'relaxed').marginVertical);
+  });
+});
+
+describe('dropRetiredSettings', () => {
+  it('drops the removed preview and token settings from a saved copy', () => {
+    const saved = { ytVideoPreview: true, youtubeApiKey: 'k', appleMusicToken: 'a', tidalToken: 't', lyricsSize: 30 };
+    expect(dropRetiredSettings(saved)).toEqual({ lyricsSize: 30 });
+  });
+
+  it('treats a missing or broken saved copy as empty', () => {
+    expect(dropRetiredSettings(undefined)).toEqual({});
+    expect(dropRetiredSettings('oops')).toEqual({});
   });
 });
 

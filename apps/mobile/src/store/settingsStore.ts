@@ -211,12 +211,6 @@ interface SettingsState {
   lyricsDelay: number;
   setLyricsDelay: (delay: number) => void;
 
-  // Beta
-  ytVideoPreview: boolean;
-  setYtVideoPreview: (enabled: boolean) => void;
-  youtubeApiKey: string;
-  setYoutubeApiKey: (key: string) => void;
-
   // Canvas: looping motion artwork behind the player (Echo Music providers)
   canvasEnabled: boolean;
   appBackground: AppBackground;
@@ -243,12 +237,6 @@ interface SettingsState {
   setPlayerLayout: (v: PlayerLayout) => void;
   setPlayerCoverFull: (v: boolean) => void;
   setCanvasEnabled: (enabled: boolean) => void;
-  /** Your own Apple MusicKit developer token â€” unlocks Apple motion artwork. */
-  appleMusicToken: string;
-  setAppleMusicToken: (token: string) => void;
-  /** Optional Tidal client token â€” unlocks Tidal video covers. */
-  tidalToken: string;
-  setTidalToken: (token: string) => void;
 
   /** Luvs clips open on the song's hook instead of the intro (Spotify-style). */
   luvsStartAtHook: boolean;
@@ -296,8 +284,6 @@ const DEFAULT_SETTINGS = {
   applyThemeToOtherPages: false,
   lyricsDelay: DEFAULT_LYRICS_DELAY,
   quickPins: ['export', 'import', 'scan'] as [string, string, string],
-  ytVideoPreview: false,
-  youtubeApiKey: '',
   canvasEnabled: true,
   appBackground: 'shader' as AppBackground,
   miniPlayerBackground: 'glow' as MiniPlayerBackground,
@@ -307,10 +293,23 @@ const DEFAULT_SETTINGS = {
   playerBackground: 'blend' as PlayerBackground,
   playerCoverFull: false,
   playerLayout: 'luvlyrics' as PlayerLayout,
-  appleMusicToken: '',
-  tidalToken: '',
   luvsStartAtHook: true,
   reduceEffects: 'auto' as ReduceEffects,
+};
+
+/**
+ * Settings removed from the app (1.75.3): the YouTube video preview and its API key, and the Apple MusicKit and
+ * Tidal canvas tokens. A saved copy still holds them; they are dropped on load so the keys and tokens stop living
+ * on the phone, and the next save writes the settings without them.
+ */
+export const RETIRED_SETTINGS = ['ytVideoPreview', 'youtubeApiKey', 'appleMusicToken', 'tidalToken'] as const;
+
+/** Saved settings without the retired keys; anything that is not an object reads as nothing saved. */
+export const dropRetiredSettings = (persisted: unknown): Record<string, unknown> => {
+  if (!persisted || typeof persisted !== 'object') return {};
+  const out: Record<string, unknown> = { ...(persisted as Record<string, unknown>) };
+  for (const key of RETIRED_SETTINGS) delete out[key];
+  return out;
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -385,10 +384,6 @@ export const useSettingsStore = create<SettingsState>()(
       setLyricsDelay: (lyricsDelay) => set({ lyricsDelay }),
 
       // Beta
-      ytVideoPreview: false,
-      setYtVideoPreview: (ytVideoPreview) => set({ ytVideoPreview }),
-      youtubeApiKey: '',
-      setYoutubeApiKey: (youtubeApiKey) => set({ youtubeApiKey }),
 
       canvasEnabled: true,
       setCanvasEnabled: (canvasEnabled) => set({ canvasEnabled }),
@@ -408,10 +403,6 @@ export const useSettingsStore = create<SettingsState>()(
       setPlayerCoverFull: (playerCoverFull) => set({ playerCoverFull }),
       playerLayout: 'luvlyrics',
       setPlayerLayout: (value) => set({ playerLayout: normalizePlayerLayout(value) }),
-      appleMusicToken: '',
-      setAppleMusicToken: (appleMusicToken) => set({ appleMusicToken: appleMusicToken.trim() }),
-      tidalToken: '',
-      setTidalToken: (tidalToken) => set({ tidalToken: tidalToken.trim() }),
       luvsStartAtHook: true,
       setLuvsStartAtHook: (luvsStartAtHook) => set({ luvsStartAtHook }),
       reduceEffects: 'auto',
@@ -426,7 +417,7 @@ export const useSettingsStore = create<SettingsState>()(
       // Migrate runs only when the saved version is older. A value saved at this version still has to be checked:
       // a damaged or unknown mini player appearance reads as Animated Glow rather than reaching the mini player.
       merge: (persisted, current) => {
-        const saved = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<SettingsState>;
+        const saved = dropRetiredSettings(persisted) as Partial<SettingsState>;
         // With no saved choice, keep the one in memory (it may have been set before the saved settings were read).
         const miniPlayerAppearance = 'miniPlayerAppearance' in saved
           ? normalizeMiniPlayerAppearance(saved.miniPlayerAppearance)
