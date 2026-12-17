@@ -7,14 +7,17 @@
 
 Endpoint: `POST {API_BASE_URL}/api/mcp` — a stateless [Streamable HTTP](https://modelcontextprotocol.io)
 MCP transport (`@modelcontextprotocol/sdk`). `GET`/`DELETE /api/mcp` return `405`; there is no session
-to fetch or delete.
+to fetch or delete. Replies are plain `application/json` (the transport's JSON response mode), not
+an SSE stream: every call is one request and one answer, so nothing holds a stream open.
 
 ## Statelessness
 
 A fresh `McpServer` and transport are created for **every** HTTP request and torn down when it
 closes (`src/mcp/server.ts`). Nothing about a caller is kept in memory between calls — every tool
 re-reads the user fresh from Convex (or the in-memory store in local dev) on every single call,
-never a snapshot taken earlier in the request.
+never a snapshot taken earlier in the request. The catalog-only tools (`search_catalog`,
+`get_lyrics`, `translate_lyrics`) skip that user read altogether, since they touch no listener data.
+The SDK is imported once per function instance and reused.
 
 ## Authentication — OAuth 2.1, bearer tokens, never tool arguments
 
@@ -31,10 +34,24 @@ arguments. The header never reaches the model at all.
 `401` with a `WWW-Authenticate` header that points the client to
 `/.well-known/oauth-protected-resource/api/mcp`.
 
+### Connecting
+
+The listener approves an assistant on the web app's `/connect` page. `GET /api/oauth/authorize`
+redirects there with a sealed `request`; the page reads it with `GET /api/oauth/request`, shows
+which assistant is asking, where it will send them back and what it can do, asks them to sign in
+with Google when accounts are on, and answers with `POST /api/oauth/approve` (`decision: 'allow' |
+'deny'`) under their app session. Only an `http`/`https` redirect from that answer is followed.
+
+To add it to Claude: Settings → Connectors → Add custom connector, URL `{API_BASE_URL}/api/mcp`,
+then Connect and approve on `/connect`.
+
 MCP hosts discover the authorization server from that protected-resource document, then use
 `/.well-known/oauth-authorization-server` for the authorization, token, and registration endpoints.
 The flow is OAuth 2.1 authorization code with S256 PKCE, RFC 8707 resource binding, and refresh-token
-rotation. Dynamic registration accepts public clients only and allows HTTPS redirects or localhost
+rotation. Dynamic registration registers every client as public: a request for `none`,
+`client_secret_post` or `client_secret_basic` is accepted and answered as `none` with no secret
+(RFC 7591 §3.2.1); any other method is refused. The token endpoint also reads `client_id` from an
+HTTP Basic header and ignores the secret, for clients that send it that way. Registration allows HTTPS redirects or localhost
 HTTP redirects; client-ID metadata documents are fetched with redirect, size, and private-address
 guards. Authorization codes and refresh tokens are one-time and their spent-token ledger is durable
 in Convex in production.
@@ -47,7 +64,7 @@ does its own fresh user read rather than trusting a request-start snapshot.
 ## Error shape
 
 Every tool returns a normal MCP `CallToolResult`. On success: `{ content: [{ type: 'text', text:
-'<JSON>' }] }` — the JSON is documented per tool below. On failure: the same shape with `isError:
+'<JSON>' }] }`, compact (no indentation, since the assistant's model reads every byte) — the JSON is documented per tool below. On failure: the same shape with `isError:
 true` and a user-facing sentence in `text` — never a stack trace, never a raw provider error (same
 rule as the HTTP API). A tool never throws a protocol-level error for an expected failure
 (not-found song, no available translation, or insufficient listening context); that discipline lives
@@ -69,7 +86,15 @@ is never listed as a tool argument.
 | `get_lyrics` | `songId`, `syncedOnly?` | `LyricsPayload` (`{ source, type, matchScore, matchReason, lines }`), same as `GET /api/lyrics` |
 | `translate_lyrics` | `songId`, `targetLanguage?` (default `English`) | `{ lines, provider }` |
 | `get_recommendations` | *(none)* | `{ reasoning, songs }` — same catalogue-and-taste engine as `GET /api/recommendations`, via the shared `buildRecommendationInput` helper |
-| `list_playlists` | *(none)* | `{ id, name, description?, isPublic, songIds, createdAt }[]` |
+| `list_playlists` | *(none)* | `{ id, name, description?, isPublic, songCount, createdAt }[]` — no song list; use `get_playlist` |
+| `get_playlist` | `playlistId`, `offset?`, `limit?` (≤100, default 50) | The summary above plus `{ total, offset, songs, nextOffset? }`; a song the catalog can't resolve is `{ id, unavailable: true }` |
+| `get_liked_songs` | `offset?`, `limit?` (≤100, default 50) | `{ total, offset, songs, nextOffset? }` |
+
+Every playlist tool checks the playlist is in the caller's own library and otherwise answers
+"Couldn't find that playlist." Tools carry MCP annotations: reads are `readOnlyHint` (the catalog, lyrics, translation and
+recommendation tools are also `openWorldHint`, since they call outside providers), and
+`delete_playlist` and `remove_song_from_playlist` are `destructiveHint`, so hosts such as Claude
+ask the listener before running them.
 
 ### Write
 
@@ -77,9 +102,15 @@ is never listed as a tool argument.
 |---|---|---|
 | `log_listen` | `songId`, `playedSeconds` (0–3600) | Runs the same `playWeight` → `applySignal` fold as the player's own `/api/me/taste/signal`. Returns the updated taste summary. |
 | `record_feedback` | `songId`, `action: 'like' \| 'unlike' \| 'skip'` | `like`/`unlike` mirror `/api/me/liked` (mutates the liked list **and** the taste signal); `skip` is signal-only. Returns `{ songId, action, liked? }`. |
-| `create_playlist` | `name`, `description?`, `isPublic?` | Adds an empty playlist to the caller's library. Returns the new playlist. |
-| `add_song_to_playlist` | `playlistId`, `songId` | Mirrors `POST /api/libraries/:id/songs`, including the `playlistAdd` taste signal on first add. |
-| `share_playlist` | `playlistId` | Mirrors `POST /api/libraries/:id/share` — creates or returns the existing share code, and makes the playlist public. |
+| `create_playlist` | `name`, `description?`, `isPublic?` | Adds an empty playlist to the caller's library. Returns its summary. |
+| `rename_playlist` | `playlistId`, `name`, `description?` | Mirrors `PATCH /api/libraries/:id`; an empty `description` clears it. Returns the summary. |
+| `delete_playlist` | `playlistId` | Mirrors `DELETE /api/libraries/:id`. Returns `{ deleted: true, id, name }`. |
+| `add_song_to_playlist` | `playlistId`, `songId` | Mirrors `POST /api/libraries/:id/songs`, including the `playlistAdd` taste signal on first add. Returns the summary. |
+| `remove_song_from_playlist` | `playlistId`, `songId` | Mirrors `DELETE /api/libraries/:id/songs/:songId`; refuses a song that isn't in the playlist. Returns the summary. |
+| `share_playlist` | `playlistId` | Mirrors `POST /api/libraries/:id/share` — creates or returns the existing share code, and makes the playlist public. Returns `{ code, path: '/shared/<code>' }`. |
+
+Every write goes through `UserActions`, the same library operations the apps send, so it reaches the
+listener's other devices (LuvLyrics included) through the normal library sync.
 
 ## Not yet built (see the plan for why)
 
@@ -90,9 +121,14 @@ is never listed as a tool argument.
 
 ## Rate limiting
 
-`/api/mcp` uses its own per-instance bucket, 120 requests per minute by default.
-The limiter lives in [the Express app](../apps/api/src/app.ts). OAuth registration and token
-routes use the separate auth/OAuth bucket.
+`/api/mcp` has two per-instance buckets. The main one is keyed by a SHA-256 hash of the bearer
+token, 120 requests per minute by default, because every Claude user arrives from the same few
+Anthropic addresses and a per-IP bucket would let one busy user throttle the rest. A looser per-IP
+ceiling (1,200 a minute) still caps a flood of different tokens. Inside a request,
+`translate_lyrics` and `get_recommendations` share a per-listener budget of 20 calls a minute
+(`src/mcp/throttle.ts`), since they spend shared provider quota. The limiters live in
+[the Express app](../apps/api/src/app.ts). OAuth registration and token routes use the separate
+auth/OAuth bucket.
 
 ## Origin and outbound metadata
 

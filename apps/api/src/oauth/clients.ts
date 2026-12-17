@@ -65,6 +65,9 @@ function cleanName(value: unknown, fallback: string): string {
  *   - Client ID Metadata Documents: an HTTPS URL the client hosts, fetched (with SSRF guards)
  *     and required to name itself with that exact URL.
  */
+/** Methods a client may ask for; all are registered as "none" (public client + PKCE). */
+const SECRET_OR_NONE = new Set(['none', 'client_secret_post', 'client_secret_basic']);
+
 export class OAuthClients {
   public constructor(
     private readonly signer: OAuthSigner,
@@ -83,8 +86,12 @@ export class OAuthClients {
     if (!uris.every(isAllowedRedirectUri)) {
       return { error: 'invalid_redirect_uri', description: 'Redirect URIs must be https, or http on localhost.' };
     }
+    // Every client here is public and proves itself with PKCE. A client that asks for a shared
+    // secret is registered as public anyway (RFC 7591 §3.2.1 lets the server replace requested
+    // metadata) and the answer says "none": some hosts ask for client_secret_post by default and
+    // would otherwise fail to connect at all. Key-based methods we can't honour are refused.
     const method = body.token_endpoint_auth_method;
-    if (method !== undefined && method !== 'none') {
+    if (method !== undefined && !SECRET_OR_NONE.has(String(method))) {
       return { error: 'invalid_client_metadata', description: 'Only public clients (token_endpoint_auth_method "none") are supported.' };
     }
     const name = cleanName(body.client_name, 'MCP client');
