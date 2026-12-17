@@ -198,3 +198,34 @@ it('hands off the pill on the closing frame and keeps the classic bar until navi
   mockCompletions[1](true);
   expect(classic.handedOff.value).toBe(false);
 });
+
+// Owner, 1.76.0: a drag from the mini player never leaves the sheet half open. A flick that ends before the route
+// mounts still settles from where the finger let go, by distance and speed, up to the player or back down.
+describe('a drag released before the sheet mounts', () => {
+  const sheetModule = jest.requireMock('./playerSheet') as { takeOpenTracking: () => boolean };
+  const progressModule = jest.requireMock('./sheetProgress') as { playerDrag: { tracking: { value: boolean }; y: { value: number }; velocity: { value: number } } };
+  afterEach(() => {
+    sheetModule.takeOpenTracking = () => false;
+    progressModule.playerDrag.velocity.value = 0;
+    progressModule.playerDrag.y.value = 0;
+  });
+
+  it('opens when the flick was upward', () => {
+    sheetModule.takeOpenTracking = () => true;
+    progressModule.playerDrag.tracking.value = false;
+    progressModule.playerDrag.y.value = 420;
+    progressModule.playerDrag.velocity.value = -1400;
+    const motion = mount();
+    expect(motion.sheetY.value).toBe(0);
+    expect(mockTimings[mockTimings.length - 1].target).toBe(0);
+  });
+
+  it('goes back down when the finger came back before letting go', () => {
+    sheetModule.takeOpenTracking = () => true;
+    progressModule.playerDrag.tracking.value = false;
+    progressModule.playerDrag.y.value = 520;
+    progressModule.playerDrag.velocity.value = 900;
+    mount();
+    expect(mockTimings[mockTimings.length - 1].target).toBe(600);
+  });
+});

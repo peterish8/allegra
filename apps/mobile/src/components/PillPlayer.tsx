@@ -29,7 +29,6 @@ import Marquee from './allegra/Marquee';
 import Artwork from './allegra/Artwork';
 import { MiniPlayerBackground } from './MiniPlayerBackground';
 import { MiniScrubBand, MiniScrubLine, useMiniScrub } from './MiniScrubber';
-import { NativeSwipeSkip, useNativeSwipeSkip } from './NativeSwipeSkip';
 import { useShellMenuStore } from '../store/shellMenuStore';
 import { canScrub, scrubSeconds, spokenPosition } from '../playback/miniScrub';
 
@@ -52,6 +51,10 @@ interface Props {
 
 /** A skip that never lands (the queue's last song, a rejected remote command) gives the content back after this. */
 const SKIP_SETTLE_MS = 1200;
+/** The skip slide (1.76.0): out this far over a fast beat, then in from this far on the other side over a base beat. */
+const SKIP_OUT_MS = Motion.duration.fast;
+const SKIP_OUT_TO = 40;
+const SKIP_IN_FROM = 24;
 
 const time = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
 export default function PillPlayer({ title, artist, coverImageUri, playing, remote, sheetUp, onOpen, onOpenTracking, onTogglePlay, onNext, onPrevious, onSeek, onRetry, onMore, saved, onSave }: Props) {
@@ -110,11 +113,11 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
   const skipInFlight = useSharedValue(false);
   const [displayed, setDisplayed] = useState(() => ({ songId, title, artist, coverImageUri }));
   /** The song a committed swipe is waiting to leave; null when no skip is in flight. */
-  const skipping = useRef<{ from: string; dir: -1 | 1; timer: ReturnType<typeof setTimeout>; swapTimer?: ReturnType<typeof setTimeout> } | null>(null);
-  const settle = () => {
+  const skipping = useRef<{ from: string; dir: -1 | 1; at: number; timer: ReturnType<typeof setTimeout>; swapTimer?: ReturnType<typeof setTimeout> } | null>(null);
+  const settle = (duration: number = Motion.duration.fast) => {
     skipInFlight.value = false;
-    shift.value = withTiming(0, { duration: Motion.duration.fast, easing: Motion.ease.decelerate });
-    fade.value = withTiming(1, { duration: Motion.duration.fast });
+    shift.value = withTiming(0, { duration, easing: Motion.ease.decelerate });
+    fade.value = withTiming(1, { duration });
   };
   const cancelSkip = () => {
     if (skipping.current) {
@@ -126,7 +129,9 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
   // What is showing: a remote (Connect) song changes its title, not the local song id.
   const showing = `${songId ?? ''}|${title}`;
   const shownRef = useRef(showing); shownRef.current = showing;
-  // Hold the outgoing row until its 100 ms slide finishes. A restart leaves `showing` unchanged and uses the fallback.
+  // 1.76.0 (owner: "smooth and simple and neat"): one slide out, one slide in. The outgoing song finishes sliding away
+  // and fading, the next one is swapped in while nothing shows, then it slides in from the other side and fades up.
+  // A restart leaves `showing` unchanged and uses the fallback.
   useEffect(() => {
     const pending = skipping.current;
     const next = { songId, title, artist, coverImageUri };
@@ -137,12 +142,14 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
     if (pending && pending.from !== showing && !reduceMotion) {
       clearTimeout(pending.timer);
       if (pending.swapTimer) clearTimeout(pending.swapTimer);
+      const left = Math.max(0, SKIP_OUT_MS - (Date.now() - pending.at));
       pending.swapTimer = setTimeout(() => {
         setDisplayed(next);
         skipping.current = null;
-        shift.value = -pending.dir * 16;
-        settle();
-      }, Motion.duration.instant);
+        shift.value = -pending.dir * SKIP_IN_FROM;
+        fade.value = 0;
+        settle(Motion.duration.base);
+      }, left);
       skipping.current = pending;
       return;
     }
@@ -157,9 +164,9 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
     cancelSkip();
     const dir: -1 | 1 = dx < 0 ? -1 : 1;
     skipInFlight.value = true;
-    if (!reduceMotion) shift.value = withTiming(dir * 32, { duration: Motion.duration.instant, easing: Motion.ease.accelerate });
-    fade.value = withTiming(0.2, { duration: Motion.duration.instant });
-    skipping.current = { from: shownRef.current, dir, timer: setTimeout(() => { skipping.current = null; settle(); }, SKIP_SETTLE_MS) };
+    if (!reduceMotion) shift.value = withTiming(dir * SKIP_OUT_TO, { duration: SKIP_OUT_MS, easing: Motion.ease.accelerate });
+    fade.value = withTiming(0, { duration: SKIP_OUT_MS });
+    skipping.current = { from: shownRef.current, dir, at: Date.now(), timer: setTimeout(() => { skipping.current = null; settle(); }, SKIP_SETTLE_MS) };
     (which === 'next' ? onNext : onPrevious)();
   };
   const resetGesture = () => {
@@ -169,9 +176,7 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
     fade.value = withTiming(1, { duration: Motion.duration.fast });
   };
   const rtl = I18nManager.isRTL;
-  // With the native swipe on, Kotlin owns the sideways swipe (follow, decide, skip); this pan steps aside.
-  const nativeSwipe = useNativeSwipeSkip(!!remote);
-  const swipe = Gesture.Pan().enabled(!nativeSwipe).activeOffsetX([-16, 16]).failOffsetY([-14, 14])
+  const swipe = Gesture.Pan().activeOffsetX([-16, 16]).failOffsetY([-14, 14])
     .onUpdate(e => {
       'worklet';
       if (skipInFlight.value) return;
@@ -239,7 +244,6 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
     <Animated.View style={[styles.row, { height: rowHeight }, rowDim]}>
       <GestureDetector gesture={infoGesture}><View style={styles.main} onLayout={e => setInfoWidth(e.nativeEvent.layout.width)}>
         {/* Owner, 2026-11-13: no ••• on the mini player; a long press opens the song's actions instead. */}
-        <NativeSwipeSkip enabled={nativeSwipe} songKey={`${displayed.songId ?? ''}|${displayed.title}`} style={{ height: rowHeight }}>
         <Tactile onPress={openPlayer} onLongPress={onMore} delayLongPress={350} pressScale={0.985} accessibilityRole="button" accessibilityLabel={miniPlayerLabel(displayed.title)} accessibilityHint={displayed.artist ? `By ${displayed.artist}` : undefined}
           accessibilityActions={[{ name: 'activate' }, { name: 'next', label: 'Next song' }, { name: 'previous', label: 'Previous song' }, ...(onMore ? [{ name: 'longpress', label: 'Song options' }] : [])]}
           onAccessibilityAction={e => { const a = e.nativeEvent.actionName; if (a === 'next') onNext(); else if (a === 'previous') onPrevious(); else if (a === 'longpress') onMore?.(); else openPlayer(); }}
@@ -256,7 +260,6 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
             </View>
           </Animated.View>
         </Tactile>
-        </NativeSwipeSkip>
       </View></GestureDetector>
       {/* The saved mark, then play, centred on the cover. Next is the sideways swipe (and TalkBack's
           "Next song" action above). Each slot is 48 wide and answers a 48dp touch. */}

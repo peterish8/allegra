@@ -273,10 +273,8 @@ class NativeTrackRowView(context: Context, appContext: AppContext) : ExpoView(co
         canvas.save()
         canvas.translate(0f, oy * d)
 
-        if (target == ROW && alive) {
-            fill.color = colors.pressed
-            canvas.drawRect(0f, 0f, width.toFloat(), G.HEIGHT * d, fill)
-        }
+        // 1.76.0 (owner): a tapped song just plays. No grey box behind the row while the finger is down, so the start
+        // of a scroll does not flash a row either. The trailing button keeps its own press.
 
         // The cover, and the playing disc hanging off its corner.
         val artLeft = G.PAD_X * d

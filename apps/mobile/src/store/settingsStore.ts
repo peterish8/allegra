@@ -118,9 +118,6 @@ interface SettingsState {
   keepScreenOn: boolean;
   /** Echo Music's "auto load more": a queue running out is topped up with songs like the one playing. */
   autoQueueRefill: boolean;
-  /** The mini player's sideways swipe skips on Android's main thread (components/NativeSwipeSkip). Off by default. */
-  nativeMiniSwipe: boolean;
-  setNativeMiniSwipe: (v: boolean) => void;
   /** 1.76.0 (owner): the playing cover's colours at the top of the pages. Off: the plain grey of the rest of the page. */
   headerGlow: boolean;
   setHeaderGlow: (v: boolean) => void;
@@ -264,7 +261,6 @@ const DEFAULT_SETTINGS = {
   skipDuration: 15 as const,
   keepScreenOn: true,
   autoQueueRefill: true,
-  nativeMiniSwipe: false,
   headerGlow: true,
   listeningStats: true,
   hapticsEnabled: true,
@@ -327,7 +323,6 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoQueueRefill: (autoQueueRefill) => set({ autoQueueRefill }),
       streamCacheLimitMb: '512',
       setStreamCacheLimitMb: (streamCacheLimitMb) => set({ streamCacheLimitMb }),
-      setNativeMiniSwipe: (nativeMiniSwipe) => set({ nativeMiniSwipe }),
       setHeaderGlow: (headerGlow) => set({ headerGlow }),
       setListeningStats: (listeningStats) => set({ listeningStats }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),

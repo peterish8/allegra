@@ -38,19 +38,19 @@ describe('the Kotlin swipe rule agrees with the JavaScript one', () => {
   });
 });
 
-describe('the pill with the native swipe', () => {
+// Owner, 1.76.0: the "Native mini player swipes" option felt bad, so it is gone. The pill's own swipe always skips,
+// with one simple slide: the song slides out and fades, the next slides in from the other side and fades up.
+describe('the pill swipe', () => {
   const pill = read('PillPlayer.tsx');
-  test('steps its JavaScript pan aside when Kotlin owns the swipe', () => {
-    expect(pill).toMatch(/Gesture\.Pan\(\)\.enabled\(!nativeSwipe\)/);
-    expect(pill).toMatch(/<NativeSwipeSkip enabled=\{nativeSwipe\} songKey=/);
+  test('has no native swipe option left', () => {
+    expect(pill).not.toMatch(/NativeSwipeSkip|nativeSwipe/);
+    expect(fs.existsSync(path.join(__dirname, 'NativeSwipeSkip.tsx'))).toBe(false);
+    expect(read('..', 'store', 'settingsStore.ts')).not.toMatch(/nativeMiniSwipe/);
+    expect(read('..', 'screens', 'SettingsScreen.tsx')).not.toMatch(/Native mini player swipes/);
   });
-  test('is off by default and switchable in Settings', () => {
-    expect(read('..', 'store', 'settingsStore.ts')).toMatch(/nativeMiniSwipe: false/);
-    expect(read('..', 'screens', 'SettingsScreen.tsx')).toMatch(/label="Native mini player swipes"/);
-  });
-  test('the wrapper falls back for remote playback, rooms and builds without the view', () => {
-    const wrapper = read('NativeSwipeSkip.tsx');
-    expect(wrapper).toMatch(/!remote && !inRoom && usesNativeQueue\(\)/);
-    expect(wrapper).toMatch(/if \(!enabled \|\| !NativeSwipeSkipView\) return <>\{children\}<\/>/);
+  test('slides out and fades fully, then slides in from the other side', () => {
+    expect(pill).toMatch(/shift\.value = withTiming\(dir \* SKIP_OUT_TO, \{ duration: SKIP_OUT_MS, easing: Motion\.ease\.accelerate \}\)/);
+    expect(pill).toMatch(/fade\.value = withTiming\(0, \{ duration: SKIP_OUT_MS \}\)/);
+    expect(pill).toMatch(/shift\.value = -pending\.dir \* SKIP_IN_FROM;\s+fade\.value = 0;\s+settle\(Motion\.duration\.base\);/);
   });
 });

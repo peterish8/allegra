@@ -12,7 +12,7 @@ describe('the player sheet follows the finger', () => {
     expect(pill).toMatch(/const tracksFinger = !!onOpenTracking;/);
     expect(pill).toMatch(/const open = tracksFinger \? fluidOpen : classicOpen;/);
     expect(pill).not.toMatch(/fluidPlayer/);
-    expect(read('navigation/usePlayerSheetMotion.ts')).toMatch(/takeOpenTracking\(\) && playerDrag\.tracking\.value/);
+    expect(read('navigation/usePlayerSheetMotion.ts')).toMatch(/dragged && playerDrag\.tracking\.value/);
     for (const sheet of ['screens/NowPlayingScreen.tsx', 'components/connect/ConnectRemotePlayer.tsx']) {
       expect(read(sheet)).toMatch(/usePlayerSheetMotion\(restY, route\.params\.instant === true, reduceMotion, revealPill, pillNav\)/);
     }
