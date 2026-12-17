@@ -1,6 +1,11 @@
 import React from 'react';
 import type { Song } from '../../types/song';
-jest.mock('react', () => ({ ...jest.requireActual('react'), useState: (value: unknown) => [value, jest.fn()] }));
+/** Each useState call in render order: its value can be preset, and every set is recorded with that position. */
+const mockState = { index: 0, preset: new Map<number, unknown>(), sets: [] as { at: number; next: unknown }[] };
+jest.mock('react', () => ({ ...jest.requireActual('react'), useState: (value: unknown) => {
+  const at = mockState.index++;
+  return [mockState.preset.has(at) ? mockState.preset.get(at) : value, (next: unknown) => { mockState.sets.push({ at, next }); }];
+} }));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' }, StyleSheet: { create: (s: unknown) => s }, View: 'View' }));
 jest.mock('./RecentCovers', () => ({ RecentCovers: 'RecentCovers' }));
 jest.mock('../share/ShareSheet', () => ({ ShareSheet: 'ShareSheet' }));
@@ -32,7 +37,7 @@ jest.mock('../../services/sync/onlineLike', () => ({ toggleOnlineLike: jest.fn()
 jest.mock('../../utils/navigationService', () => ({ navigationRef: { isReady: () => true, navigate: (...args: unknown[]) => mockNavigate(...args) } }));
 import { MiniSongMenu } from './MiniSongMenu';
 
-type NodeProps = { children?: React.ReactNode; label?: string; disabled?: boolean; onPress?: () => void };
+type NodeProps = { children?: React.ReactNode; label?: string; disabled?: boolean; onPress?: () => void; onClosed?: () => void; visible?: boolean; target?: unknown };
 function nodes(tree: React.ReactNode): NodeProps[] {
   return React.Children.toArray(tree).flatMap(child => {
     if (!React.isValidElement<NodeProps>(child)) return [];
@@ -41,7 +46,7 @@ function nodes(tree: React.ReactNode): NodeProps[] {
 }
 const song: Song = { id: 'stream:saavn:abc', title: 'Song', artist: 'Artist', duration: 120, lyrics: [], gradientId: '0', dateCreated: '', dateModified: '', playCount: 0 };
 const render = (remote = false) => nodes(MiniSongMenu({ song, visible: true, onClose: jest.fn(), remote: remote ? { ref: 'saavn:abc', title: song.title, artist: 'Artist', artwork: '', duration: 120 } : undefined }));
-beforeEach(() => { jest.clearAllMocks(); mockPhase.phase = 'idle'; mockPlayer.currentPlaylistId = 'stream'; });
+beforeEach(() => { jest.clearAllMocks(); mockPhase.phase = 'idle'; mockPlayer.currentPlaylistId = 'stream'; mockState.index = 0; mockState.preset.clear(); mockState.sets = []; });
 
 // A song long-pressed on a shelf (owner, 2026-11-13: the same full menu everywhere).
 const catalog = { id: 'abc', title: 'Song', artist: 'Artist', duration: 120, source: 'saavn' } as never;
@@ -149,4 +154,36 @@ test('Now Playing answers the sheet’s player requests itself', () => {
   nodes(MiniSongMenu({ song, visible: true, onClose: jest.fn(), onPlayer })).find(n => n.label === 'Up next')?.onPress?.();
   expect(onPlayer).toHaveBeenCalledWith({ sheet: 'queue' });
   expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+test('Share on a streamed song closes this sheet first, then opens the code sheet once it has closed', () => {
+  const onClose = jest.fn();
+  const draw = () => { mockState.index = 0; return nodes(MiniSongMenu({ song, visible: true, onClose })); };
+  const shareSheet = (tree: NodeProps[]) => tree.find(n => n.target !== undefined);
+  draw().find(n => n.label === 'Share')?.onPress?.();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  // Nothing opens over the closing sheet: only the "share next" flag is set.
+  const flagged = mockState.sets.filter(s => s.next === true);
+  expect(flagged).toHaveLength(1);
+  expect(shareSheet(draw())?.visible).toBe(false);
+  // Once this sheet is gone, the flag clears and the share sheet opens.
+  mockState.preset.set(flagged[0].at, true);
+  mockState.sets = [];
+  draw().find(n => n.onClosed)?.onClosed?.();
+  expect(mockState.sets).toEqual(expect.arrayContaining([{ at: flagged[0].at, next: false }]));
+  const opened = mockState.sets.find(s => s.next === true);
+  expect(opened).toBeDefined();
+  mockState.preset.clear();
+  mockState.preset.set(opened!.at, true);
+  expect(shareSheet(draw())?.visible).toBe(true);
+});
+
+test('Share on a library song hands off to the library’s own share link', () => {
+  const onClose = jest.fn();
+  const shareLink = jest.fn();
+  const library = { shareLink, recentArts: [] } as never;
+  nodes(MiniSongMenu({ song: { ...song, id: 'local-1' }, visible: true, onClose, library })).find(n => n.label === 'Share')?.onPress?.();
+  expect(onClose).toHaveBeenCalled();
+  expect(shareLink).toHaveBeenCalled();
+  expect(mockState.sets.some(s => s.next === true)).toBe(false);
 });

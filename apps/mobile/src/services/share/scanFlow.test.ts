@@ -53,7 +53,7 @@ describe('the scanner screen', () => {
     expect(read('components/share/ScanReveal.tsx')).toMatch(/'Play this song\?'/);
     // The mini player is out of the way while the camera is open.
     expect(screen).toMatch(/setMiniPlayerHiddenSource\('ScanCode', true\)/);
-    expect(screen).toMatch(/resolveScanned\(payload\)/);
+    expect(screen).toMatch(/onCode = useCallback\(async \(found: LuvCodePayload\)[\s\S]*resolveScanned\(found\)/);
     expect(screen).toMatch(/!looking\) return/);
     expect(screen).not.toMatch(/checkShareTarget/);
   });

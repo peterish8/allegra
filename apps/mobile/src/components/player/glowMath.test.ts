@@ -24,7 +24,13 @@ describe("Echo's glow maths", () => {
     expect(PLAYER_BLOBS.map(b => b.alphas)).toEqual([[0.85, 0.5], [0.8, 0.45], [0.75, 0.4], [0.7, 0.35], [0.65, 0.3], [0.6, 0.25]]);
     expect(MINI_BLOBS).toHaveLength(4);
     // Pools narrower than the bar, so its colour visibly moves, and one lifted toward white.
-    for (const b of MINI_BLOBS) expect(typeof b.r === 'number' ? b.r : b.r[1]).toBeLessThanOrEqual(0.6);
+    for (const b of MINI_BLOBS) {
+      // Every mini pool breathes: an animated radius range, never a fixed size.
+      expect(typeof b.r).not.toBe('number');
+      if (typeof b.r === 'number') continue;
+      expect(b.r[0]).toBeLessThan(b.r[1]);
+      expect(b.r[1]).toBeLessThanOrEqual(0.6);
+    }
     expect(MINI_BLOBS.filter(b => (b.lift ?? 0) > 0)).toHaveLength(1);
     expect(liftColor([0, 100, 200], 0.5)).toEqual([127.5, 177.5, 227.5]);
     expect(liftColor([0, 100, 200], 0)).toEqual([0, 100, 200]);
