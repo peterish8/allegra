@@ -93,7 +93,10 @@ export interface ServiceOptions extends ProviderSettings {
   readonly accountVerifier?: TokenVerifier;
 }
 
+import { WorldCupService } from './services/worldCup.js';
+
 export interface AppServices {
+  readonly worldCups: WorldCupService;
   readonly catalog: CatalogService;
   readonly stream: StreamResolver;
   readonly artwork: ArtworkService;
@@ -210,6 +213,7 @@ export function createServices(options: ServiceOptions): AppServices {
 
   return {
     catalog,
+    worldCups: new WorldCupService(catalog, () => auth.library, convex),
     stream,
     artwork: new ArtworkService(new ItunesProvider({ ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) }), catalog, cache),
     lyrics: new LyricsService(new LrclibProvider({

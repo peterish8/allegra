@@ -19,7 +19,7 @@ describe('tabs and the Create sheet', () => {
   });
 
   it('puts Luvs first in the Create sheet, then Playlist, Blend and LuvLink', () => {
-    expect(CREATE_ITEMS.map(item => item.id)).toEqual(['luvs', 'playlist', 'blend', 'luvlink']);
+    expect(CREATE_ITEMS.map(item => item.id)).toEqual(['world-cup', 'luvs', 'playlist', 'blend', 'luvlink']);
     for (const item of CREATE_ITEMS) {
       expect(item.title.length).toBeGreaterThan(0);
       expect(item.subtitle.length).toBeGreaterThan(0);

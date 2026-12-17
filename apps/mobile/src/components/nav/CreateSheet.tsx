@@ -1,14 +1,17 @@
 /** Create rises above the navigation; the mini player yields on the same motion clock. */
+import Constants from 'expo-constants';
 import React, { useEffect } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { ListRow, Motion, Radius, Space, Surface, Tactile } from '../../ui';
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { ListRow, Motion, Radius, Signal, Space, Surface, Tactile, Text } from '../../ui';
 import { createSheetProgress } from '../../navigation/sheetProgress';
-import { CREATE_ITEMS, type CreateAction } from '../../navigation/createMenu';
+import { CREATE_ITEMS, showWorldCupLaunch, type CreateAction } from '../../navigation/createMenu';
 
 /** How far the page dims under the sheet. The mini player fades away before the card reaches it. */
 export const CREATE_SCRIM_OPACITY = 0.62;
 const SCRIM_OPACITY = CREATE_SCRIM_OPACITY;
+const LAUNCH_GLOW_MS = 3_000;
+const LAUNCH_TAG_MS = 10_000;
 
 /**
  * `bottom` and `maxHeight` come from `createSheetFrame`: the card rests above the navigation bar while the mini player is hidden.
@@ -18,6 +21,27 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
   const reduce = useReducedMotion();
   const shown = useSharedValue(open ? 1 : 0);
   const cardHeight = useSharedValue(0);
+  const glow = useSharedValue(0);
+  const tag = useSharedValue(0);
+  const promote = showWorldCupLaunch(Constants.expoConfig?.version);
+  const titleGlow = useAnimatedStyle(() => ({ opacity: glow.value }));
+  const newTag = useAnimatedStyle(() => ({ opacity: tag.value }));
+  useEffect(() => {
+    if (!open || !promote) return;
+    tag.value = 1;
+    const fade = reduce ? 0 : Motion.duration.fast;
+    tag.value = withDelay(LAUNCH_TAG_MS - fade, withTiming(0, { duration: fade }), ReduceMotion.Never);
+    if (!reduce) glow.value = withSequence(
+      withTiming(0.45, { duration: Motion.duration.slow }),
+      withTiming(0, { duration: LAUNCH_GLOW_MS - Motion.duration.slow })
+    );
+    return () => {
+      cancelAnimation(glow);
+      cancelAnimation(tag);
+      glow.value = 0;
+      tag.value = 0;
+    };
+  }, [glow, tag, open, promote, reduce]);
   useAnimatedReaction(() => shown.value, p => { createSheetProgress.value = Math.min(1, Math.max(0, p)); });
   useEffect(() => {
     shown.value = reduce
@@ -43,7 +67,15 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
     <Animated.View style={[styles.card, { bottom, maxHeight }, card]} onLayout={event => { cardHeight.value = event.nativeEvent.layout.height; }} accessibilityViewIsModal={open} accessibilityLabel="Create">
       <ScrollView bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
         {CREATE_ITEMS.map(item => (
-          <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={3} icon={item.icon} onPress={() => onPick(item.id)} style={styles.action} />
+          <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={2} icon={item.icon}
+            onPress={() => onPick(item.id)} style={styles.action}
+            {...(open && promote && item.id === 'world-cup' ? {
+              titleOverlay: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+                style={[styles.launchGlow, titleGlow]}><Text variant="row" numberOfLines={1} style={styles.glowText}>{item.title}</Text></Animated.View>,
+              trailing: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={newTag}>
+                <Text variant="caption" tone="secondary">New</Text>
+              </Animated.View>
+            } : {})} />
         ))}
       </ScrollView>
     </Animated.View>
@@ -51,6 +83,8 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
 };
 
 const styles = StyleSheet.create({
+  launchGlow: { position: 'absolute', left: 0, right: 0, top: 0 },
+  glowText: { textShadowColor: Signal.ink, textShadowRadius: Space.sm },
   scrim: { backgroundColor: Surface.scrim },
   card: {
     position: 'absolute', left: 0, right: 0,

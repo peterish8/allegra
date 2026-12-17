@@ -9,7 +9,7 @@ import { flags as defaultFlags, type Flags } from './flags';
 
 export type AppView =
   | 'home' | 'discover' | 'dj' | 'library' | 'album' | 'artist' | 'playlist' | 'liked' | 'shared' | 'settings'
-  | 'import' | 'blends' | 'blend' | 'blendJoin' | 'luvLink' | 'song' | 'quickPicksPreview' | 'connect'
+  | 'import' | 'blends' | 'blend' | 'blendJoin' | 'luvLink' | 'song' | 'quickPicksPreview' | 'connect' | 'worldCup' | 'aiConnect'
   | LegalDocument;
 
 export function isLegalView(view: AppView): view is LegalDocument {
@@ -27,6 +27,7 @@ export interface Route {
   readonly inviteCode: string | null;
   /** `/luvlink/room/:id`, or null while creating/joining. */
   readonly luvLinkRoomId: string | null;
+  readonly worldCupId?: string;
 }
 
 export const paths = {
@@ -39,6 +40,8 @@ export const paths = {
   settings: '/settings',
   import: '/import',
   blends: '/blends',
+  worldCup: '/world-cup',
+  aiConnect: '/ai-connect',
   /** The consent step when an assistant (Claude, ChatGPT…) connects over MCP. */
   connect: '/connect',
   ...LEGAL_PATHS,
@@ -67,6 +70,12 @@ function decode(segment: string | undefined): string | null {
 export function parseRoute(pathname: string, enabled: Flags = defaultFlags): Route {
   const [first, second, third] = pathname.split('/').filter(Boolean);
   switch (first) {
+    case 'ai-connect':
+      return { view: 'aiConnect', ...NO_PARAMS };
+    case 'world-cup': {
+      const worldCupId = decode(second);
+      return { view: 'worldCup', ...NO_PARAMS, ...(worldCupId && !third ? { worldCupId } : {}) };
+    }
     case 'import':
       return { view: enabled.import ? 'import' : 'home', ...NO_PARAMS };
     case 'blends':

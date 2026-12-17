@@ -35,6 +35,7 @@ import { sharedRouter } from './routes/shared.js';
 import { streamRouter } from './routes/stream.js';
 import { uploadsRouter } from './routes/uploads.js';
 import { userRouter } from './routes/user.js';
+import { worldCupRouter } from './routes/worldCup.js';
 
 export interface RateLimitConfig {
   readonly windowMs: number;
@@ -151,6 +152,7 @@ export function createApp(options: AppOptions): Express {
   app.use('/api', streamRouter(services.stream));
   app.use('/api', authRouter(services.auth, services.blends));
   app.use('/api', userRouter(services.auth, services.catalog, services.actions, services.covers, services.tally, services.blends));
+  app.use('/api/world-cup', worldCupRouter(services));
   app.use('/api', accountRouter(services.auth, services.users, services.tally, services.blends));
   app.use('/api', importsRouter(services.auth, services.importMatcher, options.importEnabled === true));
   app.use('/api', blendsRouter({

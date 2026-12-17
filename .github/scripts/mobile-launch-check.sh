@@ -108,6 +108,35 @@ check_start() {
     sleep 1
   fi
 
+  # Open Music World Cup through the native Create menu on the first launch.
+  if [ "$ctx" = first ]; then
+    link "lyricflow://open/stream"
+    sleep 2
+    xy=""
+    ui_dump && xy=$(centre_of 'Create')
+    if [ -z "$xy" ]; then
+      fail "$ctx: Create was unavailable"
+    else
+      adb shell input tap $xy
+      sleep 1
+      shot "$ctx-world-cup-create"
+      xy=""
+      ui_dump && xy=$(centre_of 'Music World Cup[^"]*')
+      if [ -z "$xy" ]; then
+        fail "$ctx: Music World Cup was missing from Create"
+      else
+        adb shell input tap $xy
+        sleep 2
+        if ui_dump && grep -q -E '(content-desc|text)="Music World Cup"' "$OUT/ui.xml"; then
+          ok "$ctx: Create opened Music World Cup"
+        else
+          fail "$ctx: Music World Cup did not open"
+        fi
+        shot "$ctx-world-cup"
+      fi
+    fi
+  fi
+
   # 3. The screen layer never died along the way.
   if [ "$(lost_ui)" -gt 0 ]; then
     fail "$ctx: the screen died (React instance lost)"

@@ -1,6 +1,20 @@
 {
   "entries": [
     {
+      "version": "1.82.0",
+      "description": "Play Music World Cup",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Open Music World Cup from the plus menu and pick a winner in each song matchup.",
+            "Continue your private Cup on your phone or the web. Cups made by your assistant show up on Stream when they’re ready.",
+            "Stream can suggest new songs based on your World Cup picks."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.81.1",
       "description": "One search inside playlists",
       "changelog": [
@@ -10,7 +24,9 @@
             "Playlists show one search bar, and the keyboard waits until you tap the search field."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "8cd2a208c76f1cc1cdd17a1bd58de0fe0f93e506",
+      "rollbackAsset": "LuvLyrics-rollback-1.81.1.apk"
     },
     {
       "version": "1.81.0",
@@ -64,23 +80,6 @@
       ],
       "sourceCommit": "488a095cfd6b95366f1c9fe216854ee28952bc6a",
       "rollbackAsset": "LuvLyrics-rollback-1.80.0.apk"
-    },
-    {
-      "version": "1.79.1",
-      "description": "A cleaner Search page",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "Search shows one row of choices: All, Songs, Artists, Albums, Playlists or On this phone.",
-            "Each song shows once, even when it was found twice online, and a song you have downloaded shows only under On this phone.",
-            "While results load you see one placeholder list instead of two spinning circles.",
-            "When nothing matches or the connection drops, one clear message says what to do next."
-          ]
-        }
-      ],
-      "sourceCommit": "7749c1bc84f696d1ab4db85eb6d125d3e055e83b",
-      "rollbackAsset": "LuvLyrics-rollback-1.79.1.apk"
     }
   ]
 }

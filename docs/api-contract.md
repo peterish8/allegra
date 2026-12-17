@@ -782,3 +782,17 @@ A `429` carries `Retry-After` / `RateLimit` headers and the envelope above.
 Run `npm run mock` at the root to serve fixture responses on port 9090. The mock covers a subset
 of routes. Use the mounted Express tests for authentication, streaming, and full route behavior.
 See [the workflows guide](workflows.md) for the normal local ports.
+## Music World Cup
+
+All endpoints under `/api/world-cup` require a signed-in Allegra account. They return private, non-cacheable data. Web and Android use the same Cup ID and vote history.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/world-cup` | List ready and in-progress Cups. Use `archived=1` for finished Cups and `before=<updatedAt>` for older entries. |
+| POST | `/api/world-cup/quick` | Create a ready draft from `{ size, pool, playlistId?, artist?, language?, source? }`. Supported sizes are 8, 16, 32 and 64. |
+| GET | `/api/world-cup/:id` | Return entrants, round and battle IDs, votes, current battle, revision, and podium when complete. |
+| POST | `/api/world-cup/:id/action` | Accept `{ action, revision }`. A vote adds `battleId` and `winnerId`. A replacement adds `songId` and `replacementId`. |
+| POST | `/api/world-cup/:id/playlist` | Save a completed Cup’s tracks to a private playlist. Pass `{ size: 4, 8, or "all" }`. |
+| GET | `/api/world-cup/mix` | Return a playable discovery mix after enough votes and when account personalization is enabled. Returns `null` without eligible results. |
+
+Start, reshuffle and replace apply to ready Cups. Editing the participants is available for Quick Cups. Voting requires a playing Cup and the current battle. A replay of an already recorded vote returns the current Cup. Conflicting edits return 409 so the client can refresh. Undo removes the last vote and restart clears the bracket's votes. The final follows a third-place battle between the semi-final losers. Cross-account Cup IDs resolve as missing.

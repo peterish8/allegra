@@ -30,6 +30,7 @@ import type * as spotifyCron from "../spotifyCron.js";
 import type * as taste from "../taste.js";
 import type * as transfers from "../transfers.js";
 import type * as verifiedLyrics from "../verifiedLyrics.js";
+import type * as worldCup from "../worldCup.js";
 
 import type {
   ApiFromModules,
@@ -60,6 +61,7 @@ declare const fullApi: ApiFromModules<{
   taste: typeof taste;
   transfers: typeof transfers;
   verifiedLyrics: typeof verifiedLyrics;
+  worldCup: typeof worldCup;
 }>;
 
 /**

@@ -211,7 +211,23 @@ export const lyricsVersion = v.object({
   hidden: v.boolean()
 });
 
+export const cupSong = v.object({
+  id: v.string(), title: v.string(), artist: v.string(), artwork: v.string(), duration: v.number(),
+  source: v.union(v.literal('Saavn'), v.literal('Gaana')), language: v.optional(v.string())
+});
+
+export const worldCup = v.object({
+  id: v.string(), name: v.string(), description: v.string(), mode: v.union(v.literal('quick'), v.literal('ai')),
+  status: v.union(v.literal('ready'), v.literal('playing'), v.literal('complete')),
+  roundNames: v.optional(v.array(v.string())),
+  songs: v.array(cupSong), votes: v.array(v.object({ battleId: v.string(), winnerId: v.string(), revision: v.number() })),
+  revision: v.number(), updatedAt: v.number()
+});
+
 export default defineSchema({
+  worldCups: defineTable({ userId: v.string(), cup: worldCup })
+    .index('by_userId_and_cup_id', ['userId', 'cup.id'])
+    .index('by_userId_and_cup_status_and_cup_updatedAt', ['userId', 'cup.status', 'cup.updatedAt']),
   // Convex Auth owns `users`, `authAccounts`, `authSessions` and friends. It is the
   // identity record (who signed in with Google); `profiles` below is what they listen to.
   ...authTables,

@@ -1,0 +1,36 @@
+.ai-connect-header { display: grid; grid-template-columns: auto 1fr; gap: 1.15rem; align-items: start; margin-bottom: 1.5rem; }
+.ai-connect-header p, .ai-connect-panel li, .ai-connect-grid p { color: var(--ink-soft); }
+.ai-connect-header p { max-width: 52ch; font-size: var(--text-heading); margin-top: .1em; }
+.ai-connect-icon { display: grid; place-items: center; width: 3.5rem; aspect-ratio: 1; border: 1px solid var(--border); border-radius: 1.05rem; background: var(--surface-raised); }
+.ai-connect-url, .ai-connect-panel, .ai-connect-grid article, .ai-connect-tools { background: var(--surface); border: 1px solid var(--border); border-radius: 1.1rem; padding: clamp(.85rem, 2.5vw, 1.5rem); }
+.ai-connect-url { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .85rem; }
+.ai-connect-url span { display: block; font-size: var(--text-small); color: var(--ink-muted); }
+.ai-connect code { overflow-wrap: anywhere; white-space: normal; }
+.ai-connect-clients { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.ai-connect-clients button { min-height: 44px; padding: .6rem 1.2rem; color: var(--ink); background: var(--surface-sunken); border: 1px solid var(--border); border-radius: .85rem; font-weight: 650; }
+.ai-connect-clients button[aria-pressed="true"] { color: var(--accent-ink); background: var(--ink); }
+.ai-connect-panel { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(1rem, 4vw, 3rem); }
+.ai-connect-panel aside { background: var(--surface-sunken); border: 1px solid var(--border); border-radius: .8rem; padding: 1rem; align-self: start; }
+.ai-connect h2, .ai-connect h3 { margin: 0 0 .55rem; }
+.ai-connect ol { margin: .75rem 0 1.1rem; padding-left: 1.2rem; display: grid; gap: .55rem; }
+.ai-connect dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: .25rem 0 .75rem; }
+.ai-connect dt { color: var(--ink-muted); }
+.ai-connect dd { margin: 0; overflow-wrap: anywhere; }
+.ai-connect-done, .ai-connect-ideas, .ai-connect-tools { margin-top: 1.35rem; }
+.ai-connect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: .8rem 0 1rem; }
+.ai-connect-grid article { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; }
+.ai-connect-grid p { margin-top: 0; }
+.ai-connect-grid button { margin-top: auto; }
+.ai-connect-ideas > a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.ai-connect summary { display: flex; align-items: center; cursor: pointer; gap: .55rem; min-height: 44px; font-weight: 650; list-style: none; }
+.ai-connect summary::-webkit-details-marker { display: none; }
+.ai-connect summary svg:last-child { margin-left: auto; flex-shrink: 0; }
+.ai-connect details[open] > summary svg:last-child { transform: rotate(180deg); }
+.ai-connect-tool { border-top: 1px solid var(--border); }
+.ai-connect-tool p { margin-top: 0; }
+@media (max-width: 640px) {
+  .ai-connect-panel, .ai-connect-grid { grid-template-columns: 1fr; }
+  .ai-connect-header { grid-template-columns: 1fr; gap: .5rem; }
+}
+
+.ai-connect-url, .ai-connect-panel, .ai-connect-grid article, .ai-connect-tools { background: var(--surface-soft); }

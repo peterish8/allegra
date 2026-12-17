@@ -29,6 +29,7 @@ import { BrowseShelf } from '../components/browse/BrowseShelf';
 import { StreamUpdatesDropdown } from '../components/about/StreamUpdatesDropdown';
 import { ConnectDropdown } from '../components/connect/ConnectDropdown';
 import { GUTTER, MoodChips, QuickPicks, TrackItem } from '../components/stream/StreamHome';
+import { WorldCupShelf } from '../components/stream/WorldCupShelf';
 import { useSharedValue } from 'react-native-reanimated';
 import { RecentShelf, RecentSwitch } from '../components/stream/RecentShelf';
 import { ShimmerBlock } from '../components/stream/StreamItems';
@@ -406,6 +407,7 @@ const StreamScreen: React.FC = () => {
   const homeSections = useMemo(() => {
     const sections: StreamSection[] = [];
     const add = (id: string, content: React.ReactNode) => sections.push({ id, kind: 'home-content', content });
+    add('world-cup', <WorldCupShelf />);
     const listenAgain = feed?.keepListening.slice(0, 6) ?? [];
     const recentLists = recentPlaylists(playlists);
     if (listenAgain.length || recentLists.length) {

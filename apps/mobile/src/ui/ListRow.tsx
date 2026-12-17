@@ -38,6 +38,8 @@ export interface ListRowProps {
   iconStyle?: 'disc' | 'plain';
   /** Anything on the right: a duration, a download ring, a ••• IconButton, a chevron (`chevron`). */
   trailing?: React.ReactNode;
+  /** Decorative title layer. The main text owns layout and accessibility. */
+  titleOverlay?: React.ReactNode;
   chevron?: boolean;
   /** The playing or chosen row: its title takes the accent. */
   active?: boolean;
@@ -48,7 +50,7 @@ export interface ListRowProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const ListRow: React.FC<ListRowProps> = ({ title, subtitle, subtitleLines = 1, onPress, onLongPress, artwork, leading, icon, iconStyle = 'disc', trailing, chevron, active, disabled, checked, accessibilityLabel, style }) => (
+export const ListRow: React.FC<ListRowProps> = ({ title, subtitle, subtitleLines = 1, onPress, onLongPress, artwork, leading, icon, iconStyle = 'disc', trailing, titleOverlay, chevron, active, disabled, checked, accessibilityLabel, style }) => (
   <TactileRow
     onPress={onPress}
     onLongPress={onLongPress}
@@ -68,6 +70,7 @@ export const ListRow: React.FC<ListRowProps> = ({ title, subtitle, subtitleLines
       <View style={[styles.iconDisc, iconStyle === 'plain' && styles.iconPlain]}><Ionicons name={icon} size={iconStyle === 'plain' ? 24 : 20} color={OnMedia.secondary} /></View>
     ) : null}
     <View style={styles.text}>
+      {titleOverlay}
       <Text variant="row" tone="primary" style={active && styles.activeTitle} numberOfLines={1} ellipsizeMode="tail">{title}</Text>
       {subtitle ? <Text variant="secondary" tone="muted" numberOfLines={subtitleLines} ellipsizeMode="tail">{subtitle}</Text> : null}
     </View>

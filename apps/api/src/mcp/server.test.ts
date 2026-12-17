@@ -134,7 +134,7 @@ test('lists every registered tool over a real Streamable HTTP handshake', async 
     const client = await connectClient(baseUrl, token);
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name);
-    for (const expected of ['get_taste_profile', 'get_listening_stats', 'search_catalog', 'get_recommendations', 'log_listen', 'record_feedback', 'list_playlists', 'get_playlist', 'get_liked_songs', 'create_playlist', 'rename_playlist', 'delete_playlist', 'add_song_to_playlist', 'remove_song_from_playlist', 'share_playlist']) {
+    for (const expected of ['get_taste_profile', 'get_listening_stats', 'search_catalog', 'get_recommendations', 'log_listen', 'record_feedback', 'create_world_cup', 'list_world_cups', 'get_world_cup', 'submit_world_cup_vote', 'get_world_cup_results', 'list_playlists', 'get_playlist', 'get_liked_songs', 'create_playlist', 'rename_playlist', 'delete_playlist', 'add_song_to_playlist', 'remove_song_from_playlist', 'share_playlist']) {
       assert.ok(names.includes(expected), `missing tool: ${expected}`);
     }
     // The token never appears in a tool's input schema — it travels only in the Authorization header.
