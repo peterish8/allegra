@@ -5,6 +5,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { DEFAULT_AMBIENT_IDLE_SECONDS, normalizeAmbientIdleSeconds, type AmbientIdleSeconds } from '../utils/ambientIdle';
 import { SortOption, ViewMode } from '../types/song';
 import { createDebouncedStorage } from './debouncedStorage';
 import { DEFAULT_MINI_PLAYER_APPEARANCE, normalizeMiniPlayerAppearance, type MiniPlayerAppearance } from './miniPlayerAppearance';
@@ -245,6 +246,12 @@ interface SettingsState {
   reduceEffects: ReduceEffects;
   setReduceEffects: (v: ReduceEffects) => void;
 
+  /** Now Playing turns into ambient mode by itself after this long untouched while a song plays. */
+  ambientAuto: boolean;
+  setAmbientAuto: (enabled: boolean) => void;
+  ambientIdleSeconds: AmbientIdleSeconds;
+  setAmbientIdleSeconds: (seconds: AmbientIdleSeconds) => void;
+
   resetToDefaults: () => void;
 }
 
@@ -295,6 +302,8 @@ const DEFAULT_SETTINGS = {
   playerLayout: 'luvlyrics' as PlayerLayout,
   luvsStartAtHook: true,
   reduceEffects: 'auto' as ReduceEffects,
+  ambientAuto: true,
+  ambientIdleSeconds: DEFAULT_AMBIENT_IDLE_SECONDS,
 };
 
 /**
@@ -407,6 +416,8 @@ export const useSettingsStore = create<SettingsState>()(
       setLuvsStartAtHook: (luvsStartAtHook) => set({ luvsStartAtHook }),
       reduceEffects: 'auto',
       setReduceEffects: (reduceEffects) => set({ reduceEffects }),
+      setAmbientAuto: (ambientAuto) => set({ ambientAuto }),
+      setAmbientIdleSeconds: (seconds) => set({ ambientIdleSeconds: normalizeAmbientIdleSeconds(seconds) }),
     }),
     {
       name: 'lyricflow-settings',
@@ -424,7 +435,10 @@ export const useSettingsStore = create<SettingsState>()(
           : current.miniPlayerAppearance;
         // A damaged or unknown layout opens the app's own player.
         const playerLayout = 'playerLayout' in saved ? normalizePlayerLayout(saved.playerLayout) : current.playerLayout;
-        return { ...current, ...saved, miniPlayerAppearance, playerLayout };
+        // A delay that is not one of the choices reads as the default.
+        const ambientIdleSeconds = normalizeAmbientIdleSeconds(saved.ambientIdleSeconds ?? current.ambientIdleSeconds);
+        const ambientAuto = typeof saved.ambientAuto === 'boolean' ? saved.ambientAuto : current.ambientAuto;
+        return { ...current, ...saved, miniPlayerAppearance, playerLayout, ambientIdleSeconds, ambientAuto };
       },
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsState> & { lyricsFontSize?: string };

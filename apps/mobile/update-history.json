@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "version": "1.81.0",
+      "description": "Ambient mode that starts by itself",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Leave Now Playing alone while a song plays and it turns into a calm dark screen after 30 seconds, with a small spinning record, the clock and the controls.",
+            "Ambient mode has the scrubber, previous, play and pause, next and repeat, and no lyrics.",
+            "Tap anywhere and it asks if you want to head back, or use the small back button to leave at once.",
+            "Settings → Playback lets you turn it off or choose how long it waits."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.80.0",
       "description": "Scan a code, play the song, and a smoother mini player",
       "changelog": [
@@ -32,7 +47,9 @@
             "There’s no separate swipe setting for the mini player any more. Swiping it still skips songs, on its own."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "488a095cfd6b95366f1c9fe216854ee28952bc6a",
+      "rollbackAsset": "LuvLyrics-rollback-1.80.0.apk"
     },
     {
       "version": "1.79.1",
@@ -66,59 +83,6 @@
       ],
       "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
       "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
-    },
-    {
-      "version": "1.78.0",
-      "description": "Move your library to a new phone with a code",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "The Move to a new phone option in Settings shows a code. Scan it on the new phone and your songs, lyrics, playlists and likes come across. No account or file needed.",
-            "The code works once and for ten minutes. Your library is locked with it before it leaves the phone."
-          ]
-        },
-        {
-          "title": "Fixed",
-          "items": [
-            "Backup files saved to Downloads can be picked again when you import.",
-            "Export library now includes your playlists and likes, and importing never replaces songs already on the phone."
-          ]
-        }
-      ],
-      "sourceCommit": "a47def7c14b84cdd6640bca6c8c91395407f707a",
-      "rollbackAsset": "LuvLyrics-rollback-1.78.0.apk"
-    },
-    {
-      "version": "1.75.3",
-      "description": "A tidier Settings page",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "Settings no longer shows the YouTube video preview or the YouTube, Apple Music and Tidal key fields, which most people never used.",
-            "Moving canvas videos still come from Echo Canvas, Apple Music and artist videos, with nothing to set up.",
-            "The frame rate readout is still there: tap the version in Settings, About, seven times quickly."
-          ]
-        }
-      ],
-      "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
-    },
-    {
-      "version": "1.75.2",
-      "description": "A smoother return to the mini player",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Reopening Now Playing quickly keeps it open, even when the previous song screen is still closing.",
-            "The mini player takes over as Now Playing closes, without briefly showing two players."
-          ]
-        }
-      ],
-      "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     }
   ]
 }

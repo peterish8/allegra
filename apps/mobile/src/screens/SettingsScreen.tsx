@@ -35,6 +35,7 @@ import DownloadsFolderRows from '../components/settings/DownloadsFolderRows';
 import MoveToNewPhone from '../components/settings/MoveToNewPhone';
 import SettingsGlow from '../components/settings/SettingsGlow';
 import * as Kit from '../components/settings/SettingsKit';
+import { AMBIENT_IDLE_CHOICES, ambientIdleLabel, normalizeAmbientIdleSeconds } from '../utils/ambientIdle';
 import { Action, Choice, JumpChips, Row, Section, SettingsAccordion } from '../components/settings/SettingsKit';
 import { MINI_PLAYER_APPEARANCES, type MiniPlayerAppearance } from '../store/miniPlayerAppearance';
 import { SongCacheSettings } from '../components/settings/SongCacheSettings';
@@ -388,6 +389,20 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             onChange={settings.setPlayInMiniPlayerOnly}
           />
           <Kit.Switch label="Keep screen on" hint="While Now Playing is open." value={settings.keepScreenOn} onChange={settings.setKeepScreenOn} />
+          <Kit.Switch
+            label="Ambient mode when idle"
+            hint="While a song plays and you leave Now Playing alone, it turns into a calm dark screen with a spinning cover and the controls."
+            value={settings.ambientAuto}
+            onChange={settings.setAmbientAuto}
+          />
+          {settings.ambientAuto ? (
+            <Choice<string>
+              label="Start ambient mode after"
+              value={String(settings.ambientIdleSeconds)}
+              options={AMBIENT_IDLE_CHOICES.map(seconds => ({ value: String(seconds), label: ambientIdleLabel(seconds) }))}
+              onChange={next => settings.setAmbientIdleSeconds(normalizeAmbientIdleSeconds(Number(next)))}
+            />
+          ) : null}
           <Kit.Switch label="Keep playing similar songs" hint="When the queue is about to end, songs like the one playing are added." value={settings.autoQueueRefill ?? true} onChange={settings.setAutoQueueRefill} />
           <SongCacheSettings />
           <Kit.Switch label="Haptics" hint="Little taps you feel on buttons and swipes." value={settings.hapticsEnabled ?? true} onChange={settings.setHapticsEnabled} />

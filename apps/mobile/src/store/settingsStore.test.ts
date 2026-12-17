@@ -143,3 +143,21 @@ describe('player layout', () => {
     expect(merge(undefined, current).playerLayout).toBe('luvlyrics');
   });
 });
+
+describe('saved ambient settings', () => {
+  it('falls back to a valid delay and retains the current toggle for malformed values', () => {
+    const merge = useSettingsStore.persist.getOptions().merge!;
+    const current = { ...useSettingsStore.getState(), ambientAuto: false, ambientIdleSeconds: 60 as const };
+    const restored = merge({ ambientAuto: 'true', ambientIdleSeconds: 17 }, current);
+    expect(restored.ambientAuto).toBe(false);
+    expect(restored.ambientIdleSeconds).toBe(30);
+  });
+
+  it('keeps current settings when a saved copy has no ambient options', () => {
+    const merge = useSettingsStore.persist.getOptions().merge!;
+    const current = { ...useSettingsStore.getState(), ambientAuto: false, ambientIdleSeconds: 60 as const };
+    const restored = merge({}, current);
+    expect(restored.ambientAuto).toBe(false);
+    expect(restored.ambientIdleSeconds).toBe(60);
+  });
+});

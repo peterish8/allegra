@@ -1,4 +1,4 @@
-import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, usePreventRemove } from '@react-navigation/native';
 import { fromMobileId, parseSongRef } from '@shared/songRef';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -71,6 +71,9 @@ import { sleepLabel, useSleepTimerStore } from '../store/sleepTimerStore';
 import { RootStackScreenProps, BrowseStackParamList } from '../types/navigation';
 import { Song } from '../types/song';
 import { diag } from '../utils/diag';
+import { canAutoAmbient } from '../utils/ambientIdle';
+import { useAppActive } from '../hooks/useAppActive';
+import { useIdleTimer } from '../hooks/useIdleTimer';
 import * as Haptics from '../utils/haptics';
 import { navigationRef, safeGoBack } from '../utils/navigationService';
 import { CoverArtSearchScreen } from './CoverArtSearchScreen';
@@ -906,8 +909,29 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const spotifyLive = React.useMemo(() => hasTimedLyrics(processedLyrics), [processedLyrics]);
   const spotify = spotifyGeometry(windowW, frameHeight, insets.top, insets.bottom, spotifyLive);
 
+  // Ambient mode by itself (Settings → Playback): after this long untouched while a song plays, with nothing
+  // open on top. Any touch on the player starts the count again; it never takes over lyrics, Up next or a sheet.
+  const ambientAuto = useSettingsStore(s => s.ambientAuto);
+  const ambientIdleSeconds = useSettingsStore(s => s.ambientIdleSeconds);
+  const playerFocused = useIsFocused();
+  const appActive = useAppActive();
+  const autoAmbientArmed = canAutoAmbient({
+    enabled: ambientAuto,
+    focused: playerFocused,
+    appActive,
+    playing: storePlaying,
+    ambient,
+    busy: showLyrics || lyricsFullscreen || sheet !== null || upNextOpen || showCoverSearch || songActions.busy || Boolean(swipePreview),
+  });
+  const enterAmbientWhenIdle = useCallback(() => {
+    if (closing.value) return; // Back closes the player without a touch.
+    diag('player', 'ambient on (idle)');
+    setAmbient(true);
+  }, [closing]);
+  const ambientIdle = useIdleTimer(autoAmbientArmed, ambientIdleSeconds * 1000, enterAmbientWhenIdle);
+
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onTouchStart={ambientIdle.hold} onTouchEnd={ambientIdle.restart} onTouchCancel={ambientIdle.restart}>
       <StatusBar hidden={false} animated />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} />
       <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.sheetClip, sheetClipStyle]}>
@@ -1148,7 +1172,15 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
         </PlayerSheet>
 
         {ambient && currentSong ? (
-          <AmbientMode song={currentSong} canvas={canvas} playing={storePlaying} onExit={() => setAmbient(false)} />
+          <AmbientMode
+            song={currentSong}
+            playing={storePlaying}
+            onExit={() => setAmbient(false)}
+            onTogglePlay={togglePlay}
+            onNext={skipForward}
+            onPrevious={skipBackward}
+            onSeek={handleScrub}
+          />
         ) : null}
 
         <Toast visible={notice !== null} message={notice ?? ''} type="info" onDismiss={() => setNotice(null)} duration={2600} />
