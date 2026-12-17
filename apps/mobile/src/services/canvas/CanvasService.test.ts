@@ -3,17 +3,15 @@ import {
   extractEditorialVideoUrl,
   fetchAppleMusicCanvas,
   fetchEchoCanvas,
-  fetchTidalCanvas,
   resetEchoManifestCache,
-  tidalVideoUrl,
 } from './providers';
 import { artistsOverlap, isBlacklistedCollection, scoreResult } from './matching';
 import { mockFetch } from '../testing/mockFetch';
 
 const ECHO = 'https://canvas.echomusic.fun/canvas.json';
 const ARTIST_VIDEO = 'https://artwork-archivetune.koiiverse.cloud/';
-const TIDAL = 'https://api.tidal.com/v1/search';
-const APPLE = 'https://api.music.apple.com/v1/catalog';
+const APPLE = 'https://amp-api.music.apple.com/v1/catalog';
+const webDeps = { webToken: async () => 'web-token', invalidateWebToken: () => {} };
 
 afterEach(() => {
   CanvasService.clearCache();
@@ -53,11 +51,6 @@ describe('cleanTitleForLookup', () => {
 });
 
 describe('provider helpers', () => {
-  it('builds Tidal video paths from the cover uuid', () => {
-    expect(tidalVideoUrl('aa-bb-cc-dd-ee')).toBe('https://resources.tidal.com/videos/aa/bb/cc/dd/ee/1280x1280.mp4');
-    expect(tidalVideoUrl('not-a-uuid')).toBeNull();
-  });
-
   it('prefers square motion over tall', () => {
     expect(extractEditorialVideoUrl({
       motionDetailTall: { video: 'tall.m3u8' },
@@ -76,30 +69,15 @@ describe('fetchEchoCanvas', () => {
   });
 });
 
-describe('token-gated providers', () => {
-  it('skip the network entirely without a user token', async () => {
+describe('Apple Music provider', () => {
+  it('skips the network entirely without the web player token source', async () => {
     const f = mockFetch([]);
-    expect(await fetchTidalCanvas({ title: 'a', artist: 'b' }, {})).toBeNull();
     expect(await fetchAppleMusicCanvas({ title: 'a', artist: 'b' }, {})).toBeNull();
     f.restore();
     expect(f.calls).toHaveLength(0);
   });
 
-  it('Tidal: validates artist and returns the video cover', async () => {
-    const f = mockFetch([[TIDAL, {
-      tracks: {
-        items: [
-          { title: 'Starboy', artist: { name: 'Someone Else' }, album: { videoCover: '1-2-3-4-5' } },
-          { title: 'Starboy', artist: { name: 'The Weeknd' }, album: { title: 'Starboy', videoCover: 'a-b-c-d-e' } },
-        ],
-      },
-    }]]);
-    const hit = await fetchTidalCanvas({ title: 'Starboy', artist: 'The Weeknd' }, { tidalToken: 'tok' });
-    f.restore();
-    expect(hit?.url).toBe('https://resources.tidal.com/videos/a/b/c/d/e/1280x1280.mp4');
-  });
-
-  it('Apple: resolves song -> album -> editorial motion with the user token', async () => {
+  it('resolves song -> album -> editorial motion with the web player token', async () => {
     const f = mockFetch([
       [`${APPLE}/us/search`, {
         results: {
@@ -117,7 +95,7 @@ describe('token-gated providers', () => {
         data: [{ attributes: { name: 'Future Nostalgia', editorialVideo: { motionDetailSquare: { video: 'https://mvod/x.m3u8' } } } }],
       }],
     ]);
-    const hit = await fetchAppleMusicCanvas({ title: 'Levitating', artist: 'Dua Lipa', album: 'Future Nostalgia' }, { appleMusicToken: 'dev-token' });
+    const hit = await fetchAppleMusicCanvas({ title: 'Levitating', artist: 'Dua Lipa', album: 'Future Nostalgia' }, {}, undefined, webDeps);
     f.restore();
     expect(hit).toEqual(expect.objectContaining({ url: 'https://mvod/x.m3u8', source: 'AppleMusic', isHls: true, albumName: 'Future Nostalgia' }));
   });

@@ -1,6 +1,19 @@
 {
   "entries": [
     {
+      "version": "1.75.3",
+      "description": "A tidier Settings page",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Settings no longer shows the YouTube video preview or the YouTube, Apple Music and Tidal key fields, which most people never used.",
+            "Moving canvas videos still come from Echo Canvas, Apple Music and artist videos, with nothing to set up."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.75.2",
       "description": "A smoother return to the mini player",
       "changelog": [
@@ -11,7 +24,9 @@
             "The mini player takes over as Now Playing closes, without briefly showing two players."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
+      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     },
     {
       "version": "1.75.1",
@@ -52,39 +67,6 @@
       ],
       "sourceCommit": "21d0d185540c983c595b4f6b506bb8d0530846c9",
       "rollbackAsset": "LuvLyrics-rollback-1.75.0.apk"
-    },
-    {
-      "version": "1.74.0",
-      "sourceCommit": "8fc935d56ce740e68eb1605a8cecf1f40784fd59",
-      "rollbackAsset": "LuvLyrics-rollback-1.74.0.apk",
-      "description": "A floating mini player, a calmer Up Next and smoother Now Playing",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "The mini player floats just above the bottom bar as a rounded card.",
-            "Choose the mini player's look in Settings: Animated Glow, or Solid in a colour from the album art.",
-            "Tap or drag the thin line along the bottom of the mini player to move through the song.",
-            "In Up Next, the menu at the top can keep only songs you've heard (Familiar) or only new ones (Discover)."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Now Playing opens and closes on one smooth, simple motion.",
-            "The canvas fades in straight from the album art, without going dark first.",
-            "The bottom bar fades smoothly into black behind the tabs.",
-            "Up Next and the sleep timer are more solid and easier to read, with song names and artists lined up neatly.",
-            "The save and play buttons in the mini player sit in line with the cover."
-          ]
-        },
-        {
-          "title": "Removed",
-          "items": [
-            "The All, Familiar and Discover pill in Up Next. Its choices moved to the menu."
-          ]
-        }
-      ]
     }
   ]
 }

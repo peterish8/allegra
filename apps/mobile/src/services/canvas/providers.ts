@@ -3,9 +3,7 @@
  *
  * 1. EchoCanvas  — community manifest of hand-mapped song -> mp4/m3u8 loops.
  * 2. ArtistVideo — ArchiveTune's public artwork service (animated covers).
- * 3. Tidal       — album video covers, needs a Tidal client token (optional).
- * 4. AppleMusic  — album motion artwork. With your own MusicKit token it uses
- *                  the official API; otherwise Apple's web-player token, read
+ * 3. AppleMusic  — album motion artwork, using Apple's web-player token read
  *                  live from music.apple.com (appleWebToken.ts), as Echo does.
  *
  * Each provider returns null on any failure; none of them throw.
@@ -76,62 +74,7 @@ export const fetchArtistVideoCanvas = async (
   return toArtwork(motion, 'ArtistVideo', { name: res.name, artist: res.artist, poster: res.static });
 };
 
-// ─── 3. Tidal video covers ──────────────────────────────────────────────────
-
-const TIDAL_API = 'https://api.tidal.com/v1/search';
-
-interface TidalArtist { name?: string }
-interface TidalAlbum { title?: string; videoCover?: string | null }
-interface TidalItem {
-  title?: string;
-  artist?: TidalArtist;
-  artists?: TidalArtist[];
-  album?: TidalAlbum;
-  videoCover?: string | null;
-}
-interface TidalSearchResponse {
-  tracks?: { items?: TidalItem[] };
-  albums?: { items?: TidalItem[] };
-}
-
-/** Tidal returns a UUID; the playable loop lives at a path built from its parts. */
-export const tidalVideoUrl = (videoCover: string): string | null => {
-  const parts = videoCover.split('-');
-  if (parts.length !== 5) return null;
-  return `https://resources.tidal.com/videos/${parts.join('/')}/1280x1280.mp4`;
-};
-
-export const fetchTidalCanvas = async (
-  { title, artist, album }: CanvasQuery,
-  creds: CanvasCredentials,
-  signal?: AbortSignal,
-): Promise<CanvasArtwork | null> => {
-  const token = creds.tidalToken?.trim();
-  if (!token || !title.trim() || !artist.trim()) return null;
-
-  const url = buildUrl(TIDAL_API, {
-    query: album ? `${album} ${artist} ${title}` : `${artist} ${title}`,
-    limit: 10,
-    types: 'TRACKS',
-    countryCode: (creds.storefront ?? 'us').toUpperCase(),
-  });
-  const res = await fetchJson<TidalSearchResponse>(url, { signal, headers: { 'X-Tidal-Token': token } });
-  for (const item of res?.tracks?.items ?? []) {
-    if (item.title && !fuzzyContains(item.title, title)) continue;
-    const primary = item.artist?.name ?? item.artists?.[0]?.name;
-    if (primary && !artistsOverlap(artist, primary)) continue;
-    const cover = item.album?.videoCover;
-    const videoUrl = cover ? tidalVideoUrl(cover) : null;
-    if (videoUrl) {
-      return toArtwork(videoUrl, 'Tidal', { name: item.title, artist: primary, albumName: item.album?.title });
-    }
-  }
-  return null;
-};
-
-// ─── 4. Apple Music motion artwork (official API, user token) ───────────────
-
-const APPLE_API = 'https://api.music.apple.com/v1/catalog';
+// ─── 3. Apple Music motion artwork (web player token) ───────────────────────
 
 interface AppleVideoAsset { video?: string; videoUrl?: string; hlsUrl?: string; url?: string }
 interface AppleEditorialVideo {
@@ -200,15 +143,13 @@ export const fetchAppleMusicCanvas = async (
   signal?: AbortSignal,
   deps?: AppleCanvasDeps,
 ): Promise<CanvasArtwork | null> => {
-  if (!title.trim() || !artist.trim()) return null;
-  const userToken = creds.appleMusicToken?.trim();
-  // Without the listener's own MusicKit token, use the web player's (Echo's way).
-  const useWeb = !userToken && !!deps;
+  // Apple's web player token (Echo's way) is the only key; without it, skip.
+  if (!deps || !title.trim() || !artist.trim()) return null;
   const storefront = (creds.storefront ?? 'us').toLowerCase();
-  const base = useWeb ? AMP_API : APPLE_API;
+  const base = AMP_API;
 
   const run = async (token: string): Promise<CanvasArtwork | null | 'rejected'> => {
-    const headers = { Authorization: `Bearer ${token}`, ...(useWeb ? WEB_HEADERS : {}) };
+    const headers = { Authorization: `Bearer ${token}`, ...WEB_HEADERS };
     const search = await fetchJson<AppleSearchResponse>(
       buildUrl(`${base}/${storefront}/search`, { term: searchTerm(title, artist, album), types: 'songs', limit: 10, include: 'albums', extend: 'editorialVideo' }),
       { signal, headers, timeoutMs: 15_000 },
@@ -254,18 +195,13 @@ export const fetchAppleMusicCanvas = async (
     return null;
   };
 
-  if (!useWeb) {
-    if (!userToken) return null;
-    const r = await run(userToken);
-    return r === 'rejected' ? null : r;
-  }
-  const token = await deps!.webToken();
+  const token = await deps.webToken();
   if (!token) return null;
   const first = await run(token);
   if (first !== 'rejected') return first;
   // Apple rejected the token (rotated): read the web player again, retry once.
-  deps!.invalidateWebToken();
-  const fresh = await deps!.webToken();
+  deps.invalidateWebToken();
+  const fresh = await deps.webToken();
   if (!fresh || fresh === token) return null;
   const second = await run(fresh);
   return second === 'rejected' ? null : second;
