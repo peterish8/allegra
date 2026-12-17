@@ -44,6 +44,7 @@ class ExpoModulesPackageList : ModulesProvider {
         expo.modules.camera.CameraViewModule::class.java,
         expo.modules.clipboard.ClipboardModule::class.java,
         expo.modules.constants.ConstantsModule::class.java,
+        expo.modules.crypto.CryptoModule::class.java,
         expo.modules.devmenu.modules.DevMenuModule::class.java,
         expo.modules.documentpicker.DocumentPickerModule::class.java,
         expo.modules.filesystem.FileSystemModule::class.java,
