@@ -77,16 +77,16 @@ export const ScanCodeScreen: React.FC = () => {
     dispatch({ type: 'reset' });
   }, []);
 
-  const onCode = useCallback(async (payload: LuvCodePayload) => {
+  const onCode = useCallback(async (found: LuvCodePayload) => {
     if (busy.current) return;
     busy.current = true;
-    setPayload(payload);
+    setPayload(found);
     Haptics.tap();
     dispatch({ type: 'found' });
     // The frame is seen to lock for a beat; the lookup runs meanwhile, so an answer is never held back by the beat.
     const beat = setTimeout(() => dispatch({ type: 'lookup' }), Motion.duration.base);
     timers.current.push(beat);
-    const outcome = await resolveScanned(payload);
+    const outcome = await resolveScanned(found);
     clearTimeout(beat);
     if ('result' in outcome) {
       Haptics.success();
