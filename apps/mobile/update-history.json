@@ -1,6 +1,26 @@
 {
   "entries": [
     {
+      "version": "1.78.0",
+      "description": "Move your library to a new phone with a code",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Move to a new phone in Settings shows a code. Scan it on the new phone and your songs, lyrics, playlists and likes come across. No account or file needed.",
+            "The code works once and for ten minutes. Your library is locked with it before it leaves the phone."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Backup files saved to Downloads can be picked again when you import.",
+            "Export library now includes your playlists and likes, and importing never replaces songs already on the phone."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.75.2",
       "description": "A smoother return to the mini player",
       "changelog": [
@@ -11,7 +31,9 @@
             "The mini player takes over as Now Playing closes, without briefly showing two players."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "42eed603b93ce270897af421181ca735439b4bed",
+      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     },
     {
       "version": "1.75.1",
@@ -52,39 +74,6 @@
       ],
       "sourceCommit": "21d0d185540c983c595b4f6b506bb8d0530846c9",
       "rollbackAsset": "LuvLyrics-rollback-1.75.0.apk"
-    },
-    {
-      "version": "1.74.0",
-      "sourceCommit": "8fc935d56ce740e68eb1605a8cecf1f40784fd59",
-      "rollbackAsset": "LuvLyrics-rollback-1.74.0.apk",
-      "description": "A floating mini player, a calmer Up Next and smoother Now Playing",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "The mini player floats just above the bottom bar as a rounded card.",
-            "Choose the mini player's look in Settings: Animated Glow, or Solid in a colour from the album art.",
-            "Tap or drag the thin line along the bottom of the mini player to move through the song.",
-            "In Up Next, the menu at the top can keep only songs you've heard (Familiar) or only new ones (Discover)."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Now Playing opens and closes on one smooth, simple motion.",
-            "The canvas fades in straight from the album art, without going dark first.",
-            "The bottom bar fades smoothly into black behind the tabs.",
-            "Up Next and the sleep timer are more solid and easier to read, with song names and artists lined up neatly.",
-            "The save and play buttons in the mini player sit in line with the cover."
-          ]
-        },
-        {
-          "title": "Removed",
-          "items": [
-            "The All, Familiar and Discover pill in Up Next. Its choices moved to the menu."
-          ]
-        }
-      ]
     }
   ]
 }

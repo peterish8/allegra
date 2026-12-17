@@ -17,18 +17,22 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(),
 }));
 
-jest.mock('../database/queries', () => ({
-  getAllSongsWithLyrics: jest.fn(),
-  insertSong: jest.fn(),
-  clearAllData: jest.fn(),
+jest.mock('../database/backupQueries', () => ({
+  readBackup: jest.fn(),
+  applyBackup: jest.fn(),
 }));
 
+import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { getAllSongsWithLyrics } from '../database/queries';
-import { exportAllSongs, sanitizeFilename } from './exportImport';
+import { applyBackup, readBackup } from '../database/backupQueries';
+import { BackupError, exportAllSongs, importSongsFromJson, sanitizeFilename } from './exportImport';
 
 const mockedWriteAsStringAsync = jest.mocked(FileSystem.writeAsStringAsync);
-const mockedGetAllSongsWithLyrics = jest.mocked(getAllSongsWithLyrics);
+const mockedReadAsStringAsync = jest.mocked(FileSystem.readAsStringAsync);
+const mockedGetInfoAsync = jest.mocked(FileSystem.getInfoAsync);
+const mockedPicker = jest.mocked(DocumentPicker.getDocumentAsync);
+const mockedReadBackup = jest.mocked(readBackup);
+const mockedApplyBackup = jest.mocked(applyBackup);
 
 describe('sanitizeFilename', () => {
   it('leaves clean names untouched', () => {
@@ -98,30 +102,67 @@ describe('sanitizeFilename', () => {
 
 describe('exportAllSongs', () => {
   afterEach(() => {
-    jest.restoreAllMocks();
     mockedWriteAsStringAsync.mockReset();
-    mockedGetAllSongsWithLyrics.mockReset();
+    mockedReadBackup.mockReset();
   });
 
-  it('writes the export payload to a sanitized filename', async () => {
-    mockedGetAllSongsWithLyrics.mockResolvedValue([
-      {
-        id: 'song-1',
-        title: 'Test Song',
-        artist: 'Test Artist',
-        lyrics: 'Hello world',
-      },
-    ] as any);
+  it('writes the whole library to a dated backup file', async () => {
+    const backup = { app: 'luvlyrics', version: 2, exportDate: '2026-05-17T10:11:12.345Z', songs: [], playlists: [], likedOnline: [] } as const;
+    mockedReadBackup.mockResolvedValue(backup as never);
     mockedWriteAsStringAsync.mockResolvedValue();
-    jest.spyOn(Date.prototype, 'toISOString').mockReturnValue('2026-05-17T10:11:12.345Z');
 
     const fileUri = await exportAllSongs();
 
-    expect(fileUri).toBe('file:///documents/lyricflow-backup-2026-05-17T10_11_12.345Z.json');
-    expect(mockedWriteAsStringAsync).toHaveBeenCalledWith(
-      'file:///documents/lyricflow-backup-2026-05-17T10_11_12.345Z.json',
-      expect.stringContaining('"exportDate": "2026-05-17T10:11:12.345Z"'),
-      { encoding: FileSystem.EncodingType.UTF8 }
-    );
+    expect(fileUri).toMatch(/^file:\/\/\/documents\/luvlyrics-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(mockedWriteAsStringAsync).toHaveBeenCalledWith(fileUri, JSON.stringify(backup), { encoding: FileSystem.EncodingType.UTF8 });
+  });
+});
+
+describe('importSongsFromJson', () => {
+  const backupText = JSON.stringify({
+    app: 'luvlyrics',
+    version: 2,
+    exportDate: '2026-12-17T10:00:00.000Z',
+    songs: [{ id: 'song-1', title: 'Kesariya', gradientId: 'dynamic', duration: 268, dateCreated: '2026-12-01T00:00:00.000Z', dateModified: '2026-12-01T00:00:00.000Z', playCount: 3, lyrics: [{ timestamp: 1, text: 'Mujhko itna bataye koi', lineOrder: 0 }] }],
+    playlists: [],
+    likedOnline: [],
+  });
+
+  beforeEach(() => {
+    mockedPicker.mockReset();
+    mockedReadAsStringAsync.mockReset();
+    mockedGetInfoAsync.mockReset();
+    mockedApplyBackup.mockReset();
+    mockedGetInfoAsync.mockResolvedValue({ exists: true, size: backupText.length, uri: 'file:///cache/x', isDirectory: false, modificationTime: 0 } as never);
+    mockedApplyBackup.mockResolvedValue({ songs: 1, playlists: 0, likes: 0, alreadyHere: 0 });
+  });
+
+  it('lets every file type be picked so a backup saved to Downloads is not greyed out', async () => {
+    mockedPicker.mockResolvedValue({ canceled: true, assets: null } as never);
+    await expect(importSongsFromJson()).resolves.toBeNull();
+    expect(mockedPicker).toHaveBeenCalledWith(expect.objectContaining({ type: '*/*', copyToCacheDirectory: true }));
+  });
+
+  it('imports a backup that Android labelled application/octet-stream', async () => {
+    mockedPicker.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///cache/backup', name: 'luvlyrics-backup-2026-12-17', mimeType: 'application/octet-stream', size: backupText.length }] } as never);
+    mockedReadAsStringAsync.mockResolvedValue(backupText);
+
+    await expect(importSongsFromJson()).resolves.toEqual({ songs: 1, playlists: 0, likes: 0, alreadyHere: 0, skipped: 0 });
+    expect(mockedApplyBackup).toHaveBeenCalledWith(expect.objectContaining({ songs: [expect.objectContaining({ id: 'song-1', title: 'Kesariya' })] }), expect.any(Function));
+  });
+
+  it('refuses a file that is not a LuvLyrics backup without touching the library', async () => {
+    mockedPicker.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///cache/photo', name: 'photo.jpg', size: 10 }] } as never);
+    mockedReadAsStringAsync.mockResolvedValue('\u00ff\u00d8 not json');
+
+    await expect(importSongsFromJson()).rejects.toBeInstanceOf(BackupError);
+    expect(mockedApplyBackup).not.toHaveBeenCalled();
+  });
+
+  it('refuses an oversized file before reading it', async () => {
+    mockedPicker.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///cache/huge', name: 'huge.json', size: 500 * 1024 * 1024 }] } as never);
+
+    await expect(importSongsFromJson()).rejects.toThrow('too big');
+    expect(mockedReadAsStringAsync).not.toHaveBeenCalled();
   });
 });

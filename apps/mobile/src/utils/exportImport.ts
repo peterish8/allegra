@@ -1,15 +1,12 @@
 /**
- * LyricFlow - Export/Import Utilities
+ * LuvLyrics backups: export to a file, import from a file
  */
 
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
-import { Song } from '../types/song';
-import { getAllSongsWithLyrics, insertSong } from '../database/queries';
-
-// Export format version for compatibility
-const EXPORT_VERSION = '1.0';
+import { applyBackup, readBackup } from '../database/backupQueries';
+import { BACKUP_LIMITS, backupProblemCopy, parseBackupText, type Backup, type ImportSummary } from './backupFormat';
 
 /**
  * Sanitizes a string for safe use as a filename across
@@ -46,29 +43,25 @@ export function sanitizeFilename(name: string): string {
   return safe;
 }
 
-interface ExportData {
-  version: string;
-  exportDate: string;
-  songs: Song[];
-}
+/** Thrown with copy the listener can read. */
+export class BackupError extends Error {}
+
+/** The day, for the file name: luvlyrics-backup-2026-12-17.json. */
+export const backupFileName = (now: Date): string =>
+  `${sanitizeFilename(`luvlyrics-backup-${now.toISOString().slice(0, 10)}`)}.json`;
+
+/** The library as backup JSON text (songs, lyrics, playlists and likes). */
+export const backupJson = async (now: Date = new Date()): Promise<string> =>
+  JSON.stringify(await readBackup(now));
 
 /**
- * Export all songs to JSON file
+ * Writes the whole library to a backup file in the app's cache.
  * @returns File URI of exported file
  */
 export const exportAllSongs = async (): Promise<string> => {
-  const songs = await getAllSongsWithLyrics();
-  const exportDate = new Date().toISOString();
-
-  const exportData: ExportData = {
-    version: EXPORT_VERSION,
-    exportDate,
-    songs,
-  };
-
-  const jsonString = JSON.stringify(exportData, null, 2);
-  const fileName = `${sanitizeFilename(`lyricflow-backup-${exportDate}`)}.json`;
-  const fileUri = FileSystem.documentDirectory + fileName;
+  const now = new Date();
+  const jsonString = await backupJson(now);
+  const fileUri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory) + backupFileName(now);
 
   await FileSystem.writeAsStringAsync(fileUri, jsonString, {
     encoding: FileSystem.EncodingType.UTF8,
@@ -87,57 +80,74 @@ export const shareExportedFile = async (fileUri: string): Promise<void> => {
   if (isAvailable) {
     await Sharing.shareAsync(fileUri, {
       mimeType: 'application/json',
-      dialogTitle: 'Export LyricFlow Backup',
+      UTI: 'public.json',
+      dialogTitle: 'Save your LuvLyrics backup',
     });
   } else {
     throw new Error('Sharing is not available on this device');
   }
 };
 
-/**
- * Import songs from JSON file content
- * @returns Number of songs imported
- */
-export const importSongsFromJson = async (): Promise<number> => {
+/** A local file is only worth pointing at when it is on this phone too. */
+const fileIsHere = async (uri: string): Promise<boolean> => {
   try {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'application/json',
-      copyToCacheDirectory: true,
-    });
-
-    if (result.canceled || !result.assets || result.assets.length === 0) {
-      return 0;
-    }
-
-    const fileUri = result.assets[0].uri;
-    const jsonContent = await FileSystem.readAsStringAsync(fileUri);
-    const data = JSON.parse(jsonContent) as ExportData;
-
-    // Validate format
-    if (!data.version || !data.songs || !Array.isArray(data.songs)) {
-      throw new Error('Invalid backup file format');
-    }
-
-    // Insert songs
-    let importedCount = 0;
-    for (const song of data.songs) {
-      try {
-        // Check if song exists to decide on update vs insert or skip
-        // For simplicity in this offline app, we'll try to insert and ignore clashes or generate new IDs if needed
-        // But better user experience is to skip duplicates based on ID
-        await insertSong(song);
-        importedCount++;
-      } catch (error) {
-        // ID conflict likely, skip or handle
-        console.warn(`Skipping song ${song.title} due to import error`, error);
-      }
-    }
-
-    return importedCount;
-  } catch (error) {
-    console.error('Import failed:', error);
-    throw error;
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists;
+  } catch {
+    return false;
   }
+};
+
+/** Adds a checked backup to this phone (file import and transfer code). Nothing here is overwritten. */
+export const importBackup = async (backup: Backup, skipped = 0): Promise<ImportSummary> => {
+  const applied = await applyBackup(backup, fileIsHere);
+  return { ...applied, skipped };
+};
+
+/** Reads and checks backup JSON text; throws a BackupError with readable copy when it cannot be used. */
+export const readBackupText = (text: string): { backup: Backup; skipped: number } => {
+  const parsed = parseBackupText(text);
+  if (!parsed.ok) throw new BackupError(backupProblemCopy(parsed.problem));
+  return { backup: parsed.backup, skipped: parsed.skipped };
+};
+
+/**
+ * Lets the listener pick a backup file and adds it to this phone.
+ *
+ * The picker accepts every file type. A backup saved to Downloads from the share sheet is often
+ * labelled application/octet-stream or text/plain rather than application/json, and a picker
+ * filtered to JSON shows it greyed out and untappable. The file is checked after it is picked
+ * instead: size first, then that it parses as a LuvLyrics backup.
+ * @returns What was added, or null when the listener backed out.
+ */
+export const importSongsFromJson = async (): Promise<ImportSummary | null> => {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: '*/*',
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+
+  if (result.canceled || !result.assets || result.assets.length === 0) {
+    return null;
+  }
+
+  const asset = result.assets[0];
+  if (typeof asset.size === 'number' && asset.size > BACKUP_LIMITS.maxBytes) {
+    throw new BackupError(backupProblemCopy('too-large'));
+  }
+  const info = await FileSystem.getInfoAsync(asset.uri);
+  if (info.exists && 'size' in info && typeof info.size === 'number' && info.size > BACKUP_LIMITS.maxBytes) {
+    throw new BackupError(backupProblemCopy('too-large'));
+  }
+
+  let text: string;
+  try {
+    text = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 });
+  } catch {
+    throw new BackupError('Could not open that file. Copy it to this phone and try again.');
+  }
+  const { backup, skipped } = readBackupText(text);
+  return importBackup(backup, skipped);
 };
 
 /**
