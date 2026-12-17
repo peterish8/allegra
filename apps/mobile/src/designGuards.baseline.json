@@ -162,7 +162,6 @@
     "components/playlist/CoverFlipCard.tsx": 1,
     "components/PlaylistItem.tsx": 1,
     "components/share/ScanFrame.tsx": 1,
-    "components/share/ScanResultCard.tsx": 1,
     "components/stream/DownloadButton.tsx": 1,
     "components/stream/SavedBadge.tsx": 1,
     "components/Toast.tsx": 1,
