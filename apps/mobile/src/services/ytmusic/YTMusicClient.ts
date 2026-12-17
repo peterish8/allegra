@@ -7,7 +7,7 @@
 import { cacheKey, postJson, TtlCache } from '../net/fetchWithTimeout';
 import { NextPage, parseNext, parseRelatedSongs, parseSearchSongs, YTSong } from './parsers';
 import {
-  ArtistPage, CollectionPage, HomePage, PlayEndpoint, YTPageItem, ArtistReleasesPage, BrowseRef, parseArtistReleases,
+  ArtistPage, CollectionPage, HomePage, PlayEndpoint, ArtistReleasesPage, BrowseRef, parseArtistReleases,
   leadArtist, parseArtistPage, parseArtistSearch, parseCollectionPage, parseHomePage,
 } from './browse';
 import { parseSearchPage, parseSuggestions, YTSearchPage, YTSuggestions } from './searchPage';
@@ -177,13 +177,6 @@ export const YTMusicClient = {
     const id = (exact ?? rows[0])?.browseId ?? null;
     artistIds.set(key, id);
     return id;
-  },
-
-  /** Artist rows for a search (shown above the songs on Stream). */
-  async searchArtists(query: string): Promise<YTPageItem<'artist'>[]> {
-    const q = query.trim();
-    if (!q) return [];
-    return parseArtistSearch(await call<unknown>('search', { query: q, params: FILTER_ARTIST })).slice(0, 8);
   },
 
   /** YouTube Music's home: mood chips and shelves. A chip's browse gives its own shelves. */

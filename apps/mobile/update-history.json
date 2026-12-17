@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "version": "1.75.4",
+      "description": "A cleaner Search page",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Search shows one row of choices: All, Songs, Artists, Albums, Playlists or On this phone.",
+            "Each song shows once, even when it was found twice online, and a song you have downloaded shows only under On this phone.",
+            "While results load you see one placeholder list instead of two spinning circles.",
+            "When nothing matches or the connection drops, one clear message says what to do next."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.75.3",
       "description": "A tidier Settings page",
       "changelog": [
@@ -43,31 +58,6 @@
       ],
       "sourceCommit": "c04ea613bb14bbcc5ee6a7e6ffce237bc3d5074b",
       "rollbackAsset": "LuvLyrics-rollback-1.75.1.apk"
-    },
-    {
-      "version": "1.75.0",
-      "description": "Faster search that shows results as they come in",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Search looks in YouTube Music first and brings in JioSaavn when YouTube Music is slow or not answering.",
-            "Songs, Artists, Albums and Playlists each have their own tab, with Load more at the bottom.",
-            "Search understands Tamil, Hindi and English, including song names typed in English letters."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Results show up as soon as the first ones are found, and the list fills in as more arrive.",
-            "Searches you made before come back straight away, then refresh in the background.",
-            "The top results start loading in the background, so they can start sooner when you tap them.",
-            "Typing quickly no longer leaves older results flashing up after newer ones."
-          ]
-        }
-      ],
-      "sourceCommit": "21d0d185540c983c595b4f6b506bb8d0530846c9",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.0.apk"
     }
   ]
 }
