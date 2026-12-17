@@ -27,7 +27,9 @@
             "The frame rate readout is still there: tap the version in Settings, About, seven times quickly."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "f7d50de61c408955252fa973ac0afcbfc0084110",
+      "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
     },
     {
       "version": "1.75.2",
