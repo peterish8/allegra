@@ -114,10 +114,10 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
   const [displayed, setDisplayed] = useState(() => ({ songId, title, artist, coverImageUri }));
   /** The song a committed swipe is waiting to leave; null when no skip is in flight. */
   const skipping = useRef<{ from: string; dir: -1 | 1; at: number; timer: ReturnType<typeof setTimeout>; swapTimer?: ReturnType<typeof setTimeout> } | null>(null);
-  const settle = (duration: number = Motion.duration.fast) => {
+  const settle = (ms: number = Motion.duration.fast) => {
     skipInFlight.value = false;
-    shift.value = withTiming(0, { duration, easing: Motion.ease.decelerate });
-    fade.value = withTiming(1, { duration });
+    shift.value = withTiming(0, { duration: ms, easing: Motion.ease.decelerate });
+    fade.value = withTiming(1, { duration: ms });
   };
   const cancelSkip = () => {
     if (skipping.current) {
