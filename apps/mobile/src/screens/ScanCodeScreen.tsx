@@ -3,24 +3,30 @@
  * shaped like a code; a still is read every moment (services/share/scanImage → packages/shared/luvCode) until one
  * reads. Then the frame locks on, LuvLyrics is asked what the code is, and a card shows it with Save and Open
  * (1.57.0, owner: instant result, save, and a designed sequence). "Choose a photo" reads a screenshot instead.
+ * 1.76.0 (owner, 2026-12-17: a scanned code did not open its song): most stills are read across their centre band,
+ * turned upright and at a size where the bars are clear (scanImage.readCodeFromBand), with a whole-frame read every few
+ * stills for a code held off-centre. A code that reads folds into its song (ScanReveal), which asks "Play this song?".
+ * The mini player stays out of the way while the camera is open.
  * The camera is asked for when this opens, and only for this; nothing is saved or uploaded by scanning.
  */
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import type { LayoutChangeEvent } from 'react-native';
 import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LuvCodePayload } from '@shared/luvCode';
 import { CODE_HEIGHT, CODE_WIDTH } from '@shared/luvCode';
-import { PHOTO_SIDES, readCodeFromPhoto, SCAN_BUDGET_MS } from '../services/share/scanImage';
+import { PHOTO_SIDES, pickPictureSize, readCodeFromBand, readCodeFromPhoto, SCAN_BUDGET_MS } from '../services/share/scanImage';
 import { openShareTarget, playResolvedSong } from '../services/share/openShare';
 import { SCAN_START, isLooking, scanReducer, scanStatus } from '../services/share/scanFlow';
 import { resolveScanned, type ScanResult } from '../services/share/scanResolve';
 import { saveSharedPlaylist } from '../services/share/shareService';
 import { StreamService } from '../services/stream/StreamService';
 import { ScanFrame } from '../components/share/ScanFrame';
-import { ScanResultCard, type SaveState } from '../components/share/ScanResultCard';
+import { ScanReveal, type FrameRect, type SaveState } from '../components/share/ScanReveal';
+import { usePlayerStore } from '../store/playerStore';
 import { Motion } from '../constants/allegraTheme';
 import { Button, EmptyState, GUTTER, Haptics, IconButton, Glass, Radius, Signal, Space, Text } from '../ui';
 import { safeGoBack } from '../utils/navigationService';
@@ -29,6 +35,8 @@ import { safeGoBack } from '../utils/navigationService';
 const SCAN_GAP_MS = 350;
 /** A dead code is said for this long before the scanner looks again. */
 const REARM_MS = 2500;
+/** Every this many stills the whole frame is read too, for a code held away from the middle. */
+const WHOLE_EVERY = 4;
 
 export const ScanCodeScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -40,7 +48,10 @@ export const ScanCodeScreen: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [torch, setTorch] = useState(false);
   const [scan, dispatch] = useReducer(scanReducer, SCAN_START);
-  const [kind, setKind] = useState<LuvCodePayload['kind']>();
+  const [payload, setPayload] = useState<LuvCodePayload | null>(null);
+  const kind = payload?.kind;
+  const [frameRect, setFrameRect] = useState<FrameRect | null>(null);
+  const [pictureSize, setPictureSize] = useState<string>();
   const [result, setResult] = useState<ScanResult | null>(null);
   const [save, setSave] = useState<SaveState>('idle');
   const [cameraNote, setCameraNote] = useState('');
@@ -50,6 +61,12 @@ export const ScanCodeScreen: React.FC = () => {
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
   // Pauses must not outlive the screen.
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
+  // The mini player would sit over the camera and the reveal; it comes back when the scanner closes.
+  useFocusEffect(useCallback(() => {
+    const { setMiniPlayerHiddenSource } = usePlayerStore.getState();
+    setMiniPlayerHiddenSource('ScanCode', true);
+    return () => setMiniPlayerHiddenSource('ScanCode', false);
+  }, []));
 
   const again = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -57,20 +74,20 @@ export const ScanCodeScreen: React.FC = () => {
     busy.current = false;
     setResult(null);
     setSave('idle');
-    setKind(undefined);
+    setPayload(null);
     dispatch({ type: 'reset' });
   }, []);
 
-  const onCode = useCallback(async (payload: LuvCodePayload) => {
+  const onCode = useCallback(async (found: LuvCodePayload) => {
     if (busy.current) return;
     busy.current = true;
-    setKind(payload.kind);
+    setPayload(found);
     Haptics.tap();
     dispatch({ type: 'found' });
     // The frame is seen to lock for a beat; the lookup runs meanwhile, so an answer is never held back by the beat.
     const beat = setTimeout(() => dispatch({ type: 'lookup' }), Motion.duration.base);
     timers.current.push(beat);
-    const outcome = await resolveScanned(payload);
+    const outcome = await resolveScanned(found);
     clearTimeout(beat);
     if ('result' in outcome) {
       Haptics.success();
@@ -91,13 +108,16 @@ export const ScanCodeScreen: React.FC = () => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let refused = 0;
+    let stills = 0;
     const look = async () => {
       if (!live || busy.current) return;
       try {
         const still = await camera.current?.takePictureAsync({ quality: 0.55, skipProcessing: true, shutterSound: false });
         refused = 0;
         setCameraNote('');
-        const found = still?.uri ? await readCodeFromPhoto(still.uri, SCAN_BUDGET_MS) : null;
+        // The centre band most of the time (quick, and sharp enough); now and then the whole frame.
+        const whole = ++stills % WHOLE_EVERY === 0;
+        const found = !still?.uri ? null : whole ? await readCodeFromPhoto(still.uri, SCAN_BUDGET_MS) : await readCodeFromBand(still.uri, SCAN_BUDGET_MS);
         if (found && live) { void onCode(found); return; }
       } catch {
         // The camera can refuse a still while it refocuses; the next one usually works. Said aloud only if it keeps
@@ -135,7 +155,19 @@ export const ScanCodeScreen: React.FC = () => {
   const frameWidth = Math.min(width - GUTTER * 2, 420);
   const frameHeight = (frameWidth * CODE_HEIGHT) / CODE_WIDTH;
   const status = scan.phase === 'scanning' ? (photoNote || cameraNote || scanStatus(scan)) : scanStatus(scan, kind);
-  const showCard = scan.phase === 'resolving' || scan.phase === 'result' || (scan.phase === 'locked' && !!result);
+  const revealing = !!payload && !!frameRect && scan.phase !== 'scanning' && scan.phase !== 'failed';
+  const onFrameLayout = (event: LayoutChangeEvent) => {
+    const { x, y, width: w, height: h } = event.nativeEvent.layout;
+    setFrameRect({ x, y, width: w, height: h });
+  };
+  // A still big enough for the bars, without the phone's slow full size (asked once the camera is ready).
+  const onCameraReady = () => {
+    setReady(true);
+    if (pictureSize) return;
+    void camera.current?.getAvailablePictureSizesAsync()
+      .then(sizes => { const pick = pickPictureSize(sizes); if (pick) setPictureSize(pick); })
+      .catch(() => undefined);
+  };
 
   if (!permission) return <View style={styles.container} />;
   if (!permission.granted) {
@@ -157,23 +189,23 @@ export const ScanCodeScreen: React.FC = () => {
     <View style={styles.container}>
       {focused ? (
         <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch} animateShutter={false}
-          onCameraReady={() => setReady(true)} />
+          pictureSize={pictureSize} onCameraReady={onCameraReady} />
       ) : null}
       <View style={[styles.centre, StyleSheet.absoluteFill]} pointerEvents="none">
-        <ScanFrame phase={scan.phase} width={frameWidth} height={frameHeight} />
+        <View onLayout={onFrameLayout}><ScanFrame phase={scan.phase} width={frameWidth} height={frameHeight} /></View>
         {status ? <Text variant="label" align="center" style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
       </View>
+      {revealing && payload && frameRect ? (
+        <ScanReveal payload={payload} frame={frameRect} result={result} save={save} onSave={saveResult} onOpen={open} onAgain={again} />
+      ) : (
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + Space.lg }]}>
+          <View style={styles.photo}><Button label="Choose a photo" icon="image-outline" onPress={() => { void fromPhoto(); }} /></View>
+        </View>
+      )}
       <View style={[styles.top, { paddingTop: insets.top }]}>
         <IconButton icon="close" label="Close" variant="secondary" shape="disc" onPress={() => safeGoBack(navigation)} />
         <IconButton icon={torch ? 'flashlight' : 'flashlight-outline'} label={torch ? 'Turn the light off' : 'Turn the light on'}
           variant="secondary" shape="disc" selected={torch} onPress={() => setTorch(!torch)} />
-      </View>
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + Space.lg }]}>
-        {showCard ? (
-          <ScanResultCard result={result} save={save} onSave={saveResult} onOpen={open} onAgain={again} />
-        ) : (
-          <View style={styles.photo}><Button label="Choose a photo" icon="image-outline" onPress={() => { void fromPhoto(); }} /></View>
-        )}
       </View>
     </View>
   );

@@ -1,7 +1,11 @@
 /** Echo Music's GLOW_ANIMATED maths (Player.kt / MiniPlayer.kt), shared by GlowBackground. */
 
 export type Osc = [min: number, max: number, phase: number];
-export interface Blob { ox: Osc; oy: Osc; r: Osc | number; alphas: number[] }
+export interface Blob {
+  ox: Osc; oy: Osc; r: Osc | number; alphas: number[];
+  /** 0..1: how far the glow's colour is lifted toward white, for a highlight that reads as light on the surface. */
+  lift?: number;
+}
 
 /** Player.kt: six glows (centre x/y, radius as a share of width, alpha stops). */
 export const PLAYER_BLOBS: Blob[] = [
@@ -13,13 +17,28 @@ export const PLAYER_BLOBS: Blob[] = [
   { ox: [0.0, 1.0, 0.66], oy: [0.5, 0.7, 0.62], r: [0.8, 1.8, 0.69], alphas: [0.6, 0.25] },
 ];
 
-/** MiniPlayer.kt: two glows, fixed radii. */
+/**
+ * The mini player's glows (1.76.0, owner: "too low, more animated, proper lighting"). Echo's two glows were wider than
+ * the bar (1.2 and 1.0 of its width), so the bar read as one flat colour. These are pools a third to a half of its
+ * width that drift across it and breathe, and one small highlight lifted toward white sweeps over them like light
+ * catching the surface. Still drawn tiny (GLOW_PIXELS_PER_POINT): four gradients cost next to nothing.
+ */
 export const MINI_BLOBS: Blob[] = [
-  { ox: [0.0, 1.0, 0.0], oy: [0.0, 0.5, 0.1], r: 1.2, alphas: [0.8] },
-  { ox: [1.0, 0.0, 0.2], oy: [0.5, 1.0, 0.3], r: 1.0, alphas: [0.7] },
+  { ox: [-0.05, 0.6, 0.0], oy: [0.1, 0.9, 0.15], r: [0.35, 0.6, 0.1], alphas: [0.95, 0.55] },
+  { ox: [1.05, 0.4, 0.25], oy: [0.9, 0.1, 0.4], r: [0.3, 0.55, 0.35], alphas: [0.9, 0.5] },
+  { ox: [0.2, 0.85, 0.5], oy: [0.3, 0.7, 0.6], r: [0.25, 0.45, 0.55], alphas: [0.85, 0.4] },
+  { ox: [0.85, 0.15, 0.7], oy: [0.0, 0.7, 0.8], r: [0.16, 0.3, 0.75], alphas: [0.55, 0.18], lift: 0.55 },
 ];
 
 export const CYCLE_S = 20;
+/** The mini player's glows go round faster: they move across a small surface and should be seen to. */
+export const MINI_CYCLE_S = 9;
+
+/** A colour lifted toward white by `lift` (0 keeps it). */
+export const liftColor = (c: number[], lift: number): number[] => {
+  'worklet';
+  return lift > 0 ? [c[0] + (255 - c[0]) * lift, c[1] + (255 - c[1]) * lift, c[2] + (255 - c[2]) * lift] : c;
+};
 export const FADE_MS = 1200;
 export const BASE = '#050505';
 

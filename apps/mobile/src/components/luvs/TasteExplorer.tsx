@@ -108,7 +108,9 @@ const Card: React.FC<{
     const far = Math.abs(rx) > 1.6 || z > 2.2 || z <= -0.9;
     return {
       opacity: far ? 0 : opacity,
-      zIndex: z < 0 ? 300 : Math.round(200 - side * 50 - z * 20),
+      // Stacking changes in steps, not every frame: Android re-sorts the cards on each zIndex change, and a value
+      // that moved with the finger made the cards flicker over each other mid-swipe (1.76.0).
+      zIndex: z < 0 ? 300 : 200 - Math.round(side) * 50 - Math.round(z) * 20,
       transform: [
         // A gentle turn on the neighbours (it was 16 degrees under a tight perspective, which bent the covers).
         { perspective: 1600 },

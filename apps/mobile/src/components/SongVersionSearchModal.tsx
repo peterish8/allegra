@@ -127,6 +127,7 @@ export const SongVersionSearchModal: React.FC<Props> = ({ visible, targetSong, o
                 const busy = downloadingId === item.id;
                 return (
                   <TactileRow
+                    feedback={false}
                     onPress={() => handleReplace(item)} disabled={!!downloadingId}
                     accessibilityRole="button" accessibilityLabel={`Use ${item.title} by ${item.artist}`}
                     style={[styles.item, !!downloadingId && !busy && styles.itemDimmed]}

@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "version": "1.80.0",
+      "version": "1.81.0",
       "description": "Ambient mode that starts by itself",
       "changelog": [
         {
@@ -14,6 +14,59 @@
           ]
         }
       ]
+    },
+    {
+      "version": "1.80.0",
+      "description": "Scan a code, play the song, and a smoother mini player",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Scanning a LuvLyrics code opens the song: the code folds into its cover and asks if you want to play it.",
+            "Share codes show the LuvLyrics logo, with a soft glow that moves.",
+            "Settings has a Header glow switch, to keep the top of Home and Library plain grey.",
+            "Luvs shows just the song name. Tap the info button to see every artist on it, with their photo."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "The scanner reads codes faster and from further away.",
+            "The mini player stays out of the way while the camera is open.",
+            "The mini player’s glow moves more and catches the light.",
+            "Share on any song shows its code and can send it as a picture, downloaded or not.",
+            "Dragging the mini player follows your finger and lets go cleanly: past halfway or with a flick it opens Now Playing, otherwise it drops back.",
+            "Swiping the mini player to the next or previous song slides out and in smoothly.",
+            "Tapping a song plays it straight away, with no bounce or grey box, and scrolling a list no longer flashes rows.",
+            "Swiping on Luvs lands on the card without swinging past it, and the cards no longer flicker over each other."
+          ]
+        },
+        {
+          "title": "Removed",
+          "items": [
+            "There’s no separate swipe setting for the mini player any more. Swiping it still skips songs, on its own."
+          ]
+        }
+      ],
+      "sourceCommit": "72927530d5a1e31c5828112e48f0578519e720e4",
+      "rollbackAsset": "LuvLyrics-rollback-1.80.0.apk"
+    },
+    {
+      "version": "1.79.1",
+      "description": "A cleaner Search page",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Search shows one row of choices: All, Songs, Artists, Albums, Playlists or On this phone.",
+            "Each song shows once, even when it was found twice online, and a song you have downloaded shows only under On this phone.",
+            "While results load you see one placeholder list instead of two spinning circles.",
+            "When nothing matches or the connection drops, one clear message says what to do next."
+          ]
+        }
+      ],
+      "sourceCommit": "7749c1bc84f696d1ab4db85eb6d125d3e055e83b",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.1.apk"
     },
     {
       "version": "1.79.0",
@@ -30,44 +83,6 @@
       ],
       "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
       "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
-    },
-    {
-      "version": "1.78.0",
-      "description": "Move your library to a new phone with a code",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "The Move to a new phone option in Settings shows a code. Scan it on the new phone and your songs, lyrics, playlists and likes come across. No account or file needed.",
-            "The code works once and for ten minutes. Your library is locked with it before it leaves the phone."
-          ]
-        },
-        {
-          "title": "Fixed",
-          "items": [
-            "Backup files saved to Downloads can be picked again when you import.",
-            "Export library now includes your playlists and likes, and importing never replaces songs already on the phone."
-          ]
-        }
-      ],
-      "sourceCommit": "a47def7c14b84cdd6640bca6c8c91395407f707a",
-      "rollbackAsset": "LuvLyrics-rollback-1.78.0.apk"
-    },
-    {
-      "version": "1.75.3",
-      "description": "A tidier Settings page",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "Settings no longer shows the YouTube video preview or the YouTube, Apple Music and Tidal key fields, which most people never used.",
-            "Moving canvas videos still come from Echo Canvas, Apple Music and artist videos, with nothing to set up.",
-            "The frame rate readout is still there: tap the version in Settings, About, seven times quickly."
-          ]
-        }
-      ],
-      "sourceCommit": "60abc13c0175b115b242b3c347ad1b133af74b41",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.3.apk"
     }
   ]
 }

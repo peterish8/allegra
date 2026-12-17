@@ -3,11 +3,13 @@ import React from 'react';
 import { type ViewProps } from 'react-native';
 import { Screen } from '../ui/Screen';
 import { usePlayerStore } from '../store/playerStore';
+import { useSettingsStore } from '../store/settingsStore';
 
 /** Application binding kept outside the stateless UI library. */
 export const AppScreen: React.FC<ViewProps & { staticGlow?: boolean }> = props => {
   const coverUri = usePlayerStore(s => s.currentSong?.coverImageUri ?? s.currentSong?.coverRemoteUri);
-  return <Screen {...props} coverUri={coverUri} />;
+  const glow = useSettingsStore(s => s.headerGlow);
+  return <Screen {...props} coverUri={glow ? coverUri : undefined} />;
 };
 
 /** Safe-area binding for utility screens; content stays transparent above the shared glow. */

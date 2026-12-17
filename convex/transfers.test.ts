@@ -25,14 +25,15 @@ type Backend = ReturnType<typeof backend>;
 const id = (n: number): string => n.toString(16).padStart(64, '0');
 
 /** Looks like a sealed backup: the LLM1 magic, then opaque bytes. */
-function sealed(size = 64): Uint8Array {
+function sealed(size = 64): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(size);
   bytes.set([0x4c, 0x4c, 0x4d, 0x31]);
   for (let i = 4; i < size; i++) bytes[i] = (i * 31) & 0xff;
   return bytes;
 }
 
-const send = (t: Backend, lookup: string, body: Uint8Array) =>
+// ArrayBuffer-backed: fetch bodies and Blob parts refuse a view that could be a SharedArrayBuffer.
+const send = (t: Backend, lookup: string, body: Uint8Array<ArrayBuffer>) =>
   t.fetch('/transfer/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream', 'X-Transfer-Id': lookup },

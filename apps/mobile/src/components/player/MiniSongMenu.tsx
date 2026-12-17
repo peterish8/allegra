@@ -12,7 +12,7 @@ import { isStreamSongId, parseStreamId, STREAM_QUEUE_ID } from '../../services/s
 import { useSongsStore } from '../../store/songsStore';
 import { usePlaybackModesStore } from '../../store/playbackModesStore';
 import { NativeAudioPlayer } from '../../services/NativeAudioPlayer';
-import { canSetRingtone, refetchCurrent, setAsRingtone, shareSong, shuffleUpcoming } from '../../services/player/playerMenuActions';
+import { canSetRingtone, refetchCurrent, setAsRingtone, shuffleUpcoming } from '../../services/player/playerMenuActions';
 import { useConnect } from '../../services/connect/ConnectProvider';
 import { matchConnectSong } from '../../services/connect/songMatcher';
 import { toggleOnlineLike } from '../../services/sync/onlineLike';
@@ -22,6 +22,7 @@ import { usePlayerStore } from '../../store/playerStore';
 import { openSavedIn } from '../../store/savedInStore';
 import { songActionGroups, songActionRows, type SongActionRow } from './songActionRows';
 import { RecentCovers } from './RecentCovers';
+import { ShareSheet } from '../share/ShareSheet';
 
 /**
  * What only the library can do to a song file on this phone. Present for a song opened from Library, a playlist,
@@ -72,6 +73,10 @@ type Item = { icon: string; label: string; onPress: () => void; selected?: boole
 export function MiniSongMenu({ song, visible, onClose, remote, current = true, catalog, library, onPlayer }: Props) {
   const [notice, setNotice] = useState('');
   const [resolving, setResolving] = useState(false);
+  // Every song shares through the same sheet (code, picture and link), downloaded or not (owner, 2026-12-17).
+  const [shareOpen, setShareOpen] = useState(false);
+  /** Share was picked: the share sheet rises once this sheet has finished closing, never over it. */
+  const [shareNext, setShareNext] = useState(false);
   const stream = isStreamSongId(song.id);
   const targetId = parseStreamId(song.id)?.providerId ?? song.id;
   const download = useDownloadState({ ...song, id: targetId });
@@ -163,7 +168,8 @@ export function MiniSongMenu({ song, visible, onClose, remote, current = true, c
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} tall tintUri={song.coverImageUri}>
+    <>
+    <Sheet visible={visible} onClose={onClose} tall tintUri={song.coverImageUri} onClosed={() => { if (shareNext) { setShareNext(false); setShareOpen(true); } }}>
       <SheetIdentity title={song.title} meta={identityMeta(remote ? 'Playing on another device' : 'Song', song.artist)}
         artwork={{ uri: song.coverImageUri, title: song.title, artist: song.artist }} onClose={onClose} />
       <SheetScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
@@ -173,7 +179,12 @@ export function MiniSongMenu({ song, visible, onClose, remote, current = true, c
         {notice ? <Text variant="meta" tone="muted" accessibilityLiveRegion="polite">{notice}</Text> : null}
         <View style={styles.quick}>
           <Button style={styles.quickButton} icon={like.liked ? 'heart' : 'heart-outline'} label={like.liked ? 'Liked' : 'Like'} onPress={() => { void toggleLike(); }} />
-          <Button style={styles.quickButton} icon="share-outline" label="Share" onPress={() => { if (library) leave(library.shareLink)(); else void shareSong(song); }} />
+          <Button style={styles.quickButton} icon="share-outline" label="Share" onPress={() => {
+            if (library) { leave(library.shareLink)(); return; }
+            // This sheet closes first, then the share sheet rises in its place (Sheet onClosed).
+            setShareNext(true);
+            onClose();
+          }} />
         </View>
         {songActionGroups(rows).map(group => (
           <React.Fragment key={group.id}>
@@ -192,6 +203,8 @@ export function MiniSongMenu({ song, visible, onClose, remote, current = true, c
         ))}
       </SheetScrollView>
     </Sheet>
+    {library ? null : <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} target={{ kind: 'song', song }} />}
+    </>
   );
 }
 const styles = StyleSheet.create({

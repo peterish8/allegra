@@ -167,5 +167,14 @@ test('the drawing keeps every bar inside the box, the mark on the left', () => {
     assert.ok(b.x > layout.mark.cx + layout.mark.r && b.x + b.width <= CODE_WIDTH);
     assert.ok(b.y >= 0 && b.y + b.height <= CODE_HEIGHT);
   }
-  assert.match(layout.mark.heart, /^M [\d.]+ [\d.]+ C/);
+  assert.match(layout.mark.logo, /^M[\d.]+ [\d.]+C/);
+  // The logo fits in the mark's box, clear of the first bar.
+  assert.match(layout.mark.logo, /^[MCZ\d. ]+$/);
+  const nums = layout.mark.logo.match(/-?[\d.]+/g)!.map(Number);
+  assert.equal(nums.length % 2, 0);
+  const xs = nums.filter((_, i) => i % 2 === 0);
+  const ys = nums.filter((_, i) => i % 2 === 1);
+  const { cx, cy, r } = layout.mark;
+  assert.ok(Math.min(...xs) >= cx - r && Math.max(...xs) <= cx + r);
+  assert.ok(Math.min(...ys) >= cy - r && Math.max(...ys) <= cy + r);
 });

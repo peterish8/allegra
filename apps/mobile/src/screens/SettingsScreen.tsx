@@ -364,6 +364,8 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             options={MINI_PLAYER_APPEARANCES.map(a => ({ value: a.value, label: a.label }))}
             onChange={settings.setMiniPlayerAppearance}
           />
+          <Kit.Switch label="Header glow" hint="The top of each page takes the colours of the song playing. Turn it off for the plain grey of the rest of the page."
+            value={settings.headerGlow ?? true} onChange={settings.setHeaderGlow} />
           <Choice<ReduceEffects>
             label="Reduce effects"
             hint={reduceHint[settings.reduceEffects]}
@@ -403,7 +405,6 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
           ) : null}
           <Kit.Switch label="Keep playing similar songs" hint="When the queue is about to end, songs like the one playing are added." value={settings.autoQueueRefill ?? true} onChange={settings.setAutoQueueRefill} />
           <SongCacheSettings />
-          <Kit.Switch label="Native mini player swipes" hint="Android only. Swiping the mini player to skip runs in Kotlin like the island, so it stays instant while the app is busy. Try it, and turn it off if a swipe feels wrong." value={settings.nativeMiniSwipe ?? false} onChange={settings.setNativeMiniSwipe} />
           <Kit.Switch label="Haptics" hint="Little taps you feel on buttons and swipes." value={settings.hapticsEnabled ?? true} onChange={settings.setHapticsEnabled} />
         </Section>
 

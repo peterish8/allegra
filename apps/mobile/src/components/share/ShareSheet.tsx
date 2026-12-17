@@ -19,6 +19,7 @@ import { countOf } from '../../utils/formatters';
 import { exportFailureText, shareCodeImage } from '../../services/share/exportCode';
 import { Signal } from '../../constants/allegraTheme';
 import { LuvCode } from './LuvCode';
+import { CodeGlow } from './CodeGlow';
 import type { Song } from '../../types/song';
 
 export type ShareSubject =
@@ -89,7 +90,9 @@ export const ShareSheet: React.FC<{ visible: boolean; onClose: () => void; targe
       <SheetIdentity title={name} meta={meta} artwork={{ uri: cover ?? undefined, title: name, artist: target.kind === 'song' ? target.song.artist : undefined }} onClose={onClose} />
       {payload ? (
         <View style={styles.code}>
-          <LuvCode payload={payload} tint={target.kind === 'playlist' && target.tint ? pillTint(target.tint) : pillTint(palette.primary)} width={codeWidth} label={name} />
+          <CodeGlow width={codeWidth} color={target.kind === 'playlist' && target.tint ? target.tint : palette.primary}>
+            <LuvCode payload={payload} tint={cardTint} width={codeWidth} label={name} />
+          </CodeGlow>
           <Text variant="caption" tone="secondary" align="center">Scan with LuvLyrics: Search, then the camera</Text>
         </View>
       ) : null}
@@ -97,7 +100,7 @@ export const ShareSheet: React.FC<{ visible: boolean; onClose: () => void; targe
       {state === 'ready' ? (
         <>
           <SheetOption label="Share link" icon="share-social-outline" onPress={sendLink} />
-          <SheetOption label={imageState === 'busy' ? 'Making the picture…' : 'Share code as a picture'} icon="image-outline" onPress={sendImage} />
+          {payload ? <SheetOption label={imageState === 'busy' ? 'Making the picture…' : 'Share code as a picture'} icon="image-outline" onPress={sendImage} /> : null}
           {imageNote ? <Text variant="secondary" tone="secondary" style={styles.note} accessibilityRole="alert">{imageNote}</Text> : null}
           <SheetOption label={copied ? 'Link copied' : 'Copy link'} icon={copied ? 'checkmark' : 'copy-outline'} onPress={copyLink} />
         </>
