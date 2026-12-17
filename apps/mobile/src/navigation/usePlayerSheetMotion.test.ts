@@ -228,4 +228,20 @@ describe('a drag released before the sheet mounts', () => {
     mount();
     expect(mockTimings[mockTimings.length - 1].target).toBe(600);
   });
+
+  // With no flick, the side of the midpoint decides; a slow drift (under the fling speed) can't pull it across.
+  it.each([
+    ['still, above the midpoint', 240, 0, 0],
+    ['still, below the midpoint', 360, 0, 600],
+    ['drifting down slowly, above the midpoint', 240, 300, 0],
+    ['drifting up slowly, below the midpoint', 360, -300, 600],
+  ])('settles from where it was let go: %s', (_name, y, velocity, target) => {
+    sheetModule.takeOpenTracking = () => true;
+    progressModule.playerDrag.tracking.value = false;
+    progressModule.playerDrag.y.value = y;
+    progressModule.playerDrag.velocity.value = velocity;
+    const motion = mount();
+    expect(mockTimings[mockTimings.length - 1].target).toBe(target);
+    expect(motion.sheetY.value).toBe(target);
+  });
 });

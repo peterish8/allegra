@@ -11,6 +11,8 @@ describe('Luvs', () => {
     expect(screen).not.toMatch(/styles\.songArtist/);
     expect(screen).toMatch(/onPress=\{\(\) => setShowArtists\(true\)\}/);
     expect(screen).toMatch(/<LuvArtistsSheet visible=\{showArtists\}/);
+    // A blank as wide as the (i) sits before the name, so the name stays centred on the card.
+    expect(screen).toMatch(/<View style=\{styles\.meta\}>[\s\S]{0,160}<View style=\{styles\.info\} \/>[\s\S]{0,80}<SwapText style=\{styles\.songTitle\}/);
   });
   it('lists every credited artist with a photo and opens their page', () => {
     const sheet = read('components/luvs/LuvArtistsSheet.tsx');

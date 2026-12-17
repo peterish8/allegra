@@ -29,7 +29,7 @@
         {
           "title": "Removed",
           "items": [
-            "The Native mini player swipes setting. The mini player’s own swipe now does the job well."
+            "There’s no separate swipe setting for the mini player any more. Swiping it still skips songs, on its own."
           ]
         }
       ]

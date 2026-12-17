@@ -2,7 +2,8 @@
  * The artists credited on a Luvs song, in the order the credit line names them (1.76.0, owner: the artist moves off
  * the Luvs screen into an info sheet that lists each one). Pure, so the rule is tested.
  */
-const CREDIT_SPLIT = /\s*(?:,|&|·|\bfeat\.?\s|\bft\.?\s)\s*/i;
+/** Splits on , & · x × feat. ft. featuring and with. Not on "and", which is part of many band names. */
+const CREDIT_SPLIT = /\s*(?:,|&|·|\s[x×]\s|\bfeat\.?\s|\bft\.?\s|\bfeaturing\s|\bwith\s)\s*/i;
 
 export function luvArtistNames(credit: string | undefined): string[] {
   const seen = new Set<string>();

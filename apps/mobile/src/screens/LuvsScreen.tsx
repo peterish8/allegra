@@ -474,6 +474,8 @@ const LuvsScreen: React.FC = () => {
           <View style={[styles.controls, { paddingBottom: TAB_BAR_CLEARANCE + insets.bottom + 8 }]}>
             {/* 1.76.0 (owner): only the song's name here; who sings it is behind the (i), one row per artist. */}
             <View style={styles.meta}>
+              {/* As wide as the (i), so the name stays centred on the card. */}
+              {song && !isPlaceholder(song) ? <View style={styles.info} /> : null}
               <SwapText style={styles.songTitle} numberOfLines={1} ellipsizeMode="tail" direction={lastDir}>{song && !isPlaceholder(song) ? song.title : ' '}</SwapText>
               {song && !isPlaceholder(song) ? (
                 <Tactile onPress={() => setShowArtists(true)} pressScale={0.9} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Who sings ${song.title}`} style={styles.info}>

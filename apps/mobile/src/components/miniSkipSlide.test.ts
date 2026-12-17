@@ -45,12 +45,15 @@ describe('the pill swipe', () => {
   test('has no native swipe option left', () => {
     expect(pill).not.toMatch(/NativeSwipeSkip|nativeSwipe/);
     expect(fs.existsSync(path.join(__dirname, 'NativeSwipeSkip.tsx'))).toBe(false);
+    const android = path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'java', 'com', 'lyricflow', 'app');
+    expect(fs.existsSync(path.join(android, 'views', 'NativeSwipeSkipView.kt'))).toBe(false);
+    expect(fs.existsSync(path.join(android, 'modules', 'NativeSwipeSkipModule.kt'))).toBe(false);
     expect(read('..', 'store', 'settingsStore.ts')).not.toMatch(/nativeMiniSwipe/);
     expect(read('..', 'screens', 'SettingsScreen.tsx')).not.toMatch(/Native mini player swipes/);
   });
-  test('slides out and fades fully, then slides in from the other side', () => {
+  test('slides out and fades, then slides in from the other side', () => {
     expect(pill).toMatch(/shift\.value = withTiming\(dir \* SKIP_OUT_TO, \{ duration: SKIP_OUT_MS, easing: Motion\.ease\.accelerate \}\)/);
-    expect(pill).toMatch(/fade\.value = withTiming\(0, \{ duration: SKIP_OUT_MS \}\)/);
+    expect(pill).toMatch(/fade\.value = withTiming\(SKIP_OUT_FADE, \{ duration: SKIP_OUT_MS \}\)/);
     expect(pill).toMatch(/shift\.value = -pending\.dir \* SKIP_IN_FROM;\s+fade\.value = 0;\s+settle\(Motion\.duration\.base\);/);
   });
 });

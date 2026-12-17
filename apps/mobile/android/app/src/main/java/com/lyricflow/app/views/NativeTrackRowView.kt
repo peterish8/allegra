@@ -36,8 +36,9 @@ import com.lyricflow.app.views.TrackRowGeometry as G
  * nothing it was not given and runs a frame loop only while a cover fades in.
  *
  * It decides nothing: a tap, a long press and the trailing button come back as events and JavaScript runs the same
- * handlers as before. The press is a Pressable's: lit at once, kept alive within 20 dp of the row (30 below), a long
- * press after 500 ms, and a scroll that takes the touch cancels it.
+ * handlers as before. The press is a Pressable's: kept alive within 20 dp of the row (30 below), a long press after
+ * 500 ms, and a scroll that takes the touch cancels it. The row itself draws nothing while pressed; only the trailing
+ * button shows its own press.
  */
 class NativeTrackRowView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
     private val onPress by EventDispatcher<Map<String, Any>>()
@@ -273,8 +274,8 @@ class NativeTrackRowView(context: Context, appContext: AppContext) : ExpoView(co
         canvas.save()
         canvas.translate(0f, oy * d)
 
-        // 1.76.0 (owner): a tapped song just plays. No grey box behind the row while the finger is down, so the start
-        // of a scroll does not flash a row either. The trailing button keeps its own press.
+        // A tapped song just plays: no grey box behind the row while the finger is down, so the start of a scroll
+        // does not flash a row either. The trailing button keeps its own press.
 
         // The cover, and the playing disc hanging off its corner.
         val artLeft = G.PAD_X * d

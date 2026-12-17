@@ -1,11 +1,11 @@
 /**
  * The Luvs info sheet (1.76.0, owner): the screen shows only the song's name, and the (i) beside it opens this
  * list of everyone credited on the song, in credit order, each with their photo and name. A row opens the
- * artist's page. Photos come from a YouTube Music artist search, once per name per session.
+ * artist's page. Photos come from a YouTube Music artist search, kept for the session once found (a miss is tried again).
  */
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { YTMusicClient } from '../../services/ytmusic/YTMusicClient';
 import type { TabParamList } from '../../types/navigation';
@@ -24,6 +24,8 @@ const faceOf = (name: string): Promise<ArtistFace> => {
   const found = YTMusicClient.searchArtists(name)
     .then(rows => {
       const row = pickArtistRow(name, rows);
+      // The search answers [] when offline: keep nothing, so the next open asks again.
+      if (!row) faces.delete(key);
       return { name, browseId: row?.browseId, photo: row?.thumbnail };
     })
     .catch((): ArtistFace => {
@@ -44,20 +46,19 @@ interface Props {
 
 export function LuvArtistsSheet({ visible, credit, title, onClose }: Props): React.ReactElement {
   const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
-  const names = luvArtistNames(credit);
-  const key = names.join('|');
+  const names = useMemo(() => luvArtistNames(credit), [credit]);
   const [found, setFound] = useState<Record<string, ArtistFace>>({});
 
   useEffect(() => {
     if (!visible) return undefined;
     let live = true;
-    for (const name of key ? key.split('|') : []) {
+    for (const name of names) {
       faceOf(name).then(face => {
         if (live) setFound(prev => ({ ...prev, [name]: face }));
       }).catch(() => undefined);
     }
     return () => { live = false; };
-  }, [visible, key]);
+  }, [visible, names]);
 
   const open = (face: ArtistFace) => {
     onClose();

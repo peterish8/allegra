@@ -55,6 +55,8 @@ const SKIP_SETTLE_MS = 1200;
 const SKIP_OUT_MS = Motion.duration.fast;
 const SKIP_OUT_TO = 40;
 const SKIP_IN_FROM = 24;
+/** How faint the outgoing song gets: never fully gone, so a restart of the same song (no swap) is never blank. */
+const SKIP_OUT_FADE = 0.2;
 
 const time = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
 export default function PillPlayer({ title, artist, coverImageUri, playing, remote, sheetUp, onOpen, onOpenTracking, onTogglePlay, onNext, onPrevious, onSeek, onRetry, onMore, saved, onSave }: Props) {
@@ -165,7 +167,7 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
     const dir: -1 | 1 = dx < 0 ? -1 : 1;
     skipInFlight.value = true;
     if (!reduceMotion) shift.value = withTiming(dir * SKIP_OUT_TO, { duration: SKIP_OUT_MS, easing: Motion.ease.accelerate });
-    fade.value = withTiming(0, { duration: SKIP_OUT_MS });
+    fade.value = withTiming(SKIP_OUT_FADE, { duration: SKIP_OUT_MS });
     skipping.current = { from: shownRef.current, dir, at: Date.now(), timer: setTimeout(() => { skipping.current = null; settle(); }, SKIP_SETTLE_MS) };
     (which === 'next' ? onNext : onPrevious)();
   };
