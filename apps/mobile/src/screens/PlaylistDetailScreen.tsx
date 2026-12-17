@@ -175,7 +175,7 @@ export const PlaylistDetailScreen: React.FC = () => {
 
   // ─── Find in playlist: hidden until you pull down ───────────────────────────
   // The list rests scrolled past the bar; a pull down scrolls it into view under the finger (the list's own scroll,
-  // so it is tracked, interruptible and flings), and letting go on it opens the search with the keyboard up.
+  // so it is tracked, interruptible and flings), and letting go on it opens search without focusing the field.
   const [listHeight, setListHeight] = useState(0);
   const [filler, setFiller] = useState(0);
   const fillerRef = React.useRef(0);
@@ -433,7 +433,9 @@ export const PlaylistDetailScreen: React.FC = () => {
       <LinearGradient pointerEvents="none" colors={wash} locations={PLAYLIST_WASH_STOPS}
         style={[styles.pageWash, { height: topInset + FIND_BAR_HEIGHT + coverSize + Space.xxl * 2 }]} />
       <View style={{ height: topInset }} />
-      {!isEditMode ? (
+      {/* Keep the pull-down slot the same height without drawing a second search control. */}
+      {!isEditMode && isSearchActive ? <View style={styles.findTarget} /> : null}
+      {!isEditMode && !isSearchActive ? (
         <Tactile onPress={() => setIsSearchActive(true)} accessibilityRole="search" accessibilityLabel="Find in playlist" style={styles.findBar} wrapperStyle={styles.findTarget}>
           <Ionicons name="search" size={18} color={OnMedia.primary} />
           <Text variant="label">Find in playlist</Text>
@@ -570,7 +572,7 @@ export const PlaylistDetailScreen: React.FC = () => {
               placeholderTextColor={OnMedia.muted}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              autoFocus
+              accessibilityLabel="Find in playlist"
               returnKeyType="search"
             />
             <TextButton label="Cancel" onPress={() => { setIsSearchActive(false); setSearchQuery(''); }} />

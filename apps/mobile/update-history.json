@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "1.81.1",
+      "description": "One search inside playlists",
+      "changelog": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Playlists show one search bar, and the keyboard waits until you tap the search field."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.81.0",
       "description": "Ambient mode that starts by itself",
       "changelog": [
@@ -13,7 +25,9 @@
             "Settings → Playback lets you turn it off or choose how long it waits."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "cd15b263494fda800b72db02609e400640f173bc",
+      "rollbackAsset": "LuvLyrics-rollback-1.81.0.apk"
     },
     {
       "version": "1.80.0",
@@ -67,22 +81,6 @@
       ],
       "sourceCommit": "7749c1bc84f696d1ab4db85eb6d125d3e055e83b",
       "rollbackAsset": "LuvLyrics-rollback-1.79.1.apk"
-    },
-    {
-      "version": "1.79.0",
-      "description": "A Spotify-style player",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "In Settings, under Player, Player layout, you can now choose Spotify: a big cover, the controls under it and a lyrics card in the cover’s colour.",
-            "The line being sung shows right under the cover, and tapping it or the card opens the full lyrics in the same colour.",
-            "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
-          ]
-        }
-      ],
-      "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
-      "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
     }
   ]
 }
