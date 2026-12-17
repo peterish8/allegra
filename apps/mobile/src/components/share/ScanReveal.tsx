@@ -72,7 +72,7 @@ const FoldBar: React.FC<{ index: number; x: number; y: number; width: number; he
     const t = Math.min(1, Math.max(0, (fold.value - start) / span));
     return {
       opacity: 1 - t,
-      transform: reduce ? [] : [{ translateX: -t * width * 2 }, { scaleY: 1 - t * (1 - width / height) }],
+      transform: reduce ? [] : [{ translateX: -t * width * 2 }, { scaleY: 1 - t * (1 - width / height) }] as const,
     };
   });
   return <Animated.View style={[{ position: 'absolute', left: x, top: y, width, height, borderRadius: width / 2, backgroundColor: Signal.ink }, style]} />;
@@ -133,7 +133,7 @@ export const ScanReveal: React.FC<Props> = ({ payload, frame, result, save, onSa
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
   const card = useAnimatedStyle(() => ({
     opacity: 1 - fold.value,
-    transform: reduce ? [] : [{ scale: 1 - 0.04 * fold.value }],
+    transform: reduce ? [] : [{ scale: 1 - 0.04 * fold.value }] as const,
   }));
   const box = useAnimatedStyle(() => {
     const t = reduce ? 1 : open.value;
@@ -143,7 +143,7 @@ export const ScanReveal: React.FC<Props> = ({ payload, frame, result, save, onSa
         { translateX: interpolate(t, [0, 1], [fromX, 0]) },
         { translateY: interpolate(t, [0, 1], [fromY, 0]) },
         { scale: interpolate(t, [0, 1], [fromScale, 1]) * pulse },
-      ],
+      ] as const,
     };
   });
   const logo = useAnimatedStyle(() => ({

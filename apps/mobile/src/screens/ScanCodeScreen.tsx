@@ -26,7 +26,7 @@ import { saveSharedPlaylist } from '../services/share/shareService';
 import { StreamService } from '../services/stream/StreamService';
 import { ScanFrame } from '../components/share/ScanFrame';
 import { ScanReveal, type FrameRect, type SaveState } from '../components/share/ScanReveal';
-import { setMiniPlayerHiddenSource } from '../store/playerStore';
+import { usePlayerStore } from '../store/playerStore';
 import { Motion } from '../constants/allegraTheme';
 import { Button, EmptyState, GUTTER, Haptics, IconButton, Glass, Radius, Signal, Space, Text } from '../ui';
 import { safeGoBack } from '../utils/navigationService';
@@ -63,6 +63,7 @@ export const ScanCodeScreen: React.FC = () => {
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
   // The mini player would sit over the camera and the reveal; it comes back when the scanner closes.
   useFocusEffect(useCallback(() => {
+    const { setMiniPlayerHiddenSource } = usePlayerStore.getState();
     setMiniPlayerHiddenSource('ScanCode', true);
     return () => setMiniPlayerHiddenSource('ScanCode', false);
   }, []));

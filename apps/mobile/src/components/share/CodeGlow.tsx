@@ -52,11 +52,11 @@ export const CodeGlow: React.FC<Props> = ({ width, color, children }) => {
 
   const glow = useAnimatedStyle(() => ({
     opacity: 0.55 + 0.45 * breath.value,
-    transform: [{ scaleX: 0.97 + 0.06 * breath.value }, { scaleY: 0.9 + 0.2 * breath.value }],
+    transform: [{ scaleX: 0.97 + 0.06 * breath.value }, { scaleY: 0.9 + 0.2 * breath.value }] as const,
   }));
   const band = useAnimatedStyle(() => ({
     opacity: sweep.value > 0 && sweep.value < 1 ? 1 : 0,
-    transform: [{ translateX: -width * BAND + sweep.value * width * (1 + BAND) }, { skewX: '-18deg' }],
+    transform: [{ translateX: -width * BAND + sweep.value * width * (1 + BAND) }, { skewX: '-18deg' }] as const,
   }));
 
   return (
