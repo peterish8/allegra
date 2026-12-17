@@ -211,7 +211,7 @@ const AmbientMode: React.FC<AmbientModeProps> = ({ song, playing, onExit, onTogg
     const id = setInterval(tick, TICK_MS);
     return () => clearInterval(id);
   }, [appActive, twelveHour, reduceMotion, driftX, driftY]);
-  const driftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: driftX.value }, { translateY: driftY.value }] }));
+  const driftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: driftX.value }, { translateY: driftY.value }] as const }));
 
   // A tap on the black asks first; the prompt tucks itself away if left alone.
   const [asking, setAsking] = useState(false);
