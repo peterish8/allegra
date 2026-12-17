@@ -20,7 +20,7 @@ How it fits together: [`docs/architecture.md`](../docs/architecture.md).
 |---|---|---|
 | `framework` | `nextjs` | Vercel builds `apps/web` with the Next builder |
 | `outputDirectory` | `apps/web/.next` | where that build lands |
-| `installCommand` | `npm install` | npm workspaces: one install covers every package |
+| `installCommand` | `ONNXRUNTIME_NODE_INSTALL=skip npm install` | npm workspaces: one install covers every package. The flag stops `onnxruntime-node` (pulled in by `@huggingface/transformers`, used in the browser) downloading its optional GPU binaries from nuget.org; the CPU binaries ship in the package. That download timing out failed every deploy on 2026-12-17 |
 | `rewrites` | `/api/(.*)` → `/api` | **load-bearing** — see below |
 
 **The rewrite is the whole trick.** Next's optional catch-all route (`app/[[...slug]]`) matches

@@ -112,20 +112,121 @@ export class ListenerActions {
 
   // ── Playlists ─────────────────────────────────────────────────────────────
 
-  public async createPlaylist(user: UserData, draft: PlaylistDraft): Promise<LibraryRecord> {
+  /**
+   * A new playlist, optionally filled in the same write: `songIds` (valid, no repeats) land in order
+   * in one batch, so the playlist never exists half-built and its order is the order given.
+   */
+  public async createPlaylist(user: UserData, draft: PlaylistDraft, songIds: readonly string[] = []): Promise<LibraryRecord> {
     const id = crypto.randomUUID();
     const description = draft.description?.trim().slice(0, 500);
-    await this.apply(user.userId, [
+    const at = this.now();
+    const songs = songIds.length > 0 ? await this.songsById(songIds) : new Map<string, UnifiedSong>();
+    const ops: LibraryOp[] = [
       {
         op: 'playlist_upsert',
         playlistId: id,
         name: draft.name.trim().slice(0, 100),
         ...(description ? { description } : {}),
         isPublic: draft.isPublic === true,
-        at: this.now()
-      }
-    ]);
+        at
+      },
+      ...songIds.map((songId, index): LibraryOp => addOp(id, songId, songs.get(songId), at + index + 1))
+    ];
+    await this.apply(user.userId, ops);
+    if (songIds.length > 0) await this.learnPlaylistAdds(user, songIds, songs);
     return this.playlistAfter(user.userId, id);
+  }
+
+  /**
+   * Adds songs to a playlist in one write, in the order given. Songs already in it are skipped.
+   * `position` is where the first new song lands: the end, the start, or a 0-based index.
+   */
+  public async addManyToPlaylist(
+    user: UserData,
+    playlistId: string,
+    songIds: readonly string[],
+    position: 'end' | 'start' | number = 'end'
+  ): Promise<{ readonly library: LibraryRecord; readonly added: readonly string[]; readonly alreadyPresent: readonly string[]; readonly superseded: number }> {
+    const library = playlistOf(user, playlistId);
+    const present = new Set(library.songIds);
+    const unique = [...new Set(songIds)];
+    const added = unique.filter((songId) => !present.has(songId));
+    const alreadyPresent = unique.filter((songId) => present.has(songId));
+    if (added.length === 0) return { library, added, alreadyPresent, superseded: 0 };
+    const songs = await this.songsById(added);
+    const at = this.now();
+    const index = position === 'end' ? library.songIds.length : position === 'start' ? 0 : Math.max(0, Math.min(position, library.songIds.length));
+    const finalOrder = [...library.songIds.slice(0, index), ...added, ...library.songIds.slice(index)];
+    const result = await this.writeOrder(user.userId, library, finalOrder, index, songs, at);
+    await this.learnPlaylistAdds(user, added, songs);
+    return { library: await this.playlistAfter(user.userId, library.id), added, alreadyPresent, superseded: result.superseded.length };
+  }
+
+  /** Removes the listed songs that are in the playlist, in one write; the rest of the list keeps its order. */
+  public async removeManyFromPlaylist(
+    user: UserData,
+    playlistId: string,
+    songIds: readonly string[]
+  ): Promise<{ readonly library: LibraryRecord; readonly removed: readonly string[]; readonly notFound: readonly string[] }> {
+    const library = playlistOf(user, playlistId);
+    const present = new Set(library.songIds);
+    const unique = [...new Set(songIds)];
+    const removed = unique.filter((songId) => present.has(songId));
+    const notFound = unique.filter((songId) => !present.has(songId));
+    if (removed.length > 0) {
+      const at = this.now();
+      await this.apply(user.userId, removed.map((songId): LibraryOp => ({ op: 'playlist_remove', playlistId: library.id, ref: refOf(songId), at })));
+    }
+    return { library: removed.length > 0 ? await this.playlistAfter(user.userId, library.id) : library, removed, notFound };
+  }
+
+  /**
+   * Puts the playlist in the given order, in one write. `order` must hold exactly the songs the
+   * playlist has now (the caller checks); only the part of the list from the first change onward is rewritten.
+   */
+  public async reorderPlaylist(user: UserData, playlistId: string, order: readonly string[]): Promise<{ readonly library: LibraryRecord; readonly superseded: number }> {
+    const library = playlistOf(user, playlistId);
+    const from = order.findIndex((songId, index) => songId !== library.songIds[index]);
+    if (from < 0) return { library, superseded: 0 };
+    const result = await this.writeOrder(user.userId, library, order, from, new Map(), this.now());
+    return { library: await this.playlistAfter(user.userId, library.id), superseded: result.superseded.length };
+  }
+
+  /**
+   * Rewrites a playlist from `from` onward so it reads `order`. A song that is already there is
+   * removed and added again (a new place in line), in the same batch; songs before `from` are
+   * untouched and older, so they stay in front. Songs are told apart by the batch's own revision order.
+   */
+  private async writeOrder(userId: string, library: LibraryRecord, order: readonly string[], from: number, songs: ReadonlyMap<string, UnifiedSong>, at: number) {
+    const current = new Set(library.songIds);
+    const tail = order.slice(from);
+    const ops: LibraryOp[] = [
+      ...tail.filter((songId) => current.has(songId)).map((songId): LibraryOp => ({ op: 'playlist_remove', playlistId: library.id, ref: refOf(songId), at })),
+      ...tail.map((songId, index): LibraryOp => addOp(library.id, songId, songs.get(songId), at + index + 1))
+    ];
+    return this.apply(userId, ops);
+  }
+
+  /** Catalog rows for many ids in one batched lookup, keyed by the id that was asked for. */
+  private async songsById(songIds: readonly string[]): Promise<Map<string, UnifiedSong>> {
+    const found = new Map<string, UnifiedSong>();
+    try {
+      for (const song of await this.catalog.getSongs([...new Set(songIds)])) found.set(song.id, song);
+    } catch {
+      // Provider down: the songs still land, without details.
+    }
+    return found;
+  }
+
+  /** One taste update for a batch of playlist adds; the catalog being down just means nothing is learned. */
+  private async learnPlaylistAdds(user: UserData, songIds: readonly string[], songs: ReadonlyMap<string, UnifiedSong>): Promise<void> {
+    const learned = songIds.flatMap((songId) => {
+      const song = songs.get(songId);
+      return song ? [song] : [];
+    });
+    if (learned.length === 0 || !isPersonalised(user)) return;
+    await this.auth.updateProfile(user.userId, (current) =>
+      isPersonalised(current) ? learned.reduce((taught, song) => teach(taught, song, SIGNAL_WEIGHT.playlistAdd), current) : null, user);
   }
 
   public async updatePlaylist(user: UserData, playlistId: string, edit: PlaylistEdit): Promise<LibraryRecord> {
@@ -478,6 +579,10 @@ function refOf(songId: string): SongRef {
   const ref = refForId(songId);
   if (!ref) throw new NotFoundError();
   return ref;
+}
+
+function addOp(playlistId: string, songId: string, song: UnifiedSong | undefined, at: number): LibraryOp {
+  return { op: 'playlist_add', playlistId, ref: refOf(songId), ...withSnapshot(song ?? null), at };
 }
 
 function withSnapshot(song: UnifiedSong | null): { song: SongSnapshot } | Record<string, never> {

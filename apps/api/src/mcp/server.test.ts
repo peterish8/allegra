@@ -73,14 +73,14 @@ export async function connectToken(baseUrl: string, sessionToken: string): Promi
 }
 
 /** Real HTTP server + the real MCP client SDK — this is the same handshake ChatGPT would perform. */
-async function withServer(run: (baseUrl: string, accessToken: string, sessionToken: string) => Promise<void>): Promise<void> {
+async function withServer(run: (baseUrl: string, accessToken: string, sessionToken: string) => Promise<void>, fetchImpl: typeof fetch = fakeFetch): Promise<void> {
   const app = createApp({
     version: 'test',
     jwtSecret: 'test-secret',
     saavnApiUrl: 'https://saavn.test/api',
     gaanaApiUrl: 'https://gaana.test/api',
     lrclibApiUrl: 'https://lrclib.test/api',
-    fetchImpl: fakeFetch,
+    fetchImpl,
     rateLimit: false,
     allowedOrigin: 'http://localhost:5173'
   });
@@ -338,4 +338,321 @@ test('tool calls answer as plain JSON, not an event stream', async () => {
     const body = (await response.json()) as { result?: { serverInfo?: { name?: string } } };
     assert.ok(body.result?.serverInfo?.name);
   });
+});
+
+// ── Batch tools ──────────────────────────────────────────────────────────────
+
+const CATALOG_SIZE = 60;
+const rawSongs = Array.from({ length: CATALOG_SIZE }, (_, index) => ({
+  id: `s${index + 1}`,
+  name: `Song ${index + 1}`,
+  primaryArtists: `Artist ${index + 1}`,
+  duration: 200,
+  language: 'tamil',
+  image: [{ quality: '500x500', url: `https://img/s${index + 1}.jpg` }],
+  downloadUrl: [{ quality: '320kbps', url: `https://cdn.example/s${index + 1}.mp4` }]
+}));
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify({ success: status === 200, data }), { status, headers: { 'content-type': 'application/json' } });
+}
+
+/** A catalog of 60 songs: "Song N" by "Artist N". A query containing FAIL makes the provider answer 500. */
+function catalogFetch(searches: string[] = []): typeof fetch {
+  return ((input: RequestInfo | URL): Promise<Response> => {
+    const url = new URL(String(input));
+    if (url.hostname === 'rss.marketingtools.apple.com') {
+      const results = rawSongs.slice(0, 8).map((song) => ({ name: song.name, artistName: song.primaryArtists }));
+      return Promise.resolve(new Response(JSON.stringify({ feed: { updated: '2026-12-01T00:00:00Z', results } }), { headers: { 'content-type': 'application/json' } }));
+    }
+    if (url.pathname.endsWith('/search/songs')) {
+      const query = (url.searchParams.get('query') ?? '').toLowerCase();
+      searches.push(query);
+      if (query.includes('fail')) return Promise.resolve(json(null, 500));
+      return Promise.resolve(json({ results: rawSongs.filter((song) => new RegExp(`\\b${song.name.toLowerCase()}\\b`).test(query) || new RegExp(`\\b${song.primaryArtists.toLowerCase()}\\b`).test(query)) }));
+    }
+    if (url.pathname.endsWith('/songs')) {
+      const ids = (url.searchParams.get('ids') ?? '').split(',');
+      return Promise.resolve(json(rawSongs.filter((song) => ids.includes(song.id))));
+    }
+    const single = url.pathname.match(/\/songs\/([^/]+)$/);
+    const found = single ? rawSongs.find((song) => song.id === single[1]) : undefined;
+    if (found) return Promise.resolve(json(found));
+    return Promise.resolve(json({ results: [] }));
+  }) as typeof fetch;
+}
+
+const ids = (from: number, to: number): string[] => Array.from({ length: to - from + 1 }, (_, i) => `s${from + i}`);
+
+async function songIdsOf(client: Client, playlistId: string): Promise<string[]> {
+  const page = parsed(await client.callTool({ name: 'get_playlist', arguments: { playlistId, limit: 100 } }));
+  return (page.songs as Array<{ id: string }>).map((song) => song.id);
+}
+
+test('lists the batch tools with annotations that match what they do', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const { tools } = await client.listTools();
+    const byName = new Map(tools.map((tool) => [tool.name, tool.annotations ?? {}] as const));
+    for (const name of ['search_catalog_batch', 'add_songs_to_playlist', 'remove_songs_from_playlist', 'reorder_playlist', 'update_playlist', 'discover_music']) {
+      assert.ok(byName.has(name), `missing tool: ${name}`);
+    }
+    assert.equal(byName.get('search_catalog_batch')?.readOnlyHint, true);
+    assert.equal(byName.get('remove_songs_from_playlist')?.destructiveHint, true);
+    for (const name of ['add_songs_to_playlist', 'reorder_playlist', 'update_playlist']) {
+      assert.equal(byName.get(name)?.destructiveHint, false, `${name} should not be marked destructive`);
+      assert.equal(byName.get(name)?.idempotentHint, true, `${name} repeats safely`);
+    }
+    assert.equal(byName.get('create_playlist')?.idempotentHint, false);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('search_catalog_batch answers 30 queries in order, runs a repeated query once, and isolates one provider failure', async () => {
+  const searches: string[] = [];
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const queries = [
+      ...Array.from({ length: 28 }, (_, i) => ({ queryId: `q${i + 1}`, title: `Song ${i + 1}`, artist: `Artist ${i + 1}` })),
+      { queryId: 'again', title: 'Song 1', artist: 'Artist 1' },
+      { queryId: 'broken', title: 'FAIL', artist: 'Nobody' }
+    ];
+    const result = await client.callTool({ name: 'search_catalog_batch', arguments: { queries } });
+    assert.notEqual(result.isError, true);
+    const text = textOf(result as never);
+    const body = JSON.parse(text) as { total: number; matched: number; error: number; unmatched: number; results: Array<{ queryId: string; status: string; best?: Record<string, unknown>; alternatives: unknown[] }> };
+    assert.deepEqual(body.results.map((entry) => entry.queryId), queries.map((query) => query.queryId));
+    assert.equal(body.total, 30);
+    assert.equal(body.matched, 29);
+    assert.equal(body.error, 1);
+    assert.equal(body.results[29]?.status, 'error');
+    assert.equal(body.results[0]?.best?.id, 's1');
+    assert.equal(body.results[27]?.best?.id, 's28');
+    assert.equal(body.results[28]?.best?.id, 's1', 'the repeated query gets the same answer under its own id');
+    assert.deepEqual(Object.keys(body.results[0]?.best ?? {}).sort(), ['artist', 'confidence', 'duration', 'id', 'language', 'title', 'version']);
+    assert.equal(body.results[0]?.best?.confidence, 1);
+    assert.equal(body.results[0]?.best?.duration, 200);
+    assert.ok(!/artwork|https:\/\/img|streamUrl/.test(text), 'the compact shape carries no artwork or stream URLs');
+    assert.equal(searches.filter((query) => query.includes('song 1 artist 1')).length, 1, 'identical queries cost one search');
+    await client.close();
+  }, catalogFetch(searches));
+});
+
+test('search_catalog_batch never substitutes another song, falls back to the title alone, and rejects a query with nothing to search', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const body = JSON.parse(textOf(await client.callTool({
+      name: 'search_catalog_batch',
+      arguments: { queries: [{ queryId: 'a', title: 'Song 5', artist: 'Zed Zorro' }, { queryId: 'b', title: 'Song 500', artist: 'Artist 500' }, { queryId: 'c', query: 'Song 9' }] }
+    }) as never)) as { results: Array<{ queryId: string; status: string; best?: { id: string } }> };
+    assert.equal(body.results[0]?.status, 'unmatched', 'a song by a different artist than asked for is not the song');
+    assert.equal(body.results[1]?.status, 'unmatched');
+    assert.equal(body.results[1]?.best, undefined);
+    assert.equal(body.results[2]?.best?.id, 's9');
+    const empty = await client.callTool({ name: 'search_catalog_batch', arguments: { queries: [{ artist: 'Only an artist' }] } });
+    assert.equal(empty.isError, true);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('search_catalog keeps its old shape and gains version, artist and excludeVersions', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const plain = JSON.parse(textOf(await client.callTool({ name: 'search_catalog', arguments: { query: 'Song 3', limit: 5 } }) as never)) as Array<Record<string, unknown>>;
+    assert.equal(plain[0]?.id, 's3');
+    assert.equal(plain[0]?.artwork, 'https://img/s3.jpg');
+    assert.equal(plain[0]?.version, 'original');
+    const refined = JSON.parse(textOf(await client.callTool({ name: 'search_catalog', arguments: { query: 'Song 3 Song 4', artist: 'Artist 4', excludeVersions: ['karaoke'] } }) as never)) as Array<{ id: string }>;
+    assert.equal(refined[0]?.id, 's4', 'the named artist ranks first');
+    await client.close();
+  }, catalogFetch());
+});
+
+test('create_playlist with 30 ordered ids stores exactly that order, privately, in one call', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const order = ids(1, 30).reverse();
+    const created = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Thirty', songIds: order } }));
+    assert.equal(created.songCount, 30);
+    assert.equal(created.requested, 30);
+    assert.equal(created.added, 30);
+    assert.equal(created.duplicates, 0);
+    assert.equal(created.invalid, 0);
+    assert.equal(created.isPublic, false);
+    assert.equal(created.totalDurationSeconds, 6000);
+    assert.equal(created.path, `/playlist/${String(created.id)}`);
+    const stored: string[] = [];
+    for (let offset = 0; offset < 30; offset += 100) {
+      const page = parsed(await client.callTool({ name: 'get_playlist', arguments: { playlistId: String(created.id), offset, limit: 100 } }));
+      stored.push(...(page.songs as Array<{ id: string }>).map((song) => song.id));
+    }
+    assert.deepEqual(stored, order);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('create_playlist without songIds still makes an empty playlist, and drops repeated ids keeping the first', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const empty = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Empty' } }));
+    assert.equal(empty.songCount, 0);
+    const deduped = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Dupes', songIds: ['s3', 's1', 's3', 's2', 's1'] } }));
+    assert.equal(deduped.added, 3);
+    assert.equal(deduped.duplicates, 2);
+    assert.deepEqual(await songIdsOf(client, String(deduped.id)), ['s3', 's1', 's2']);
+    const pub = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Open', isPublic: true, songIds: ['s1'] } }));
+    assert.equal(pub.isPublic, true);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('create_playlist with an invalid id creates nothing; skipInvalid adds the valid ones', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const refused = await client.callTool({ name: 'create_playlist', arguments: { name: 'Bad', songIds: ['s1', 'bad:id', 's2'] } });
+    assert.equal(refused.isError, true);
+    assert.match(textOf(refused as never), /bad:id/);
+    const before = JSON.parse(textOf(await client.callTool({ name: 'list_playlists', arguments: {} }) as never)) as unknown[];
+    assert.equal(before.length, 0, 'nothing was created');
+
+    const skipped = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Partly', songIds: ['s1', 'bad:id', 's2'], skipInvalid: true } }));
+    assert.equal(skipped.added, 2);
+    assert.equal(skipped.invalid, 1);
+    assert.deepEqual(skipped.invalidIds, ['bad:id']);
+    assert.deepEqual(await songIdsOf(client, String(skipped.id)), ['s1', 's2']);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('add_songs_to_playlist honours position, skips songs already there, and reports invalid ids', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const { id } = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Mix', songIds: ['s1', 's2', 's3'] } }));
+    const playlistId = String(id);
+
+    const end = parsed(await client.callTool({ name: 'add_songs_to_playlist', arguments: { playlistId, songIds: ['s4', 's5'] } }));
+    assert.equal(end.added, 2);
+    assert.deepEqual(await songIdsOf(client, playlistId), ['s1', 's2', 's3', 's4', 's5']);
+
+    await client.callTool({ name: 'add_songs_to_playlist', arguments: { playlistId, songIds: ['s9', 's8'], position: 'start' } });
+    assert.deepEqual(await songIdsOf(client, playlistId), ['s9', 's8', 's1', 's2', 's3', 's4', 's5']);
+
+    await client.callTool({ name: 'add_songs_to_playlist', arguments: { playlistId, songIds: ['s6'], position: 2 } });
+    assert.deepEqual(await songIdsOf(client, playlistId), ['s9', 's8', 's6', 's1', 's2', 's3', 's4', 's5']);
+
+    const again = parsed(await client.callTool({ name: 'add_songs_to_playlist', arguments: { playlistId, songIds: ['s1', 's20', 'nope:1', 's20'] } }));
+    assert.equal(again.added, 1);
+    assert.equal(again.alreadyInPlaylist, 1);
+    assert.equal(again.duplicates, 1);
+    assert.deepEqual(again.invalidIds, ['nope:1']);
+    assert.equal((await songIdsOf(client, playlistId)).at(-1), 's20');
+
+    const none = await client.callTool({ name: 'add_songs_to_playlist', arguments: { playlistId, songIds: ['nope:1'] } });
+    assert.equal(none.isError, true);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('remove_songs_from_playlist removes what is there, reports the rest, and keeps the order', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const { id } = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Trim', songIds: ids(1, 6) } }));
+    const playlistId = String(id);
+    const result = parsed(await client.callTool({ name: 'remove_songs_from_playlist', arguments: { playlistId, songIds: ['s2', 's5', 's40'] } }));
+    assert.equal(result.removed, 2);
+    assert.deepEqual(result.notFound, ['s40']);
+    assert.equal(result.songCount, 4);
+    assert.deepEqual(await songIdsOf(client, playlistId), ['s1', 's3', 's4', 's6']);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('reorder_playlist accepts an exact permutation and refuses anything else without changing the playlist', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const { id } = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Shuffle', songIds: ids(1, 8) } }));
+    const playlistId = String(id);
+
+    const order = ['s1', 's2', 's8', 's7', 's6', 's5', 's4', 's3'];
+    const done = parsed(await client.callTool({ name: 'reorder_playlist', arguments: { playlistId, songIds: order, expectedSongCount: 8 } }));
+    assert.equal(done.reordered, true);
+    assert.deepEqual(await songIdsOf(client, playlistId), order);
+
+    const full = ids(1, 8).reverse();
+    const reversed = parsed(await client.callTool({ name: 'reorder_playlist', arguments: { playlistId, songIds: full } }));
+    assert.equal(reversed.reordered, true);
+    assert.deepEqual(await songIdsOf(client, playlistId), full);
+
+    for (const songIds of [ids(1, 7), [...ids(1, 8), 's9'], [...ids(1, 7), 's9'], [...ids(1, 7), 's1']]) {
+      const refused = await client.callTool({ name: 'reorder_playlist', arguments: { playlistId, songIds } });
+      assert.equal(refused.isError, true, `${songIds.join(',')} is not a permutation`);
+    }
+    const stale = await client.callTool({ name: 'reorder_playlist', arguments: { playlistId, songIds: full, expectedSongCount: 9 } });
+    assert.equal(stale.isError, true);
+    assert.deepEqual(await songIdsOf(client, playlistId), full, 'a refused reorder changes nothing');
+    await client.close();
+  }, catalogFetch());
+});
+
+test('update_playlist changes only the fields passed, and rename_playlist still works', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const { id } = parsed(await client.callTool({ name: 'create_playlist', arguments: { name: 'Before', description: 'old', songIds: ['s1'] } }));
+    const playlistId = String(id);
+    const nothing = await client.callTool({ name: 'update_playlist', arguments: { playlistId } });
+    assert.equal(nothing.isError, true);
+    const renamed = parsed(await client.callTool({ name: 'update_playlist', arguments: { playlistId, name: 'After' } }));
+    assert.equal(renamed.name, 'After');
+    assert.equal(renamed.description, 'old');
+    assert.equal(renamed.isPublic, false);
+    const cleared = parsed(await client.callTool({ name: 'update_playlist', arguments: { playlistId, description: '', isPublic: true } }));
+    assert.ok(!('description' in cleared));
+    assert.equal(cleared.isPublic, true);
+    const old = parsed(await client.callTool({ name: 'rename_playlist', arguments: { playlistId, name: 'Old tool' } }));
+    assert.equal(old.name, 'Old tool');
+    assert.deepEqual(await songIdsOf(client, playlistId), ['s1']);
+    await client.close();
+  }, catalogFetch());
+});
+
+test('the bulk playlist tools refuse another listener\'s playlist', async () => {
+  await withServer(async (baseUrl, tokenA) => {
+    const clientA = await connectClient(baseUrl, tokenA);
+    const { id } = parsed(await clientA.callTool({ name: 'create_playlist', arguments: { name: 'Mine', songIds: ids(1, 3) } }));
+    const playlistId = String(id);
+
+    const secondAuth = await fetch(`${baseUrl}/api/auth/anon`, { method: 'POST' });
+    const { data: { token: sessionB } } = (await secondAuth.json()) as { data: { token: string } };
+    const { accessToken: tokenB } = await connectToken(baseUrl, sessionB);
+    const clientB = await connectClient(baseUrl, tokenB);
+    for (const [name, args] of [
+      ['add_songs_to_playlist', { playlistId, songIds: ['s9'] }],
+      ['remove_songs_from_playlist', { playlistId, songIds: ['s1'] }],
+      ['reorder_playlist', { playlistId, songIds: ['s3', 's2', 's1'] }],
+      ['update_playlist', { playlistId, name: 'Stolen' }]
+    ] as const) {
+      const result = await clientB.callTool({ name, arguments: args });
+      assert.equal(result.isError, true, `${name} should refuse someone else's playlist`);
+    }
+    await clientB.close();
+    assert.deepEqual(await songIdsOf(clientA, playlistId), ['s1', 's2', 's3']);
+    assert.equal(parsed(await clientA.callTool({ name: 'get_playlist', arguments: { playlistId } })).name, 'Mine');
+    await clientA.close();
+  }, catalogFetch());
+});
+
+test('discover_music returns the country chart with its source and fetch time', async () => {
+  await withServer(async (baseUrl, token) => {
+    const client = await connectClient(baseUrl, token);
+    const chart = parsed(await client.callTool({ name: 'discover_music', arguments: { category: 'top_songs', country: 'in' } }));
+    assert.equal(chart.country, 'IN');
+    assert.match(String(chart.source), /Apple/);
+    assert.ok(Number.isFinite(Date.parse(String(chart.fetchedAt))));
+    assert.equal(chart.chartUpdatedAt, '2026-12-01T00:00:00.000Z');
+    const songs = chart.songs as Array<{ id: string; artwork?: string }>;
+    assert.ok(songs.length >= 5);
+    assert.equal(songs[0]?.id, 's1');
+    assert.ok(!('artwork' in (songs[0] ?? {})));
+    await client.close();
+  }, catalogFetch());
 });
