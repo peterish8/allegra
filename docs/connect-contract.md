@@ -169,3 +169,15 @@ disconnect is at least 30 days old (or when it has no Presence session), and
 keeps an online or recently disconnected device. The scan is indexed and
 bounded per transaction; subsequent invocations continue through eligible
 rows.
+
+## Server-only MCP gateway
+
+The API authenticates the MCP caller with its OAuth bearer and supplies that account ID alongside
+the server secret to `mcpDevices`, `mcpState`, `mcpSend`, `mcpTransfer` and `mcpOutcome`. These
+functions are for the API. Requests from the apps continue to use their Convex Auth identity.
+
+The gateway uses a reserved source ID (`mcp`) with no device registration. It checks Presence
+before sending and queues through the existing V2 protocol with the same account quota, target
+checks, ownership fences and request deduplication. MCP queue writes require protocol 3.
+Outcome lookup is scoped to an account's MCP command ID. A pending receipt says only that the
+command was queued. A successful receipt includes the latest state after the target acknowledged.

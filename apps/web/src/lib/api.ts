@@ -860,6 +860,6 @@ export function getAssistantConnectRequest(sealed: string, signal?: AbortSignal)
 }
 
 /** Allow or deny. Answers the address to send the browser to: back to the assistant either way. */
-export function answerAssistantConnect(sealed: string, decision: 'allow' | 'deny'): Promise<{ readonly redirectTo: string }> {
-  return request('/api/oauth/approve', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ request: sealed, decision }) });
+export function answerAssistantConnect(sealed: string, decision: 'allow' | 'deny', approvePlayback = false): Promise<{ readonly redirectTo: string }> {
+  return request('/api/oauth/approve', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ request: sealed, decision, approvePlayback }) });
 }

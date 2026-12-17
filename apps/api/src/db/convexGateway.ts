@@ -30,7 +30,10 @@ export const CONVEX_QUERIES = [
   'spotify:dailyPlaylists',
   'verifiedLyrics:get',
   'verifiedLyrics:byMatchKey',
-  'verifiedLyrics:getPasted'
+  'verifiedLyrics:getPasted',
+  'connect:mcpDevices',
+  'connect:mcpState',
+  'connect:mcpOutcome'
 ] as const;
 export const CONVEX_MUTATIONS = [
   'profiles:save',
@@ -71,7 +74,9 @@ export const CONVEX_MUTATIONS = [
   'verifiedLyrics:submit',
   'verifiedLyrics:report',
   'verifiedLyrics:setHidden',
-  'verifiedLyrics:createPasted'
+  'verifiedLyrics:createPasted',
+  'connect:mcpSend',
+  'connect:mcpTransfer'
 ] as const;
 
 export type ConvexQuery = (typeof CONVEX_QUERIES)[number];

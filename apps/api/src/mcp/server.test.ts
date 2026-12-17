@@ -6,8 +6,11 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { z } from 'zod';
 
 import { createApp } from '../app.js';
+import { createServices } from '../services.js';
+import type { McpConnectGateway } from './connect.js';
 
 /** Same exactOptionalPropertyTypes friction as server.ts — see the comment there. */
 async function connectClient(baseUrl: string, token?: string): Promise<Client> {
@@ -40,7 +43,7 @@ function fakeFetch(input: RequestInfo | URL): Promise<Response> {
  * The whole connect flow an assistant runs: register, authorize (PKCE), the listener approves on
  * /connect (here: the approve call the page makes with their app session), then the code exchange.
  */
-export async function connectToken(baseUrl: string, sessionToken: string): Promise<{ accessToken: string; refreshToken: string; clientId: string }> {
+export async function connectToken(baseUrl: string, sessionToken: string, approvePlayback = false): Promise<{ accessToken: string; refreshToken: string; clientId: string }> {
   const redirectUri = 'http://localhost:9999/callback';
   const registered = await fetch(`${baseUrl}/api/oauth/register`, {
     method: 'POST',
@@ -59,7 +62,7 @@ export async function connectToken(baseUrl: string, sessionToken: string): Promi
   const approved = await fetch(`${baseUrl}/api/oauth/approve`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${sessionToken}` },
-    body: JSON.stringify({ request, decision: 'allow' })
+    body: JSON.stringify({ request, decision: 'allow', approvePlayback })
   });
   const { data } = (await approved.json()) as { data: { redirectTo: string } };
   const code = new URL(data.redirectTo).searchParams.get('code') ?? '';
@@ -73,8 +76,8 @@ export async function connectToken(baseUrl: string, sessionToken: string): Promi
 }
 
 /** Real HTTP server + the real MCP client SDK — this is the same handshake ChatGPT would perform. */
-async function withServer(run: (baseUrl: string, accessToken: string, sessionToken: string) => Promise<void>, fetchImpl: typeof fetch = fakeFetch): Promise<void> {
-  const app = createApp({
+async function withServer(run: (baseUrl: string, accessToken: string, sessionToken: string) => Promise<void>, fetchImpl: typeof fetch = fakeFetch, gateway?: McpConnectGateway): Promise<void> {
+  const options = {
     version: 'test',
     jwtSecret: 'test-secret',
     saavnApiUrl: 'https://saavn.test/api',
@@ -83,7 +86,8 @@ async function withServer(run: (baseUrl: string, accessToken: string, sessionTok
     fetchImpl,
     rateLimit: false,
     allowedOrigin: 'http://localhost:5173'
-  });
+  } as const;
+  const app = createApp({ ...options, ...(gateway ? { services: { ...createServices(options), connectGateway: gateway } } : {}) });
   const server: Server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const address = server.address();
@@ -92,7 +96,7 @@ async function withServer(run: (baseUrl: string, accessToken: string, sessionTok
   try {
     const authResponse = await fetch(`${baseUrl}/api/auth/anon`, { method: 'POST' });
     const authBody = (await authResponse.json()) as { data: { token: string } };
-    const { accessToken } = await connectToken(baseUrl, authBody.data.token);
+    const { accessToken } = await connectToken(baseUrl, authBody.data.token, Boolean(gateway));
     await run(baseUrl, accessToken, authBody.data.token);
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -655,4 +659,225 @@ test('discover_music returns the country chart with its source and fetch time', 
     assert.ok(!('artwork' in (songs[0] ?? {})));
     await client.close();
   }, catalogFetch());
+});
+
+test('Connect MCP tools route commands for the token account and return device-confirmed state', async () => {
+  const state = {
+    activeDeviceId: 'browser', isPlaying: true, positionSec: 3, positionAt: Date.now(),
+    volume: 0.8, shuffle: false, repeat: 'off', ownershipEpoch: 2, rev: 1, queue: []
+  };
+  const devices = [{ deviceId: 'browser', name: 'Browser', kind: 'web', isOnline: true, isActive: true, canPlay: true, protocolVersion: 3 }];
+  const writes: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const users = new Set<unknown>();
+  let outcomeReads = 0;
+  const gateway: McpConnectGateway = {
+    async query(name, args) {
+      users.add(args?.userId);
+      if (name === 'connect:mcpDevices') return devices;
+      if (name === 'connect:mcpState') return state;
+      assert.equal(name, 'connect:mcpOutcome');
+      assert.equal(args?.commandId, 'receipt');
+      outcomeReads++;
+      return outcomeReads % 2 === 1 ? { status: 'pending' } : { status: 'done', state: { ...state, isPlaying: false } };
+    },
+    async mutation(name, args = {}) {
+      users.add(args.userId);
+      writes.push({ name, args });
+      return { commandId: 'receipt' };
+    }
+  };
+  await withServer(async (baseUrl, accessToken) => {
+    const client = await connectClient(baseUrl, accessToken);
+    try {
+      const listed = await client.callTool({ name: 'list_devices', arguments: {} });
+      assert.deepEqual(JSON.parse(textOf(asTextResult(listed))), devices);
+      const playing = await client.callTool({ name: 'get_now_playing', arguments: {} });
+      assert.equal(JSON.parse(textOf(asTextResult(playing))).device.name, 'Browser');
+      const steps: Array<[string, Record<string, unknown>, string, unknown?]> = [
+        ['pause', {}, 'pause'],
+        ['play', {}, 'play'],
+        ['next_track', {}, 'next'],
+        ['previous_track', {}, 'prev'],
+        ['seek', { seconds: 40 }, 'seek', { sec: 40 }],
+        ['set_volume', { volume: 0.3 }, 'volume', { v: 0.3 }],
+        ['set_shuffle', { enabled: true }, 'shuffle', { on: true }],
+        ['set_repeat', { mode: 'one' }, 'repeat', { mode: 'one' }],
+        ['transfer_playback', { deviceId: 'phone' }, 'take_over']
+      ];
+      for (const [name, args, kind, payload] of steps) {
+        const response = await client.callTool({ name, arguments: args });
+        assert.equal(response.isError, undefined);
+        assert.equal(JSON.parse(textOf(asTextResult(response))).nowPlaying.isPlaying, false);
+        const written = writes.at(-1);
+        if (kind === 'take_over') {
+          assert.equal(written?.name, 'connect:mcpTransfer');
+          assert.equal(written.args.targetDeviceId, 'phone');
+        } else {
+          assert.equal(written?.name, 'connect:mcpSend');
+          assert.equal(written.args.targetDeviceId, undefined);
+          assert.equal(written.args.kind, kind);
+          assert.deepEqual(written.args.args, payload);
+        }
+        assert.equal(written.args.expectedOwnershipEpoch, undefined);
+        assert.equal(typeof written.args.requestId, 'string');
+      }
+      assert.equal(writes.length, 9);
+      assert.equal(outcomeReads, 18);
+      assert.equal(users.size, 1);
+      assert.equal(typeof [...users][0], 'string');
+    } finally {
+      await client.close();
+    }
+  }, fakeFetch, gateway);
+});
+
+function asTextResult(value: unknown): Parameters<typeof textOf>[0] {
+  assert.ok(value && typeof value === 'object' && 'content' in value && Array.isArray(value.content));
+  return { content: value.content };
+}
+
+test('MCP saves the live queue and sends protocol-fenced edits as one command each', async () => {
+  const track = { ref: 'saavn:song-1', title: 'Test Song', artist: 'Test Artist', artwork: '', duration: 180 };
+  const state = {
+    activeDeviceId: 'browser', song: track, isPlaying: true, positionSec: 3, positionAt: Date.now(),
+    volume: 0.8, shuffle: false, repeat: 'off', ownershipEpoch: 4, rev: 2, queue: [track]
+  };
+  const writes: Array<Record<string, unknown>> = [];
+  let outdated = false;
+  const gateway: McpConnectGateway = {
+    async query(name) {
+      if (name === 'connect:mcpState') return state;
+      assert.equal(name, 'connect:mcpOutcome');
+      return { status: 'done', state };
+    },
+    async mutation(name, args = {}) {
+      assert.equal(name, 'connect:mcpSend');
+      if (outdated) throw Object.assign(new Error('must not leak'), { data: { code: 'update_required' } });
+      writes.push(args);
+      return { commandId: 'receipt' };
+    }
+  };
+  await withServer(async (baseUrl, accessToken) => {
+    const client = await connectClient(baseUrl, accessToken);
+    try {
+      const get = await client.callTool({ name: 'get_queue', arguments: {} });
+      assert.deepEqual(JSON.parse(textOf(asTextResult(get))).songs, [{ ...track, index: 0 }]);
+      const steps: Array<[string, Record<string, unknown>, string]> = [
+        ['add_to_queue', { songIds: ['song-1'], position: 'next' }, 'queue_add'],
+        ['remove_from_queue', { index: 0, ref: track.ref }, 'queue_remove'],
+        ['move_in_queue', { from: 0, to: 1, ref: track.ref }, 'queue_move'],
+        ['clear_queue', {}, 'queue_clear']
+      ];
+      for (const [name, args, kind] of steps) {
+        const reply = await client.callTool({ name, arguments: args });
+        assert.equal(reply.isError, undefined, textOf(asTextResult(reply)));
+        assert.equal(writes.at(-1)?.kind, kind);
+        assert.equal(writes.at(-1)?.expectedOwnershipEpoch, undefined);
+        assert.deepEqual(JSON.parse(textOf(asTextResult(reply))).songs, [{ ...track, index: 0 }]);
+      }
+      assert.deepEqual(writes[0]?.args, {
+        song: { ...track, artwork: 'https://img/song.jpg' }, more: [], next: true
+      });
+      const saved = await client.callTool({ name: 'save_queue_as_playlist', arguments: { name: 'Live selection' } });
+      const entry = JSON.parse(textOf(asTextResult(saved)));
+      assert.equal(entry.added, 1);
+      const playlist = await client.callTool({ name: 'get_playlist', arguments: { playlistId: entry.id } });
+      assert.equal(JSON.parse(textOf(asTextResult(playlist))).total, 1);
+      outdated = true;
+      const error = await client.callTool({ name: 'clear_queue', arguments: {} });
+      assert.equal(error.isError, true);
+      assert.match(textOf(asTextResult(error)), /Update Allegra/);
+      assert.equal(writes.length, 4);
+    } finally {
+      await client.close();
+    }
+  }, fakeFetch, gateway);
+});
+
+test('a library-only grant cannot expose playback tools or add playback through refresh', async () => {
+  await withServer(async (baseUrl, accessToken, sessionToken) => {
+    const client = await connectClient(baseUrl, accessToken);
+    try {
+      const { tools } = await client.listTools();
+      assert.ok(tools.some(({ name }) => name === 'list_playlists'));
+      assert.ok(!tools.some(({ name }) => name === 'list_devices'));
+    } finally {
+      await client.close();
+    }
+    const { refreshToken, clientId } = await connectToken(baseUrl, sessionToken);
+    const token = await fetch(`${baseUrl}/api/oauth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId, scope: 'music playback' })
+    });
+    assert.equal(token.status, 400);
+    assert.equal((await token.json() as { error: string }).error, 'invalid_scope');
+  });
+});
+
+test('play-anything resolves an ordered selection and sends one Connect command per tool', async () => {
+  const second = { ...rawSong, id: 'song-2', name: 'Second Track', downloadUrl: [{ quality: '320kbps', url: 'https://cdn.example/second.mp4' }] };
+  const apiSongs = [rawSong, second];
+  const fetchCatalog: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    const json = (data: unknown) => new Response(JSON.stringify({ success: true, data }), {
+      headers: { 'content-type': 'application/json' }
+    });
+    if (url.pathname.endsWith('/search/artists')) return json({ results: [{ id: 'artist-1', name: 'Test Artist' }] });
+    if (url.pathname.endsWith('/artists')) return json({ id: 'artist-1', name: 'Test Artist', topSongs: apiSongs });
+    if (url.pathname.endsWith('/albums')) return json({ id: 'album-1', name: 'Album', songs: apiSongs });
+    if (url.pathname.endsWith('/suggestions')) return json({ results: [second] });
+    if (url.pathname.endsWith('/search/songs')) return json({ results: apiSongs });
+    if (url.pathname.endsWith('/songs')) {
+      const ids = url.searchParams.get('ids')?.split(',') ?? [];
+      return json(apiSongs.filter(({ id }) => ids.includes(id)));
+    }
+    if (url.pathname.endsWith('/songs/song-2')) return json(second);
+    if (url.pathname.endsWith('/songs/song-1')) return json(rawSong);
+    return json({ results: [] });
+  };
+  const writes: Array<{ song: { ref: string }; queue: Array<{ ref: string }> }> = [];
+  const selection = z.object({ song: z.object({ ref: z.string() }), queue: z.array(z.object({ ref: z.string() })) });
+  const gateway: McpConnectGateway = {
+    async query(name) {
+      assert.equal(name, 'connect:mcpOutcome');
+      return { status: 'done', state: null };
+    },
+    async mutation(name, args) {
+      assert.equal(name, 'connect:mcpSend');
+      assert.equal(args?.kind, 'play_song');
+      writes.push(selection.parse(args?.args));
+      return { commandId: `receipt-${writes.length}` };
+    }
+  };
+  await withServer(async (baseUrl, accessToken) => {
+    const client = await connectClient(baseUrl, accessToken);
+    try {
+      const call = async (name: string, args: Record<string, unknown> = {}) => {
+        const value = await client.callTool({ name, arguments: args });
+        assert.equal(value.isError, undefined, textOf(asTextResult(value)));
+        return value;
+      };
+      const created = await call('create_playlist', { name: 'Album order', songIds: ['song-1', 'song-2'] });
+      const playlist = JSON.parse(textOf(asTextResult(created))) as { id: string };
+      await call('record_feedback', { songId: 'song-2', action: 'like' });
+      await call('play_song', { songId: 'song-2' });
+      await call('play_song', { query: 'Test Song', artist: 'Test Artist' });
+      await call('play_playlist', { playlistId: playlist.id });
+      await call('play_liked_songs');
+      await call('play_album', { albumId: 'album-1', fromSongId: 'song-2' });
+      await call('play_artist', { artist: 'Test Artist', fromSongId: 'song-1', shuffle: true });
+      const mix = await call('play_mix', { playlistIds: [playlist.id], artists: ['Test Artist'], saveAs: 'Saved mix' });
+      assert.ok(asTextResult(mix).content.some((content) => content.text?.includes('playlistId')));
+      await call('play_radio', { songId: 'song-1' });
+      assert.deepEqual(writes.map(({ song, queue }) => [song.ref, ...queue.map(({ ref }) => ref)]), [
+        ['saavn:song-2'], ['saavn:song-1'], ['saavn:song-1', 'saavn:song-2'], ['saavn:song-2'],
+        ['saavn:song-2'], ['saavn:song-1', 'saavn:song-2'],
+        [writes[6]?.song.ref, writes[6]?.queue[0]?.ref], ['saavn:song-1', 'saavn:song-2']
+      ]);
+      assert.deepEqual(new Set([writes[6]?.song.ref, writes[6]?.queue[0]?.ref]), new Set(['saavn:song-1', 'saavn:song-2']));
+    } finally {
+      await client.close();
+    }
+  }, fetchCatalog, gateway);
 });

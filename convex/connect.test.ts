@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test';
 import { Presence } from '@convex-dev/presence';
 import presenceTest from '@convex-dev/presence/test';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { api, components, internal } from './_generated/api';
 import schema from './schema';
@@ -553,5 +553,75 @@ describe('Connect backend', () => {
       await ctx.db.query('devices').withIndex('by_userId_and_createdAt', (q) => q.eq('userId', 'users:listener')).collect()
     );
     expect(remaining.map(({ deviceId }) => deviceId).sort()).toEqual(['online-device', 'recently-registered-device']);
+  });
+});
+
+describe('MCP Connect gateway', () => {
+  it('binds reads and receipts to the account and only reports success after device completion', async () => {
+    vi.stubEnv('CONVEX_SERVER_SECRET', 'connect-test-secret');
+    try {
+      const t = backend();
+      const listener = asUser(t, 'users:mcp');
+      const credentials = { userId: 'users:mcp', secret: 'connect-test-secret' };
+      await registerV2Device(listener, 'mcp-browser', true, 3);
+      const claim = await listener.mutation(api.connect.claim, { deviceId: 'mcp-browser', snapshot: playerSnapshot });
+      const cmd = {
+        ...credentials, targetDeviceId: 'mcp-browser', requestId: 'mcp-pause-01',
+        expectedOwnershipEpoch: claim.ownershipEpoch, kind: 'pause' as const
+      };
+      await expect(t.query(api.connect.mcpState, { ...credentials, secret: 'wrong' })).rejects.toThrow('Unauthorized');
+      expect(await t.query(api.connect.mcpDevices, credentials)).toMatchObject([{ deviceId: 'mcp-browser', isActive: true }]);
+      expect(await t.query(api.connect.mcpState, credentials)).toMatchObject({ song, isPlaying: true });
+      const receipt = await t.mutation(api.connect.mcpSend, cmd);
+      expect(await t.mutation(api.connect.mcpSend, cmd)).toMatchObject({ commandId: receipt.commandId });
+      expect(await t.query(api.connect.mcpOutcome, { ...credentials, commandId: receipt.commandId })).toEqual({ status: 'pending' });
+      expect(await t.query(api.connect.mcpOutcome, {
+        ...credentials, userId: 'users:someone-else', commandId: receipt.commandId
+      })).toBeNull();
+      const inbox = await listener.query(api.connect.inboxFor, { deviceId: 'mcp-browser' });
+      expect(inbox).toMatchObject([{ commandId: receipt.commandId, sourceDeviceId: 'mcp', kind: 'pause' }]);
+      const reservation = await listener.mutation(api.connect.beginV2, { deviceId: 'mcp-browser', commandId: receipt.commandId });
+      await listener.mutation(api.connect.completeV2, {
+        deviceId: 'mcp-browser', commandId: receipt.commandId, reservationToken: reservation.reservationToken,
+        outcome: { ok: true }, patch: { isPlaying: false }, rev: claim.rev
+      });
+      expect(await t.query(api.connect.mcpOutcome, { ...credentials, commandId: receipt.commandId })).toMatchObject({
+        status: 'done', state: { activeDeviceId: 'mcp-browser', isPlaying: false }
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('rejects stale ownership, offline targets, cross-account transfer, and older queue receivers', async () => {
+    vi.stubEnv('CONVEX_SERVER_SECRET', 'connect-test-secret');
+    try {
+      const t = backend();
+      const listener = asUser(t, 'users:mcp');
+      const other = asUser(t, 'users:another');
+      await registerV2Device(listener, 'mcp-v2');
+      await registerV2Device(other, 'mcp-other');
+      await registerV2Device(listener, 'mcp-destination');
+      const claim = await listener.mutation(api.connect.claim, { deviceId: 'mcp-v2', snapshot: playerSnapshot });
+      const params = {
+        secret: 'connect-test-secret', userId: 'users:mcp', targetDeviceId: 'mcp-v2',
+        requestId: 'mcp-refused', expectedOwnershipEpoch: claim.ownershipEpoch
+      };
+      await expectCode(t.mutation(api.connect.mcpSend, { ...params, kind: 'queue_clear' }), 'update_required');
+      await expectCode(t.mutation(api.connect.mcpSend, {
+        ...params, expectedOwnershipEpoch: claim.ownershipEpoch - 1, kind: 'pause'
+      }), 'stale_ownership');
+      await expectCode(t.mutation(api.connect.mcpTransfer, {
+        ...params, targetDeviceId: 'mcp-other'
+      }), 'device_owned_by_another_account');
+      await listener.mutation(api.connect.disconnect, { deviceId: 'mcp-v2' });
+      await expectCode(t.mutation(api.connect.mcpSend, { ...params, kind: 'pause' }), 'offline');
+      const receipt = await t.mutation(api.connect.mcpTransfer, { ...params, targetDeviceId: 'mcp-destination' });
+      expect(await listener.query(api.connect.inboxFor, { deviceId: 'mcp-destination' })).toMatchObject([{
+        commandId: receipt.commandId, kind: 'take_over', args: { state: { song, ownershipEpoch: claim.ownershipEpoch } }
+      }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

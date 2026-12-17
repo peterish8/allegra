@@ -17,7 +17,7 @@ export const REFRESH_TTL_SECONDS = 30 * 24 * 3_600;
 export const CODE_TTL_SECONDS = 300;
 export const REQUEST_TTL_SECONDS = 600;
 
-export const SCOPES = ['music'] as const;
+export const SCOPES = ['music', 'playback'] as const;
 export const DEFAULT_SCOPE = 'music';
 
 export class OAuthSigner {

@@ -1,6 +1,7 @@
 import { inLanguages } from '../lib/languages.js';
 import { artistKey, creditedArtists } from '../shared/identity.js';
 import type { UnifiedSong } from '../types.js';
+import { isPersonalised, type UserData } from '../user/store.js';
 
 /** The catalog calls a radio needs, narrow so tests can fake them. */
 export interface RadioCatalog {
@@ -93,4 +94,12 @@ async function safeOne(load: () => Promise<UnifiedSong>): Promise<UnifiedSong | 
   } catch {
     return null;
   }
+}
+
+export function radioTaste(user: UserData | null | undefined): RadioTasteSummary | null {
+  if (!user || !isPersonalised(user) || !user.taste) return null;
+  return {
+    artists: user.taste.artists.slice(0, 20).map((entry) => ({ name: entry.name, score: entry.score })),
+    languages: user.taste.languages.slice(0, 5).map((entry) => entry.name)
+  };
 }

@@ -125,6 +125,7 @@ export interface AppServices {
   readonly covers?: CoverStorage;
   /** Single use for MCP OAuth codes and refresh tokens. */
   readonly grants: GrantLedger;
+  readonly connectGateway?: Pick<ConvexGateway, 'query' | 'mutation'>;
   /** True when real (Google) accounts exist, so MCP connects require one rather than a guest. */
   readonly accountsEnabled: boolean;
 }
@@ -244,6 +245,7 @@ export function createServices(options: ServiceOptions): AppServices {
     topChart: new TopChartService(new AppleRssProvider(fetchImpl), catalog, cache),
     ...(covers ? { covers } : {}),
     grants: convex ? new ConvexGrantLedger(convex) : new MemoryGrantLedger(),
+    ...(convex ? { connectGateway: convex } : {}),
     accountsEnabled: Boolean(convexVerifier)
   };
 }

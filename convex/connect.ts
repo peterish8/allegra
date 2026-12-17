@@ -15,6 +15,7 @@
  * the epoch, the job scheduled for the command's deadline, a completion, or the sweep.
  */
 import { liveAuthUserId } from './liveUser';
+import { requireSecret } from './profiles';
 import { Presence } from '@convex-dev/presence';
 import { MINUTE, RateLimiter } from '@convex-dev/rate-limiter';
 import { ConvexError, v, type Infer } from 'convex/values';
@@ -39,6 +40,7 @@ type DeviceLimit = 'connectClaim' | 'connectReport' | 'connectRegister' | 'conne
 
 /** Devices that send this or more use the V2 functions. A device with no version is legacy (1). */
 const PROTOCOL_V2 = 2;
+const MCP_SOURCE = 'mcp';
 /** Devices that send this or more run `queue_remove`, `queue_move` and `queue_clear`; older apps drop them unread. */
 const PROTOCOL_QUEUE_EDIT = 3;
 const QUEUE_LIMIT = 50;
@@ -164,6 +166,7 @@ const errorData = {
   target_cannot_play: 'That device cannot play right now.',
   target_not_active: 'That device is no longer the one playing.',
   reservation_mismatch: 'This command is reserved by another run of the player.',
+  offline: 'That device is offline.',
   handoff_missing: 'There is no transfer waiting on this device.'
 } as const;
 
@@ -244,7 +247,7 @@ async function readOwnership(ctx: QueryCtx | MutationCtx, userId: string, player
   return { row: null, activeDeviceId: player?.activeDeviceId, epoch: 0, handoff: undefined };
 }
 
-const ownershipDetails = (own: Ownership): Record<string, number | string | undefined> => ({
+const ownershipDetails = (own: { epoch: number; activeDeviceId?: string | undefined }): Record<string, number | string | undefined> => ({
   currentEpoch: own.epoch,
   activeDeviceId: own.activeDeviceId
 });
@@ -650,7 +653,7 @@ export const register = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUser(ctx);
     if (
-      args.deviceId.length < 1 || args.deviceId.length > 128 ||
+      args.deviceId === MCP_SOURCE || args.deviceId.length < 1 || args.deviceId.length > 128 ||
       args.name.trim().length < 1 || args.name.length > 80 ||
       args.appVersion.length > 40 ||
       (args.protocolVersion !== undefined &&
@@ -744,29 +747,33 @@ export const devices = query({
   }
 });
 
+async function readStateView(ctx: QueryCtx | MutationCtx, userId: string): Promise<Infer<typeof stateView> | null> {
+  const player = await findPlayerState(ctx, userId);
+  if (!player) return null;
+  const own = await readOwnership(ctx, userId, player);
+  return {
+    ...(own.activeDeviceId ? { activeDeviceId: own.activeDeviceId } : {}),
+    ...(player.song ? { song: player.song } : {}),
+    queue: player.queue,
+    isPlaying: player.isPlaying,
+    positionSec: player.positionSec,
+    positionAt: player.positionAt,
+    volume: player.volume,
+    shuffle: player.shuffle,
+    repeat: player.repeat,
+    rev: player.rev,
+    ownershipEpoch: own.epoch,
+    ...(own.handoff ? { handoff: { commandId: own.handoff.commandId, toDeviceId: own.handoff.toDeviceId } } : {})
+  };
+}
+
 /** Read this account's current cross-device playback state. */
 export const state = query({
   args: {},
   returns: v.union(v.null(), stateView),
   handler: async (ctx) => {
     const userId = await requireUser(ctx);
-    const player = await findPlayerState(ctx, userId);
-    if (!player) return null;
-    const own = await readOwnership(ctx, userId, player);
-    return {
-      ...(own.activeDeviceId ? { activeDeviceId: own.activeDeviceId } : {}),
-      ...(player.song ? { song: player.song } : {}),
-      queue: player.queue,
-      isPlaying: player.isPlaying,
-      positionSec: player.positionSec,
-      positionAt: player.positionAt,
-      volume: player.volume,
-      shuffle: player.shuffle,
-      repeat: player.repeat,
-      rev: player.rev,
-      ownershipEpoch: own.epoch,
-      ...(own.handoff ? { handoff: { commandId: own.handoff.commandId, toDeviceId: own.handoff.toDeviceId } } : {})
-    };
+    return await readStateView(ctx, userId);
   }
 });
 
@@ -1437,6 +1444,103 @@ export const sweep = internalMutation({
       commandsExpired: overdue.length,
       devicesRemoved,
       devicesChecked: staleCandidates.length
+    };
+  }
+});
+
+/** The API supplies the listener ID from the verified MCP access token. */
+const mcpIdentity = { secret: v.string(), userId: v.string() };
+const mcpTarget = {
+  ...mcpIdentity,
+  requestId: v.string(),
+  expectedOwnershipEpoch: v.optional(v.number())
+};
+
+export const mcpDevices = query({
+  args: mcpIdentity,
+  returns: v.array(deviceView),
+  handler: async (ctx, { secret, userId }) => {
+    requireSecret(secret);
+    return await listDevices(ctx, userId);
+  }
+});
+
+export const mcpState = query({
+  args: mcpIdentity,
+  returns: v.union(v.null(), stateView),
+  handler: async (ctx, { secret, userId }) => {
+    requireSecret(secret);
+    return await readStateView(ctx, userId);
+  }
+});
+
+export const mcpSend = mutation({
+  args: { ...mcpTarget, targetDeviceId: v.optional(v.string()), kind: commandKind, args: v.optional(connectCommandArgs) },
+  returns: sendReceipt,
+  handler: async (ctx, { secret, userId, targetDeviceId, requestId, expectedOwnershipEpoch, kind, args }) => {
+    requireSecret(secret);
+    assertCommandPair(kind, args);
+    const earlier = await findRequest(ctx, userId, MCP_SOURCE, requestId, (row) =>
+      row.kind === kind && (targetDeviceId === undefined || row.targetDeviceId === targetDeviceId) &&
+      (expectedOwnershipEpoch === undefined || row.expectedOwnershipEpoch === expectedOwnershipEpoch) && sameValue(row.args, args)
+    );
+    if (earlier) return receiptOf(earlier, Date.now());
+
+    const ownership = await findOwnershipRow(ctx, userId);
+    const own = ownership ?? { epoch: 0, activeDeviceId: (await findPlayerState(ctx, userId))?.activeDeviceId };
+    if (expectedOwnershipEpoch !== undefined && own.epoch !== expectedOwnershipEpoch) fail('stale_ownership', ownershipDetails(own));
+    if (!own.activeDeviceId) fail('player_state_missing');
+    if (targetDeviceId !== undefined && own.activeDeviceId !== targetDeviceId) fail('target_not_active', ownershipDetails(own));
+    const target = await requireOwnedDevice(ctx, userId, own.activeDeviceId);
+    requireV2Target(target);
+    if ((kind === 'queue_add' || isQueueEdit(kind)) && (target.protocolVersion ?? 1) < PROTOCOL_QUEUE_EDIT) {
+      fail('update_required');
+    }
+    if (!(await isDeviceOnline(ctx, userId, target.deviceId))) fail('offline');
+    const queued = await enqueue(ctx, userId, target.deviceId, MCP_SOURCE, kind, args, { requestId, expectedOwnershipEpoch: own.epoch });
+    return { ...queued, ownershipEpoch: own.epoch };
+  }
+});
+
+export const mcpTransfer = mutation({
+  args: { ...mcpTarget, targetDeviceId: v.string() },
+  returns: sendReceipt,
+  handler: async (ctx, { secret, userId, targetDeviceId, requestId, expectedOwnershipEpoch }) => {
+    requireSecret(secret);
+    const earlier = await findRequest(ctx, userId, MCP_SOURCE, requestId, (row) =>
+      row.kind === 'take_over' && row.targetDeviceId === targetDeviceId &&
+      (expectedOwnershipEpoch === undefined || row.expectedOwnershipEpoch === expectedOwnershipEpoch)
+    );
+    if (earlier) return receiptOf(earlier, Date.now());
+    requireV2Target(await requireOwnedDevice(ctx, userId, targetDeviceId));
+    const player = await findPlayerState(ctx, userId);
+    if (!player?.song) fail('player_state_missing');
+    const own = await readOwnership(ctx, userId, player);
+    if (expectedOwnershipEpoch !== undefined && own.epoch !== expectedOwnershipEpoch) fail('stale_ownership', ownershipDetails(own));
+    if (!(await isDeviceOnline(ctx, userId, targetDeviceId))) fail('offline');
+    const queued = await enqueue(ctx, userId, targetDeviceId, MCP_SOURCE, 'take_over', transferState(player, own.epoch), {
+      requestId,
+      expectedOwnershipEpoch: own.epoch
+    });
+    return { ...queued, ownershipEpoch: own.epoch };
+  }
+});
+
+export const mcpOutcome = query({
+  args: { ...mcpIdentity, commandId: v.id('connectCommands') },
+  returns: v.union(v.null(), v.object({
+    status: commandStatus,
+    errorCode: v.optional(v.string()),
+    state: v.optional(v.union(v.null(), stateView))
+  })),
+  handler: async (ctx, { secret, userId, commandId }) => {
+    requireSecret(secret);
+    const row = await ctx.db.get('connectCommands', commandId);
+    if (!row || row.userId !== userId || row.sourceDeviceId !== MCP_SOURCE) return null;
+    return {
+      status: row.status,
+      ...(row.errorCode ? { errorCode: row.errorCode } : {}),
+      ...(row.status === 'done' ? { state: await readStateView(ctx, userId) } : {})
     };
   }
 });

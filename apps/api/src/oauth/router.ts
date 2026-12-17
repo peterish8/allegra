@@ -266,7 +266,7 @@ export function oauthRouter(deps: OAuthRouterDeps): Router {
       cid: claims.cid,
       ru: redirectUri,
       cc: claims.cc,
-      sc: claims.sc,
+      sc: body.approvePlayback === true ? 'music playback' : 'music',
       aud: mcpResource(origin),
       iss: origin,
       jti: newJti()
@@ -310,6 +310,12 @@ export function oauthRouter(deps: OAuthRouterDeps): Router {
         oauthError(response, 400, 'invalid_grant', 'The refresh token is invalid or expired.');
         return;
       }
+      const granted = String(claims.sc).split(/\s+/);
+      const requested = text(body.scope, 512).split(/\s+/).filter(Boolean);
+      if (requested.some((scope) => !granted.includes(scope))) {
+        oauthError(response, 400, 'invalid_scope', 'Reconnect Allegra to approve additional permissions.');
+        return;
+      }
       // Rotation: each refresh token works once. A replayed one is refused.
       if (!(await ledger.consume(String(claims.jti), Number(claims.exp) * 1000))) {
         oauthError(response, 400, 'invalid_grant', 'The refresh token was already used.');
@@ -320,7 +326,7 @@ export function oauthRouter(deps: OAuthRouterDeps): Router {
         oauthError(response, 400, 'invalid_grant', 'That account no longer exists.');
         return;
       }
-      issueTokens(response, String(claims.sub), clientId, grantedScope(text(body.scope) || String(claims.sc)), origin);
+      issueTokens(response, String(claims.sub), clientId, (requested.length > 0 ? [...new Set(requested)] : granted).join(' '), origin);
       return;
     }
 
@@ -338,13 +344,17 @@ export function oauthRouter(deps: OAuthRouterDeps): Router {
 }
 
 /** The listener behind an MCP request, or null. Only our own access tokens, for this exact resource. */
-export function verifyMcpAccess(signer: OAuthSigner, request: Request): { userId: string; clientId: string } | null {
+export function verifyMcpAccess(signer: OAuthSigner, request: Request): { userId: string; clientId: string; canControlPlayback: boolean } | null {
   const token = bearerToken(request.header('authorization'));
   if (!token) return null;
   const claims = signer.verify('access', token);
   const origin = publicOrigin(request);
   if (!claims || claims.iss !== origin || claims.aud !== mcpResource(origin) || typeof claims.sub !== 'string') return null;
-  return { userId: claims.sub, clientId: String(claims.cid ?? '') };
+  return {
+    userId: claims.sub,
+    clientId: String(claims.cid ?? ''),
+    canControlPlayback: typeof claims.sc === 'string' && claims.sc.split(/\s+/).includes('playback')
+  };
 }
 
 export type { OAuthClient };

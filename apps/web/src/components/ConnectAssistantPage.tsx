@@ -34,6 +34,7 @@ export function ConnectAssistantPage({ signedIn, resolving, onSignIn }: { readon
   const [sealed] = useState(() => (typeof window === 'undefined' ? null : sealedRequestFrom(window.location.search)));
   const [state, setState] = useState<PageState>(() => (sealed ? { kind: 'loading' } : { kind: 'missing' }));
   const [busy, setBusy] = useState(false);
+  const [approvePlayback, setApprovePlayback] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -56,7 +57,7 @@ export function ConnectAssistantPage({ signedIn, resolving, onSignIn }: { readon
     setBusy(true);
     setError(null);
     try {
-      const { redirectTo } = await answerAssistantConnect(sealed, decision);
+      const { redirectTo } = await answerAssistantConnect(sealed, decision, approvePlayback);
       const target = safeRedirect(redirectTo);
       if (!target) throw new Error('That connection request is not valid. Start again from your assistant.');
       setState({ kind: 'leaving', allowed: decision === 'allow' });
@@ -79,15 +80,19 @@ export function ConnectAssistantPage({ signedIn, resolving, onSignIn }: { readon
       ) : state.kind === 'ok' ? (
         <div className="blend-join__card connect-assistant__card">
           <ShieldCheck size={36} strokeWidth={1.6} aria-hidden="true" className="connect-assistant__icon" />
-          <h1 id="connect-title">{state.details.clientName} wants to use your Allegra library</h1>
+          <h1 id="connect-title">{state.details.clientName} wants to use your Allegra account</h1>
           <ul className="connect-assistant__list">
             {CAN_DO.map((line) => <li key={line}>{line}</li>)}
           </ul>
           <p className="connect-assistant__fine">
-            Only your own library. It never sees your Google password. After you answer, you go back to{' '}
+            It can only access your Allegra account. It never sees your Google password. After you answer, you go back to{' '}
             <strong>{state.details.redirectHost}</strong>{state.details.localRedirect ? ', an app on this computer' : ''}.
             {state.details.clientId ? <> The app says it is <span className="connect-assistant__id">{state.details.clientId}</span>.</> : null}
           </p>
+          <label className="connect-assistant__fine">
+            <input type="checkbox" checked={approvePlayback} disabled={busy} onChange={(event) => setApprovePlayback(event.target.checked)} />
+            {' '}Allow this assistant to see and control playback, devices, and the queue
+          </label>
           {signedIn || !state.details.requiresAccount ? (
             <div className="blend-join__actions">
               <TactileButton variant="accent" disabled={busy} aria-busy={busy || undefined} onClick={() => void answer('allow')}>{busy ? 'Connecting…' : 'Allow'}</TactileButton>

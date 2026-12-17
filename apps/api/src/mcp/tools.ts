@@ -12,6 +12,7 @@ import { tasteSummary } from '../user/taste.js';
 import { refForId } from '../user/libraryOps.js';
 import type { LibraryRecord } from '../user/store.js';
 import { searchBatch } from './batch.js';
+import { registerConnectTools } from './connect.js';
 import { loadCaller, type McpCaller } from './context.js';
 import { detectVersion, rankCandidates, SONG_VERSIONS } from './match.js';
 import { summarizeListening } from './stats.js';
@@ -177,8 +178,9 @@ function safely<A>(handler: (args: A) => Promise<CallToolResult>): (args: A) => 
  * `Authorization` header resolved to for this HTTP request. Called once per stateless request —
  * see server.ts.
  */
-export function registerTools(server: McpServer, services: AppServices, userId: string): void {
+export function registerTools(server: McpServer, services: AppServices, userId: string, canControlPlayback: boolean): void {
   const { auth, catalog, lyrics, translation, recommendations, actions, topChart } = services;
+  if (canControlPlayback) registerConnectTools(server, services, userId);
   const bound = <A>(handler: (args: A, caller: McpCaller) => Promise<CallToolResult>) => withUser(auth, userId, handler);
   const owns = (caller: McpCaller, playlistId: string): LibraryRecord | undefined => caller.user.libraries.find((library) => library.id === playlistId);
 

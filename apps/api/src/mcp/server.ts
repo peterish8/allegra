@@ -61,7 +61,7 @@ export function mcpRouter(services: AppServices, signer: OAuthSigner): Router {
     try {
       const { McpServer, StreamableHTTPServerTransport, registerTools } = await loadMcp();
       const server = new McpServer({ name: 'allegra', version: '1.1.0' });
-      registerTools(server, services, verified.userId);
+      registerTools(server, services, verified.userId, verified.canControlPlayback);
       // Omitting sessionIdGenerator (rather than setting it to `undefined`) is what puts the
       // transport in stateless mode; the SDK's own optional-callback types collide with this
       // project's `exactOptionalPropertyTypes`, hence the cast on connect().

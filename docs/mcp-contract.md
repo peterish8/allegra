@@ -119,6 +119,50 @@ per-listener budget of 10 calls a minute (`src/mcp/tools.ts`).
 Every write goes through `UserActions`, the same library operations the apps send, so it reaches the
 listener's other devices (LuvLyrics included) through the normal library sync.
 
+### Realtime playback
+
+The connector uses Allegra Connect to reach an open app. Ordinary controls go to the active device
+and carry the ownership epoch so a stale call cannot control a replacement device. Mutations
+wait up to 4.5 seconds for a device acknowledgement. An unconfirmed command may still finish
+on the device, so read state before retrying. The server does not update playback from the model's
+description of what happened.
+
+| Tool | Args | Returns |
+|---|---|---|
+| `list_devices` | *(none)* | The account's online devices plus the active device, including `deviceId`, name, kind, online/active status, playback availability and protocol version. |
+| `get_now_playing` | *(none)* | `{ nowPlaying, device }`. Now playing includes the track, extrapolated position in seconds, device ID, playing, volume, shuffle and repeat. |
+| `transfer_playback` | `deviceId` | Asks that device to take over through the normal Connect handoff. |
+| `play`, `pause`, `next_track`, `previous_track` | *(none)* | Confirmed command ID and current playback state. |
+| `seek` | `seconds` (nonnegative) | Confirmed command ID and current playback state. |
+| `set_volume` | `volume` (0–1) | Confirmed command ID and current playback state. |
+| `set_shuffle`, `set_repeat` | `enabled` (boolean), `mode` (`off` / `all` / `one`) respectively | Confirmed command ID and current playback state. |
+
+Realtime tools require the listener to opt into playback control when approving the assistant. Reconnect to grant it to an existing assistant. Realtime tools use the bearer-bound account directly on Connect. They need no profile or catalog
+lookup for device reads and transport controls.
+
+| Realtime queue tool | Args | Effect |
+|---|---|---|
+| `get_queue` | *(none)* | Current track and ordered queue tracks with a zero-based `index` and cross-device `ref`. |
+| `add_to_queue` | `songIds` (1–50), `position?` (`next` or `end`, default `end`) | Resolves the catalog in one batch and sends one command. |
+| `remove_from_queue` | `index`, `ref` | Removes the matching item. Read the queue again if it has changed. |
+| `move_in_queue` | `from`, `to`, `ref` | Moves the matching item to the destination index. |
+| `clear_queue` | *(none)* | Clears queued songs. The current song continues. |
+| `save_queue_as_playlist` | `name` | Copies the current queue into a private playlist through normal library sync and reports unsupported entries. |
+
+Queue writes need an updated Allegra device (Connect protocol 3 or later). A device must
+acknowledge the edit before the connector returns the refreshed queue.
+
+| Play a selection | Args | Effect |
+|---|---|---|
+| `play_song` | One of `songId` or `query`, optional `artist` with a query | Plays a catalog song. Search uses the same version-aware matcher as batch search and asks for an ID if the match is ambiguous. |
+| `play_playlist`, `play_liked_songs` | `playlistId` for a playlist, optional `fromSongId`, `shuffle` | Plays your selection using library order by default. |
+| `play_album`, `play_artist` | `albumId` or `artist`, optional `fromSongId`, `shuffle` | Plays album tracks or artist top tracks. |
+| `play_mix` | Up to five `playlistIds` and five `artists`, optional `saveAs` | Builds one shuffled selection and optionally saves it privately after the target confirms playback. |
+| `play_radio` | `songId` | Starts the seed song and queues radio suggestions. |
+
+Playback selections include one current song and up to 50 upcoming tracks. The API resolves and
+orders the selection before sending one `play_song` command to the active device.
+
 ## Not yet built (see the plan for why)
 
 - `nudge_taste` — free-text taste correction ("more Anuv Jain lately")
