@@ -241,6 +241,21 @@ test('playlist lifecycle: create, add, page, rename, remove a song, share, delet
     assert.equal((page.songs as Array<{ id: string; title?: string }>)[0]?.title, 'Test Song');
     assert.ok(!('nextOffset' in page));
 
+    // Paging: three songs at two a page.
+    for (const songId of ['song-2', 'song-3']) {
+      await client.callTool({ name: 'add_song_to_playlist', arguments: { playlistId: id, songId } });
+    }
+    const first = parsed(await client.callTool({ name: 'get_playlist', arguments: { playlistId: id, limit: 2 } }));
+    assert.equal(first.total, 3);
+    assert.deepEqual((first.songs as Array<{ id: string }>).map((song) => song.id), ['song-1', 'song-2']);
+    assert.equal(first.nextOffset, 2);
+    const second = parsed(await client.callTool({ name: 'get_playlist', arguments: { playlistId: id, limit: 2, offset: 2 } }));
+    assert.deepEqual((second.songs as Array<{ id: string }>).map((song) => song.id), ['song-3']);
+    assert.ok(!('nextOffset' in second));
+    for (const songId of ['song-2', 'song-3']) {
+      await client.callTool({ name: 'remove_song_from_playlist', arguments: { playlistId: id, songId } });
+    }
+
     const renamed = parsed(await client.callTool({ name: 'rename_playlist', arguments: { playlistId: id, name: 'Night drive', description: '' } }));
     assert.equal(renamed.name, 'Night drive');
     assert.ok(!('description' in renamed), 'an empty description clears it');
@@ -264,10 +279,18 @@ test('playlist lifecycle: create, add, page, rename, remove a song, share, delet
 test('get_liked_songs pages through likes', async () => {
   await withServer(async (baseUrl, token) => {
     const client = await connectClient(baseUrl, token);
-    await client.callTool({ name: 'record_feedback', arguments: { songId: 'song-1', action: 'like' } });
-    const page = parsed(await client.callTool({ name: 'get_liked_songs', arguments: { limit: 10 } }));
-    assert.equal(page.total, 1);
-    assert.equal((page.songs as Array<{ id: string }>)[0]?.id, 'song-1');
+    for (const songId of ['song-1', 'song-2', 'song-3']) {
+      await client.callTool({ name: 'record_feedback', arguments: { songId, action: 'like' } });
+    }
+    const first = parsed(await client.callTool({ name: 'get_liked_songs', arguments: { limit: 2 } }));
+    assert.equal(first.total, 3);
+    assert.equal((first.songs as unknown[]).length, 2);
+    assert.equal(first.nextOffset, 2);
+    const second = parsed(await client.callTool({ name: 'get_liked_songs', arguments: { limit: 2, offset: Number(first.nextOffset) } }));
+    assert.equal((second.songs as unknown[]).length, 1);
+    assert.ok(!('nextOffset' in second));
+    const ids = [...(first.songs as Array<{ id: string }>), ...(second.songs as Array<{ id: string }>)].map((song) => song.id).sort();
+    assert.deepEqual(ids, ['song-1', 'song-2', 'song-3']);
     await client.close();
   });
 });

@@ -105,10 +105,12 @@ test('registration only accepts https or loopback redirects, and registers every
   assert.equal(await bad({ redirect_uris: [] }), 400);
   assert.equal(await bad({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'private_key_jwt' }), 400);
   // A host that asks for a shared secret is registered as a public client, and told so.
-  const asked = await at(server).post('/api/oauth/register').send({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'client_secret_post' });
-  assert.equal(asked.status, 201);
-  assert.equal(asked.body.token_endpoint_auth_method, 'none');
-  assert.equal(asked.body.client_secret, undefined);
+  for (const method of ['client_secret_post', 'client_secret_basic']) {
+    const asked = await at(server).post('/api/oauth/register').send({ redirect_uris: [REDIRECT], token_endpoint_auth_method: method });
+    assert.equal(asked.status, 201, method);
+    assert.equal(asked.body.token_endpoint_auth_method, 'none', method);
+    assert.equal(asked.body.client_secret, undefined, method);
+  }
   assert.equal(await bad({ redirect_uris: ['http://127.0.0.1:33418/cb'] }), 201);
 });
 

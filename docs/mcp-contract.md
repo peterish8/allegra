@@ -91,7 +91,8 @@ is never listed as a tool argument.
 | `get_liked_songs` | `offset?`, `limit?` (≤100, default 50) | `{ total, offset, songs, nextOffset? }` |
 
 Every playlist tool checks the playlist is in the caller's own library and otherwise answers
-"Couldn't find that playlist." Tools carry MCP annotations: reads are `readOnlyHint`, and
+"Couldn't find that playlist." Tools carry MCP annotations: reads are `readOnlyHint` (the catalog, lyrics, translation and
+recommendation tools are also `openWorldHint`, since they call outside providers), and
 `delete_playlist` and `remove_song_from_playlist` are `destructiveHint`, so hosts such as Claude
 ask the listener before running them.
 

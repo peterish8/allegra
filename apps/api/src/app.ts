@@ -259,7 +259,8 @@ function createRateLimiter(config: AppOptions['rateLimit']): (request: Request, 
       oauth(request, response, next);
       return;
     }
-    if (path === '/api/mcp') {
+    // Express routes '/api/mcp/' and '/api/MCP' to the same handler, so the bucket must match them too.
+    if (path.replace(/\/+$/, '').toLowerCase() === '/api/mcp') {
       mcpPerIp(request, response, () => mcp(request, response, next));
       return;
     }

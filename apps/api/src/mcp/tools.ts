@@ -57,7 +57,8 @@ function playlistSummary(library: LibraryRecord) {
 }
 
 const PLAYLIST_ID = z.string().min(1).max(80);
-const PAGE = { offset: z.number().int().min(0).max(10_000).optional(), limit: z.number().int().min(1).max(100).optional() };
+const MAX_OFFSET = 100_000;
+const PAGE = { offset: z.number().int().min(0).max(MAX_OFFSET).optional(), limit: z.number().int().min(1).max(100).optional() };
 
 /** One page of song ids, resolved through the catalog (batched and cached), in the list's order. */
 async function songPage(catalog: AppServices['catalog'], ids: readonly string[], offset = 0, limit = 50) {
@@ -71,7 +72,8 @@ async function songPage(catalog: AppServices['catalog'], ids: readonly string[],
       const song = found.get(id);
       return song ? leanSong(song) : { id, unavailable: true };
     }),
-    ...(next < ids.length ? { nextOffset: next } : {})
+    // Never hand out a continuation the schema would refuse.
+    ...(next < ids.length && next <= MAX_OFFSET ? { nextOffset: next } : {})
   };
 }
 
@@ -80,6 +82,8 @@ const heavyTools = new ToolThrottle(20, 60_000);
 
 /** Read-only tools don't change anything; the assistant can call them without asking. */
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
+/** Reads that reach outside providers (catalog, lyrics, translation). */
+const LOOKUP = { readOnlyHint: true, openWorldHint: true } as const;
 /** Writes that a repeat leaves the same (rename, like). */
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 /** Writes that remove something; hosts such as Claude ask the listener first. */
@@ -150,9 +154,9 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
   server.registerTool(
     'search_catalog',
     {
-      description: 'Search the Allegra music catalog by title, artist, or lyrics fragment. Returns song ids to use with the playlist and like tools.',
+      description: 'Search the Allegra music catalog by title, artist, or lyrics fragment.',
       inputSchema: { query: z.string().min(1).max(200), limit: z.number().int().min(1).max(25).optional() },
-      annotations: READ
+      annotations: LOOKUP
     },
     safely(async (args) => {
       const { results } = await catalog.search(args.query, args.limit ?? 10, 0);
@@ -165,7 +169,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
     {
       description: 'Fetch lyrics (synced when available) for a song already known to Allegra by its song id.',
       inputSchema: { songId: SONG_ID, syncedOnly: z.boolean().optional() },
-      annotations: READ
+      annotations: LOOKUP
     },
     safely(async (args) => {
       const [song] = await catalog.getSongs([args.songId]);
@@ -181,7 +185,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
     {
       description: 'Translate a song’s lyrics into another language, preserving meaning and line breaks.',
       inputSchema: { songId: SONG_ID, targetLanguage: z.string().min(1).max(40).optional() },
-      annotations: READ
+      annotations: LOOKUP
     },
     safely(async (args) => {
       if (!translation.isAvailable) return fail('Translation is not available right now.');
@@ -198,7 +202,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
 
   server.registerTool(
     'get_recommendations',
-    { description: "Songs to try next, reasoned from the listener's likes, recent plays, and learned taste.", inputSchema: {}, annotations: READ },
+    { description: "Songs to try next, reasoned from the listener's likes, recent plays, and learned taste.", inputSchema: {}, annotations: LOOKUP },
     bound(async (_args, caller) => {
       if (!recommendations.isAvailable) return fail('Recommendations are not available right now.');
       if (!heavyTools.take(userId)) return fail('Too many recommendation requests in a minute. Try again shortly.');

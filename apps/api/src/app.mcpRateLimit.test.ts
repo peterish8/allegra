@@ -29,3 +29,10 @@ test('a looser per-IP ceiling still caps a flood of different tokens', async () 
   for (const token of ['t1', 't2', 't3']) assert.equal((await call(server, token)).status, 401);
   assert.equal((await call(server, 't4')).status, 429);
 });
+
+test('a trailing slash or other casing still lands in the MCP buckets', async () => {
+  const server = app();
+  assert.equal((await call(server, 'token-c')).status, 401);
+  const slashed = await request(server).post('/api/MCP/').set('authorization', 'Bearer token-c').send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.equal(slashed.status, 429);
+});

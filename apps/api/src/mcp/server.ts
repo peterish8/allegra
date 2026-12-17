@@ -75,7 +75,8 @@ export function mcpRouter(services: AppServices, signer: OAuthSigner): Router {
       });
       await server.connect(transport as unknown as Transport);
       await transport.handleRequest(request, response, request.body);
-    } catch {
+    } catch (error) {
+      request.log?.error({ err: error }, 'mcp request failed');
       if (!response.headersSent) {
         response.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
       }
