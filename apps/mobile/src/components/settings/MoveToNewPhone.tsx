@@ -259,6 +259,5 @@ const styles = StyleSheet.create({
     fontSize: TypeScale.body,
     backgroundColor: Surface.control,
     textAlign: 'center',
-    letterSpacing: 1,
   },
 });
