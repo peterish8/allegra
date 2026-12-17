@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "version": "1.79.0",
+      "version": "1.80.0",
       "description": "Scan a code, play the song, and a smoother mini player",
       "changelog": [
         {
@@ -33,6 +33,22 @@
           ]
         }
       ]
+    },
+    {
+      "version": "1.79.0",
+      "description": "A Spotify-style player",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "In Settings, under Player, Player layout, you can now choose Spotify: a big cover, the controls under it and a lyrics card in the cover’s colour.",
+            "The line being sung shows right under the cover, and tapping it or the card opens the full lyrics in the same colour.",
+            "Everything else stays the same: Up next, the sleep timer, LuvLink, canvas videos and swiping the cover to skip all keep working."
+          ]
+        }
+      ],
+      "sourceCommit": "3ce1298e2271d7eab9d4b35e8e55ea42aa8628e4",
+      "rollbackAsset": "LuvLyrics-rollback-1.79.0.apk"
     },
     {
       "version": "1.78.0",
@@ -86,21 +102,6 @@
       ],
       "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
       "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
-    },
-    {
-      "version": "1.75.1",
-      "description": "Keep playlists and Up next in sync",
-      "changelog": [
-        {
-          "title": "Improved",
-          "items": [
-            "Removing a streamed song from the playlist you’re playing also removes it from Up next.",
-            "Saved in shows playlists for both the streamed song and your downloaded copy."
-          ]
-        }
-      ],
-      "sourceCommit": "c04ea613bb14bbcc5ee6a7e6ffce237bc3d5074b",
-      "rollbackAsset": "LuvLyrics-rollback-1.75.1.apk"
     }
   ]
 }

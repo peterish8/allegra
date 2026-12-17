@@ -35,6 +35,10 @@ import type { PlayerMenuAction, PlayerRequest } from '../components/player/playe
 import { useSongActions } from '../components/library/useSongActions';
 import { ShareSheet } from '../components/share/ShareSheet';
 import { PlayerSheet, SleepTimerList } from '../components/player/PlayerSheet';
+import SpotifyLyricsView from '../components/player/spotify/SpotifyLyricsView';
+import SpotifyPlayer from '../components/player/spotify/SpotifyPlayer';
+import { hasTimedLyrics } from '../components/player/spotify/lyricLines';
+import { spotifyGeometry } from '../components/player/spotify/spotifyLayout';
 import SeekRipple, { SeekPulse } from '../components/player/SeekRipple';
 import UpNextPanel from '../components/player/UpNextPanel';
 import { Toast } from '../components/Toast';
@@ -99,6 +103,8 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const reduceMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const pillNav = useSettingsStore(s => s.navBarStyle) === 'modern-pill';
+  // Settings → Player → Player layout: the stacked (Spotify) layout draws its own cover, controls and lyrics.
+  const spotifyLayout = useSettingsStore(s => s.playerLayout) === 'spotify';
 
   // ── Sheet: grow out of the pill, follow the finger, shrink back ──────────
   // translateY 0 = open; restY = resting on the pill (its top edge), where the
@@ -501,8 +507,10 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
       closeUpNext(0);
       return;
     }
-    Haptics.selectionAsync().catch(() => {});
     const s = useSettingsStore.getState();
+    // The stacked layout has one cover size: a tap there does nothing (the double-tap still seeks).
+    if (s.playerLayout === 'spotify') return;
+    Haptics.selectionAsync().catch(() => {});
     const full = isCoverFull(s.playerBackground, s.appleMusicInspired, s.playerCoverFull);
     diag('player', `tap: cover ${full ? 'full -> card' : 'card -> full'}`);
     if (isCardPlayerBackground(s.playerBackground)) s.setPlayerCoverFull(!full);
@@ -711,6 +719,16 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
     setShowLyrics(false);
   };
 
+  // The stacked layout has no in-place lyrics: whatever shows the lyrics (the menu, a link, the picker) opens the
+  // full lyrics, and leaving them goes back to the player.
+  useEffect(() => {
+    if (spotifyLayout && showLyrics && !lyricsFullscreen) setLyricsFullscreen(true);
+  }, [spotifyLayout, showLyrics, lyricsFullscreen]);
+  const [spotifyLyricsMounted, setSpotifyLyricsMounted] = useState(false);
+  useEffect(() => {
+    if (spotifyLayout && lyricsFullscreen) setSpotifyLyricsMounted(true);
+  }, [spotifyLayout, lyricsFullscreen]);
+
   // The sleep timer's remaining time, refreshed while it runs.
   const sleepEndsAt = useSleepTimerStore(s => s.endsAt);
   const [now, setNow] = React.useState(Date.now());
@@ -885,6 +903,8 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   // so the lifted title reads over it.
   const stageBackStyle = useAnimatedStyle(() => ({ opacity: 1 - 0.75 * upNext.value }));
   const upNextShadeStyle = useAnimatedStyle(() => ({ opacity: upNext.value }));
+  const spotifyLive = React.useMemo(() => hasTimedLyrics(processedLyrics), [processedLyrics]);
+  const spotify = spotifyGeometry(windowW, frameHeight, insets.top, insets.bottom, spotifyLive);
 
   return (
     <View style={styles.root}>
@@ -906,6 +926,45 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.surfaceRim} />
         </Animated.View>
         <Animated.View style={[styles.playerLayer, playerFadeStyle]}>
+        {spotifyLayout ? (
+          <Animated.View style={[StyleSheet.absoluteFill, stageBackStyle]}>
+            <SpotifyPlayer
+              geometry={spotify}
+              title={swipePreview?.title ?? currentSong?.title}
+              artist={swipePreview?.artist ?? currentSong?.artist}
+              coverUri={swipeSource?.coverImageUri ?? currentSong?.coverImageUri}
+              incomingCoverUri={swipePreview?.coverImageUri}
+              gradientColors={gradientColors}
+              stageX={stageX}
+              canvas={ambient || swipePreview ? null : canvas}
+              playing={storePlaying}
+              liked={isCurrentSongLiked}
+              likeSaving={isCurrentSongSaving}
+              lines={processedLyrics}
+              lyricsLive={!lyricsFullscreen && !upNextOpen}
+              together={roomOpen ? listeners : null}
+              sleepText={sleepText}
+              onClose={() => animateClose(0)}
+              onMore={() => setSheet('menu')}
+              onTogether={() => setSheet('together')}
+              onToggleLike={onToggleLike}
+              onTogglePlay={togglePlay}
+              onRetry={() => usePlayerStore.getState().requestPlayback(true)}
+              onNext={() => { skipForward().catch(() => {}); }}
+              onPrevious={() => { skipBackward().catch(() => {}); }}
+              onSeek={handleScrub}
+              onAlbum={openAlbum}
+              onArtist={openArtist}
+              onDevices={openConnectDevices}
+              onTimer={() => setSheet('timer')}
+              onShare={() => { if (currentSong) shareSong(currentSong); }}
+              onQueue={() => openUpNext(0)}
+              onOpenLyrics={enterLyricsFullscreen}
+              onFindLyrics={() => setSheet('lyrics')}
+            />
+          </Animated.View>
+        ) : (
+        <>
         <NowPlayingBackground
           coverImageUri={swipeSource?.coverImageUri ?? currentSong?.coverImageUri}
           incomingCoverImageUri={swipePreview?.coverImageUri}
@@ -925,6 +984,8 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
             onTogetherPress={() => setSheet('together')}
           />
         ) : null}
+        </>
+        )}
 
         {/* Built when asked for (Details → Change cover), not on every open of the player. */}
         {showCoverSearch ? (
@@ -936,6 +997,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         ) : null}
 
+        {spotifyLayout ? null : (
         <Animated.View style={[styles.contentArea, stageBackStyle]}>
           <NowPlayingLyricsArea
             showLyrics={showLyrics}
@@ -959,6 +1021,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
             songId={currentSong?.id}
           />
         </Animated.View>
+        )}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, upNextShadeStyle]}>
           {/* Deep enough that the lifted title and transport read over a bright cover. */}
           <LinearGradient colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0.62)', 'rgba(0,0,0,0.72)']} style={StyleSheet.absoluteFill} />
@@ -967,14 +1030,38 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
         {/* Above the cover, below the controls: tap for full-bleed, double-tap a side to seek, swipe sideways to skip. */}
         <GestureDetector gesture={stageGesture}>
           <View
-            style={[styles.stageZone, { height: Math.round(screenH * 0.56) }]}
+            style={[styles.stageZone, spotifyLayout ? { top: spotify.coverTop, height: spotify.coverSize } : { height: Math.round(screenH * 0.56) }]}
             pointerEvents={stageEnabled || upNextOpen ? 'auto' : 'none'}
             collapsable={false}
           />
         </GestureDetector>
-        <SeekRipple pulse={seekPulse} width={windowW} height={Math.round(screenH * 0.56)} />
+        {spotifyLayout ? (
+          <View pointerEvents="none" style={[styles.stageZone, { top: spotify.coverTop, height: spotify.coverSize }]}>
+            <SeekRipple pulse={seekPulse} width={windowW} height={spotify.coverSize} />
+          </View>
+        ) : (
+          <SeekRipple pulse={seekPulse} width={windowW} height={Math.round(screenH * 0.56)} />
+        )}
 
         <PlaybackFailureNotice width={windowW} height={screenH} hidden={showLyrics || upNextOpen} onRetry={() => usePlayerStore.getState().requestPlayback(true)} />
+        {spotifyLayout ? (spotifyLyricsMounted ? (
+          <SpotifyLyricsView
+            open={lyricsFullscreen}
+            lyricsP={lyricsP}
+            title={currentSong?.title}
+            artist={currentSong?.artist}
+            coverUri={currentSong?.coverImageUri}
+            gradientColors={gradientColors}
+            lines={processedLyrics}
+            playing={storePlaying}
+            onClose={exitLyricsFullscreen}
+            onFindLyrics={() => setSheet('lyrics')}
+            onLineTap={handleLyricTap}
+            onTogglePlay={togglePlay}
+            onRetry={() => usePlayerStore.getState().requestPlayback(true)}
+            onSeek={handleScrub}
+          />
+        ) : null) : (
         <NowPlayingControls
           animatedStyle={animatedStyle}
           controlsVisible={controlsVisible}
@@ -1020,6 +1107,7 @@ const LocalNowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
           upNextTop={upNextTop}
           upNextOpen={upNextOpen}
         />
+        )}
 
         {upNextMounted ? (
           <UpNextPanel progress={upNext} top={upNextTop} frameH={frameHeight} open={upNextOpen} onClose={closeUpNext} onNotice={say} />
