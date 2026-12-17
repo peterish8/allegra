@@ -178,7 +178,12 @@ export class OAuthClients {
       if (document.client_id !== clientId) return null;
       const uris = document.redirect_uris;
       if (!Array.isArray(uris) || uris.length === 0 || uris.length > MAX_REDIRECT_URIS || !uris.every(isAllowedRedirectUri)) return null;
-      if (document.token_endpoint_auth_method !== undefined && document.token_endpoint_auth_method !== 'none') return null;
+      // A client may prefer a key-based method (ChatGPT declares private_key_jwt) yet list "none"
+      // among the methods it supports; we advertise only "none", so it authenticates with PKCE.
+      const method = document.token_endpoint_auth_method;
+      const supported = document.token_endpoint_auth_methods_supported;
+      const publicOk = method === undefined || method === 'none' || (Array.isArray(supported) && supported.includes('none'));
+      if (!publicOk) return null;
       return { clientId, name: cleanName(document.client_name, url.hostname), redirectUris: uris as string[], kind: 'metadata-document' };
     } catch {
       if (reader) void reader.cancel().catch(() => undefined);
