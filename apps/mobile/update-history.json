@@ -25,7 +25,9 @@
             "The mini player takes over as Now Playing closes, without briefly showing two players."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "b912fa27dc9e35e2004dc0f592daee038b302f48",
+      "rollbackAsset": "LuvLyrics-rollback-1.75.2.apk"
     },
     {
       "version": "1.75.1",
