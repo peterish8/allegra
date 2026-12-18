@@ -96,10 +96,10 @@ it('binds the header glow to the feed scroll and draws it instead of the static 
 });
 
 it('keeps the World Cup feature in Made for you below Quick picks, with a separate playable collection', () => {
-  const quickPicks = nodes.find(node => ts.isCallExpression(node)
+  const quickPicks = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
     && node.expression.getText(file) === 'add'
     && node.arguments[0]?.getText(file) === "'quick-picks'");
-  const madeForYou = nodes.find(node => ts.isCallExpression(node)
+  const madeForYou = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
     && node.expression.getText(file) === 'add'
     && node.arguments[0]?.getText(file) === "'made-for-you'");
   expect(quickPicks).toBeDefined();
