@@ -54,6 +54,18 @@ test('Gaana runs only when Saavn successfully returns zero results', async () =>
   assert.equal(urls.some((url) => url.includes('gaana.example')), true);
 });
 
+test('a Gaana-only search stays on Gaana even when the same query has cached Saavn results', async () => {
+  const queries: string[] = [];
+  const service = catalog(async input => {
+    const provider = new URL(String(input)).hostname;
+    queries.push(provider);
+    return json({ success: true, data: { results: [provider === 'gaana.example' ? gaanaSong : saavnSong] } });
+  });
+  assert.equal((await service.search('hits', 20, 0)).results[0]?.id, 's1');
+  assert.equal((await service.search('hits', 20, 0, { source: 'Gaana', enrich: false })).results[0]?.id, 'g1');
+  assert.deepEqual(queries, ['saavn.example', 'gaana.example']);
+});
+
 test('Gaana does not run when Saavn errors', async () => {
   let gaanaCalled = false;
   const service = catalog(async (input) => {

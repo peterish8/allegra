@@ -18,6 +18,7 @@ import ArtistReleasesScreen from '../screens/ArtistReleasesScreen';
 import BlendJoinScreen from '../screens/BlendJoinScreen';
 import { BlendScreen } from '../screens/BlendScreen';
 import { BlendsScreen } from '../screens/BlendsScreen';
+import { WorldCupScreen } from '../screens/WorldCupScreen';
 import CollectionScreen from '../screens/CollectionScreen';
 import ImportScreen from '../screens/ImportScreen';
 import { SharedPlaylistScreen } from '../screens/SharedPlaylistScreen';
@@ -85,6 +86,7 @@ const LibraryStackScreen: React.FC<BottomTabScreenProps<TabParamList, 'Library'>
       <LibraryStack.Screen name="PlaylistDetail" component={PlaylistDetailScreen} options={{ animation: 'slide_from_right' }} />
       {/* These pages draw their own back arrow (PageBack) over the cover glow; a system bar cut the glow into a band. */}
       <LibraryStack.Screen name="Blends" component={BlendsScreen} />
+      <LibraryStack.Screen name="WorldCup" component={WorldCupScreen} />
       <LibraryStack.Screen name="Blend" component={BlendScreen} />
       <LibraryStack.Screen name="BlendJoin" component={BlendJoinScreen} />
       <LibraryStack.Screen name="Import" component={ImportScreen} />

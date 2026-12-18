@@ -29,6 +29,7 @@ export interface CatalogOptions {
 }
 
 export interface SearchOptions {
+  readonly source?: 'Saavn' | 'Gaana';
   /**
    * Correct the top row's album and cover against the release authority. On by
    * default; off for internal searches (shelves, recommendations) that run several
@@ -105,7 +106,7 @@ export class CatalogService {
     // name can look right while its cover is still a playlist or fan-uploaded thumbnail.
     // v9: a row on the release the song names (its film, its single) is elected over any play
     // count, and "… Classics" and decade sets count as compilations.
-    const key = cacheKey('search', 'v9', query, String(limit), String(page));
+    const key = cacheKey('search', 'v10', query, String(limit), String(page), options.source ?? 'any', options.enrich === false ? 'lean' : 'enriched');
     const cached = await this.cache.get<CatalogSearch>(key);
     if (cached) {
       return cached;
@@ -113,18 +114,22 @@ export class CatalogService {
 
     // Over-fetch so collapse still fills `limit` when the provider repeats releases.
     const fetchLimit = Math.min(Math.max(limit * 3, limit), 50);
-    const saavn = await this.call(this.saavnBreaker, () => this.saavn.search(query, fetchLimit, page));
-    if (!saavn.ok) {
-      throw unavailable(saavn.reason);
-    }
-
-    let raw = saavn.data;
-    let source: 'Saavn' | 'Gaana' = 'Saavn';
-    if (raw.length === 0) {
-      const gaana = await this.tryGaana(query, fetchLimit, page);
-      if (gaana) {
-        raw = gaana;
-        source = 'Gaana';
+    let source: 'Saavn' | 'Gaana' = options.source ?? 'Saavn';
+    let raw: SaavnSong[];
+    if (source === 'Gaana') {
+      const gaana = await this.call(this.gaanaBreaker, () => this.gaana.search(query, fetchLimit, page));
+      if (!gaana.ok) throw unavailable(gaana.reason);
+      raw = gaana.data;
+    } else {
+      const saavn = await this.call(this.saavnBreaker, () => this.saavn.search(query, fetchLimit, page));
+      if (!saavn.ok) throw unavailable(saavn.reason);
+      raw = saavn.data;
+      if (!options.source && raw.length === 0) {
+        const gaana = await this.tryGaana(query, fetchLimit, page);
+        if (gaana) {
+          raw = gaana;
+          source = 'Gaana';
+        }
       }
     }
 

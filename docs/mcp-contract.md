@@ -80,10 +80,10 @@ is never listed as a tool argument.
 
 | Tool | Args | Returns |
 |---|---|---|
-| `get_taste_profile` | *(none)* | `{ topArtists, languages, signals, onboarded }` — identical shape to `GET /api/me/taste` |
+| `get_taste_profile` | *(none)* | `{ topArtists, languages, signals, onboarded, worldCup }`. The private `worldCup` preference summary is empty when personalization is disabled |
 | `get_listening_stats` | *(none)* | `{ totalPlaysLogged, playsLast7Days, minutesListenedLast7Days, distinctSongsLast30Days, topArtists, topLanguages, signals, onboarded }` |
-| `search_catalog` | `query`, `limit?` (≤25), `artist?`, `language?`, `excludeVersions?` | `{ id, title, artist, album?, duration, language?, artwork, version }[]` — no `streamUrl`, on purpose: an external AI has no reason to hold a playback URL. With only `query`/`limit` the provider's order is kept; `artist`, `language` or `excludeVersions` re-rank by the match score and drop excluded versions. |
-| `search_catalog_batch` | `queries` (1–50 of `{ queryId?, query?, title?, artist?, album? }`, each needs `query` or `title`), `language?`, `releaseYear?` (accepted, unused: the catalog has no release years), `excludeVersions?`, `limitPerQuery?` (1–5, default 3) | `{ total, matched, ambiguous, unmatched, error, results[] }`; one result per input query, in order: `{ queryId, status: 'matched' \| 'ambiguous' \| 'unmatched' \| 'error', best?, alternatives[] }`. A song is `{ id, title, artist, album?, language?, duration (seconds), version, confidence }` with no artwork. Identical queries run once; at most 5 searches in flight; a provider failure only marks its own query `error`. `unmatched` means nothing scored above 0.62, so the tool never substitutes another song. Scoring and versions: `src/mcp/match.ts`. |
+| `search_catalog` | `query`, `limit?` (≤25), `artist?`, `language?`, `excludeVersions?` | `{ id, cupSongId?, title, artist, album?, duration, language?, artwork, version }[]` — no `streamUrl`, on purpose: an external AI has no reason to hold a playback URL. For a Gaana entry, use the additional `cupSongId` to prepare a Cup. With only `query`/`limit` the provider's order is kept; `artist`, `language` or `excludeVersions` re-rank by the match score and drop excluded versions. |
+| `search_catalog_batch` | `queries` (1–50 of `{ queryId?, query?, title?, artist?, album? }`, each needs `query` or `title`), `language?`, `releaseYear?` (accepted, unused: the catalog has no release years), `excludeVersions?`, `limitPerQuery?` (1–5, default 3) | `{ total, matched, ambiguous, unmatched, error, results[] }`; one result per input query, in order: `{ queryId, status: 'matched' \| 'ambiguous' \| 'unmatched' \| 'error', best?, alternatives[] }`. A song is `{ id, cupSongId?, title, artist, album?, language?, duration (seconds), version, confidence }` with no artwork. Identical queries run once; at most 5 searches in flight; a provider failure only marks its own query `error`. `unmatched` means nothing scored above 0.62, so the tool never substitutes another song. Scoring and versions: `src/mcp/match.ts`. |
 | `discover_music` | `category: 'top_songs'`, `country?` (two letters, default `IN`) | `{ category, country, source, chartUpdatedAt, fetchedAt, songs[] }`: the country's most-played chart (the `TopChartService` behind `GET /api/charts/top`, cached an hour). It is the only discovery category with real data behind it, so there are no "new releases" or "trending" categories. |
 | `get_lyrics` | `songId`, `syncedOnly?` | `LyricsPayload` (`{ source, type, matchScore, matchReason, lines }`), same as `GET /api/lyrics` |
 | `translate_lyrics` | `songId`, `targetLanguage?` (default `English`) | `{ lines, provider }` |
@@ -98,6 +98,17 @@ recommendation tools are also `openWorldHint`, since they call outside providers
 `delete_playlist`, `remove_song_from_playlist` and `remove_songs_from_playlist` are `destructiveHint`,
 so hosts such as Claude ask the listener before running them. `search_catalog_batch` also has a
 per-listener budget of 10 calls a minute (`src/mcp/tools.ts`).
+
+
+### Music World Cup
+
+| Tool | Args | Result |
+| --- | --- | --- |
+| `list_world_cups` | `archived?`, `before?` | The signed-in listener’s private Cup summaries. |
+| `get_world_cup` | `tournamentId` | Participants, bracket, current battle, revision, and saved votes. |
+| `get_world_cup_results` | `tournamentId` | The finished Cup’s podium, battles and votes. |
+| `create_world_cup` | `name`, `description?`, `songIds`, `matchupMode: random \| ordered`, `seed?`, `roundNames?` | Prepare a private ready Cup from 8, 16, 32 or 64 unique catalog tracks. Return its browser path and initial matchups. |
+| `submit_world_cup_vote` | `tournamentId`, `battleId`, `winningSongId`, `revision`, `userConfirmed: true` | Submit a listener’s explicitly selected winner to the current battle. Return the updated Cup. The client is responsible for obtaining that confirmation. |
 
 ### Write
 
@@ -155,8 +166,10 @@ acknowledge the edit before the connector returns the refreshed queue.
 | Play a selection | Args | Effect |
 |---|---|---|
 | `play_song` | One of `songId` or `query`, optional `artist` with a query | Plays a catalog song. Search uses the same version-aware matcher as batch search and asks for an ID if the match is ambiguous. |
-| `play_playlist`, `play_liked_songs` | `playlistId` for a playlist, optional `fromSongId`, `shuffle` | Plays your selection using library order by default. |
-| `play_album`, `play_artist` | `albumId` or `artist`, optional `fromSongId`, `shuffle` | Plays album tracks or artist top tracks. |
+| `play_playlist` | `playlistId`, optional `fromSongId`, `shuffle` | Plays a playlist in library order by default. |
+| `play_liked_songs` | Optional `fromSongId`, `shuffle` | Plays your liked songs in library order by default. |
+| `play_album` | `albumId`, optional `fromSongId`, `shuffle` | Plays the album tracks. |
+| `play_artist` | `artist`, optional `fromSongId`, `shuffle` | Plays the artist's top tracks. |
 | `play_mix` | Up to five `playlistIds` and five `artists`, optional `saveAs` | Builds one shuffled selection and optionally saves it privately after the target confirms playback. |
 | `play_radio` | `songId` | Starts the seed song and queues radio suggestions. |
 

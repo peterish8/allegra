@@ -16,7 +16,10 @@ import { registerConnectTools } from './connect.js';
 import { loadCaller, type McpCaller } from './context.js';
 import { detectVersion, rankCandidates, SONG_VERSIONS } from './match.js';
 import { summarizeListening } from './stats.js';
+import { NotFoundError } from '../lib/errors.js';
 import { ToolThrottle } from './throttle.js';
+import { cupCatalogId } from '../shared/worldCup.js';
+import { WorldCupError, worldCupSummary, worldCupView } from '../services/worldCup.js';
 
 const SONG_ID = z.string().min(1).max(200);
 /** Most songs one playlist tool call may carry. */
@@ -62,6 +65,7 @@ function fail(message: string): CallToolResult {
 function leanSong(song: UnifiedSong) {
   return {
     id: song.id,
+    ...(song.source === 'Gaana' ? { cupSongId: cupCatalogId(song) } : {}),
     title: song.title,
     artist: song.artist,
     ...(song.album ? { album: song.album } : {}),
@@ -152,7 +156,9 @@ function withUser<A>(
       const caller = await loadCaller(auth, userId);
       if (!caller) return fail('Your Allegra session could not be loaded. Start a new session and try again.');
       return await handler(args, caller);
-    } catch {
+    } catch (error) {
+      if (error instanceof WorldCupError) return fail(error.message);
+      if (error instanceof NotFoundError) return fail("We couldn't find that.");
       return fail('Something went wrong on the Allegra side. Try again shortly.');
     }
   };
@@ -179,17 +185,53 @@ function safely<A>(handler: (args: A) => Promise<CallToolResult>): (args: A) => 
  * see server.ts.
  */
 export function registerTools(server: McpServer, services: AppServices, userId: string, canControlPlayback: boolean): void {
-  const { auth, catalog, lyrics, translation, recommendations, actions, topChart } = services;
+  const { auth, catalog, lyrics, translation, recommendations, actions, topChart, worldCups } = services;
   if (canControlPlayback) registerConnectTools(server, services, userId);
   const bound = <A>(handler: (args: A, caller: McpCaller) => Promise<CallToolResult>) => withUser(auth, userId, handler);
   const owns = (caller: McpCaller, playlistId: string): LibraryRecord | undefined => caller.user.libraries.find((library) => library.id === playlistId);
 
   // ── Read ──────────────────────────────────────────────────────────────────
 
+  const cupBound = <A>(handler: (args: A, caller: McpCaller) => Promise<CallToolResult>) =>
+    bound<A>((args, caller) => caller.user.isGuest ? Promise.resolve(fail('Sign in to use Music World Cup.')) : handler(args, caller));
+
+  server.registerTool('create_world_cup', {
+    description: 'Create a private, ready-to-play Music World Cup for the listener. The same Cup appears on Allegra web and Android. Use 8, 16, 32 or 64 unique catalog song IDs. Use cupSongId for a search result when it has one.',
+    inputSchema: { name: z.string().trim().min(1).max(100), description: z.string().trim().max(500).default(''),
+      songIds: z.array(SONG_ID).min(8).max(64), matchupMode: z.enum(['random', 'ordered']), seed: z.string().max(120).optional(),
+      roundNames: z.array(z.string().trim().min(1).max(60)).min(3).max(6).optional() },
+    annotations: { destructiveHint: false, openWorldHint: false }
+  }, cupBound(async (args, caller) => ok(worldCupView(await worldCups.createCurated(caller.userId, args)))));
+  server.registerTool('list_world_cups', {
+    description: 'List your private ready and in-progress Music World Cups, or browse the archive.',
+    inputSchema: { archived: z.boolean().optional(), before: z.number().int().positive().optional() },
+    annotations: { readOnlyHint: true, openWorldHint: false }
+  }, cupBound(async (args, caller) => ok((await worldCups.list(caller.userId, args.archived, args.before)).map(worldCupSummary))));
+  server.registerTool('get_world_cup', {
+    description: 'Read your private bracket, participants, progress, and current battle.',
+    inputSchema: { tournamentId: z.string().uuid() }, annotations: { readOnlyHint: true, openWorldHint: false }
+  }, cupBound(async (args, caller) => ok(worldCupView(await worldCups.get(caller.userId, args.tournamentId)))));
+  server.registerTool('submit_world_cup_vote', {
+    description: 'Cast the vote the listener explicitly selected for this exact battle. Never select a winner yourself. Get the current revision and battle ID first.',
+    inputSchema: { tournamentId: z.string().uuid(), battleId: z.string().max(100), winningSongId: SONG_ID,
+      revision: z.number().int().nonnegative(), userConfirmed: z.literal(true) },
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }
+  }, cupBound(async (args, caller) => ok(worldCupView(await worldCups.change(caller.userId, args.tournamentId, {
+    action: 'vote', battleId: args.battleId, winnerId: args.winningSongId, revision: args.revision
+  })))));
+  server.registerTool('get_world_cup_results', {
+    description: 'Read your private Music World Cup podium and battle results.',
+    inputSchema: { tournamentId: z.string().uuid() }, annotations: { readOnlyHint: true, openWorldHint: false }
+  }, cupBound(async (args, caller) => {
+    const cup = worldCupView(await worldCups.get(caller.userId, args.tournamentId));
+    if (cup.status !== 'complete') return fail('Finish the Cup to see the results.');
+    return ok({ id: cup.id, name: cup.name, podium: cup.podium, battles: cup.battles, votes: cup.votes });
+  }));
+
   server.registerTool(
     'get_taste_profile',
     { description: "The listener's learned taste: top artists and languages, how many signals fed it, and whether onboarding is done.", inputSchema: {}, annotations: READ },
-    bound(async (_args, caller) => ok(tasteSummary(caller.user.taste)))
+    bound(async (_args, caller) => ok({ ...tasteSummary(caller.user.taste), worldCup: await worldCups.preference(caller.user) }))
   );
 
   server.registerTool(
@@ -204,7 +246,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
       description:
         'Search the Allegra music catalog by title, artist, or lyrics fragment for ONE song or a browse. ' +
         'To look up two or more songs, use search_catalog_batch instead: it takes up to 50 queries in one call and says which are matched. ' +
-        'Optional artist, language and excludeVersions (remix, karaoke, instrumental, ...) re-rank the results; each result says which version it is.',
+        'For Music World Cup, use cupSongId when present. Optional artist, language and excludeVersions (remix, karaoke, instrumental, ...) re-rank the results; each result says which version it is.',
       inputSchema: {
         query: z.string().min(1).max(200),
         limit: z.number().int().min(1).max(25).optional(),
@@ -234,7 +276,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
         'status matched | ambiguous | unmatched | error, the best song and a few alternatives. Each song carries id, duration in seconds, version ' +
         '(original, remix, karaoke, ...) and a confidence from 0 to 1. Only use ids from status "matched" (or pick one from an "ambiguous" list yourself); ' +
         'an "unmatched" query means the catalog has no convincing song, so leave it out or ask rather than substituting another one. ' +
-        'releaseYear is accepted but the catalog does not store release years, so it is not used.',
+        'For Music World Cup, use cupSongId when present. releaseYear is accepted but the catalog does not store release years, so it is not used.',
       inputSchema: {
         queries: z
           .array(
@@ -343,6 +385,11 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
       if (!recommendations.isAvailable) return fail('Recommendations are not available right now.');
       if (!heavyTools.take(userId)) return fail('Too many recommendation requests in a minute. Try again shortly.');
       const { context, excludeIds, excludeSongs } = await buildRecommendationInput(catalog, caller.user);
+      const priority = await worldCups.preference(caller.user).catch(() => null);
+      if (priority && priority.comparisons >= 3) {
+        const mix = await recommendations.worldCupMix(context, excludeIds, excludeSongs, priority);
+        if (mix) return ok({ reasoning: 'Based on listening, likes, and your World Cup picks.', songs: mix.songs.map(leanSong) });
+      }
       const result = await recommendations.recommend(context, excludeIds, excludeSongs);
       if (!result) return fail('Not enough listening history yet for a recommendation.');
       return ok({ reasoning: result.reasoning, songs: result.songs.map(leanSong) });

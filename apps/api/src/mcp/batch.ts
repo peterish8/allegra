@@ -1,5 +1,6 @@
 import type { CatalogService } from '../catalog/catalog.js';
 import type { UnifiedSong } from '../types.js';
+import { cupCatalogId } from '../shared/worldCup.js';
 import { classify, normalize, rankCandidates, type MatchRequest, type MatchStatus, type Ranked, type SongVersion } from './match.js';
 
 /** Searches in flight at once for one batch: enough to be quick, few enough not to flood the provider. */
@@ -39,6 +40,7 @@ export interface BatchOptions {
 /** A song as the batch tool reports it: no artwork or stream URL, and a confidence the model can threshold. */
 export interface CompactSong {
   readonly id: string;
+  readonly cupSongId?: string;
   readonly title: string;
   readonly artist: string;
   readonly album?: string;
@@ -63,6 +65,7 @@ export function compactSong(entry: Ranked<UnifiedSong>): CompactSong {
   const song = entry.candidate;
   return {
     id: song.id,
+    ...(song.source === 'Gaana' ? { cupSongId: cupCatalogId(song) } : {}),
     title: song.title,
     artist: song.artist,
     ...(song.album ? { album: song.album } : {}),

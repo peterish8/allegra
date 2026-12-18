@@ -31,8 +31,10 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; [ -s "$OUT/$1.png" ] || rm -
 
 ui_dump() {
   for _ in 1 2 3 4; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    if adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 && grep -q "<hierarchy" "$OUT/ui.xml" 2>/dev/null; then return 0; fi
+    adb shell rm -f /sdcard/ui.xml
+    if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 &&
+      adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 &&
+      grep -q "<hierarchy" "$OUT/ui.xml" 2>/dev/null; then return 0; fi
     sleep 2
   done
   return 1
@@ -106,6 +108,41 @@ check_start() {
     shot "$ctx-stream-updates"
     adb shell input keyevent KEYCODE_BACK
     sleep 1
+  fi
+
+  # Open Music World Cup through the native Create menu on the first launch.
+  if [ "$ctx" = first ]; then
+    link "lyricflow://open/stream"
+    sleep 2
+    xy=""
+    ui_dump && xy=$(centre_of 'Create')
+    if [ -z "$xy" ]; then
+      fail "$ctx: Create was unavailable"
+    else
+      adb shell input tap $xy
+      xy=""
+      for i in 1 2 3; do
+        if ui_dump; then
+          cp "$OUT/ui.xml" "$OUT/$ctx-world-cup-create.xml"
+          xy=$(centre_of 'Music World Cup[^"]*')
+          [ -n "$xy" ] && break
+        fi
+        sleep 1
+      done
+      shot "$ctx-world-cup-create"
+      if [ -z "$xy" ]; then
+        fail "$ctx: Music World Cup was missing from Create"
+      else
+        adb shell input tap $xy
+        sleep 2
+        if ui_dump && grep -q -E '(content-desc|text)="Music World Cup"' "$OUT/ui.xml"; then
+          ok "$ctx: Create opened Music World Cup"
+        else
+          fail "$ctx: Music World Cup did not open"
+        fi
+        shot "$ctx-world-cup"
+      fi
+    fi
   fi
 
   # 3. The screen layer never died along the way.

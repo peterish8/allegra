@@ -19,7 +19,7 @@ export type ApiResult<T> =
 const TIMEOUT_MS = 15_000;
 const OFFLINE = "We couldn't reach Allegra. Check your connection and try again.";
 
-async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, token: string | null, body?: unknown, options: { signal?: AbortSignal; operationId?: string } = {}): Promise<ApiResult<T>> {
+export async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, token: string | null, body?: unknown, options: { signal?: AbortSignal; operationId?: string } = {}): Promise<ApiResult<T>> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   options.signal?.addEventListener('abort', abort, { once: true });

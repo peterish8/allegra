@@ -35,6 +35,7 @@ import { sharedRouter } from './routes/shared.js';
 import { streamRouter } from './routes/stream.js';
 import { uploadsRouter } from './routes/uploads.js';
 import { userRouter } from './routes/user.js';
+import { worldCupRouter } from './routes/worldCup.js';
 
 export interface RateLimitConfig {
   readonly windowMs: number;
@@ -151,6 +152,7 @@ export function createApp(options: AppOptions): Express {
   app.use('/api', streamRouter(services.stream));
   app.use('/api', authRouter(services.auth, services.blends));
   app.use('/api', userRouter(services.auth, services.catalog, services.actions, services.covers, services.tally, services.blends));
+  app.use('/api/world-cup', worldCupRouter(services));
   app.use('/api', accountRouter(services.auth, services.users, services.tally, services.blends));
   app.use('/api', importsRouter(services.auth, services.importMatcher, options.importEnabled === true));
   app.use('/api', blendsRouter({
@@ -262,6 +264,15 @@ function createRateLimiter(config: AppOptions['rateLimit']): (request: Request, 
     // Express routes '/api/mcp/' and '/api/MCP' to the same handler, so the bucket must match them too.
     if (path.replace(/\/+$/, '').toLowerCase() === '/api/mcp') {
       mcpPerIp(request, response, () => mcp(request, response, next));
+      return;
+    }
+    const normalizedPath = path.toLowerCase().replace(/\/+$/, '');
+    if (normalizedPath === '/api/world-cup/mix') {
+      discovery(request, response, next);
+      return;
+    }
+    if (request.method === 'POST' && normalizedPath.startsWith('/api/world-cup/')) {
+      writes(request, response, next);
       return;
     }
     if (path === '/api/search/suggest') {

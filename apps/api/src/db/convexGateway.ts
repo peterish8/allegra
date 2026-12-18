@@ -31,6 +31,8 @@ export const CONVEX_QUERIES = [
   'verifiedLyrics:get',
   'verifiedLyrics:byMatchKey',
   'verifiedLyrics:getPasted',
+  'worldCup:list',
+  'worldCup:get',
   'connect:mcpDevices',
   'connect:mcpState',
   'connect:mcpOutcome'
@@ -75,6 +77,8 @@ export const CONVEX_MUTATIONS = [
   'verifiedLyrics:report',
   'verifiedLyrics:setHidden',
   'verifiedLyrics:createPasted',
+  'worldCup:create',
+  'worldCup:change',
   'connect:mcpSend',
   'connect:mcpTransfer'
 ] as const;

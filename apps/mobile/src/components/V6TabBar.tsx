@@ -65,7 +65,8 @@ export function V6TabBar({ state, navigation }: BottomTabBarProps) {
   // Navigation that the tab navigator does not own (CreatePlaylist, LuvLink) bubbles up to the root stack.
   const create = (action: CreateAction) => {
     setCreateOpen(false);
-    if (action === 'luvs') navigation.navigate('Luvs');
+    if (action === 'world-cup') navigation.navigate('Library', { screen: 'WorldCup', params: { cupId: undefined } });
+    else if (action === 'luvs') navigation.navigate('Luvs');
     else if (action === 'playlist') navigation.navigate('CreatePlaylist');
     else if (action === 'blend') navigation.navigate('Library', { screen: 'Blends' });
     else navigation.navigate('LuvLink');

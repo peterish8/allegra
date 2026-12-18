@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowLeft, ArrowUpToLine, ChevronRight, House, Heart as HeartIcon, Disc3, Pause, Play, SkipBack, SkipForward, Waves, Clock, Compass, Library as LibraryIcon, ListMusic, PanelLeftClose, PanelLeftOpen, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { cupCatalogId } from '@shared/worldCup';
+import { Plug, Trophy, ArrowLeft, ArrowUpToLine, ChevronRight, House, Heart as HeartIcon, Disc3, Pause, Play, SkipBack, SkipForward, Waves, Clock, Compass, Library as LibraryIcon, ListMusic, PanelLeftClose, PanelLeftOpen, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -43,6 +44,8 @@ import { waitForAudioMetadata, waitForAudioSource } from './components/luvLink/a
 import { needsSeek } from './components/luvLink/sync';
 import { BlendPage } from './components/blend/BlendPage';
 import { BlendsPage } from './components/blend/BlendsPage';
+import { WorldCupHome, WorldCupPage } from './components/WorldCupPage';
+import { AiConnectPage } from './components/AiConnectPage';
 import { DynamicAura } from './components/DynamicAura';
 import { AuthDialog } from './components/AuthDialog';
 import { useSignIn } from './auth/SignInContext';
@@ -196,7 +199,7 @@ export default function App() {
   const [aiPicksProvider, setAiPicksProvider] = useState<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
-  const { view, artistName, playlistId, sharedCode, blendId, inviteCode, luvLinkRoomId } = useMemo(() => parseRoute(pathname), [pathname]);
+  const { view, artistName, playlistId, sharedCode, blendId, inviteCode, luvLinkRoomId, worldCupId } = useMemo(() => parseRoute(pathname), [pathname]);
   // A shared song's ref, title and artist (`/song/…?t=&a=`); the query is read in the browser only.
   const songShare = useMemo(() => (view === 'song' && typeof window !== 'undefined' ? parseSharePath(`${pathname}${window.location.search}`) : null), [view, pathname]);
   const [shared, setShared] = useState<SharedPlaylist | null>(null);
@@ -230,8 +233,7 @@ export default function App() {
   const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
   const [playingPalette, setPlayingPalette] = useState<Palette | null>(null);
   const [ambientColor, setAmbientColor] = useState('#2d7fe4');
-  const [settings, updateSettings] = useSettings();
-  // Background motion is a saved setting; the header button is a shortcut to it.
+  const [settings] = useSettings();
   const motionPaused = !settings.animatedBackground;
   const [navCollapsed, setNavCollapsed] = useState(() => {
     try { return window.localStorage.getItem('allegra-nav-collapsed') === 'true'; } catch { return false; }
@@ -1963,6 +1965,7 @@ export default function App() {
             <Link className="nav-link" href={paths.library} title="Playlists" onClick={(event) => openLibrarySection(event, 'library-playlists')}><ListMusic size={22} strokeWidth={1.5} aria-hidden="true" /><span className="nav-label">Playlists</span></Link>
             {flags.blend ? <Link className={`nav-link ${view === 'blends' || view === 'blend' ? 'is-active' : ''}`} aria-current={view === 'blends' ? 'page' : undefined} href={paths.blends} title="Blends"><Users size={22} strokeWidth={1.5} aria-hidden="true" /><span className="nav-label">Blends</span></Link> : null}
             <Link className={`nav-link ${view === 'luvLink' ? 'is-active' : ''}`} aria-current={view === 'luvLink' ? 'page' : undefined} href={paths.luvLink} title="LuvLink"><Waves size={22} strokeWidth={1.5} aria-hidden="true" /><span className="nav-label">LuvLink</span></Link>
+            <Link className={`nav-link ${view === 'worldCup' ? 'is-active' : ''}`} aria-current={view === 'worldCup' ? 'page' : undefined} href={paths.worldCup} title="Music World Cup"><Trophy size={22} strokeWidth={1.5} aria-hidden="true" /><span className="nav-label">Music World Cup</span></Link>
           </nav>
           <div className="header-actions">
             <button type="button" className={`session-chip${accountResolving && !chipName ? ' is-pending' : ''}`} onClick={() => setAuthOpen(true)} aria-busy={accountResolving || undefined} aria-label={chipName ? 'Open your account' : accountResolving ? 'Checking your account' : 'Sign in or create an account'}>
@@ -1975,13 +1978,16 @@ export default function App() {
                     : <><strong>Guest</strong><small>Sign in to keep your music</small></>}
               </span>
             </button>
-            <div className="header-buttons"><AppQrButton settingsHref={`${paths.settings}#settings-android`} /><button className="motion-toggle icon-button" type="button" aria-label={motionPaused ? 'Resume background motion' : 'Pause background motion'} title={motionPaused ? 'Resume background motion' : 'Pause background motion'} onClick={() => updateSettings((current) => ({ animatedBackground: !current.animatedBackground }))}>{motionPaused ? <Play size={15} fill="currentColor" aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}</button><Link className={`icon-button settings-link${view === 'settings' ? ' is-active' : ''}`} href={paths.settings} aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><SettingsIcon size={15} aria-hidden="true" /></Link></div>
+            <div className="header-buttons"><AppQrButton settingsHref={`${paths.settings}#settings-android`} />
+              <Link className={`icon-button settings-link${view === 'aiConnect' ? ' is-active' : ''}`} href={paths.aiConnect}
+                aria-label="AI Connect" title="AI Connect" aria-current={view === 'aiConnect' ? 'page' : undefined}><Plug size={17} aria-hidden="true" /></Link>
+              <Link className={`icon-button settings-link${view === 'settings' ? ' is-active' : ''}`} href={paths.settings} aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><SettingsIcon size={15} aria-hidden="true" /></Link></div>
           </div>
       </header>
 
-      <main id="main-content" ref={mainRef} tabIndex={-1} aria-label={view === 'luvLink' ? 'LuvLink' : view === 'dj' ? 'Your DJ' : view === 'home' ? 'Home' : view === 'library' ? 'Your listening library' : view === 'album' ? 'Album' : view === 'settings' ? 'Settings' : view === 'import' ? 'Import' : view === 'blends' || view === 'blend' || view === 'blendJoin' ? 'Blend' : view === 'connect' ? 'Connect an assistant' : isLegalView(view) ? 'Policies' : 'Discover music'} className={`content-wrap ${view !== 'discover' ? 'inner-page-wrap' : ''} ${isDetailView ? 'is-detail' : ''} ${isCollectionView ? 'is-collection' : ''}`}>
-          <ImportChip hidden={view === 'import' || view === 'blends'} />
-        {view !== 'dj' ? <div className="panel-topbar" data-tone={topbarBright ? 'bright' : undefined}>
+      <main id="main-content" ref={mainRef} tabIndex={-1} aria-label={view === 'aiConnect' ? 'AI Connect' : view === 'worldCup' ? 'Music World Cup' : view === 'luvLink' ? 'LuvLink' : view === 'dj' ? 'Your DJ' : view === 'home' ? 'Home' : view === 'library' ? 'Your listening library' : view === 'album' ? 'Album' : view === 'settings' ? 'Settings' : view === 'import' ? 'Import' : view === 'blends' || view === 'blend' || view === 'blendJoin' ? 'Blend' : view === 'connect' ? 'Connect an assistant' : isLegalView(view) ? 'Policies' : 'Discover music'} className={`content-wrap ${view !== 'discover' ? 'inner-page-wrap' : ''} ${isDetailView ? 'is-detail' : ''} ${isCollectionView ? 'is-collection' : ''}`}>
+          <ImportChip hidden={view === 'import' || view === 'blends' || view === 'aiConnect' || view === 'worldCup'} />
+        {view !== 'dj' && view !== 'aiConnect' && view !== 'worldCup' ? <div className="panel-topbar" data-tone={topbarBright ? 'bright' : undefined}>
             {isDetailView || isCollectionView ? <button type="button" className="topbar-back" onClick={() => goBack(view === 'liked' || view === 'playlist' ? '#library' : view === 'shared' ? '#home' : '#discover')} aria-label="Back"><ArrowLeft size={17} aria-hidden="true" /><span>Back</span></button> : null}
             <nav className="crumbs" aria-label="Breadcrumb"><span>{view === 'home' || view === 'shared' || view === 'song' ? 'Home' : view === 'library' || view === 'liked' || view === 'playlist' || view === 'import' || view === 'blends' || view === 'blend' || view === 'blendJoin' ? 'Library' : view === 'settings' || view === 'connect' || isLegalView(view) ? 'Allegra' : 'Browse'}</span><ChevronRight size={14} aria-hidden="true" /><strong>{view === 'quickPicksPreview' ? 'Quick Picks preview' : view === 'luvLink' ? 'LuvLink' : view === 'home' ? 'For you' : view === 'shared' ? 'Shared playlist' : view === 'song' ? 'Shared song' : view === 'library' ? 'Your music' : view === 'album' ? 'Album' : view === 'artist' ? 'Artist' : view === 'liked' ? 'Liked Songs' : view === 'playlist' ? 'Playlist' : view === 'settings' ? 'Settings' : view === 'import' ? 'Import' : view === 'blends' ? 'Blends' : view === 'blend' ? 'Blend' : view === 'blendJoin' ? 'Join a Blend' : view === 'connect' ? 'Connect an assistant' : isLegalView(view) ? ({ privacy: 'Privacy policy', terms: 'Terms of use', copyright: 'Copyright and complaints' }[view]) : query.trim() ? 'Search' : 'Made for you'}</strong>{view === 'discover' ? <InfoTour className="crumbs-info" label="About Browse" steps={BROWSE_TOUR} stage={browseScene} /> : null}</nav>
             <div className="mood-pills" role="group" aria-label="Quick picks"><span className="mood-pills-label" aria-hidden="true">Quick picks</span>{moodPrompts.map((prompt) => <button key={prompt} type="button" className="mood-pill" aria-pressed={query === prompt} onClick={() => { if (view !== 'discover') router.push(paths.discover); setQuery(query === prompt ? '' : prompt); }}><span>{prompt.charAt(0).toUpperCase() + prompt.slice(1)}</span></button>)}</div>
@@ -2004,7 +2010,8 @@ export default function App() {
             onOpenLibrary={() => router.push(paths.library)}
           />
         ) : view === 'home' ? (
-          <HomePage
+          <><WorldCupHome key={knownAccount?.userId ?? 'guest'} signedIn={knownAccount !== null}
+            onPlay={(song, queue) => void playSong(song, queue, false)} /><HomePage
             profile={accountResolving ? null : account.profile}
             taste={account.taste}
             recentlyPlayed={recentlyPlayed}
@@ -2029,7 +2036,7 @@ export default function App() {
             onOpenArtist={openArtist}
             onSeedTaste={(artistNames, languageNames, genreIds) => account.seed(artistNames, languageNames, genreIds)}
             onOpenAuth={() => setAuthOpen(true)}
-          />
+          /></>
         ) : view === 'song' && songShare?.kind === 'song' ? (
           <SongSharePage
             songRef={songShare.ref}
@@ -2079,6 +2086,14 @@ export default function App() {
           <ImportPage accountKey={knownAccount?.userId ?? null} signedIn={knownAccount !== null} onSignIn={() => setAuthOpen(true)} likedIds={likedIds} onSaved={() => void loadPersonalSpace()} />
         ) : view === 'blends' ? (
           <BlendsPage key={knownAccount?.userId ?? 'guest'} accountKey={knownAccount?.userId ?? null} signedIn={knownAccount !== null} onSignIn={() => setAuthOpen(true)} />
+        ) : view === 'aiConnect' ? (
+          <AiConnectPage key={knownAccount?.userId ?? 'guest'} accountKey={knownAccount?.userId ?? 'guest'} />
+        ) : view === 'worldCup' ? (
+          <WorldCupPage key={`${knownAccount?.userId ?? 'guest'}:${worldCupId ?? 'home'}`} id={worldCupId}
+            signedIn={knownAccount !== null} playlists={playlists.playlists} onSignIn={() => setAuthOpen(true)}
+            playingId={playerIsPlaying && playerSong ? cupCatalogId(playerSong) : null}
+            onPlay={song => { if (playerSong && cupCatalogId(playerSong) === cupCatalogId(song)) togglePlayer(); else void playSong(song, [song], false); }}
+            onPlaylist={id => { void playlists.reload(); router.push(paths.playlist(id)); }} />
         ) : view === 'blend' && blendId ? (
           <BlendPage key={`${knownAccount?.userId ?? 'guest'}:${blendId}`} blendId={blendId} currentSongId={playerSong?.id ?? null} isPlaying={playerIsPlaying} likedIds={likedIds} onPlay={(song, queue) => void playSong(song, queue)} onLike={toggleLike} />
         ) : view === 'connect' ? (

@@ -70,6 +70,7 @@ export type LibraryStackParamList = {
   Playlists: undefined;
   PlaylistDetail: { playlistId: string };
   Blends: undefined;
+  WorldCup: { cupId?: string };
   Blend: { blendId: string };
   BlendJoin: { code: string };
   Import: undefined;
