@@ -1,9 +1,9 @@
 .ai-connect-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(6rem, 22vw, 15rem);
+  grid-template-columns: minmax(0, 1fr) clamp(6rem, 21vw, 12rem);
   align-items: center;
   gap: clamp(1rem, 3vw, 3rem);
-  min-height: clamp(13rem, 30vw, 19rem);
+  min-height: clamp(13rem, 26vw, 17rem);
   margin-bottom: 1.5rem;
 }
 .ai-connect-art { grid-column: 2; grid-row: 1; display: grid; place-items: center; aspect-ratio: 1; position: relative; }
@@ -12,21 +12,27 @@
 .ai-connect-orbit:nth-child(2) { width: 75%; border-color: color-mix(in srgb, var(--wave) 40%, transparent); }
 .ai-connect-orbit::after { content: ''; position: absolute; width: .45rem; aspect-ratio: 1; border-radius: 50%; top: 10%; left: 17%; background: var(--wave); box-shadow: 0 0 1rem var(--wave); }
 .ai-connect-orbit:nth-child(2)::after { top: auto; left: auto; right: 11%; bottom: 12%; }
-.ai-connect-header p, .ai-connect-panel li, .ai-connect-grid p { color: var(--ink-soft); }
+.ai-connect-header p, .ai-connect-step > p, .ai-connect-grid p { color: var(--ink-soft); }
 .ai-connect-header p { max-width: 52ch; font-size: var(--text-heading); margin-top: .1em; }
 .ai-connect-icon { display: grid; place-items: center; width: 52%; aspect-ratio: 1; border: 1px solid var(--border-strong); border-radius: 28%; color: var(--wave); background: var(--glass-strong); box-shadow: var(--shadow-lift); transform: rotate(-12deg); }
-.ai-connect-url, .ai-connect-panel, .ai-connect-grid article, .ai-connect-tools { background: var(--surface-glass); box-shadow: var(--glass-edge); border: 1px solid var(--border); border-radius: 1.1rem; padding: clamp(.85rem, 2.5vw, 1.5rem); }
-.ai-connect-url { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .85rem; }
-.ai-connect-url { border-color: color-mix(in srgb, var(--wave) 34%, var(--border)); }
-.ai-connect-url > div { flex: 1; min-width: min(100%, 17rem); }
-.ai-connect-url code, .ai-connect-grid article > svg { color: var(--wave); }
-.ai-connect-url span { display: block; font-size: var(--text-small); color: var(--ink-muted); }
 .ai-connect code { overflow-wrap: anywhere; white-space: normal; }
 .ai-connect-clients { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
 .ai-connect-clients button { min-height: 44px; padding: .6rem 1.2rem; color: var(--ink); background: var(--surface-sunken); border: 1px solid var(--border); border-radius: .85rem; font-weight: 650; }
 .ai-connect-clients button[aria-pressed="true"] { color: var(--wave-ink); background: var(--wave); }
-.ai-connect-panel { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(1rem, 4vw, 3rem); }
-.ai-connect-panel aside { background: var(--surface-sunken); border: 1px solid var(--border); border-radius: .8rem; padding: 1rem; align-self: start; }
+.ai-connect-panel, .ai-connect-grid article, .ai-connect-tools { background: var(--surface-glass); box-shadow: var(--glass-edge); border: 1px solid var(--border); border-radius: 1.1rem; padding: clamp(.85rem, 3vw, 1.8rem); }
+.ai-connect-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; list-style: none; padding: 0 0 .85rem; margin: 0; border-bottom: 1px solid var(--border-strong); }
+.ai-connect-steps button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: .45rem; color: var(--ink-soft); text-align: left; font-weight: 650; padding: .35rem; border-radius: .6rem; }
+.ai-connect-steps button[aria-current="step"] { color: var(--wave); }
+.ai-connect-steps button span { display: grid; place-items: center; flex-shrink: 0; width: 1.7rem; aspect-ratio: 1; border-radius: 50%; background: var(--surface-sunken); }
+.ai-connect-steps button[aria-current="step"] span { background: var(--wave); color: var(--wave-ink); }
+.ai-connect-step { padding-block: clamp(1rem, 3vw, 1.65rem); }
+.ai-connect-step > p { max-width: 57ch; margin: 0 0 1rem; }
+.ai-connect-step-nav { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
+.ai-connect-step-nav:empty { display: none; }
+.ai-connect-fields { padding: 1rem; background: var(--glass-strong); border-radius: .85rem; }
+.ai-connect-fields dt { align-self: center; }
+.ai-connect-fields dd { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; }
+.ai-connect-fields code, .ai-connect-grid article > svg { color: var(--wave); }
 .ai-connect-upload { display: flex; align-items: flex-start; gap: .75rem; margin-top: 1rem; }
 .ai-connect-upload img { display: block; border-radius: .65rem; flex-shrink: 0; }
 .ai-connect-upload p { margin: 0; color: var(--ink-soft); font-weight: 650; }
@@ -34,11 +40,10 @@
 .ai-connect-icon-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
 .ai-connect-icon-actions a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); font-size: var(--text-small); }
 .ai-connect h2, .ai-connect h3 { margin: 0 0 .55rem; }
-.ai-connect ol { margin: .75rem 0 1.1rem; padding-left: 1.2rem; display: grid; gap: .55rem; }
 .ai-connect dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: .25rem 0 .75rem; }
 .ai-connect dt { color: var(--ink-muted); }
 .ai-connect dd { margin: 0; overflow-wrap: anywhere; }
-.ai-connect-done, .ai-connect-ideas, .ai-connect-tools { margin-top: 1.35rem; }
+.ai-connect-ideas, .ai-connect-tools { margin-top: 1.35rem; }
 .ai-connect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: .8rem 0 1rem; }
 .ai-connect-grid article { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; }
 .ai-connect-grid p { margin-top: 0; }
@@ -51,7 +56,9 @@
 .ai-connect-tool { border-top: 1px solid var(--border); }
 .ai-connect-tool p { margin-top: 0; }
 @media (max-width: 640px) {
-  .ai-connect-panel, .ai-connect-grid { grid-template-columns: 1fr; }
+  .ai-connect-grid, .ai-connect-fields { grid-template-columns: 1fr; }
+  .ai-connect-steps button { flex-direction: column; justify-content: center; text-align: center; gap: .25rem; padding-inline: .15rem; }
+  .ai-connect-fields dd:not(:last-child) { margin-bottom: .5rem; }
   .ai-connect-header { grid-template-columns: 1fr; gap: .5rem; }
   .ai-connect-art { grid-column: 1; grid-row: 1; width: 5.75rem; justify-self: end; }
   .ai-connect-header > div:last-child { grid-row: 2; }

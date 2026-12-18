@@ -8,6 +8,7 @@ import { paths } from '../lib/routes';
 import './aiConnect.css';
 
 const connectorIcon = '/Allegra-mcp-logo.png';
+const setupSteps = ['Open', 'Configure', 'Try it'] as const;
 
 const clients = {
   ChatGPT: {
@@ -15,8 +16,8 @@ const clients = {
     guide: 'https://developers.openai.com/api/docs/guides/custom-mcp-server',
     steps: [
       'Open ChatGPT Plugins. Choose +, then Add custom MCP server.',
-      'Name it Allegra. Paste the server URL under Connection and select OAuth. Review the permissions, create the plugin, then install it.',
-      'Sign in to Allegra when prompted. In a chat, type @ and select Allegra.'
+      'Copy these details into the new server form. Review the permissions, create the plugin, then install it.',
+      'Sign in with the Allegra account you play on. In a new chat, type @ and select Allegra.'
     ]
   },
   Claude: {
@@ -24,8 +25,8 @@ const clients = {
     guide: 'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp',
     steps: [
       'Open Claude’s Connectors settings. Choose + Add, then Add custom connector.',
-      'Paste the server URL and continue. Name it Allegra, choose OAuth, and add it. Use automatic registration if Claude asks.',
-      'Sign in to Allegra when prompted. In a chat, open the + menu and enable Allegra under Connectors.'
+      'Copy these details into the connector form. Use automatic registration if Claude asks, then add the connector.',
+      'Sign in with the Allegra account you play on. In a new chat, open the + menu and enable Allegra under Connectors.'
     ]
   }
 } as const;
@@ -303,11 +304,13 @@ const tools = [
 export function AiConnectPage({ accountKey }: { accountKey: string }) {
   const setupKey = 'allegra.mcp-setup-completed:' + accountKey;
   const [client, setClient] = useState<keyof typeof clients>('ChatGPT');
+  const [step, setStep] = useState(0);
   const [server, setServer] = useState('');
   const [copied, setCopied] = useState('');
   const [status, setStatus] = useState('');
   const [connected, setConnected] = useState(false);
   const active = clients[client];
+  const stepTitles = [`Open ${client}`, 'Enter the connection details', 'Try Allegra in a chat'];
 
   useEffect(() => {
     const origin = (process.env.NEXT_PUBLIC_API_BASE_URL || window.location.origin).replace(/\/+$/, '');
@@ -349,43 +352,65 @@ export function AiConnectPage({ accountKey }: { accountKey: string }) {
       </div>
       <div><h1>AI Connect</h1><p>Ask your assistant to set up a song battle, find new favourites, or make a playlist in Allegra.</p></div>
     </header>
-    <section className="ai-connect-url" aria-label="Allegra connection address">
-      <div><span>Allegra server URL</span><code>{server || '/api/mcp'}</code></div>
-      <button type="button" className="cup-secondary" disabled={!server} onClick={() => void copy(server, 'Server URL')}>
-        {copied === 'Server URL' ? <Check size={17} /> : <Copy size={17} />} {copied === 'Server URL' ? 'Copied' : 'Copy URL'}
-      </button>
-    </section>
     <p className="sr-only" role="status">{status}</p>
     <div className="ai-connect-clients" role="group" aria-label="Choose your assistant">
       {Object.keys(clients).map(name => <button type="button" key={name} aria-pressed={client === name}
-        onClick={() => setClient(name as keyof typeof clients)}>{name}</button>)}
+        onClick={() => {
+          if (client !== name) {
+            setClient(name as keyof typeof clients);
+            setStep(0);
+          }
+        }}>{name}</button>)}
     </div>
-    <section className="ai-connect-panel">
-      <div><h2>Connect to {client}</h2>
-        <ol>{active.steps.map(step => <li key={step}>{step}</li>)}</ol>
-        <div className="cup-toolbar">
+    <section className="ai-connect-panel" aria-labelledby="ai-connect-step-title">
+      <ol className="ai-connect-steps" aria-label="Setup steps">
+        {setupSteps.map((label, index) => <li key={label}>
+          <button type="button" aria-current={index === step ? 'step' : undefined} onClick={() => setStep(index)}>
+            <span>{index + 1}</span>{label}
+          </button>
+        </li>)}
+      </ol>
+      <div className="ai-connect-step" key={client + step}>
+        <h2 id="ai-connect-step-title">{stepTitles[step]}</h2>
+        <p>{active.steps[step]}</p>
+        {step === 0 && <div className="cup-toolbar">
           <a className="cup-primary" href={active.url} target="_blank" rel="noreferrer">Open {client} <ArrowUpRight size={16} /></a>
           <a className="cup-secondary" href={active.guide} target="_blank" rel="noreferrer">Setup help <ArrowUpRight size={16} /></a>
-        </div>
-      </div>
-      <aside><h3>What to enter</h3><dl>
-        <dt>Name</dt><dd>Allegra</dd><dt>Server URL</dt><dd><code>{server || '/api/mcp'}</code></dd>
-        <dt>Authentication</dt><dd>OAuth</dd>
-      </dl>
-        {client === 'ChatGPT' && <div className="ai-connect-upload">
-          <Image src={connectorIcon} width={44} height={44} alt="Allegra connector icon" unoptimized />
-          <div>
-            <p>Icon <span>(optional)</span></p>
-            <div className="ai-connect-icon-actions">
-              <button type="button" className="cup-secondary" onClick={() => void copyIcon()}>
-                {copied === 'Icon' ? <Check size={15} /> : <Copy size={15} />} {copied === 'Icon' ? 'Copied' : 'Copy icon'}
-              </button>
-              <a href={connectorIcon} download="Allegra-mcp-logo.png">Download PNG</a>
-            </div>
-          </div>
         </div>}
-        <p>Use the same Allegra account as the one you play on.</p>
-      </aside>
+        {step === 1 && <>
+          <dl className="ai-connect-fields">
+            <dt>Name</dt><dd>Allegra</dd>
+            <dt>Server URL</dt><dd>
+              <code>{server || '/api/mcp'}</code>
+              <button type="button" className="cup-secondary" disabled={!server} onClick={() => void copy(server, 'Server URL')}>
+                {copied === 'Server URL' ? <Check size={16} /> : <Copy size={16} />} {copied === 'Server URL' ? 'Copied' : 'Copy URL'}
+              </button>
+            </dd>
+            <dt>Authentication</dt><dd>OAuth</dd>
+          </dl>
+          {client === 'ChatGPT' && <div className="ai-connect-upload">
+            <Image src={connectorIcon} width={44} height={44} alt="Allegra connector icon" unoptimized />
+            <div>
+              <p>Icon <span>(optional)</span></p>
+              <div className="ai-connect-icon-actions">
+                <button type="button" className="cup-secondary" onClick={() => void copyIcon()}>
+                  {copied === 'Icon' ? <Check size={15} /> : <Copy size={15} />} {copied === 'Icon' ? 'Copied' : 'Copy icon'}
+                </button>
+                <a href={connectorIcon} download="Allegra-mcp-logo.png">Download PNG</a>
+              </div>
+            </div>
+          </div>}
+        </>}
+      </div>
+      <div className="ai-connect-step-nav">
+        {step > 0 && <button type="button" className="cup-secondary" onClick={() => setStep(step - 1)}>Back</button>}
+        {step < setupSteps.length - 1 ? <button type="button" className="cup-secondary" onClick={() => setStep(step + 1)}>
+          {step === 0 ? 'Next · Connection details' : 'Next · Try it'}
+        </button> : !connected && <button className="cup-primary" type="button" onClick={() => {
+          setConnected(true);
+          try { localStorage.setItem(setupKey, '1'); } catch { /* Storage is optional. */ }
+        }}>I’ve connected</button>}
+      </div>
     </section>
     {connected ? <section className="ai-connect-ideas">
       <h2>Your first four prompts</h2>
@@ -395,10 +420,7 @@ export function AiConnectPage({ accountKey }: { accountKey: string }) {
           <button type="button" className="cup-secondary" onClick={() => void copy(text, title)}>{copied === title ? <Check size={16} /> : <Copy size={16} />}
             {copied === title ? 'Copied' : 'Copy prompt'}</button></article>)}</div>
       <Link href={paths.worldCup}>Open Music World Cup <ArrowUpRight size={15} /></Link>
-    </section> : <button className="cup-secondary ai-connect-done" type="button" onClick={() => {
-      setConnected(true);
-      try { localStorage.setItem(setupKey, '1'); } catch { /* Storage is optional. */ }
-    }}>I’ve connected · Show me what to try</button>}
+    </section> : null}
     <details className="ai-connect-tools">
       <summary><Braces size={19} /> Developer reference <ChevronDown size={16} /></summary>
       <p>Remote MCP uses Streamable HTTP over <code>POST /api/mcp</code>. Other clients can use the same URL with OAuth and automatic registration. Device commands also need playback permission and an online Allegra device.</p>
