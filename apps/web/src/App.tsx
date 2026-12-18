@@ -2091,7 +2091,7 @@ export default function App() {
           <WorldCupPage key={`${knownAccount?.userId ?? 'guest'}:${worldCupId ?? 'home'}`} id={worldCupId}
             signedIn={knownAccount !== null} playlists={playlists.playlists} onSignIn={() => setAuthOpen(true)}
             playingId={playerIsPlaying && playerSong ? cupCatalogId(playerSong) : null}
-            onPlay={(song, queue) => { if (playerSong && cupCatalogId(playerSong) === cupCatalogId(song)) togglePlayer(); else void playSong(song, queue ?? [song], false); }}
+            onPlay={(song, queue) => { if (!queue && playerSong && cupCatalogId(playerSong) === cupCatalogId(song)) togglePlayer(); else void playSong(song, queue ?? [song], false); }}
             onPlaylist={id => { void playlists.reload(); router.push(paths.playlist(id)); }} />
         ) : view === 'blend' && blendId ? (
           <BlendPage key={`${knownAccount?.userId ?? 'guest'}:${blendId}`} blendId={blendId} currentSongId={playerSong?.id ?? null} isPlaying={playerIsPlaying} likedIds={likedIds} onPlay={(song, queue) => void playSong(song, queue)} onLike={toggleLike} />
