@@ -18,6 +18,7 @@
 .ai-connect-url, .ai-connect-panel, .ai-connect-grid article, .ai-connect-tools { background: var(--surface-glass); box-shadow: var(--glass-edge); border: 1px solid var(--border); border-radius: 1.1rem; padding: clamp(.85rem, 2.5vw, 1.5rem); }
 .ai-connect-url { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .85rem; }
 .ai-connect-url { border-color: color-mix(in srgb, var(--wave) 34%, var(--border)); }
+.ai-connect-url > div { flex: 1; min-width: min(100%, 17rem); }
 .ai-connect-url code, .ai-connect-grid article > svg { color: var(--wave); }
 .ai-connect-url span { display: block; font-size: var(--text-small); color: var(--ink-muted); }
 .ai-connect code { overflow-wrap: anywhere; white-space: normal; }
@@ -26,6 +27,12 @@
 .ai-connect-clients button[aria-pressed="true"] { color: var(--wave-ink); background: var(--wave); }
 .ai-connect-panel { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(1rem, 4vw, 3rem); }
 .ai-connect-panel aside { background: var(--surface-sunken); border: 1px solid var(--border); border-radius: .8rem; padding: 1rem; align-self: start; }
+.ai-connect-upload { display: flex; align-items: flex-start; gap: .75rem; margin-top: 1rem; }
+.ai-connect-upload img { display: block; border-radius: .65rem; flex-shrink: 0; }
+.ai-connect-upload p { margin: 0; color: var(--ink-soft); font-weight: 650; }
+.ai-connect-upload span { color: var(--ink-muted); font-weight: normal; }
+.ai-connect-icon-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.ai-connect-icon-actions a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); font-size: var(--text-small); }
 .ai-connect h2, .ai-connect h3 { margin: 0 0 .55rem; }
 .ai-connect ol { margin: .75rem 0 1.1rem; padding-left: 1.2rem; display: grid; gap: .55rem; }
 .ai-connect dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: .25rem 0 .75rem; }

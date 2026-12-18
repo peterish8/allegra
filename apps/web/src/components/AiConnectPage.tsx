@@ -1,10 +1,13 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowUpRight, Braces, Check, ChevronDown, Copy, Plug, Sparkles, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { paths } from '../lib/routes';
 import './aiConnect.css';
+
+const connectorIcon = '/Allegra-mcp-logo.png';
 
 const clients = {
   ChatGPT: {
@@ -322,6 +325,21 @@ export function AiConnectPage({ accountKey }: { accountKey: string }) {
     }
   }
 
+  async function copyIcon() {
+    try {
+      const png = fetch(connectorIcon).then(response => {
+        if (!response.ok) throw new Error('Icon unavailable.');
+        return response.blob();
+      });
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      setCopied('Icon');
+      setStatus('Allegra icon copied.');
+    } catch {
+      setCopied('');
+      setStatus('Use Download PNG to upload the icon in ChatGPT.');
+    }
+  }
+
   return <section className="ai-connect">
     <header className="ai-connect-header">
       <div className="ai-connect-art" aria-hidden="true">
@@ -353,7 +371,21 @@ export function AiConnectPage({ accountKey }: { accountKey: string }) {
       <aside><h3>What to enter</h3><dl>
         <dt>Name</dt><dd>Allegra</dd><dt>Server URL</dt><dd><code>{server || '/api/mcp'}</code></dd>
         <dt>Authentication</dt><dd>OAuth</dd>
-      </dl><p>Use the same Allegra account as the one you play on.</p></aside>
+      </dl>
+        {client === 'ChatGPT' && <div className="ai-connect-upload">
+          <Image src={connectorIcon} width={44} height={44} alt="Allegra connector icon" unoptimized />
+          <div>
+            <p>Icon <span>(optional)</span></p>
+            <div className="ai-connect-icon-actions">
+              <button type="button" className="cup-secondary" onClick={() => void copyIcon()}>
+                {copied === 'Icon' ? <Check size={15} /> : <Copy size={15} />} {copied === 'Icon' ? 'Copied' : 'Copy icon'}
+              </button>
+              <a href={connectorIcon} download="Allegra-mcp-logo.png">Download PNG</a>
+            </div>
+          </div>
+        </div>}
+        <p>Use the same Allegra account as the one you play on.</p>
+      </aside>
     </section>
     {connected ? <section className="ai-connect-ideas">
       <h2>Your first four prompts</h2>
