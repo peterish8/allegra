@@ -2,6 +2,9 @@
 
 Music-streaming web app, now a real product rather than a hackathon entry.
 
+For a compact startup, follow [`allegra-start`](.agents/skills/allegra-start/SKILL.md) and the
+[session brief](docs/session-start.md).
+
 **Start with [the current codebase map](docs/current-codebase.md).** It links to the current owner,
 entry point, and reference for each task. Use the [audit core brief](audit/CODEBASE-KNOWLEDGE.md)
 to orient, then load the relevant section and verify the cited path before changing it. Use
@@ -141,6 +144,8 @@ Each of these shipped once looking finished; the stories are in `.planning/LEARN
 
 ## End of every session goal
 
+Before the final report, compare the complete [current codebase map](docs/current-codebase.md) with verified source, workflow, and release evidence. Review every section, including the start-here guidance, ownership table, Recent changes in source, Boundaries that matter, and every linked reference. Update any stale owner, entry point, feature or source version, constraint, or verification link. Keep source and deployment evidence distinct, and leave accurate entries unchanged. Subagents report affected rows and evidence; the main agent owns map edits.
+
 When a session goal is finished, run `/ponytail-session-allegra level=full` (the medium level:
 lite, **full**, ultra) before the final report, in the main session and in every subagent that
 changed code. It removes dead code, duplicates and leftovers from the session's change set,
@@ -197,9 +202,11 @@ higher version, so without a bump the new build never reaches them.
 
 ## Branching
 
-`main` is always deployable and always green. Work on `feat/`, `fix/`, `chore/`, `docs/` branches.
-Keep PRs small. Merge only after all required CI checks pass, using a regular merge commit; do not
-squash-merge. Passing required CI is the project merge gate; a separate review is not required.
+Follow [Branching and commits](docs/workflows.md#branching-and-commits) for branch names.
+The same rules apply to human contributors, agents, and linked worktrees.
+
+Keep PRs small and use a regular merge commit after all required CI checks pass. Passing required CI
+is the project merge gate. A separate review is optional.
 
 ## What is real vs demo
 

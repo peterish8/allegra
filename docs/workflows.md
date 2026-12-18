@@ -183,9 +183,33 @@ entry per manifest: the root `package-lock.json`, `apps/mobile/package-lock.json
 
 ## Branching and commits
 
-`main` is always deployable and always green. Work on `feat/`, `fix/`, `chore/`, `docs/` branches.
-Keep PRs small. Merge only after all required CI checks pass, using a regular merge commit; do not
-squash-merge. Passing required CI is the project merge gate; a separate review is not required.
+Keep `main` deployable. Start new work from current `origin/main` and use one short-lived branch
+per independently reviewable change. Every branch name describes the work, including branches
+created by agents and in linked worktrees.
+
+Use `<type>/<short-kebab-case-description>`. An existing issue number can come after the slash,
+as in `fix/174-world-cup-replace`. Link the issue in the PR body when one exists.
+
+| Type | Use it for | Example |
+|---|---|---|
+| `feat/` | New listener or developer behavior | `feat/music-world-cup` |
+| `fix/` | Broken or regressed behavior | `fix/world-cup-replace` |
+| `hotfix/` | An urgent fix for a production problem | `hotfix/android-startup-crash` |
+| `refactor/` | Code changes that preserve behavior | `refactor/playback-queue-state` |
+| `chore/` | Dependencies, build tools, or maintenance | `chore/update-gradle` |
+| `test/` | Test-only coverage or fixtures | `test/world-cup-resume` |
+| `docs/` | Documentation-only changes | `docs/branch-naming` |
+
+Choose the prefix for the branch's primary purpose. Use lowercase letters, digits, hyphens, and
+one slash. Retire `codex/` for new branches. Existing PR branches keep their current names.
+
+Keep PRs small and use a regular merge commit after all required CI checks pass. Passing required CI
+is the project merge gate. A separate review is optional.
+
+References for descriptive names, typed prefixes, and issue linking.
+[GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow),
+[Microsoft's Git branching guidance](https://learn.microsoft.com/en-us/azure/devops/repos/git/git-branching-guidance?view=azure-devops#name-your-feature-branches-by-convention),
+[GitLab issue crosslinking](https://docs.gitlab.com/user/project/issues/crosslinking_issues/#from-branch-names).
 
 Conventional commits: `feat(api):`, `fix(web):`, `chore(infra):`. Short imperative subject; a body
 only when the *why* needs explaining.

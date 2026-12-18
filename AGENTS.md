@@ -3,6 +3,9 @@
 Agent-facing guide for the Allegra repo. The hard rules are in [`CLAUDE.md`](CLAUDE.md) — **read that
 too; everything in it applies here.**
 
+For a short session kickoff, use [`allegra-start`](.agents/skills/allegra-start/SKILL.md) and its
+[session brief](docs/session-start.md).
+
 ## Orientation, in order
 
 1. [Current codebase map](docs/current-codebase.md) — task routing, owners, and recent source changes.
@@ -49,6 +52,11 @@ in a browser, look at it in a browser.
 
 **Prefer deleting.** A control that does nothing, a config with no consumer, a second way to do the
 same thing — remove it rather than documenting around it.
+
+## Branch naming
+
+Follow [Branching and commits](docs/workflows.md#branching-and-commits) for all new work,
+including agent-created branches and worktrees. Use a prefix that describes the change.
 
 ## Things that will waste your day
 
