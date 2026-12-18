@@ -16,7 +16,7 @@ jest.mock('react', () => ({
 jest.mock('react-native', () => ({ AppState: {}, View: 'View', StyleSheet: { absoluteFill: {}, create: (s: unknown) => s }, useWindowDimensions: () => ({ width: 360 }) }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 jest.mock('../../services/account/AccountProvider', () => ({ useAccount: jest.fn() }));
-jest.mock('../../services/worldCup', () => ({ cupMix: jest.fn(), cupTrack: jest.fn(), listCups: jest.fn() }));
+jest.mock('../../services/worldCup', () => ({ cupMix: jest.fn(), cupTrack: jest.fn() }));
 jest.mock('../../ui', () => ({ CollectionCard: 'CollectionCard', IconButton: 'IconButton', ListRow: 'ListRow', Panel: 'Panel', Radius: { well: 12 }, Space: { md: 16, sm: 8, xs: 4, xxl: 48 }, Surface: { raised: '#17191e' }, Tactile: 'Tactile', Text: 'Text' }));
 jest.mock('../allegra/Artwork', () => ({ __esModule: true, default: 'Artwork' }));
 jest.mock('../allegra/useArtworkPalette', () => ({ useArtworkPalette: () => ({ primary: '#44aaff', secondary: '#fff000', tertiary: '#ffffff' }) }));
@@ -62,8 +62,14 @@ it('dismissing the feature saves the listener choice and leaves the collection p
   const feature = WorldCupFeature({ mix, owner: 'owner', openMix }) as Element;
   await Promise.resolve();
   setVisibility.mockClear();
-  const [, dismiss] = children(feature);
-  (children(dismiss)[0].props.onPress as () => void)();
+  const [cardPress, dismiss] = children(feature);
+  (cardPress.props.onPress as () => void)();
+  expect(openMix).toHaveBeenCalledWith(mix);
+  const close = children(dismiss)[0];
+  expect(close.props.icon).toBe('close');
+  openMix.mockClear();
+  (close.props.onPress as () => void)();
+  expect(openMix).not.toHaveBeenCalled();
   expect(setVisibility).toHaveBeenCalledWith({ key: 'world-cup-feature:owner', show: false });
   expect(mockStorage.setItem).toHaveBeenCalledWith('world-cup-feature:owner', 'dismissed');
   jest.mocked(React.useState).mockReturnValue([{ key: 'world-cup-feature:owner', show: false }, setVisibility]);

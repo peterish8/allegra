@@ -95,16 +95,29 @@ it('binds the header glow to the feed scroll and draws it instead of the static 
   expect(listProp('onScroll')?.getText(file)).toBe('onScroll={onScroll}');
 });
 
-it('keeps the World Cup feature in Made for you below Quick picks, with a separate playable collection', () => {
+it('places the dismissible recommendation before Jump back in and keeps the playable collection in Made for you', () => {
+  const feature = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
+    && node.expression.getText(file) === 'add'
+    && node.arguments[0]?.getText(file) === "'world-cup-feature'");
+  const jumpBackIn = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
+    && node.expression.getText(file) === 'add'
+    && node.arguments[0]?.getText(file) === "'jump-back-in'");
   const quickPicks = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
     && node.expression.getText(file) === 'add'
     && node.arguments[0]?.getText(file) === "'quick-picks'");
   const madeForYou = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
     && node.expression.getText(file) === 'add'
     && node.arguments[0]?.getText(file) === "'made-for-you'");
+  expect(feature).toBeDefined();
+  expect(jumpBackIn).toBeDefined();
   expect(quickPicks).toBeDefined();
   expect(madeForYou).toBeDefined();
-  if (!quickPicks || !madeForYou) throw new Error('Expected Quick picks and Made for you sections.');
+  if (!feature || !jumpBackIn || !quickPicks || !madeForYou) throw new Error('Expected Stream sections.');
+  expect(feature.getStart(file)).toBeLessThan(jumpBackIn.getStart(file));
+  expect(jumpBackIn.getStart(file)).toBeLessThan(quickPicks.getStart(file));
+  expect(feature.arguments[1].getText(file)).toContain('<WorldCupFeature');
+  expect(source).not.toContain('WorldCupInvitations');
+  expect(nodes.filter(node => ts.isJsxSelfClosingElement(node) && node.tagName.getText(file) === 'WorldCupFeature')).toHaveLength(1);
   expect(quickPicks.getStart(file)).toBeLessThan(madeForYou.getStart(file));
 
   const renderedNames: string[] = [];
@@ -113,7 +126,7 @@ it('keeps the World Cup feature in Made for you below Quick picks, with a separa
     ts.forEachChild(node, inspect);
   };
   inspect(madeForYou.arguments[1]);
-  expect(renderedNames).toContain('WorldCupFeature');
+  expect(renderedNames).not.toContain('WorldCupFeature');
   expect(renderedNames).toContain('WorldCupMixCard');
 
   const shelf = fs.readFileSync(path.join(__dirname, '../components/stream/WorldCupShelf.tsx'), 'utf8');

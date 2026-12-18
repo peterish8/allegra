@@ -29,7 +29,7 @@ import { BrowseShelf } from '../components/browse/BrowseShelf';
 import { StreamUpdatesDropdown } from '../components/about/StreamUpdatesDropdown';
 import { ConnectDropdown } from '../components/connect/ConnectDropdown';
 import { GUTTER, MoodChips, QuickPicks, TrackItem } from '../components/stream/StreamHome';
-import { useWorldCupFeed, WorldCupFeature, WorldCupInvitations, WorldCupMixCard } from '../components/stream/WorldCupShelf';
+import { useWorldCupFeed, WorldCupFeature, WorldCupMixCard } from '../components/stream/WorldCupShelf';
 import { useSharedValue } from 'react-native-reanimated';
 import { RecentShelf, RecentSwitch } from '../components/stream/RecentShelf';
 import { ShimmerBlock } from '../components/stream/StreamItems';
@@ -408,7 +408,7 @@ const StreamScreen: React.FC = () => {
   const homeSections = useMemo(() => {
     const sections: StreamSection[] = [];
     const add = (id: string, content: React.ReactNode) => sections.push({ id, kind: 'home-content', content });
-    if (worldCup?.cups.length) add('world-cup', <WorldCupInvitations cups={worldCup.cups} openCup={cupId => navigation.navigate('Library', { screen: 'WorldCup', params: { cupId } })} />);
+    if (worldCup?.mix) add('world-cup-feature', <WorldCupFeature key={`${worldCup.owner}:${worldCup.mix.songs[0]?.highResArt ?? worldCup.mix.songs[0]?.thumbnail ?? ''}`} mix={worldCup.mix} owner={worldCup.owner} openMix={openMix} />);
     const listenAgain = feed?.keepListening.slice(0, 6) ?? [];
     const recentLists = recentPlaylists(playlists);
     if (listenAgain.length || recentLists.length) {
@@ -432,7 +432,7 @@ const StreamScreen: React.FC = () => {
     if (feed?.dailyDiscover.length) mixes.push({ title: 'Daily discover', kind: 'stream', songs: feed.dailyDiscover.map(item => item.recommendation) });
     for (const related of feed?.similar ?? []) if (related.songs.length) mixes.push({ title: `More like ${related.artist}`, kind: 'stream', songs: related.songs });
     if (feed?.forgottenFavorites.length) mixes.push({ title: 'Forgotten favourites', kind: 'local', songs: feed.forgottenFavorites });
-    if (mixes.length || worldCup?.mix) add('made-for-you', <><SectionHeading title="Made for you" />{worldCup?.mix && <WorldCupFeature key={`${worldCup.owner}:${worldCup.mix.songs[0]?.highResArt ?? worldCup.mix.songs[0]?.thumbnail ?? ''}`} mix={worldCup.mix} owner={worldCup.owner} openMix={openMix} />}<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: Space.sm }}>
+    if (mixes.length || worldCup?.mix) add('made-for-you', <><SectionHeading title="Made for you" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: Space.sm }}>
       {worldCup?.mix && <WorldCupMixCard mix={worldCup.mix} openMix={openMix} />}
       {mixes.map(mix => <CollectionCard key={mix.title} title={mix.title} meta={`Mix · ${mix.songs.length} songs`} uri={mix.kind === 'stream' ? mix.songs[0].highResArt : mix.songs[0].coverImageUri} onPress={() => openMix(mix)} onActions={() => setMixActions(mix)} />)}
     </ScrollView></>);

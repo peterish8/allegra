@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "1.82.2",
+      "description": "Recommendations at the top of Stream",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "See Songs you might like just below the mood buttons instead of World Cup invitations. Close the card anytime and still find the mix in Made for you. Open Music World Cup from More."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.82.1",
       "description": "A cleaner Stream and playlist experience",
       "changelog": [
@@ -14,7 +26,9 @@
             "Updates show 100% before Android opens the installer."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "3d2c1c3c97b9cb1697169fe77f066ad9da108be5",
+      "rollbackAsset": "LuvLyrics-rollback-1.82.1.apk"
     },
     {
       "version": "1.82.0",
@@ -45,23 +59,6 @@
       ],
       "sourceCommit": "8cd2a208c76f1cc1cdd17a1bd58de0fe0f93e506",
       "rollbackAsset": "LuvLyrics-rollback-1.81.1.apk"
-    },
-    {
-      "version": "1.81.0",
-      "description": "Ambient mode that starts by itself",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Leave Now Playing alone while a song plays and it turns into a calm dark screen after 30 seconds, with a small spinning record, the clock and the controls.",
-            "Ambient mode has the scrubber, previous, play and pause, next and repeat, and no lyrics.",
-            "Tap anywhere and it asks if you want to head back, or use the small back button to leave at once.",
-            "Settings → Playback lets you turn it off or choose how long it waits."
-          ]
-        }
-      ],
-      "sourceCommit": "cd15b263494fda800b72db02609e400640f173bc",
-      "rollbackAsset": "LuvLyrics-rollback-1.81.0.apk"
     }
   ]
 }

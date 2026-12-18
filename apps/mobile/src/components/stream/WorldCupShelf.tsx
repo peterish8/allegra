@@ -3,11 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
-import type { CupSummary } from '@shared/worldCup';
 import { useAccount } from '../../services/account/AccountProvider';
-import { cupMix, cupTrack, listCups } from '../../services/worldCup';
+import { cupMix, cupTrack } from '../../services/worldCup';
 import type { MixParams } from '../../types/navigation';
-import { CollectionCard, IconButton, ListRow, Panel, Radius, Space, Surface, Tactile, Text } from '../../ui';
+import { CollectionCard, IconButton, Radius, Space, Surface, Tactile, Text } from '../../ui';
 import { countOf } from '../../utils/formatters';
 import Artwork from '../allegra/Artwork';
 import { useArtworkPalette } from '../allegra/useArtworkPalette';
@@ -15,7 +14,7 @@ import { NEUTRAL_AURA, shadePalette } from '../allegra/palette';
 import { GUTTER } from './StreamHome';
 
 type CupMix = Extract<MixParams, { kind: 'stream' }>;
-type CupFeed = { owner: string; cups: CupSummary[]; mix: CupMix | null };
+type CupFeed = { owner: string; mix: CupMix | null };
 
 export function useWorldCupFeed() {
   const account = useAccount();
@@ -29,14 +28,11 @@ export function useWorldCupFeed() {
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
-      void listCups(token, false, signal).then(result => {
-        if (!signal.aborted && result.ok) setFeed(old => ({ owner, cups: result.data, mix: old?.owner === owner ? old.mix : null }));
-      });
       void cupMix(token, signal).then(result => {
-        if (!signal.aborted && result.ok) setFeed(old => ({
-          owner, cups: old?.owner === owner ? old.cups : [],
+        if (!signal.aborted && result.ok) setFeed({
+          owner,
           mix: result.data?.songs.length ? { kind: 'stream', title: result.data.title, songs: result.data.songs.map(cupTrack) } : null,
-        }));
+        });
       });
     };
     refresh();
@@ -44,18 +40,6 @@ export function useWorldCupFeed() {
     return () => { controller?.abort(); subscription.remove(); };
   }, [token, owner]));
   return token && feed?.owner === owner ? feed : null;
-}
-
-export function WorldCupInvitations({ cups, openCup }: { cups: CupSummary[]; openCup: (id: string) => void }) {
-  const active = cups.find(cup => cup.status === 'playing');
-  const invitation = cups.find(cup => cup.mode === 'ai' && cup.status === 'ready');
-  if (!active && !invitation) return null;
-  return <View style={{ paddingHorizontal: GUTTER, marginBottom: Space.sm }}>
-    <Panel>
-      {active && <ListRow title="Continue your Cup" subtitle={active.name} onPress={() => openCup(active.id)} />}
-      {invitation && <ListRow title="AI Cup ready to play" subtitle={invitation.name} onPress={() => openCup(invitation.id)} />}
-    </Panel>
-  </View>;
 }
 
 /** Four actual recommendations, not a static promo illustration. */
