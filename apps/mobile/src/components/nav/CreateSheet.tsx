@@ -50,13 +50,12 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
       : withSpring(open ? 1 : 0, Motion.spring.player);
   }, [open, shown, reduce]);
   useEffect(() => () => { createSheetProgress.value = 0; }, []);
-  const scrim = useAnimatedStyle(() => ({ opacity: SCRIM_OPACITY * shown.value }));
   // A native modal keeps the card out of the Android tab bar's drawing layer.
-  return <Modal visible={open} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+  return <Modal visible={open} transparent animationType={reduce ? "none" : "fade"} statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
     <View style={StyleSheet.absoluteFill} collapsable={false}>
       <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={onClose}
         accessibilityRole="button" accessibilityLabel="Close Create">
-        <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { bottom: bottom - Space.sm }, scrim]} />
+        <View style={[StyleSheet.absoluteFill, styles.scrim, { bottom: bottom - Space.sm }]} />
       </Tactile>
       <View style={[styles.card, { bottom, height }]} accessibilityViewIsModal>
         <ScrollView onContentSizeChange={(_, measuredHeight) => { if (measuredHeight > 0) setContentHeight(measuredHeight); }} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
@@ -80,7 +79,7 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
 const styles = StyleSheet.create({
   launchGlow: { position: 'absolute', left: 0, right: 0, top: 0 },
   glowText: { textShadowColor: Signal.ink, textShadowRadius: Space.sm },
-  scrim: { backgroundColor: Surface.scrim },
+  scrim: { backgroundColor: Surface.scrim, opacity: SCRIM_OPACITY },
   card: {
     position: 'absolute', left: 0, right: 0, zIndex: 1,
     borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet, backgroundColor: Surface.raised, overflow: 'hidden',

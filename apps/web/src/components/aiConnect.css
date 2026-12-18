@@ -12,7 +12,7 @@
 .ai-connect-orbit:nth-child(2) { width: 75%; border-color: color-mix(in srgb, var(--wave) 40%, transparent); }
 .ai-connect-orbit::after { content: ''; position: absolute; width: .45rem; aspect-ratio: 1; border-radius: 50%; top: 10%; left: 17%; background: var(--wave); box-shadow: 0 0 1rem var(--wave); }
 .ai-connect-orbit:nth-child(2)::after { top: auto; left: auto; right: 11%; bottom: 12%; }
-.ai-connect-header p, .ai-connect-step > p, .ai-connect-grid p { color: var(--ink-soft); }
+.ai-connect-header p, .ai-connect-step > div > p, .ai-connect-grid p { color: var(--ink-soft); }
 .ai-connect-header p { max-width: 52ch; font-size: var(--text-heading); margin-top: .1em; }
 .ai-connect-icon { display: grid; place-items: center; width: 52%; aspect-ratio: 1; border: 1px solid var(--border-strong); border-radius: 28%; color: var(--wave); background: var(--glass-strong); box-shadow: var(--shadow-lift); transform: rotate(-12deg); }
 .ai-connect code { overflow-wrap: anywhere; white-space: normal; }
@@ -26,7 +26,7 @@
 .ai-connect-steps button span { display: grid; place-items: center; flex-shrink: 0; width: 1.7rem; aspect-ratio: 1; border-radius: 50%; background: var(--surface-sunken); }
 .ai-connect-steps button[aria-current="step"] span { background: var(--wave); color: var(--wave-ink); }
 .ai-connect-step { padding-block: clamp(1rem, 3vw, 1.65rem); }
-.ai-connect-step > p { max-width: 57ch; margin: 0 0 1rem; }
+.ai-connect-step > div > p { max-width: 57ch; margin: 0 0 1rem; }
 .ai-connect-step-nav { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
 .ai-connect-step-nav:empty { display: none; }
 .ai-connect-fields { padding: 1rem; background: var(--glass-strong); border-radius: .85rem; }
@@ -56,7 +56,7 @@
 .ai-connect-tool { border-top: 1px solid var(--border); }
 .ai-connect-tool p { margin-top: 0; }
 @media (max-width: 640px) {
-  .ai-connect-grid, .ai-connect-fields { grid-template-columns: 1fr; }
+  .ai-connect-grid, .ai-connect dl.ai-connect-fields { grid-template-columns: 1fr; }
   .ai-connect-steps button { flex-direction: column; justify-content: center; text-align: center; gap: .25rem; padding-inline: .15rem; }
   .ai-connect-fields dd:not(:last-child) { margin-bottom: .5rem; }
   .ai-connect-header { grid-template-columns: 1fr; gap: .5rem; }

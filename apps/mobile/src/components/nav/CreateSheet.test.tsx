@@ -30,6 +30,7 @@ it('presents the full-width card above the Android navigation and closes with Ba
   expect(inspect(false).root.props.visible).toBe(false);
   const { root, card, onClose } = inspect(true);
   expect(root.props.visible).toBe(true);
+  expect(root.props.animationType).toBe('fade');
   expect((card.props.style as Record<string, unknown>[])[0]).toMatchObject({ left: 0, right: 0 });
   expect(card.props.accessibilityViewIsModal).toBe(true);
   (root.props.onRequestClose as () => void)();

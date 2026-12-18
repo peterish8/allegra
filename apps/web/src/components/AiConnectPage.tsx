@@ -370,9 +370,11 @@ export function AiConnectPage({ accountKey }: { accountKey: string }) {
           </button>
         </li>)}
       </ol>
-      <div className="ai-connect-step" key={client + step}>
-        <h2 id="ai-connect-step-title">{stepTitles[step]}</h2>
-        <p>{active.steps[step]}</p>
+      <div className="ai-connect-step">
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="ai-connect-step-title">{stepTitles[step]}</h2>
+          <p>{active.steps[step]}</p>
+        </div>
         {step === 0 && <div className="cup-toolbar">
           <a className="cup-primary" href={active.url} target="_blank" rel="noreferrer">Open {client} <ArrowUpRight size={16} /></a>
           <a className="cup-secondary" href={active.guide} target="_blank" rel="noreferrer">Setup help <ArrowUpRight size={16} /></a>

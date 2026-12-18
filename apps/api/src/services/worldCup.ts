@@ -172,7 +172,7 @@ export class WorldCupService {
     const losers = battles.slice().reverse().flatMap(battle => battle.songs.filter(song => song.id !== battle.winnerId));
     const ranked = [...new Map([...podium, ...losers].map(song => [song.id, song])).values()];
     const songs = size === 'all' ? ranked : ranked.slice(0, size);
-    const playlistId = createHash('sha256').update(JSON.stringify([id, size, cup.votes.map(vote => vote.winnerId)])).digest('hex').slice(0, 32);
+    const playlistId = createHash('sha256').update(JSON.stringify([id, size, songs.map(song => song.id)])).digest('hex').slice(0, 32);
     const name = `${cup.name} · ${size === 'all' ? 'All songs' : `Top ${size}`}`.slice(0, 100);
     const at = Date.now();
     await this.library().apply(userId, [{ op: 'playlist_upsert', playlistId, name, isPublic: false, at },
