@@ -20,13 +20,44 @@ type ShelfProps = { mixes: MixParams[]; onOpenMix: (mix: MixParams) => void; onM
 export function WorldCupShelf(props: ShelfProps) {
   const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
   const account = useAccount();
-  return <CupShelf {...props} key={account.profile?.userId ?? 'guest'} accountId={account.profile?.userId ?? 'guest'} token={account.signedIn ? account.token : null}
-    openCup={id => navigation.navigate('Library', { screen: 'WorldCup', params: id ? { cupId: id } : {} })}
+  const accountId = account.signedIn ? account.profile?.userId ?? 'guest' : 'guest';
+  return <CupShelf {...props} key={accountId} accountId={accountId} token={account.signedIn ? account.token : null}
     openMix={mix => navigation.navigate('Browse', { screen: 'Mix', params: mix })} />;
 }
 
-function CupShelf({ token, accountId, openCup, openMix, mixes, onOpenMix, onMixActions }: ShelfProps & { token: string | null; accountId: string; openCup: (id?: string) => void; openMix: (mix: MixParams) => void }) {
+/** Invitations and unfinished Cups stay near the top; only recommendations move to Made for you. */
+export function WorldCupInvitations() {
+  const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
+  const account = useAccount();
+  if (!account.signedIn || !account.token) return null;
+  return <CupInvitations key={account.profile?.userId ?? 'guest'} token={account.token}
+    openCup={id => navigation.navigate('Library', { screen: 'WorldCup', params: { cupId: id } })} />;
+}
+
+function CupInvitations({ token, openCup }: { token: string; openCup: (id: string) => void }) {
   const [cups, setCups] = useState<CupSummary[]>([]);
+  useFocusEffect(useCallback(() => {
+    let controller: AbortController;
+    const refresh = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void listCups(token, false, signal).then(result => { if (!signal.aborted && result.ok) setCups(result.data); });
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => { controller?.abort(); subscription.remove(); };
+  }, [token]));
+  const active = cups.find(cup => cup.status === 'playing');
+  const invitation = cups.find(cup => cup.mode === 'ai' && cup.status === 'ready');
+  if (!active && !invitation) return null;
+  return <View style={styles.panel}><Panel>
+    {active && <ListRow title="Continue your Cup" subtitle={active.name} onPress={() => openCup(active.id)} />}
+    {invitation && <ListRow title="AI Cup ready to play" subtitle={invitation.name} onPress={() => openCup(invitation.id)} />}
+  </Panel></View>;
+}
+
+function CupShelf({ token, accountId, openMix, mixes, onOpenMix, onMixActions }: ShelfProps & { token: string | null; accountId: string; openMix: (mix: MixParams) => void }) {
   const [mix, setMix] = useState<Extract<MixParams, { kind: 'stream' }> | null>(null);
   useFocusEffect(useCallback(() => {
     if (!token) return;
@@ -35,7 +66,6 @@ function CupShelf({ token, accountId, openCup, openMix, mixes, onOpenMix, onMixA
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
-      void listCups(token, false, signal).then(result => { if (!signal.aborted && result.ok) setCups(result.data); });
       void cupMix(token, signal).then(result => {
         if (!signal.aborted && result.ok) setMix(result.data ? { kind: 'stream', title: result.data.title, songs: result.data.songs.map(cupTrack) } : null);
       });
@@ -44,8 +74,6 @@ function CupShelf({ token, accountId, openCup, openMix, mixes, onOpenMix, onMixA
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { controller?.abort(); subscription.remove(); };
   }, [token]));
-  const active = cups.find(cup => cup.status === 'playing');
-  const invitation = cups.find(cup => cup.mode === 'ai' && cup.status === 'ready');
   const [dismissed, setDismissed] = useState<boolean | null>(null);
   const storageKey = `world-cup-feature-dismissed:${accountId}`;
   useEffect(() => {
@@ -58,18 +86,14 @@ function CupShelf({ token, accountId, openCup, openMix, mixes, onOpenMix, onMixA
     setDismissed(true);
     void AsyncStorage.setItem(storageKey, '1').catch(() => {});
   };
-  if (!active && !invitation && !mix && !mixes.length) return null;
+  if (!mix && !mixes.length) return null;
   return <>
-    {(active || invitation) && <View style={styles.panel}><Panel>
-      {active && <ListRow title="Continue your Cup" subtitle={active.name} onPress={() => openCup(active.id)} />}
-      {invitation && <ListRow title="AI Cup ready to play" subtitle={invitation.name} onPress={() => openCup(invitation.id)} />}
-    </Panel></View>}
     {mix && dismissed === false && <FeaturedCupMix mix={mix} onOpen={() => openMix(mix)} onDismiss={dismiss} />}
     {(mix || mixes.length > 0) && <>
       <SectionHeading title="Made for you" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.collections}>
         {mix && <CollectionCard title={mix.title} meta={`Mix · ${countOf(mix.songs.length, 'song')}`} uri={mix.songs[0]?.highResArt} onPress={() => openMix(mix)} />}
-        {mixes.map(item => <CollectionCard key={item.title} title={item.title} meta={`Mix · ${item.songs.length} songs`} uri={item.kind === 'stream' ? item.songs[0]?.highResArt : item.songs[0]?.coverImageUri} onPress={() => onOpenMix(item)} onActions={() => onMixActions(item)} />)}
+        {mixes.map(item => <CollectionCard key={item.title} title={item.title} meta={`Mix · ${countOf(item.songs.length, 'song')}`} uri={item.kind === 'stream' ? item.songs[0]?.highResArt : item.songs[0]?.coverImageUri} onPress={() => onOpenMix(item)} onActions={() => onMixActions(item)} />)}
       </ScrollView>
     </>}
   </>;
