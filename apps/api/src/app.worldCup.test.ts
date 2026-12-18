@@ -73,7 +73,15 @@ test('private app routes resume on another device and accept one winner per curr
     .send({ size: 8, pool: 'surprise' }).expect(201)).body.data as CupView;
   const path = `/api/world-cup/${draft.id}`;
   await mobile.get(path).set('Authorization', 'Bearer convex:someone-else').expect(404);
-  const started = (await web.post(`${path}/action`).set('Authorization', authorization).send({ action: 'start', revision: 0 }).expect(200)).body.data as CupView;
+  const replacement = tracks.find(track => !draft.songs.some(song => song.id === track.id));
+  assert.ok(replacement);
+  const replaced = (await web.post(`${path}/action`).set('Authorization', authorization).send({
+    action: 'replace', revision: draft.revision, songId: draft.songs[0]!.id, replacementId: replacement.id
+  }).expect(200)).body.data as CupView;
+  assert.deepEqual(replaced.songs.map(song => song.id), [replacement.id, ...draft.songs.slice(1).map(song => song.id)]);
+  const onPhone = (await mobile.get(path).set('Authorization', authorization).expect(200)).body.data as CupView;
+  assert.deepEqual(onPhone.songs, replaced.songs);
+  const started = (await web.post(`${path}/action`).set('Authorization', authorization).send({ action: 'start', revision: replaced.revision }).expect(200)).body.data as CupView;
   assert.ok((await mobile.get('/api/world-cup').set('Authorization', authorization).expect(200)).body.data.some((cup: CupView) => cup.id === draft.id && cup.status === 'playing'));
   const battle = started.current;
   assert.ok(battle);

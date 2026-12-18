@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Archive, ArrowLeft, GitBranch, Play, Trophy, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CUP_POOLS, WORLD_CUP_SIZES, cupCatalogId, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
+import { CUP_POOLS, WORLD_CUP_SIZES, cupCatalogId, cupSongKey, type CupAction, type CupSong, type CupSummary, type CupView, type QuickCupInput } from '@shared/worldCup';
 import type { UnifiedSong } from '@shared/types';
 import { changeWorldCup, exportWorldCup, fetchWorldCupMix, getWorldCup, listWorldCups, makeQuickCup, searchSongs } from '../lib/api';
 import { paths } from '../lib/routes';
+import { BlendSheet } from './blend/BlendSheet';
 import '../styles/worldCup.css';
 
 const copy = (error: unknown) => error instanceof Error ? error.message : 'Try again in a moment.';
@@ -90,7 +91,7 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
   const [options, setOptions] = useState<QuickCupInput>({ size: 8, pool: 'surprise' });
   const [replacing, setReplacing] = useState<CupSong | null>(null);
   const [query, setQuery] = useState('');
-  const [matches, setMatches] = useState<UnifiedSong[]>([]);
+  const [matches, setMatches] = useState<UnifiedSong[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [initial, setInitial] = useState(true);
@@ -158,7 +159,7 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
       </div>
       {signedIn && !id && <button aria-pressed={archiveOpen} className="cup-secondary" onClick={() => setArchiveOpen(value => !value)}><Archive size={16} /> Archive</button>}
     </header>
-    {error && <p className="cup-message" role="alert">{error}</p>}
+    {error && (!replacing || cup?.status !== 'ready') && <p className="cup-message" role="alert">{error}</p>}
     {!signedIn ? <button className="cup-primary" onClick={onSignIn}>Sign in to play</button> :
       id ? !cup ? (initial && <p role="status">Opening your Cup…</p>) : <>
         {cup.status === 'ready' && <section className="cup-list">
@@ -169,20 +170,39 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
           <div className="cup-entrants">{cup.songs.map(song => <div className="cup-row" key={song.id}>
             <Cover song={song} /><div><strong>{song.title}</strong><span>{song.artist}</span></div>
             {cup.mode === 'quick' && <button className="cup-secondary" aria-label={`Replace ${song.title}`} disabled={busy}
-              onClick={() => { setReplacing(song); setMatches([]); setQuery(''); }}>Replace</button>}
+              onClick={() => { setReplacing(song); setMatches(null); setQuery(''); setError(''); }}>Replace</button>}
           </div>)}</div>
-          {replacing && <div className="cup-replace">
-            <form className="cup-toolbar" onSubmit={event => {
-              event.preventDefault();
-              void run(async () => setMatches((await searchSongs(query)).results.filter(song => !cup.songs.some(item => item.id === cupCatalogId(song)))));
-            }}>
-              <label>Replace {replacing.title}<input value={query} onChange={event => setQuery(event.target.value)} required /></label>
-              <button className="cup-primary" disabled={busy}>Search</button>
-              <button type="button" className="cup-secondary" onClick={() => setReplacing(null)}>Cancel</button>
-            </form>
-            {matches.slice(0, 8).map(song => <button key={song.id} className="cup-row" disabled={busy} onClick={() =>
-              move({ action: 'replace', songId: replacing.id, replacementId: cupCatalogId(song) })}>{song.title} · {song.artist}</button>)}
-          </div>}
+          {replacing && <BlendSheet title={`Replace ${replacing.title}`} onClose={() => {
+            if (!busy) { setReplacing(null); setError(''); }
+          }}>
+            {() => <div className="cup-replace">
+              <form className="cup-toolbar" onSubmit={event => {
+                event.preventDefault();
+                if (!query.trim()) return;
+                const entries = new Set(cup.songs.map(cupSongKey));
+                const ids = new Set(cup.songs.map(cupCatalogId));
+                setMatches(null);
+                void run(async () => setMatches((await searchSongs(query.trim())).results.filter(song =>
+                  !ids.has(cupCatalogId(song)) && !entries.has(cupSongKey(song)))));
+              }}>
+                <label>Find a different song<input type="search" value={query} onChange={event => {
+                  setQuery(event.target.value);
+                  setMatches(null);
+                }} disabled={busy} required /></label>
+                <button className="cup-primary" disabled={busy || !query.trim()}>Search</button>
+                <button type="button" className="cup-secondary" disabled={busy} onClick={() => {
+                  setReplacing(null); setError('');
+                }}>Cancel</button>
+              </form>
+              {error && <p className="cup-message" role="alert">{error}</p>}
+              {busy && !matches && <p role="status">Searching the catalog…</p>}
+              {matches?.length === 0 && <p role="status">No new songs found. Try another title or artist.</p>}
+              {matches?.slice(0, 8).map(song => <button key={cupCatalogId(song)} className="cup-row" disabled={busy} onClick={() =>
+                move({ action: 'replace', songId: replacing.id, replacementId: cupCatalogId(song) })}>
+                <Cover song={song} /><div><strong>{song.title}</strong><span>{song.artist}</span></div>
+              </button>)}
+            </div>}
+          </BlendSheet>}
         </section>}
         {cup.status === 'playing' && battle && <section aria-label="Current battle">
           <div className="cup-progress"><div><strong>{battle.roundName}</strong><span>Battle {battle.number} of {battle.count}</span></div>
