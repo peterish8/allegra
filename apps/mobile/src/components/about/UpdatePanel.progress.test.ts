@@ -10,8 +10,13 @@ it('reports a verified completed download as 100 percent even after WorkManager 
   expect(panel).toContain('percent={ready ? 100 : status.progress}');
 });
 
-it('waits for the completed status to render before automatically opening the installer', () => {
-  expect(panel).toMatch(/if \(!visible \|\| status.kind !== 'ready' \|\| !autoInstall.current\) return;\s*const timer = setTimeout/);
+it('waits for the completed status and foreground app before automatically opening the installer', () => {
+  expect(panel).toMatch(/if \(!visible \|\| status.kind !== 'ready' \|\| !autoInstall.current\) return;\s*let timer: ReturnType<typeof setTimeout> \| undefined;\s*const scheduleInstall = \(\) =>/);
+  expect(panel).toContain("AppState.currentState !== 'active'");
+  expect(panel).toContain("AppState.addEventListener('change', state =>");
+  expect(panel).toContain("if (AppState.currentState === 'active' && autoInstall.current) void install();");
+  expect(panel).toContain('} else if (timer) {');
   expect(panel).toContain('}, Motion.duration.slow);');
+  expect(panel).toContain('if (timer) clearTimeout(timer);');
   expect(panel).not.toContain("next.kind === 'ready' && autoInstall.current");
 });
