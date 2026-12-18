@@ -104,14 +104,15 @@ it('keeps the World Cup feature in Made for you below Quick picks, with a separa
     && node.arguments[0]?.getText(file) === "'made-for-you'");
   expect(quickPicks).toBeDefined();
   expect(madeForYou).toBeDefined();
-  expect(quickPicks!.getStart(file)).toBeLessThan(madeForYou!.getStart(file));
+  if (!quickPicks || !madeForYou) throw new Error('Expected Quick picks and Made for you sections.');
+  expect(quickPicks.getStart(file)).toBeLessThan(madeForYou.getStart(file));
 
   const renderedNames: string[] = [];
   const inspect = (node: ts.Node) => {
     if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) renderedNames.push(node.tagName.getText(file));
     ts.forEachChild(node, inspect);
   };
-  inspect(madeForYou!.arguments[1]);
+  inspect(madeForYou.arguments[1]);
   expect(renderedNames).toContain('WorldCupFeature');
   expect(renderedNames).toContain('WorldCupMixCard');
 
