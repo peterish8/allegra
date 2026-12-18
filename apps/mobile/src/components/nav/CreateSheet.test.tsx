@@ -2,7 +2,7 @@
 import React from 'react';
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.82.0' } } }));
 jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useState: jest.fn() }));
-jest.mock('react-native', () => ({ BackHandler: { addEventListener: jest.fn() }, ScrollView: 'ScrollView', View: 'View', StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles } }));
+jest.mock('react-native', () => ({ Modal: 'Modal', ScrollView: 'ScrollView', View: 'View', StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles } }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true, default: { View: 'AnimatedView' },
   useSharedValue: (value: number) => ({ value }),
@@ -22,15 +22,18 @@ function inspect(open: boolean, measuredHeight?: number) {
   const onPick = jest.fn();
   const onClose = jest.fn();
   const root = CreateSheet({ open, bottom: 80, maxHeight: 650, onPick, onClose }) as Element;
-  const [backdrop, card] = React.Children.toArray(root.props.children as React.ReactNode) as Element[];
+  const frame = root.props.children as Element;
+  const [backdrop, card] = React.Children.toArray(frame.props.children as React.ReactNode) as Element[];
   return { root, backdrop, card, onPick, onClose, setContentHeight };
 }
-it('keeps the full-width card mounted on close so its exit can finish', () => {
-  const { root, card } = inspect(false);
-  expect(root.props.pointerEvents).toBe('none');
-  expect(root.props.accessibilityElementsHidden).toBe(true);
+it('presents the full-width card above the Android navigation and closes with Back', () => {
+  expect(inspect(false).root.props.visible).toBe(false);
+  const { root, card, onClose } = inspect(true);
+  expect(root.props.visible).toBe(true);
   expect((card.props.style as Record<string, unknown>[])[0]).toMatchObject({ left: 0, right: 0 });
-  expect(card.props.accessibilityViewIsModal).toBe(false);
+  expect(card.props.accessibilityViewIsModal).toBe(true);
+  (root.props.onRequestClose as () => void)();
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 it('gives the native scroll view a height before and after its content is measured', () => {
   const { card, setContentHeight } = inspect(true);

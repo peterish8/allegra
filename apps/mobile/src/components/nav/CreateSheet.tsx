@@ -1,7 +1,7 @@
 /** Create rises above the navigation; the mini player yields on the same motion clock. */
 import Constants from 'expo-constants';
 import React, { useEffect, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { ListRow, Motion, Radius, Signal, Space, Surface, Tactile, Text } from '../../ui';
 import { createSheetProgress } from '../../navigation/sheetProgress';
@@ -50,37 +50,31 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
       : withSpring(open ? 1 : 0, Motion.spring.player);
   }, [open, shown, reduce]);
   useEffect(() => () => { createSheetProgress.value = 0; }, []);
-  useEffect(() => {
-    if (!open) return undefined;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
-    return () => sub.remove();
-  }, [open, onClose]);
   const scrim = useAnimatedStyle(() => ({ opacity: SCRIM_OPACITY * shown.value }));
-  const card = useAnimatedStyle(() => ({
-    opacity: shown.value,
-    transform: [{ translateY: reduce ? 0 : (1 - shown.value) * Math.max(Space.xl, height + Space.sm) }, { scale: reduce ? 1 : 0.96 + 0.04 * shown.value }] as const,
-  }));
-  return <View style={StyleSheet.absoluteFill} pointerEvents={open ? "box-none" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"}>
-    {/* The dimmed page closes the sheet on a tap; TalkBack closes it with Back or the Create tab. */}
-    <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={onClose} accessible={false} importantForAccessibility="no" accessibilityElementsHidden>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]} />
-    </Tactile>
-    <Animated.View style={[styles.card, { bottom, height }, card]} accessibilityViewIsModal={open} accessibilityLabel="Create">
-      <ScrollView onContentSizeChange={(_, measuredHeight) => setContentHeight(measuredHeight)} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
-        {CREATE_ITEMS.map(item => (
-          <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={3} icon={item.icon}
-            onPress={() => onPick(item.id)} style={styles.action}
-            {...(open && promote && item.id === 'world-cup' ? {
-              titleOverlay: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-                style={[styles.launchGlow, titleGlow]}><Text variant="row" numberOfLines={1} style={styles.glowText}>{item.title}</Text></Animated.View>,
-              trailing: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={newTag}>
-                <Text variant="caption" tone="secondary">New</Text>
-              </Animated.View>
-            } : {})} />
-        ))}
-      </ScrollView>
-    </Animated.View>
-  </View>;
+  // A native modal keeps the card out of the Android tab bar's drawing layer.
+  return <Modal visible={open} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <View style={StyleSheet.absoluteFill} collapsable={false}>
+      <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={onClose}
+        accessibilityRole="button" accessibilityLabel="Close Create">
+        <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { bottom: bottom - Space.sm }, scrim]} />
+      </Tactile>
+      <View style={[styles.card, { bottom, height }]} accessibilityViewIsModal>
+        <ScrollView onContentSizeChange={(_, measuredHeight) => { if (measuredHeight > 0) setContentHeight(measuredHeight); }} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
+          {CREATE_ITEMS.map(item => (
+            <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={3} icon={item.icon}
+              onPress={() => onPick(item.id)} style={styles.action}
+              {...(open && promote && item.id === 'world-cup' ? {
+                titleOverlay: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+                  style={[styles.launchGlow, titleGlow]}><Text variant="row" numberOfLines={1} style={styles.glowText}>{item.title}</Text></Animated.View>,
+                trailing: <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={newTag}>
+                  <Text variant="caption" tone="secondary">New</Text>
+                </Animated.View>
+              } : {})} />
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  </Modal>;
 };
 
 const styles = StyleSheet.create({
@@ -88,7 +82,7 @@ const styles = StyleSheet.create({
   glowText: { textShadowColor: Signal.ink, textShadowRadius: Space.sm },
   scrim: { backgroundColor: Surface.scrim },
   card: {
-    position: 'absolute', left: 0, right: 0,
+    position: 'absolute', left: 0, right: 0, zIndex: 1,
     borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet, backgroundColor: Surface.raised, overflow: 'hidden',
   },
   rows: { paddingVertical: Space.sm },

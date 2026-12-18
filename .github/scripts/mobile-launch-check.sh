@@ -31,8 +31,10 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; [ -s "$OUT/$1.png" ] || rm -
 
 ui_dump() {
   for _ in 1 2 3 4; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    if adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 && grep -q "<hierarchy" "$OUT/ui.xml" 2>/dev/null; then return 0; fi
+    adb shell rm -f /sdcard/ui.xml
+    if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 &&
+      adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 &&
+      grep -q "<hierarchy" "$OUT/ui.xml" 2>/dev/null; then return 0; fi
     sleep 2
   done
   return 1
@@ -120,11 +122,13 @@ check_start() {
       adb shell input tap $xy
       xy=""
       for i in 1 2 3; do
-        ui_dump && xy=$(centre_of 'Music World Cup[^"]*')
-        [ -n "$xy" ] && break
+        if ui_dump; then
+          cp "$OUT/ui.xml" "$OUT/$ctx-world-cup-create.xml"
+          xy=$(centre_of 'Music World Cup[^"]*')
+          [ -n "$xy" ] && break
+        fi
         sleep 1
       done
-      cp "$OUT/ui.xml" "$OUT/$ctx-world-cup-create.xml"
       shot "$ctx-world-cup-create"
       if [ -z "$xy" ]; then
         fail "$ctx: Music World Cup was missing from Create"
