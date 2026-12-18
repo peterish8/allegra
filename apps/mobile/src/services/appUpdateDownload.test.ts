@@ -19,6 +19,12 @@ it('downloads the latest APK from the owner fork through the native worker', asy
 it('reads persisted background download progress', async () => {
   expect(await updateDownloadStatus()).toEqual({ kind: 'downloading', progress: 35, message: '' });
 });
+it('reports 100% for a validated APK even when WorkManager has cleared or lagged its progress', async () => {
+  mockUpdater.status.mockResolvedValueOnce({ kind: 'ready', progress: 98, message: '' });
+  expect(await updateDownloadStatus()).toEqual({ kind: 'ready', progress: 100, message: '' });
+  mockUpdater.status.mockResolvedValueOnce({ kind: 'downloading', progress: 98, message: '' });
+  expect(await updateDownloadStatus()).toEqual({ kind: 'downloading', progress: 98, message: '' });
+});
 it('hands a downloaded APK to the installer', async () => {
   expect(canInstallUpdate()).toBe(true);
   expect(await installUpdate()).toBe('installer');

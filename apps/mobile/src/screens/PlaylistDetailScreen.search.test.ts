@@ -15,6 +15,12 @@ describe('Find within a playlist', () => {
     expect(source).toContain('label="Cancel" onPress={closeSearch}');
   });
 
+  it('keeps plain back and options controls in the normal header', () => {
+    expect(source).toMatch(/icon="arrow-back" label="Back" variant="plain"/);
+    expect(source).toMatch(/icon="ellipsis-vertical" label="Playlist options" variant="plain"/);
+    expect(source).not.toMatch(/shape="disc"/);
+  });
+
   it('opens search without bringing up the keyboard until the field is tapped', () => {
     expect(searchInput).toContain('accessibilityLabel="Find in playlist"');
     expect(searchInput).not.toMatch(/\bautoFocus\b/);

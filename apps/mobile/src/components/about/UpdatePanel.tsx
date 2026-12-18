@@ -22,11 +22,13 @@ import {
 } from '../../services/appUpdate';
 import { canInstallUpdate, DownloadStatus, downloadUpdate, installUpdate, supportsAppUpdates, updateDownloadStatus } from '../../services/appUpdateDownload';
 import { checkNow } from '../../services/updateCheck';
+import { useAppActive } from '../../hooks/useAppActive';
 import { useUpdateStore } from '../../store/updateStore';
 import { ConfirmSheet } from '../../ui/ConfirmSheet';
 import * as Haptics from '../../utils/haptics';
 import { Tactile } from '../allegra/motion';
 import { Switch } from '../settings/SettingsKit';
+import { scheduleCompletedInstall } from './completeUpdate';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -35,7 +37,7 @@ const ProgressBar: React.FC<{ percent: number }> = ({ percent }) => {
   const reduce = useReducedMotion();
   const fill = useSharedValue(percent / 100);
   useEffect(() => {
-    fill.value = withTiming(percent / 100, { duration: reduce ? 0 : Motion.duration.base, easing: Motion.ease.standard });
+    fill.value = withTiming(percent / 100, { duration: reduce || percent === 100 ? 0 : Motion.duration.base, easing: Motion.ease.standard });
   }, [percent, reduce, fill]);
   const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   return (
@@ -135,6 +137,7 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
   const [installing, setInstalling] = useState(false);
   const [pendingDownload, setPendingDownload] = useState<{ url: string; version: string | null } | null>(null);
   const [rollback, setRollback] = useState<ReleaseHistoryEntry | null>(null);
+  const appActive = useAppActive();
   const autoCheck = useUpdateStore(s => s.autoCheck);
   const lastCheckedAt = useUpdateStore(s => s.lastCheckedAt);
   const autoInstall = useRef(false);
@@ -195,14 +198,12 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
 
   // A completed download must paint at 100% before the native installer takes over.
   useEffect(() => {
-    if (!visible || status.kind !== 'ready' || !autoInstall.current) return;
-    const timer = setTimeout(() => {
-      if (AppState.currentState !== 'active') return;
-      autoInstall.current = false;
-      void install();
-    }, 750);
-    return () => clearTimeout(timer);
-  }, [visible, status.kind, install]);
+    if (!visible || !appActive || status.kind !== 'ready' || !autoInstall.current) return;
+    return scheduleCompletedInstall(
+      () => AppState.currentState === 'active' && autoInstall.current,
+      () => { autoInstall.current = false; void install(); },
+    );
+  }, [visible, appActive, status.kind, install]);
 
   const check = useCallback(async () => {
     if (checkBusy.current) return;

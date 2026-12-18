@@ -442,12 +442,13 @@ export const useSettingsStore = create<SettingsState>()(
       },
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<SettingsState> & { lyricsFontSize?: string };
-        if (version >= 7) return { ...state, headerGlow: version < 8 ? false : state.headerGlow === true } as SettingsState;
+        const headerGlow = version < 8 ? false : state.headerGlow === true;
+        if (version >= 7) return { ...state, headerGlow } as SettingsState;
         const { lyricsFontSize, ...rest } = state;
         return {
           ...rest,
           // Reset once on upgrade; subsequent choices are preserved.
-          headerGlow: version < 8 ? false : state.headerGlow === true,
+          headerGlow,
           // V6 has one shell. The three retired appearance controls cannot revive old chrome.
           navBarStyle: 'modern-pill',
           appBackground: 'glow',

@@ -10,6 +10,8 @@ import type { MixParams } from '../../types/navigation';
 import { CollectionCard, IconButton, ListRow, Panel, Radius, Space, Surface, Tactile, Text } from '../../ui';
 import { countOf } from '../../utils/formatters';
 import Artwork from '../allegra/Artwork';
+import { useArtworkPalette } from '../allegra/useArtworkPalette';
+import { NEUTRAL_AURA, shadePalette } from '../allegra/palette';
 import { GUTTER } from './StreamHome';
 
 type CupMix = Extract<MixParams, { kind: 'stream' }>;
@@ -60,10 +62,14 @@ export function WorldCupInvitations({ cups, openCup }: { cups: CupSummary[]; ope
 function CupArtwork({ mix, size }: { mix: CupMix; size: number }) {
   const songs = mix.songs.slice(0, 4);
   const cell = size / 2;
-  if (songs.length < 4) return <Artwork uri={songs[0]?.highResArt} title={mix.title} size={size} />;
+  if (songs.length <= 1) return <Artwork uri={songs[0]?.highResArt} title={mix.title} size={size} style={{ width: size, height: size }} />;
+  if (songs.length < 4) return <View style={[styles.artRow, { width: size, height: size }]}>
+    <Artwork uri={songs[0].highResArt} title={songs[0].title} size={size} style={{ width: cell, height: size }} />
+    <View>{songs.slice(1).map((song, index) => <Artwork key={index} uri={song.highResArt} title={song.title} size={cell} style={{ width: cell, height: size / (songs.length - 1) }} />)}</View>
+  </View>;
   return <View style={{ width: size, height: size }}>
     {[0, 2].map(start => <View key={start} style={styles.artRow}>
-      {songs.slice(start, start + 2).map((song, index) => <Artwork key={start + index} uri={song.highResArt} title={song.title} artist={song.artist} size={cell} />)}
+      {songs.slice(start, start + 2).map((song, index) => <Artwork key={start + index} uri={song.highResArt} title={song.title} artist={song.artist} size={cell} style={{ width: cell, height: cell }} />)}
     </View>)}
   </View>;
 }
@@ -75,6 +81,8 @@ export function WorldCupMixCard({ mix, openMix }: { mix: CupMix; openMix: (mix: 
 /** Dismissing the feature never removes its permanent collection. Remember the listener’s choice across recommendation refreshes. */
 export function WorldCupFeature({ mix, owner, openMix }: { mix: CupMix; owner: string; openMix: (mix: CupMix) => void }) {
   const { width } = useWindowDimensions();
+  const palette = useArtworkPalette(mix.songs[0]?.highResArt, [NEUTRAL_AURA.primary]);
+  const backgroundColor = shadePalette(palette, 0.23).primary;
   const size = Math.min(220, Math.floor((width - 2 * GUTTER) * 0.5));
   const key = `world-cup-feature:${owner}`;
   const [visibility, setVisibility] = useState<{ key: string; show: boolean } | null>(null);
@@ -86,11 +94,11 @@ export function WorldCupFeature({ mix, owner, openMix }: { mix: CupMix; owner: s
     return () => { alive = false; };
   }, [key]);
   if (visibility?.key !== key || !visibility.show) return null;
-  return <View style={styles.feature}>
+  return <View style={[styles.feature, { backgroundColor }]}>
     <Tactile accessibilityRole="button" accessibilityLabel="Songs you might like, inspired by your World Cup" onPress={() => openMix(mix)} pressScale={0.98} style={styles.featureRow}>
       <View style={styles.art}>
         <CupArtwork mix={mix} size={size} />
-        <LinearGradient pointerEvents="none" colors={['transparent', Surface.raised]} start={{ x: 0.65, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient pointerEvents="none" colors={['transparent', backgroundColor]} start={{ x: 0.65, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
       </View>
       <View style={styles.copy}>
         <Text variant="lead">Songs you might like</Text>

@@ -175,13 +175,15 @@ export const PlaylistDetailScreen: React.FC = () => {
 
   const openSearch = useCallback(() => {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+    scrollY.value = 0;
     setIsSearchActive(true);
-  }, []);
+  }, [scrollY]);
   const closeSearch = useCallback(() => {
     Keyboard.dismiss();
     setSearchQuery('');
     setIsSearchActive(false);
-  }, []);
+    scrollY.value = 0;
+  }, [scrollY]);
   useFocusEffect(useCallback(() => {
     if (!isSearchActive) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { closeSearch(); return true; });
@@ -511,6 +513,7 @@ export const PlaylistDetailScreen: React.FC = () => {
       {/* One list in both modes: a draggable one while editing (it keeps its rows), FlashList otherwise. */}
       {!isEditMode ? (
         <AnimatedFlashList
+          key={isSearchActive ? 'playlist-search-results' : 'playlist-detail'}
           {...listProps}
           renderItem={({ item, index }: { item: Song; index: number }) => renderItem({ item, getIndex: () => index, drag: () => undefined, isActive: false } as unknown as RenderItemParams<Song>)}
         />

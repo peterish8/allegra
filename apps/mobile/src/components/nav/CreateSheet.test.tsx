@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/rules-of-hooks -- Presentation is inspected with a deterministic hook adapter. */
 import React from 'react';
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.82.0' } } }));
-jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useState: jest.fn() }));
+jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useState: jest.fn(), useCallback: (fn: unknown) => fn }));
 jest.mock('react-native', () => ({ Modal: 'Modal', ScrollView: 'ScrollView', View: 'View', StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles } }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true, default: { View: 'AnimatedView' },
@@ -11,7 +11,7 @@ jest.mock('react-native-reanimated', () => ({
   useAnimatedStyle: (read: () => unknown) => read(),
 }));
 jest.mock('../../navigation/sheetProgress', () => ({ createSheetProgress: { value: 0 } }));
-jest.mock('../../ui', () => ({ ListRow: 'ListRow', Tactile: 'Tactile', IconButton: 'IconButton', Motion: {}, Radius: { sheet: 16 }, Signal: { ink: '#fff' }, Text: 'Text', Space: { sm: 8, md: 16, xl: 32 }, Surface: { scrim: '#000', raised: '#17191E' } }));
+jest.mock('../../ui', () => ({ ListRow: 'ListRow', Tactile: 'Tactile', IconButton: 'IconButton', Control: { target: 48 }, Motion: {}, Radius: { sheet: 16 }, Signal: { ink: '#fff' }, Text: 'Text', Space: { sm: 8, md: 16, xl: 32 }, Surface: { scrim: '#000', raised: '#17191E' } }));
 import { CreateSheet } from './CreateSheet';
 import { CREATE_ITEMS, showWorldCupLaunch } from '../../navigation/createMenu';
 

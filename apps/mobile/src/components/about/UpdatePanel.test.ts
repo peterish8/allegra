@@ -29,6 +29,7 @@ it('keeps release note categories and shows a real empty state instead of invent
 it('renders a fully completed transfer before launching the Android installer', () => {
   expect(source).toContain("Download complete · 100%");
   expect(source).toContain('downloading || ready ? <ProgressBar percent={ready ? 100 : status.progress}');
-  expect(source).toContain("status.kind !== 'ready' || !autoInstall.current");
-  expect(source).toContain('}, 750);');
+  expect(source).toContain("!appActive || status.kind !== 'ready' || !autoInstall.current");
+  expect(source).toContain('return scheduleCompletedInstall(');
+  expect(source).toContain('[visible, appActive, status.kind, install]');
 });
