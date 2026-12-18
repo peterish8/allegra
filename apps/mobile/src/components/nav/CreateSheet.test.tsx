@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/rules-of-hooks -- Presentation is inspected with a deterministic hook adapter. */
 import React from 'react';
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.82.0' } } }));
-jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn() }));
+jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useState: jest.fn() }));
 jest.mock('react-native', () => ({ BackHandler: { addEventListener: jest.fn() }, ScrollView: 'ScrollView', View: 'View', StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles } }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true, default: { View: 'AnimatedView' },
@@ -16,12 +16,14 @@ import { CreateSheet } from './CreateSheet';
 import { CREATE_ITEMS, showWorldCupLaunch } from '../../navigation/createMenu';
 
 type Element = React.ReactElement<Record<string, unknown>>;
-function inspect(open: boolean) {
+function inspect(open: boolean, measuredHeight?: number) {
+  const setContentHeight = jest.fn();
+  jest.mocked(React.useState).mockReturnValue([measuredHeight, setContentHeight]);
   const onPick = jest.fn();
   const onClose = jest.fn();
   const root = CreateSheet({ open, bottom: 80, maxHeight: 650, onPick, onClose }) as Element;
   const [backdrop, card] = React.Children.toArray(root.props.children as React.ReactNode) as Element[];
-  return { root, backdrop, card, onPick, onClose };
+  return { root, backdrop, card, onPick, onClose, setContentHeight };
 }
 it('keeps the full-width card mounted on close so its exit can finish', () => {
   const { root, card } = inspect(false);
@@ -29,6 +31,15 @@ it('keeps the full-width card mounted on close so its exit can finish', () => {
   expect(root.props.accessibilityElementsHidden).toBe(true);
   expect((card.props.style as Record<string, unknown>[])[0]).toMatchObject({ left: 0, right: 0 });
   expect(card.props.accessibilityViewIsModal).toBe(false);
+});
+it('gives the native scroll view a height before and after its content is measured', () => {
+  const { card, setContentHeight } = inspect(true);
+  expect((card.props.style as object[])[1]).toMatchObject({ height: 650 });
+  const scroll = card.props.children as Element;
+  (scroll.props.onContentSizeChange as (width: number, height: number) => void)(320, 380);
+  expect(setContentHeight).toHaveBeenCalledWith(380);
+  expect((inspect(true, 380).card.props.style as object[])[1]).toMatchObject({ height: 380 });
+  expect((inspect(true, 800).card.props.style as object[])[1]).toMatchObject({ height: 650 });
 });
 it('shows World Cup first and retains the other actions and dismisses from the backdrop', () => {
   const { card, backdrop, onPick, onClose } = inspect(true);
