@@ -30,6 +30,7 @@ const mix = {
   songs: Array.from({ length: 6 }, (_, i) => ({ id: String(i), title: `Song ${i}`, artist: 'Artist', highResArt: `https://example.com/${i}.jpg` } as UnifiedSong)),
 };
 const children = (el: Element) => React.Children.toArray(el.props.children as React.ReactNode) as Element[];
+const flushMicrotasks = async () => { await Promise.resolve(); await Promise.resolve(); };
 
 it('renders the first four real covers as four equally sized cells in its permanent collection', () => {
   const card = WorldCupMixCard({ mix, openMix: jest.fn() }) as Element;
@@ -45,12 +46,12 @@ it('loads saved visibility and shows the feature if storage cannot be read', asy
   jest.mocked(React.useState).mockReturnValue([null, setVisibility]);
   mockStorage.getItem.mockResolvedValueOnce('dismissed');
   WorldCupFeature({ mix, owner: 'owner', openMix: jest.fn() });
-  await Promise.resolve();
+  await flushMicrotasks();
   expect(setVisibility).toHaveBeenCalledWith({ key: 'world-cup-feature:owner', show: false });
 
   mockStorage.getItem.mockRejectedValueOnce(new Error('storage unavailable'));
   WorldCupFeature({ mix, owner: 'owner', openMix: jest.fn() });
-  await Promise.resolve();
+  await flushMicrotasks();
   expect(setVisibility).toHaveBeenLastCalledWith({ key: 'world-cup-feature:owner', show: true });
 });
 
