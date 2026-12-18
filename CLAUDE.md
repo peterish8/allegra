@@ -144,6 +144,10 @@ Each of these shipped once looking finished; the stories are in `.planning/LEARN
 
 ## End of every session goal
 
+The main agent checks [the current codebase map](docs/current-codebase.md) before the final report
+and updates stale sections against verified source and workflow evidence. Subagents send findings
+and evidence to the parent. Only the main agent edits the map.
+
 When a session goal is finished, run `/ponytail-session-allegra level=full` (the medium level:
 lite, **full**, ultra) before the final report, in the main session and in every subagent that
 changed code. It removes dead code, duplicates and leftovers from the session's change set,

@@ -1,6 +1,6 @@
 # Allegra session brief
 
-Read this with [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md). Start with the active checkout and its status. The codebase map and archived handoffs help locate things. Current source, tests, workflow runs and release assets establish what is true today.
+Read this with [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md). Start with the active checkout and its status. The [codebase map](current-codebase.md) is the primary guide to current ownership and source entry points. Verify it against live source and Git. Read archived handoffs when the task needs their history.
 
 ## Where to start
 
@@ -23,3 +23,5 @@ Read this with [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md). Start wi
 ## Maintain this brief
 
 Consult only the relevant entry in [decisions](decisions.md), the [learning log](../.planning/LEARNING-LOG.md), or the [fix backlog](../audit/FIX-BACKLOG.md). Record a durable change once in its owning document and use this brief to point people there. Remove stale guidance when the project changes. Keep the always-read brief under one page.
+
+At session close, the main agent checks the codebase map and edits it if current evidence makes any entry stale. Subagents send findings and evidence to the parent. The parent owns the edit.
