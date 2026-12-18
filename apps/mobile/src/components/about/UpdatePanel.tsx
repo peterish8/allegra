@@ -37,7 +37,8 @@ const ProgressBar: React.FC<{ percent: number }> = ({ percent }) => {
   const reduce = useReducedMotion();
   const fill = useSharedValue(percent / 100);
   useEffect(() => {
-    fill.value = withTiming(percent / 100, { duration: reduce || percent === 100 ? 0 : Motion.duration.base, easing: Motion.ease.standard });
+    if (percent === 100) { fill.value = 1; return; }
+    fill.value = withTiming(percent / 100, { duration: reduce ? 0 : Motion.duration.base, easing: Motion.ease.standard });
   }, [percent, reduce, fill]);
   const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   return (
