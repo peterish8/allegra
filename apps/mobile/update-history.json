@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "version": "1.82.1",
+      "description": "A cleaner Stream and playlist experience",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "See your World Cup recommendations with four covers below Quick picks, and find them in Made for you even after closing the card.",
+            "Find songs in playlists using one clear search field.",
+            "Open More for World Cup, Luvs, playlists, Blend and LuvLink.",
+            "Stream and Library now start with solid headers. You can turn Dynamic header back on in Settings.",
+            "Updates show 100% before Android opens the installer."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.82.0",
       "description": "Play Music World Cup",
       "changelog": [
@@ -44,42 +60,6 @@
       ],
       "sourceCommit": "cd15b263494fda800b72db02609e400640f173bc",
       "rollbackAsset": "LuvLyrics-rollback-1.81.0.apk"
-    },
-    {
-      "version": "1.80.0",
-      "description": "Scan a code, play the song, and a smoother mini player",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Scanning a LuvLyrics code opens the song: the code folds into its cover and asks if you want to play it.",
-            "Share codes show the LuvLyrics logo, with a soft glow that moves.",
-            "Settings has a Header glow switch, to keep the top of Home and Library plain grey.",
-            "Luvs shows just the song name. Tap the info button to see every artist on it, with their photo."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "The scanner reads codes faster and from further away.",
-            "The mini player stays out of the way while the camera is open.",
-            "The mini player’s glow moves more and catches the light.",
-            "Share on any song shows its code and can send it as a picture, downloaded or not.",
-            "Dragging the mini player follows your finger and lets go cleanly: past halfway or with a flick it opens Now Playing, otherwise it drops back.",
-            "Swiping the mini player to the next or previous song slides out and in smoothly.",
-            "Tapping a song plays it straight away, with no bounce or grey box, and scrolling a list no longer flashes rows.",
-            "Swiping on Luvs lands on the card without swinging past it, and the cards no longer flicker over each other."
-          ]
-        },
-        {
-          "title": "Removed",
-          "items": [
-            "There’s no separate swipe setting for the mini player any more. Swiping it still skips songs, on its own."
-          ]
-        }
-      ],
-      "sourceCommit": "488a095cfd6b95366f1c9fe216854ee28952bc6a",
-      "rollbackAsset": "LuvLyrics-rollback-1.80.0.apk"
     }
   ]
 }

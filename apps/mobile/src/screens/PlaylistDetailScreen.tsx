@@ -24,7 +24,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Keyboard, StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
 import Animated, {
   Extrapolation,
@@ -58,7 +58,7 @@ import { useOnlineLibraryStore } from '../store/onlineLibraryStore';
 import { playerControls, usePlayerStore } from '../store/playerStore';
 import { Song } from '../types/song';
 import {
-  Chip, ChipRow, Control, EmptyState, Glass, GUTTER, IconButton, ListRow, Motion, OnMedia, Radius, RowPlaceholder, Sheet, SheetOption, Signal, SongRow, Space, Tactile, Text, TextButton, TypeScale, useBottomClearance
+  Chip, ChipRow, Control, EmptyState, Glass, GUTTER, IconButton, ListRow, Motion, OnMedia, Radius, RowPlaceholder, Sheet, SheetOption, Signal, SongRow, Space, Surface, Tactile, Text, TextButton, TypeScale, useBottomClearance
 } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ShellFrost } from '../constants/allegraTheme';
@@ -551,20 +551,21 @@ export const PlaylistDetailScreen: React.FC = () => {
       )}
 
       {/* The header: clear at rest, a solid backing once the list passes under it. */}
-      <View style={[styles.header, { paddingTop: insets.top, height: topInset }]}>
+      <View style={[styles.header, { paddingTop: insets.top, height: topInset }, isSearchActive && styles.searchHeader]}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.headerBacking, headerBacking]} pointerEvents="none" />
         {!isSearchActive ? (
           <>
-            {/* Plain back arrow and ⋮ over the wash (owner, 2026-11-13: no round disc). Find sits above the cover, hidden until you pull down (and here on Liked songs). */}
+            {/* Plain back arrow and ⋮ over the wash (owner, 2026-11-13: no round disc). Find is available above the cover or from the toolbar. */}
             <IconButton icon="arrow-back" label="Back" variant="plain" onPress={() => safeGoBack(navigation)} />
             <Animated.View style={[styles.headerTitle, headerTitle]}>
               <Marquee text={playlistName} style={styles.headerTitleText} active={isFocused} containerStyle={styles.headerTitleBox} />
             </Animated.View>
-            {isLiked ? <IconButton icon="search" label="Find in playlist" variant="plain" onPress={() => setIsSearchActive(true)} /> : null}
+            <IconButton icon="search" label="Find in playlist" variant="plain" onPress={() => setIsSearchActive(true)} />
             <IconButton icon="ellipsis-vertical" label="Playlist options" variant="plain" onPress={() => setActionsOpen(true)} />
           </>
         ) : (
-          <View style={styles.search}>
+          <View style={styles.searchRow}>
+            <View style={styles.search}>
             <Ionicons name="search" size={18} color={OnMedia.muted} />
             <TextInput
               style={styles.searchInput}
@@ -575,7 +576,8 @@ export const PlaylistDetailScreen: React.FC = () => {
               accessibilityLabel="Find in playlist"
               returnKeyType="search"
             />
-            <TextButton label="Cancel" onPress={() => { setIsSearchActive(false); setSearchQuery(''); }} />
+            </View>
+            <TextButton label="Cancel" onPress={() => { Keyboard.dismiss(); setIsSearchActive(false); setSearchQuery(''); }} />
           </View>
         )}
       </View>
@@ -634,16 +636,19 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, marginHorizontal: Space.xxs, justifyContent: 'center' },
   headerTitleBox: { alignSelf: 'stretch' },
   headerTitleText: { fontSize: TypeScale.row, fontWeight: '700', color: OnMedia.primary },
+  searchHeader: { backgroundColor: Surface.base },
+  searchRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   search: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.xs,
-    height: 40,
+    minWidth: 0,
+    minHeight: Control.target,
     paddingLeft: Space.sm,
     paddingRight: Space.xs,
-    borderRadius: Radius.pill,
-    backgroundColor: Glass.fillLight,
+    borderRadius: Radius.cover,
+    backgroundColor: Surface.control,
   },
   searchInput: { flex: 1, color: OnMedia.primary, fontSize: TypeScale.body, paddingVertical: 0 },
   likedHero: { paddingHorizontal: GUTTER, paddingBottom: Space.sm, gap: Space.xxs },
@@ -657,9 +662,9 @@ const styles = StyleSheet.create({
   likedAdd: { marginTop: Space.sm, marginHorizontal: -GUTTER },
   page: { paddingHorizontal: GUTTER, paddingBottom: Space.xs, gap: Space.xxs },
   pageWash: { position: 'absolute', top: 0, left: 0, right: 0 },
-  // Spotify's search field: a light frosted bar, drawn 40 in a 48 touch row.
+  // The search launcher uses the same opaque surface as the active input.
   findTarget: { alignSelf: 'stretch', height: FIND_BAR_HEIGHT, justifyContent: 'center' },
-  findBar: { height: 40, flexDirection: 'row', alignItems: 'center', gap: Space.xs, paddingHorizontal: Space.sm, borderRadius: Radius.cover, backgroundColor: Glass.capsule },
+  findBar: { height: 40, flexDirection: 'row', alignItems: 'center', gap: Space.xs, paddingHorizontal: Space.sm, borderRadius: Radius.cover, backgroundColor: Surface.control },
   coverRow: { alignItems: 'center', marginTop: Space.lg, marginBottom: Space.lg },
   metaLine: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   chips: { marginHorizontal: -GUTTER, marginTop: Space.xs },

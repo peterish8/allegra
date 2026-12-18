@@ -28,9 +28,9 @@ export function showWorldCupLaunch(version: string | null | undefined): boolean 
 }
 
 /** The four tabs, in Spotify's order. "Create" opens the sheet above; it is never a page. */
-export const NAV_TABS = ['Stream', 'Search', 'Library', 'Create'] as const;
+export const NAV_TABS = ['Stream', 'Search', 'Library', 'More'] as const;
 export type NavTab = typeof NAV_TABS[number];
-export const CREATE_TAB: NavTab = 'Create';
+export const CREATE_TAB: NavTab = 'More';
 
 /**
  * Which tab is lit for a route. Pages that are not tabs keep the tab they were opened from (Luvs from Create, an

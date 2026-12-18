@@ -28,7 +28,7 @@ const TABS: readonly { route: NavTab; label: string; icon: IconName; filled: Ico
   { route: 'Stream', label: 'Stream', icon: 'radio-outline', filled: 'radio' },
   { route: 'Search', label: 'Search', icon: 'search-outline', filled: 'search' },
   { route: 'Library', label: 'Library', icon: 'library-outline', filled: 'library' },
-  { route: CREATE_TAB, label: 'Create', icon: 'add', filled: 'close' },
+  { route: CREATE_TAB, label: 'More', icon: 'ellipsis-horizontal', filled: 'close' },
 ];
 interface NativeProps {
   variant: string; activeTab: string; bottomInset: number; micEnabled: boolean; dark: boolean; glassBackground: boolean;
@@ -102,7 +102,7 @@ export function V6TabBar({ state, navigation }: BottomTabBarProps) {
         const isCreate = tab.route === CREATE_TAB;
         const lit = isCreate ? createOpen : active === tab.route;
         return <Tactile key={tab.route} onPress={() => press(tab.route)} accessibilityRole={isCreate ? 'button' : 'tab'}
-          accessibilityLabel={isCreate && createOpen ? 'Close Create' : tab.label}
+          accessibilityLabel={isCreate && createOpen ? 'Close More' : tab.label}
           onLongPress={holdTab === tab.route ? () => hold(tab.route) : undefined} delayLongPress={TAB_HOLD_MS}
           accessibilityState={isCreate ? { expanded: createOpen } : { selected: lit }} wrapperStyle={styles.target} style={[styles.item, { height: navBarHeight(fontScale) }]}>
           <View style={[styles.indicator, isCreate && createOpen && styles.closeDisc]}>

@@ -12,7 +12,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useWindowDimensions,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   View,
   type NativeScrollEvent,
@@ -63,7 +62,7 @@ import { useSongsStore } from '../store/songsStore';
 import { useStreamHistoryStore } from '../store/streamHistoryStore';
 import { TabParamList, type MixParams } from '../types/navigation';
 import { UnifiedSong } from '../types/song';
-import { Button, CollectionCard, HeaderGlow, identityMeta, Sheet, SheetDivider, SheetIdentity, SheetOption, Text as UiText } from '../ui';
+import { Button, HeaderGlow, identityMeta, Sheet, SheetDivider, SheetIdentity, SheetOption, Text as UiText } from '../ui';
 import { countOf } from '../utils/formatters';
 import * as Haptics from '../utils/haptics';
 import { shuffled } from '../utils/shuffle';
@@ -407,7 +406,6 @@ const StreamScreen: React.FC = () => {
   const homeSections = useMemo(() => {
     const sections: StreamSection[] = [];
     const add = (id: string, content: React.ReactNode) => sections.push({ id, kind: 'home-content', content });
-    add('world-cup', <WorldCupShelf />);
     const listenAgain = feed?.keepListening.slice(0, 6) ?? [];
     const recentLists = recentPlaylists(playlists);
     if (listenAgain.length || recentLists.length) {
@@ -431,12 +429,10 @@ const StreamScreen: React.FC = () => {
     if (feed?.dailyDiscover.length) mixes.push({ title: 'Daily discover', kind: 'stream', songs: feed.dailyDiscover.map(item => item.recommendation) });
     for (const related of feed?.similar ?? []) if (related.songs.length) mixes.push({ title: `More like ${related.artist}`, kind: 'stream', songs: related.songs });
     if (feed?.forgottenFavorites.length) mixes.push({ title: 'Forgotten favourites', kind: 'local', songs: feed.forgottenFavorites });
-    if (mixes.length) add('made-for-you', <><SectionHeading title="Made for you" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: Space.sm }}>
-      {mixes.map(mix => <CollectionCard key={mix.title} title={mix.title} meta={`Mix · ${mix.songs.length} songs`} uri={mix.kind === 'stream' ? mix.songs[0].highResArt : mix.songs[0].coverImageUri} onPress={() => openMix(mix)} onActions={() => setMixActions(mix)} />)}
-    </ScrollView></>);
+    add('made-for-you', <WorldCupShelf mixes={mixes} onOpenMix={openMix} onMixActions={setMixActions} />);
     if (followedShelf) add('your-artists', <BrowseShelf shelf={followedShelf} onOpen={openItem} onPlay={playYT} onSongActions={ytActions} />);
     // YouTube Music's own "Quick picks" sits under ours: it gets a title of its own (shelfTitles).
-    const ours = ['Jump back in', quick.length ? 'Quick picks' : '', mixes.length ? 'Made for you' : '', followedShelf?.title ?? ''];
+    const ours = ['Jump back in', quick.length ? 'Quick picks' : '', 'Made for you', followedShelf?.title ?? ''];
     (ytHome?.shelves ?? []).forEach((shelf, index) => add(`catalog:${index}:${shelf.title}`,
       <BrowseShelf shelf={{ ...shelf, title: catalogShelfTitle(shelf.title, ours) }} onOpen={openItem} onPlay={playYT} pendingId={pendingSong} onSongActions={ytActions} />));
     if (loading && !quick.length && !ytHome?.shelves.length) add('loading', <View style={styles.skeleton}>{[0, 1, 2, 3].map(i => <ShimmerBlock key={i} width="100%" height={64} />)}</View>);
