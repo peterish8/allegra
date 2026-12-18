@@ -1,28 +1,10 @@
 name: Mobile smoke test
 
-# Boots the LuvLyrics release build on an Android emulator and drives it with
-# lyricflow:// deep links (.github/scripts/mobile-android-smoke.sh): screenshots of
-# launch, the player, Library and Settings, a background-playback check, the app's
-# diagnostics and the JS / crash lines from logcat. Catches "installs fine, then
-# blank screen" failures no unit test can. Results go to the "smoke-latest"
-# release and a workflow artifact.
+# Manual Android diagnostic run: captures screenshots, background playback, diagnostics and
+# logcat on an emulator. The normal PR gate lives in Mobile CI; this heavier walkthrough is
+# available in Actions when a deeper release investigation is needed.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/mobile/src/**'
-      - 'apps/mobile/android/**'
-      - 'apps/mobile/index.ts'
-      - 'apps/mobile/App.tsx'
-      - 'apps/mobile/app.json'
-      - 'apps/mobile/package.json'
-      - 'apps/mobile/package-lock.json'
-      - 'packages/**'
-      - '.github/workflows/mobile-smoke.yml'
-      - '.github/scripts/mobile-android-smoke.sh'
-      - '.github/scripts/mobile-player-probe.sh'
-      - '.github/scripts/player-assertions.sh'
   workflow_dispatch:
 
 permissions:
