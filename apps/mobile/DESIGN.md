@@ -13,6 +13,13 @@ source_of_truth:
 
 # LuvLyrics design system
 
+## Owner corrections, 2026-12-18 (1.82.1)
+
+- **Stream:** World Cup mixes are in Made for you below Quick picks. A large feature has the first four covers, a cover-derived dark tint and a dismiss button. Dismissing the feature leaves the square collection available; invitations remain separate.
+- **Playlist search:** a search icon in the navigation row opens a dedicated opaque grey field and Cancel, hiding the cover and navigation controls until closed. The keyboard waits for a tap on the field.
+- **Bottom navigation:** More replaces the visible Create label and plus glyph (the internal route/action is unchanged). The rounded menu and full-screen scrim slide and fade on one clock; a close button and Back dismiss it. Rows scroll when necessary.
+- **Stream and Library header:** solid by default on new installs and once on upgrade to 1.82.1; users can enable Header glow in Settings and the choice persists.
+
 ## Owner requests, 2026-11-06 (1.41.0)
 
 - **Colour.** White is the only accent. The old Allegra green (`#d9e66a`, `#7ED957`) is gone from every screen,

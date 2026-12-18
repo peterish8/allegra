@@ -22,11 +22,13 @@ import {
 } from '../../services/appUpdate';
 import { canInstallUpdate, DownloadStatus, downloadUpdate, installUpdate, supportsAppUpdates, updateDownloadStatus } from '../../services/appUpdateDownload';
 import { checkNow } from '../../services/updateCheck';
+import { useAppActive } from '../../hooks/useAppActive';
 import { useUpdateStore } from '../../store/updateStore';
 import { ConfirmSheet } from '../../ui/ConfirmSheet';
 import * as Haptics from '../../utils/haptics';
 import { Tactile } from '../allegra/motion';
 import { Switch } from '../settings/SettingsKit';
+import { scheduleCompletedInstall } from './completeUpdate';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -35,6 +37,7 @@ const ProgressBar: React.FC<{ percent: number }> = ({ percent }) => {
   const reduce = useReducedMotion();
   const fill = useSharedValue(percent / 100);
   useEffect(() => {
+    if (percent === 100) { fill.value = 1; return; }
     fill.value = withTiming(percent / 100, { duration: reduce ? 0 : Motion.duration.base, easing: Motion.ease.standard });
   }, [percent, reduce, fill]);
   const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
@@ -135,6 +138,7 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
   const [installing, setInstalling] = useState(false);
   const [pendingDownload, setPendingDownload] = useState<{ url: string; version: string | null } | null>(null);
   const [rollback, setRollback] = useState<ReleaseHistoryEntry | null>(null);
+  const appActive = useAppActive();
   const autoCheck = useUpdateStore(s => s.autoCheck);
   const lastCheckedAt = useUpdateStore(s => s.lastCheckedAt);
   const autoInstall = useRef(false);
@@ -145,8 +149,8 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
 
   const install = useCallback(async () => {
     if (installBusy.current) return;
-    installBusy.current = true;
     autoInstall.current = false;
+    installBusy.current = true;
     setInstalling(true);
     try {
       const result = await installUpdate();
@@ -193,31 +197,14 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
     return () => { alive = false; if (timer) clearTimeout(timer); subscription.remove(); };
   }, [visible, install, downloading]);
 
-  // Commit the completed download to the screen before handing it to Android's installer.
+  // A completed download must paint at 100% before the native installer takes over.
   useEffect(() => {
-    if (!visible || status.kind !== 'ready' || !autoInstall.current) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleInstall = () => {
-      if (!autoInstall.current || AppState.currentState !== 'active' || timer) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        if (AppState.currentState === 'active' && autoInstall.current) void install();
-      }, Motion.duration.slow);
-    };
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') {
-        scheduleInstall();
-      } else if (timer) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-    });
-    scheduleInstall();
-    return () => {
-      if (timer) clearTimeout(timer);
-      subscription.remove();
-    };
-  }, [visible, status.kind, install]);
+    if (!visible || !appActive || status.kind !== 'ready' || !autoInstall.current) return;
+    return scheduleCompletedInstall(
+      () => AppState.currentState === 'active' && autoInstall.current,
+      () => { autoInstall.current = false; void install(); },
+    );
+  }, [visible, appActive, status.kind, install]);
 
   const check = useCallback(async () => {
     if (checkBusy.current) return;

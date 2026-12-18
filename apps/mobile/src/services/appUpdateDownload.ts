@@ -15,7 +15,7 @@ export const downloadUpdate = async (url: string): Promise<void> => {
   await native.download(url);
 };
 export const updateDownloadStatus = async (): Promise<DownloadStatus> =>
-  native ? native.status() : { kind: 'idle', progress: 0, message: '' };
+  native ? native.status().then(status => status.kind === 'ready' ? { ...status, progress: 100 } : status) : { kind: 'idle', progress: 0, message: '' };
 export const canInstallUpdate = (): boolean => native?.canInstall() ?? false;
 export const installUpdate = async (): Promise<'permission' | 'installer'> => {
   if (!native) throw new Error('App updates need an Android build of LuvLyrics.');

@@ -18,7 +18,7 @@ describe('tabs and the Create sheet', () => {
     expect(read('navigation', 'tabs.ts')).toMatch(/export const VISIBLE_TABS: ReadonlySet<string> = new Set\(\['Stream', 'Search', 'Library'\]\);/);
   });
 
-  it('puts Luvs first in the Create sheet, then Playlist, Blend and LuvLink', () => {
+  it('puts Music World Cup first, then Luvs, Playlist, Blend and LuvLink in More', () => {
     expect(CREATE_ITEMS.map(item => item.id)).toEqual(['world-cup', 'luvs', 'playlist', 'blend', 'luvlink']);
     for (const item of CREATE_ITEMS) {
       expect(item.title.length).toBeGreaterThan(0);
