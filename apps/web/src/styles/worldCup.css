@@ -1,18 +1,41 @@
-.app-shell.is-utility-page { background: var(--surface-sunken); }
 .cup-page, .ai-connect { width: min(100%, 64rem); margin: 0 auto; padding: clamp(1rem, 4vw, 3.5rem); color: var(--ink); }
 .cup-header, .cup-toolbar, .cup-progress > div, .cup-home-links, .cup-mix { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .cup-header, .cup-progress > div, .cup-mix { justify-content: space-between; }
-.cup-header { margin-bottom: 2rem; align-items: start; }
+.cup-header, .ai-connect-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(1.4rem, 5vw, 3.5rem);
+  border: 1px solid var(--border-strong);
+  border-radius: clamp(1.35rem, 3.4vw, 2.5rem);
+  background:
+    radial-gradient(ellipse at 88% 8%, color-mix(in srgb, var(--wave) 20%, transparent), transparent 62%),
+    linear-gradient(135deg, var(--glass-strong), var(--surface-glass));
+  box-shadow: var(--shadow-panel);
+}
+.cup-header { margin-bottom: 2rem; align-items: end; min-height: clamp(12rem, 26vw, 17rem); }
+.cup-hero-trophy {
+  position: absolute;
+  z-index: -1;
+  color: var(--wave);
+  opacity: .16;
+  width: clamp(8rem, 29vw, 18rem);
+  height: auto;
+  right: clamp(.6rem, 2vw, 2rem);
+  top: 50%;
+  transform: translateY(-50%) rotate(-12deg);
+  stroke-width: .8;
+}
 .cup-header h1, .ai-connect h1 { font-size: var(--text-display); letter-spacing: -.065em; line-height: 1; margin: .3em 0; }
 .cup-page p, .cup-home p, .ai-connect p, .ai-connect li { color: var(--ink-muted); }
 .cup-back, .cup-primary, .cup-secondary, .cup-home-links a { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
 .cup-back { min-height: 44px; }
 .cup-primary, .cup-secondary, .cup-home-links a { min-height: 44px; padding: .65rem .9rem; border-radius: .85rem; border: 1px solid var(--border); font-weight: 650; font-size: .9rem; text-decoration: none; }
-.cup-primary { color: var(--accent-ink); background: var(--ink); }
-.cup-secondary, .cup-home-links a { color: var(--ink); background: var(--surface-soft); }
+.cup-primary { color: var(--wave-ink); background: var(--wave); }
+.cup-secondary, .cup-home-links a { color: var(--ink); background: var(--surface-glass); box-shadow: var(--glass-edge); }
 .cup-primary:disabled, .cup-secondary:disabled { cursor: wait; opacity: .55; }
 .cup-home { margin: .5rem 0 1.25rem; }
-.cup-mix { background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 1rem; margin-top: .8rem; padding: 1rem 1.15rem; }
+.cup-mix { background: var(--glass-strong); border: 1px solid var(--border); border-radius: 1rem; margin-top: .8rem; padding: 1rem 1.15rem; }
 .cup-mix h2, .cup-mix p { margin: 0; }
 .cup-mix-tracks { width: 100%; }
 .cup-mix-tracks summary { cursor: pointer; min-height: 44px; align-content: center; }
@@ -26,19 +49,19 @@
 .cup-cover { background: var(--surface-sunken); border-radius: .65rem; overflow: hidden; aspect-ratio: 1; display: grid; place-items: center; }
 .cup-cover img { width: 100%; height: 100%; object-fit: cover; }
 .cup-row .cup-cover, .cup-podium .cup-cover { width: 3.8rem; flex-shrink: 0; }
-.cup-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; background: var(--surface-sunken); border-radius: 1rem; padding: 1rem; align-items: end; }
+.cup-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; background: var(--glass-strong); border: 1px solid var(--border); border-radius: 1rem; padding: 1rem; align-items: end; }
 .cup-form label, .cup-replace label { display: grid; gap: .3rem; }
 .cup-form input, .cup-form select, .cup-replace input { border: 1px solid var(--border); background: var(--surface-raised); color: var(--ink); min-height: 44px; border-radius: .7rem; padding: .5rem; min-width: 0; max-width: 100%; }
 .cup-replace { margin-block: 1.25rem; }
-.cup-progress progress { width: 100%; accent-color: var(--ink); height: .45rem; margin-block: .55rem 1rem; }
+.cup-progress progress { width: 100%; accent-color: var(--wave); height: .45rem; margin-block: .55rem 1rem; }
 .cup-arena { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 3vw, 2rem); }
-.cup-fighter { min-width: 0; padding: clamp(.5rem, 2vw, 1rem); display: flex; flex-direction: column; border-radius: clamp(.8rem, 2.5vw, 1.5rem); background: var(--surface); border: 1px solid var(--border); }
+.cup-fighter { min-width: 0; padding: clamp(.5rem, 2vw, 1rem); display: flex; flex-direction: column; border-radius: clamp(.8rem, 2.5vw, 1.5rem); background: var(--surface-glass); border: 1px solid var(--border); box-shadow: var(--glass-edge); }
 .cup-fighter h2 { margin: .65rem 0 .25rem; font-size: clamp(1rem, 2.8vw, 1.8rem); overflow-wrap: anywhere; }
 .cup-fighter p { margin: 0 0 .75rem; }
 .cup-actions { display: grid; gap: .45rem; margin-top: auto; }
 .cup-footer { margin-top: 1.15rem; }
 .cup-podium { padding: 0; margin: .8rem 0 1.5rem; list-style: none; display: grid; gap: .55rem; }
-.cup-podium li { display: flex; align-items: center; gap: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; padding: .8rem; }
+.cup-podium li { display: flex; align-items: center; gap: 1rem; background: var(--surface-glass); border: 1px solid var(--border); box-shadow: var(--glass-edge); border-radius: 1rem; padding: .8rem; }
 .cup-podium li:first-child .cup-cover { width: 5rem; }
 .cup-podium strong { display: block; }
 .cup-podium p { margin: .2rem 0 0; }

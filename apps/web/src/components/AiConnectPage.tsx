@@ -324,7 +324,11 @@ export function AiConnectPage({ accountKey }: { accountKey: string }) {
 
   return <section className="ai-connect">
     <header className="ai-connect-header">
-      <div className="ai-connect-icon"><Plug size={27} aria-hidden="true" /></div>
+      <div className="ai-connect-art" aria-hidden="true">
+        <span className="ai-connect-orbit" />
+        <span className="ai-connect-orbit" />
+        <div className="ai-connect-icon"><Plug size={40} /></div>
+      </div>
       <div><h1>AI Connect</h1><p>Ask your assistant to set up a song battle, find new favourites, or make a playlist in Allegra.</p></div>
     </header>
     <section className="ai-connect-url" aria-label="Allegra connection address">

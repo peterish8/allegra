@@ -118,10 +118,14 @@ check_start() {
       fail "$ctx: Create was unavailable"
     else
       adb shell input tap $xy
-      sleep 1
-      shot "$ctx-world-cup-create"
       xy=""
-      ui_dump && xy=$(centre_of 'Music World Cup[^"]*')
+      for i in 1 2 3; do
+        ui_dump && xy=$(centre_of 'Music World Cup[^"]*')
+        [ -n "$xy" ] && break
+        sleep 1
+      done
+      cp "$OUT/ui.xml" "$OUT/$ctx-world-cup-create.xml"
+      shot "$ctx-world-cup-create"
       if [ -z "$xy" ]; then
         fail "$ctx: Music World Cup was missing from Create"
       else

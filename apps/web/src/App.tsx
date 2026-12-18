@@ -234,9 +234,7 @@ export default function App() {
   const [playingPalette, setPlayingPalette] = useState<Palette | null>(null);
   const [ambientColor, setAmbientColor] = useState('#2d7fe4');
   const [settings] = useSettings();
-  // Background motion is a saved setting; the header button is a shortcut to it.
   const motionPaused = !settings.animatedBackground;
-  const utilityPage = view === 'aiConnect' || view === 'worldCup';
   const [navCollapsed, setNavCollapsed] = useState(() => {
     try { return window.localStorage.getItem('allegra-nav-collapsed') === 'true'; } catch { return false; }
   });
@@ -1948,8 +1946,8 @@ export default function App() {
     <DjSessionContext.Provider value={dj}>
     <DjVoiceContext.Provider value={djVoice}>
     <LuvLinkSessionProvider signedIn={knownAccount !== null} userId={knownAccount?.userId ?? null} currentSong={remotePlayback || !audio.currentSong ? null : snapshotForSong(audio.currentSong)} currentSongKey={remotePlayback ? null : audio.currentSong?.id ?? null} isPlaying={audio.isPlaying} isBuffering={audio.isBuffering} audioRef={audio.audioRef} onStopOutput={stopLuvLinkOutput} onApplyPlayback={applyLuvLinkPlayback}>
-    <div ref={shellRef} className={`app-shell ${utilityPage ? 'is-utility-page' : ''} ${motionPaused ? 'is-motion-paused' : ''} ${navCollapsed ? 'is-nav-collapsed' : ''}`} data-theme="dark" data-motion-paused={motionPaused ? 'true' : undefined} style={shellStyle}>
-      {immersiveOpen || utilityPage ? null : (
+    <div ref={shellRef} className={`app-shell ${motionPaused ? 'is-motion-paused' : ''} ${navCollapsed ? 'is-nav-collapsed' : ''}`} data-theme="dark" data-motion-paused={motionPaused ? 'true' : undefined} style={shellStyle}>
+      {immersiveOpen ? null : (
         <DynamicAura paused={motionPaused} energy={0.55} mood="energy" palette={settings.appBackground === 'glow' ? playingPalette : shaderPalette} variant={settings.appBackground} />
       )}
       <a className="skip-link" href="#main-content">Skip to content</a>

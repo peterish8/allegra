@@ -1,6 +1,6 @@
 /** Create rises above the navigation; the mini player yields on the same motion clock. */
 import Constants from 'expo-constants';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { ListRow, Motion, Radius, Signal, Space, Surface, Tactile, Text } from '../../ui';
@@ -20,7 +20,8 @@ const LAUNCH_TAG_MS = 10_000;
 export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: number; onClose: () => void; onPick: (action: CreateAction) => void }> = ({ open, bottom, maxHeight, onClose, onPick }) => {
   const reduce = useReducedMotion();
   const shown = useSharedValue(open ? 1 : 0);
-  const cardHeight = useSharedValue(0);
+  const [contentHeight, setContentHeight] = useState<number>();
+  const height = Math.min(contentHeight ?? maxHeight, maxHeight);
   const glow = useSharedValue(0);
   const tag = useSharedValue(0);
   const promote = showWorldCupLaunch(Constants.expoConfig?.version);
@@ -57,15 +58,15 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
   const scrim = useAnimatedStyle(() => ({ opacity: SCRIM_OPACITY * shown.value }));
   const card = useAnimatedStyle(() => ({
     opacity: shown.value,
-    transform: [{ translateY: reduce ? 0 : (1 - shown.value) * Math.max(Space.xl, cardHeight.value + Space.sm) }, { scale: reduce ? 1 : 0.96 + 0.04 * shown.value }] as const,
+    transform: [{ translateY: reduce ? 0 : (1 - shown.value) * Math.max(Space.xl, height + Space.sm) }, { scale: reduce ? 1 : 0.96 + 0.04 * shown.value }] as const,
   }));
   return <View style={StyleSheet.absoluteFill} pointerEvents={open ? "box-none" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"}>
     {/* The dimmed page closes the sheet on a tap; TalkBack closes it with Back or the Create tab. */}
     <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={onClose} accessible={false} importantForAccessibility="no" accessibilityElementsHidden>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]} />
     </Tactile>
-    <Animated.View style={[styles.card, { bottom, maxHeight }, card]} onLayout={event => { cardHeight.value = event.nativeEvent.layout.height; }} accessibilityViewIsModal={open} accessibilityLabel="Create">
-      <ScrollView bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
+    <Animated.View style={[styles.card, { bottom, height }, card]} accessibilityViewIsModal={open} accessibilityLabel="Create">
+      <ScrollView onContentSizeChange={(_, measuredHeight) => setContentHeight(measuredHeight)} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
         {CREATE_ITEMS.map(item => (
           <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={3} icon={item.icon}
             onPress={() => onPick(item.id)} style={styles.action}

@@ -149,6 +149,7 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
 
   return <section className="cup-page">
     <header className="cup-header">
+      <Trophy className="cup-hero-trophy" aria-hidden="true" />
       <div>
         {id && <Link className="cup-back" href={paths.worldCup}><ArrowLeft size={15} /> Music World Cup</Link>}
         <h1>{cup?.name ?? 'Music World Cup'}</h1>
