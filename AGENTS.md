@@ -50,6 +50,14 @@ in a browser, look at it in a browser.
 **Prefer deleting.** A control that does nothing, a config with no consumer, a second way to do the
 same thing — remove it rather than documenting around it.
 
+## Branch naming
+
+For new work, branch from current `origin/main` as `<type>/<short-kebab-case-description>`.
+Use `feat/` for new behavior, `fix/` for bugs, `hotfix/` for urgent production fixes, `refactor/`
+for behavior-preserving code changes, `chore/` for maintenance, and `docs/` for documentation.
+The same prefixes apply to humans, agents, and worktrees. Retire `codex/` for new branches.
+See [Branching and commits](docs/workflows.md#branching-and-commits).
+
 ## Things that will waste your day
 
 - **The `/api` rewrite must precede Next's catch-all** in `vercel.json`. If it does not, the site

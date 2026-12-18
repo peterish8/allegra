@@ -197,9 +197,13 @@ higher version, so without a bump the new build never reaches them.
 
 ## Branching
 
-`main` is always deployable and always green. Work on `feat/`, `fix/`, `chore/`, `docs/` branches.
-Keep PRs small. Merge only after all required CI checks pass, using a regular merge commit; do not
-squash-merge. Passing required CI is the project merge gate; a separate review is not required.
+Keep `main` deployable. Start each new branch from current `origin/main` and use
+`<type>/<short-kebab-case-description>`. Use `feat/`, `fix/`, `hotfix/`, `refactor/`, `chore/`,
+or `docs/` as described in [Branching and commits](docs/workflows.md#branching-and-commits).
+Agent work follows the same rule. Retire `codex/` for new branches.
+
+Keep PRs small and use a regular merge commit after all required CI checks pass. Passing required CI
+is the project merge gate. A separate review is optional.
 
 ## What is real vs demo
 
