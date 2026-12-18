@@ -121,3 +121,16 @@ describe('the setting reaches the mini player and Settings', () => {
     expect(background).not.toMatch(/playerStore|TrackPlayer|play\(|seekTo/);
   });
 });
+
+
+describe('solid header upgrade', () => {
+  it('defaults to solid on a new install and resets existing dynamic headers once', async () => {
+    expect((await restart()).getState().headerGlow).toBe(false);
+    mockSaved.set('lyricflow-settings', JSON.stringify({ state: { headerGlow: true, lyricsSize: 30 }, version: 7 }));
+    const upgraded = await restart();
+    expect(upgraded.getState().headerGlow).toBe(false);
+    expect(upgraded.getState().lyricsSize).toBe(30);
+    upgraded.getState().setHeaderGlow(true);
+    expect((await restart()).getState().headerGlow).toBe(true);
+  });
+});

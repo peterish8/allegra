@@ -184,7 +184,7 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
                 addUpdateListener { moreMorph = it.animatedValue as Float; invalidate() }
                 start()
             }
-            slotViews.getOrNull(3)?.contentDescription = if (variant == "v6") (if (open) "Close Create" else CREATE) else if (open) "Close menu" else "More"
+            slotViews.getOrNull(3)?.contentDescription = if (variant == "v6") (if (open) "Close More menu" else "More") else if (open) "Close menu" else "More"
         }
         syncSelection()
         invalidate()
@@ -196,7 +196,7 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
             if (variant == "v6") {
                 val name = v6Tabs.getOrNull(i) ?: return@forEachIndexed
                 view.isSelected = name != CREATE && name == activeTab
-                view.contentDescription = if (name == CREATE && moreOpen) "Close Create" else name
+                view.contentDescription = if (name == CREATE) (if (moreOpen) "Close More menu" else "More") else name
                 return@forEachIndexed
             }
             view.isSelected = if (i == 3) moreActive else i < tabs.size && !moreActive && tabs[i] == activeTab
@@ -471,12 +471,12 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
         if (rest > 0f) {
             canvas.save()
             canvas.translate(cx, 18f)
-            drawGlyph(canvas, GLYPH_ADD, ColorUtils.setAlphaComponent(color, (Color.alpha(color) * rest * press).roundToInt()))
+            drawGlyph(canvas, GLYPH_MORE, ColorUtils.setAlphaComponent(color, (Color.alpha(color) * rest * press).roundToInt()))
             canvas.restore()
             labelPaint.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * rest).roundToInt())
             labelPaint.textSize = 12f * resources.configuration.fontScale.coerceAtLeast(1f)
             labelPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            canvas.drawText(CREATE, cx, 48f, labelPaint)
+            canvas.drawText("More", cx, 48f, labelPaint)
         }
         if (moreMorph > 0f) {
             iconPaint.style = Paint.Style.FILL

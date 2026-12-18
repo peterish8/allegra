@@ -43,7 +43,7 @@ class AppUpdaterModule : Module() {
                 WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> "error"
                 else -> "idle"
             }
-            mapOf("kind" to state, "progress" to (work?.progress?.getInt("progress", 0) ?: 0),
+            mapOf("kind" to state, "progress" to (if (state == "ready") 100 else work?.progress?.getInt("progress", 0) ?: 0),
                 "message" to (work?.outputData?.getString("error") ?: "Download stopped. Try again."))
         }
         Function("canInstall") {

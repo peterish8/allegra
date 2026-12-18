@@ -82,11 +82,12 @@ describe('the bar and the headers are wired', () => {
     expect(bar).toMatch(/private val v6Tabs = listOf\("Stream", "Search", "Library", CREATE\)/);
     expect(bar).toMatch(/if \(name == CREATE\) onMorePress\(mapOf\("open" to moreOpen\)\) else onTabPress\(mapOf\("route" to name\)\)/);
     expect(bar).toMatch(/const val CREATE = "Create"/);
-    expect(bar).toMatch(/const val GLYPH_ADD = 0xf103/);
+    expect(bar).toContain('canvas.drawText("More", cx, 48f, labelPaint)');
   });
 
   it('the JS bar toggles the sheet, shows the close disc and mounts the profile menu', () => {
     const v6 = code(read('components', 'V6TabBar.tsx'));
+    expect(v6).toContain("label: 'More', icon: 'ellipsis-horizontal'");
     expect(v6).toMatch(/moreOpen=\{createOpen\}/);
     expect(v6).toMatch(/onMorePress=\{\(\) => press\(CREATE_TAB\)\}/);
     expect(v6).toMatch(/<CreateSheet open=\{createOpen\}/);

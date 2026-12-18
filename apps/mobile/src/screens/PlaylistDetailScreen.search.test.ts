@@ -5,10 +5,14 @@ const source = fs.readFileSync(path.join(__dirname, 'PlaylistDetailScreen.tsx'),
 const searchInput = source.match(/<TextInput\b[\s\S]*?\/>/)?.[0];
 
 describe('Find within a playlist', () => {
-  it('hides the pull-down search launcher while the header input is visible', () => {
-    expect(source).toMatch(/!isEditMode && !isSearchActive \? \(\s*<Tactile[^>]*onPress=\{\(\) => setIsSearchActive\(true\)\}/);
-    expect(source).toContain('!isEditMode && isSearchActive ? <View style={styles.findTarget} />');
-    expect(source).toMatch(/!isSearchActive \? \([\s\S]*?\) : \(\s*<View style=\{styles\.search\}>\s*<Ionicons[^\n]+\n\s*<TextInput/);
+  it('replaces navigation with one opaque search row and hides the cover while searching', () => {
+    expect(source).toContain('isSearchActive && styles.searchHeader');
+    expect(source).toContain('searchHeader: { backgroundColor: Surface.deep }');
+    expect(source).toContain('backgroundColor: Surface.control');
+    expect(source).toMatch(/!isSearchActive \? \([\s\S]*?label="Find in playlist"[\s\S]*?label="Playlist options"[\s\S]*?\) : \(\s*<View style=\{styles.searchRow\}>/);
+    expect(source).toContain('isSearchActive ? <View style={{ height: topInset }} />');
+    expect(source.match(/<TextInput\b/g)).toHaveLength(1);
+    expect(source).toContain('label="Cancel" onPress={closeSearch}');
   });
 
   it('opens search without bringing up the keyboard until the field is tapped', () => {

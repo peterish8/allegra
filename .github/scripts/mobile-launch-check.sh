@@ -115,9 +115,9 @@ check_start() {
     link "lyricflow://open/stream"
     sleep 2
     xy=""
-    ui_dump && xy=$(centre_of 'Create')
+    ui_dump && xy=$(centre_of 'More')
     if [ -z "$xy" ]; then
-      fail "$ctx: Create was unavailable"
+      fail "$ctx: More was unavailable"
     else
       adb shell input tap $xy
       xy=""
@@ -131,12 +131,12 @@ check_start() {
       done
       shot "$ctx-world-cup-create"
       if [ -z "$xy" ]; then
-        fail "$ctx: Music World Cup was missing from Create"
+        fail "$ctx: Music World Cup was missing from More"
       else
         adb shell input tap $xy
         sleep 2
         if ui_dump && grep -q -E '(content-desc|text)="Music World Cup"' "$OUT/ui.xml"; then
-          ok "$ctx: Create opened Music World Cup"
+          ok "$ctx: More opened Music World Cup"
         else
           fail "$ctx: Music World Cup did not open"
         fi

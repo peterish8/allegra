@@ -2,8 +2,8 @@
 import Constants from 'expo-constants';
 import React, { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { ListRow, Motion, Radius, Signal, Space, Surface, Tactile, Text } from '../../ui';
+import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, runOnJS, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import { IconButton, ListRow, Motion, Radius, Signal, Space, Surface, Tactile, Text } from '../../ui';
 import { createSheetProgress } from '../../navigation/sheetProgress';
 import { CREATE_ITEMS, showWorldCupLaunch, type CreateAction } from '../../navigation/createMenu';
 
@@ -19,9 +19,13 @@ const LAUNCH_TAG_MS = 10_000;
  */
 export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: number; onClose: () => void; onPick: (action: CreateAction) => void }> = ({ open, bottom, maxHeight, onClose, onPick }) => {
   const reduce = useReducedMotion();
-  const shown = useSharedValue(open ? 1 : 0);
+  const shown = useSharedValue(0);
+  const [mounted, setMounted] = useState(open);
   const [contentHeight, setContentHeight] = useState<number>();
-  const height = Math.min(contentHeight ?? maxHeight, maxHeight);
+  const height = Math.min((contentHeight ?? maxHeight) + 48, maxHeight);
+  const finishClose = () => setMounted(false);
+  const cardMotion = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: reduce ? 0 : (1 - shown.value) * (height + bottom) }] }));
+  const scrimMotion = useAnimatedStyle(() => ({ opacity: shown.value * SCRIM_OPACITY }));
   const glow = useSharedValue(0);
   const tag = useSharedValue(0);
   const promote = showWorldCupLaunch(Constants.expoConfig?.version);
@@ -45,19 +49,25 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
   }, [glow, tag, open, promote, reduce]);
   useAnimatedReaction(() => shown.value, p => { createSheetProgress.value = Math.min(1, Math.max(0, p)); });
   useEffect(() => {
-    shown.value = reduce
-      ? withTiming(open ? 1 : 0, { duration: Motion.duration.fast })
-      : withSpring(open ? 1 : 0, Motion.spring.player);
+    if (open) setMounted(true);
+    // Keep the native modal mounted until the same clock has returned the card and scrim.
+    shown.value = withTiming(open ? 1 : 0, { duration: reduce ? 0 : Motion.duration.base, easing: Motion.ease.standard }, finished => {
+      if (finished && !open) runOnJS(finishClose)();
+    });
+    return () => cancelAnimation(shown);
+    // finishClose only calls the stable React state setter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, shown, reduce]);
   useEffect(() => () => { createSheetProgress.value = 0; }, []);
   // A native modal keeps the card out of the Android tab bar's drawing layer.
-  return <Modal visible={open} transparent animationType={reduce ? "none" : "fade"} statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+  return <Modal visible={open || mounted} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
     <View style={StyleSheet.absoluteFill} collapsable={false}>
       <Tactile style={StyleSheet.absoluteFill} wrapperStyle={StyleSheet.absoluteFill} pressScale={1} onPress={onClose}
-        accessibilityRole="button" accessibilityLabel="Close Create">
-        <View style={[StyleSheet.absoluteFill, styles.scrim, { bottom: bottom - Space.sm }]} />
+        accessibilityRole="button" accessibilityLabel="Close More menu">
+        <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimMotion]} />
       </Tactile>
-      <View style={[styles.card, { bottom, height }]} accessibilityViewIsModal>
+      <Animated.View style={[styles.card, { bottom, height }, cardMotion]} accessibilityViewIsModal>
+        <View style={styles.heading}><Text variant="lead">More</Text><IconButton icon="close" label="Close More menu" variant="plain" onPress={onClose} /></View>
         <ScrollView onContentSizeChange={(_, measuredHeight) => { if (measuredHeight > 0) setContentHeight(measuredHeight); }} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
           {CREATE_ITEMS.map(item => (
             <ListRow key={item.id} title={item.title} subtitle={item.subtitle} subtitleLines={3} icon={item.icon}
@@ -71,7 +81,7 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
               } : {})} />
           ))}
         </ScrollView>
-      </View>
+      </Animated.View>
     </View>
   </Modal>;
 };
@@ -79,11 +89,12 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
 const styles = StyleSheet.create({
   launchGlow: { position: 'absolute', left: 0, right: 0, top: 0 },
   glowText: { textShadowColor: Signal.ink, textShadowRadius: Space.sm },
-  scrim: { backgroundColor: Surface.scrim, opacity: SCRIM_OPACITY },
+  scrim: { backgroundColor: Surface.scrim },
   card: {
-    position: 'absolute', left: 0, right: 0, zIndex: 1,
-    borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet, backgroundColor: Surface.raised, overflow: 'hidden',
+    position: 'absolute', left: Space.sm, right: Space.sm, zIndex: 1,
+    borderRadius: Radius.sheet, backgroundColor: Surface.raised, overflow: 'hidden',
   },
+  heading: { minHeight: 48, paddingLeft: Space.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rows: { paddingVertical: Space.sm },
   action: { minHeight: Space.xl * 2 + Space.md, paddingVertical: Space.sm },
 });
