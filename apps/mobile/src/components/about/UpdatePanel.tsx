@@ -196,10 +196,27 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
   // Commit the completed download to the screen before handing it to Android's installer.
   useEffect(() => {
     if (!visible || status.kind !== 'ready' || !autoInstall.current) return;
-    const timer = setTimeout(() => {
-      if (autoInstall.current) void install();
-    }, Motion.duration.slow);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleInstall = () => {
+      if (!autoInstall.current || AppState.currentState !== 'active' || timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (AppState.currentState === 'active' && autoInstall.current) void install();
+      }, Motion.duration.slow);
+    };
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        scheduleInstall();
+      } else if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    });
+    scheduleInstall();
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.remove();
+    };
   }, [visible, status.kind, install]);
 
   const check = useCallback(async () => {

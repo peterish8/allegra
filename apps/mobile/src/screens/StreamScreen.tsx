@@ -433,7 +433,7 @@ const StreamScreen: React.FC = () => {
     add('made-for-you', <WorldCupShelf mixes={mixes} onOpenMix={openMix} onMixActions={setMixActions} />);
     if (followedShelf) add('your-artists', <BrowseShelf shelf={followedShelf} onOpen={openItem} onPlay={playYT} onSongActions={ytActions} />);
     // YouTube Music's own "Quick picks" sits under ours: it gets a title of its own (shelfTitles).
-    const ours = ['Jump back in', quick.length ? 'Quick picks' : '', 'Made for you', followedShelf?.title ?? ''];
+    const ours = ['Jump back in', quick.length ? 'Quick picks' : '', mixes.length ? 'Made for you' : '', followedShelf?.title ?? ''];
     (ytHome?.shelves ?? []).forEach((shelf, index) => add(`catalog:${index}:${shelf.title}`,
       <BrowseShelf shelf={{ ...shelf, title: catalogShelfTitle(shelf.title, ours) }} onOpen={openItem} onPlay={playYT} pendingId={pendingSong} onSongActions={ytActions} />));
     if (loading && !quick.length && !ytHome?.shelves.length) add('loading', <View style={styles.skeleton}>{[0, 1, 2, 3].map(i => <ShimmerBlock key={i} width="100%" height={64} />)}</View>);

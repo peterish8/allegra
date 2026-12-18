@@ -560,7 +560,7 @@ export const PlaylistDetailScreen: React.FC = () => {
             <Animated.View style={[styles.headerTitle, headerTitle]}>
               <Marquee text={playlistName} style={styles.headerTitleText} active={isFocused} containerStyle={styles.headerTitleBox} />
             </Animated.View>
-            <IconButton icon="search" label="Find in playlist" variant="plain" onPress={() => setIsSearchActive(true)} />
+            {!isEditMode ? <IconButton icon="search" label="Find in playlist" variant="plain" onPress={() => setIsSearchActive(true)} /> : null}
             <IconButton icon="ellipsis-vertical" label="Playlist options" variant="plain" onPress={() => setActionsOpen(true)} />
           </>
         ) : (

@@ -9,6 +9,7 @@ import type { MixParams, TabParamList } from '../../types/navigation';
 import { Artwork, CollectionCard, Control, IconButton, ListRow, Panel, Radius, Space, Surface, Tactile, Text } from '../../ui';
 import { countOf } from '../../utils/formatters';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { diag } from '../../utils/diag';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useArtworkPalette } from '../allegra/useArtworkPalette';
 import { shadePalette } from '../allegra/palette';
@@ -84,7 +85,10 @@ function CupShelf({ token, accountId, openMix, mixes, onOpenMix, onMixActions }:
   }, [storageKey]);
   const dismiss = () => {
     setDismissed(true);
-    void AsyncStorage.setItem(storageKey, '1').catch(() => {});
+    void AsyncStorage.setItem(storageKey, '1').catch(error => {
+      const message = error instanceof Error ? error.message : String(error);
+      diag('world-cup-shelf', `Could not save featured mix dismissal: ${message}`);
+    });
   };
   if (!mix && !mixes.length) return null;
   return <>

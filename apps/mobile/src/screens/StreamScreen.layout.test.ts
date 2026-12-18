@@ -97,7 +97,10 @@ it('binds the header glow to the feed scroll and draws it instead of the static 
 
 it('shows the World Cup feature below Quick picks and keeps its mix available after dismissal', () => {
   const shelf = fs.readFileSync(path.join(__dirname, '../components/stream/WorldCupShelf.tsx'), 'utf8');
-  expect(source.indexOf("add('quick-picks'")).toBeLessThan(source.indexOf("add('made-for-you'"));
+  const quickPicksIndex = source.indexOf("add('quick-picks'");
+  const madeForYouIndex = source.indexOf("add('made-for-you'");
+  expect(quickPicksIndex).toBeGreaterThanOrEqual(0);
+  expect(madeForYouIndex).toBeGreaterThan(quickPicksIndex);
   expect(shelf).toContain('mix.songs.slice(0, 4)');
   expect(shelf).toContain('mix && dismissed === false && <FeaturedCupMix');
   expect(shelf).toContain('mix && <CollectionCard');

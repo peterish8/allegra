@@ -166,5 +166,6 @@ it('resets existing dynamic headers to solid exactly once, then keeps a manual c
   const options = useSettingsStore.persist.getOptions();
   expect(useSettingsStore.getState().headerGlow).toBe(false);
   expect(await options.migrate!({ headerGlow: true }, 7)).toMatchObject({ headerGlow: false });
+  expect(await options.migrate!({ headerGlow: true }, 8)).toMatchObject({ headerGlow: true });
   expect(options.merge!({ headerGlow: true }, useSettingsStore.getState()).headerGlow).toBe(true);
 });
