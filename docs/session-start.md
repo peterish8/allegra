@@ -24,4 +24,4 @@ Read this with [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md). Start wi
 
 Consult only the relevant entry in [decisions](decisions.md), the [learning log](../.planning/LEARNING-LOG.md), or the [fix backlog](../audit/FIX-BACKLOG.md). Record a durable change once in its owning document and use this brief to point people there. Remove stale guidance when the project changes. Keep the always-read brief under one page.
 
-Follow the [session closeout rule](../.agents/skills/allegra-start/SKILL.md#session-closeout) for the codebase map.
+Before the final report, follow the [codebase-map closeout rule](../CLAUDE.md#end-of-every-session-goal).

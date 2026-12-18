@@ -13,6 +13,6 @@ Run this when the user asks for `allegra-start`. Locate the active Allegra check
 
 ## Session closeout
 
-Before ending each session, the main agent checks `docs/current-codebase.md` against the verified session changes. Update stale owners, entry points, source versions, or verification links before the final report. Record source and deployment evidence separately. Leave accurate sections alone. Subagents report the affected rows, suggested changes, and evidence to the parent. Only the main agent edits the map.
+Before the final report, follow the [codebase-map closeout rule](../../../CLAUDE.md#end-of-every-session-goal).
 
 Record confirmed, reusable decisions and failures in the existing decision or learning log. Include the cause, prevention, and verification. Update the startup brief when ownership or workflow changes.

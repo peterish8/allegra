@@ -144,8 +144,7 @@ Each of these shipped once looking finished; the stories are in `.planning/LEARN
 
 ## End of every session goal
 
-Follow the [allegra-start closeout rule](.agents/skills/allegra-start/SKILL.md#session-closeout)
-for the codebase map.
+Before the final report, compare the complete [current codebase map](docs/current-codebase.md) with verified source, workflow, and release evidence. Review every section, including the start-here guidance, ownership table, Recent changes in source, Boundaries that matter, and every linked reference. Update any stale owner, entry point, feature or source version, constraint, or verification link. Keep source and deployment evidence distinct, and leave accurate entries unchanged. Subagents report affected rows and evidence; the main agent owns map edits.
 
 When a session goal is finished, run `/ponytail-session-allegra level=full` (the medium level:
 lite, **full**, ultra) before the final report, in the main session and in every subagent that
