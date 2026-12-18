@@ -52,11 +52,8 @@ same thing — remove it rather than documenting around it.
 
 ## Branch naming
 
-For new work, branch from current `origin/main` as `<type>/<short-kebab-case-description>`.
-Use `feat/` for new behavior, `fix/` for bugs, `hotfix/` for urgent production fixes, `refactor/`
-for behavior-preserving code changes, `chore/` for maintenance, and `docs/` for documentation.
-The same prefixes apply to humans, agents, and worktrees. Retire `codex/` for new branches.
-See [Branching and commits](docs/workflows.md#branching-and-commits).
+Follow [Branching and commits](docs/workflows.md#branching-and-commits) for all new work,
+including agent-created branches and worktrees. Use a prefix that describes the change.
 
 ## Things that will waste your day
 

@@ -196,6 +196,7 @@ as in `fix/174-world-cup-replace`. Link the issue in the PR body when one exists
 | `hotfix/` | An urgent fix for a production problem | `hotfix/android-startup-crash` |
 | `refactor/` | Code changes that preserve behavior | `refactor/playback-queue-state` |
 | `chore/` | Dependencies, build tools, or maintenance | `chore/update-gradle` |
+| `test/` | Test-only coverage or fixtures | `test/world-cup-resume` |
 | `docs/` | Documentation-only changes | `docs/branch-naming` |
 
 Choose the prefix for the branch's primary purpose. Use lowercase letters, digits, hyphens, and

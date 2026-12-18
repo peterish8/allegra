@@ -197,10 +197,8 @@ higher version, so without a bump the new build never reaches them.
 
 ## Branching
 
-Keep `main` deployable. Start each new branch from current `origin/main` and use
-`<type>/<short-kebab-case-description>`. Use `feat/`, `fix/`, `hotfix/`, `refactor/`, `chore/`,
-or `docs/` as described in [Branching and commits](docs/workflows.md#branching-and-commits).
-Agent work follows the same rule. Retire `codex/` for new branches.
+Follow [Branching and commits](docs/workflows.md#branching-and-commits) for branch names.
+The same rules apply to human contributors, agents, and linked worktrees.
 
 Keep PRs small and use a regular merge commit after all required CI checks pass. Passing required CI
 is the project merge gate. A separate review is optional.
