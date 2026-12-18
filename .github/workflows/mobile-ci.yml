@@ -199,6 +199,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Report required result
+        working-directory: .
         env:
           MOBILE_CHANGED: ${{ needs.detect.outputs.mobile }}
           DETECT_RESULT: ${{ needs.detect.result }}
