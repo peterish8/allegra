@@ -2,6 +2,9 @@
 
 Music-streaming web app, now a real product rather than a hackathon entry.
 
+For a compact startup, follow [`allegra-start`](.agents/skills/allegra-start/SKILL.md) and the
+[session brief](docs/session-start.md).
+
 **Start with [the current codebase map](docs/current-codebase.md).** It links to the current owner,
 entry point, and reference for each task. Use the [audit core brief](audit/CODEBASE-KNOWLEDGE.md)
 to orient, then load the relevant section and verify the cited path before changing it. Use
