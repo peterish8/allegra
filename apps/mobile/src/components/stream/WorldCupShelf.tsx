@@ -1,7 +1,7 @@
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useAccount } from '../../services/account/AccountProvider';
 import { cupMix, cupTrack } from '../../services/worldCup';
@@ -62,22 +62,52 @@ export function WorldCupMixCard({ mix, openMix }: { mix: CupMix; openMix: (mix: 
   return <CollectionCard title={mix.title} meta={countOf(mix.songs.length, 'song')} artwork={<CupArtwork mix={mix} size={148} />} onPress={() => openMix(mix)} />;
 }
 
-/** Dismissing the feature never removes its permanent collection. Remember the listener’s choice across recommendation refreshes. */
-export function WorldCupFeature({ mix, owner, openMix }: { mix: CupMix; owner: string; openMix: (mix: CupMix) => void }) {
+// Remember today's impression per account, even if the feed cell remounts or storage is unavailable.
+const seenByOwner = new Map<string, string>();
+
+/** The promo belongs to a Stream visit, not to a recyclable feed cell. */
+export function useDailyWorldCupFeature(owner: string | null) {
+  const [shownOwner, setShownOwner] = useState<string | null>(null);
+  const dismiss = useCallback(() => setShownOwner(null), []);
+  useFocusEffect(useCallback(() => {
+    if (!owner) return;
+    const key = `world-cup-feature-seen:${owner}`;
+    let visit = 0;
+    const leave = () => { visit++; dismiss(); };
+    const enter = () => {
+      const current = ++visit;
+      dismiss();
+      if (AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
+      // The reset follows the listener's local calendar, not UTC.
+      const today = new Date().toDateString();
+      if (seenByOwner.get(owner) === today) return;
+      void AsyncStorage.getItem(key).catch(() => null).then(seen => {
+        if (current !== visit) return;
+        if (seen === today || seenByOwner.get(owner) === today) {
+          seenByOwner.set(owner, today);
+          return;
+        }
+        seenByOwner.set(owner, today);
+        void AsyncStorage.setItem(key, today).catch(() => {});
+        setShownOwner(owner);
+      });
+    };
+    enter();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') enter();
+      else leave();
+    });
+    return () => { leave(); subscription.remove(); };
+  }, [owner, dismiss]));
+  return { visible: owner !== null && shownOwner === owner, dismiss };
+}
+
+/** Closing this feature never removes its permanent collection. */
+export function WorldCupFeature({ mix, openMix, onDismiss }: { mix: CupMix; openMix: (mix: CupMix) => void; onDismiss: () => void }) {
   const { width } = useWindowDimensions();
   const palette = useArtworkPalette(mix.songs[0]?.highResArt, [NEUTRAL_AURA.primary]);
   const backgroundColor = shadePalette(palette, 0.23).primary;
   const size = Math.min(220, Math.floor((width - 2 * GUTTER) * 0.5));
-  const key = `world-cup-feature:${owner}`;
-  const [visibility, setVisibility] = useState<{ key: string; show: boolean } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void AsyncStorage.getItem(key).then(value => {
-      if (alive) setVisibility({ key, show: value !== 'dismissed' });
-    }).catch(() => { if (alive) setVisibility({ key, show: true }); });
-    return () => { alive = false; };
-  }, [key]);
-  if (visibility?.key !== key || !visibility.show) return null;
   return <View style={[styles.feature, { backgroundColor }]}>
     <Tactile accessibilityRole="button" accessibilityLabel="Songs you might like, inspired by your World Cup" onPress={() => openMix(mix)} pressScale={0.98} style={styles.featureRow}>
       <View style={styles.art}>
@@ -91,10 +121,7 @@ export function WorldCupFeature({ mix, owner, openMix }: { mix: CupMix; owner: s
       </View>
     </Tactile>
     <View style={styles.dismiss}>
-      <IconButton icon="close" label="Dismiss World Cup recommendation feature" variant="plain" onPress={() => {
-        setVisibility({ key, show: false });
-        void AsyncStorage.setItem(key, 'dismissed').catch(() => {});
-      }} />
+      <IconButton icon="close" label="Dismiss World Cup recommendation feature" variant="plain" onPress={onDismiss} />
     </View>
   </View>;
 }

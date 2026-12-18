@@ -13,8 +13,10 @@ it('replaces the invitation banner with the feature and keeps its permanent coll
   expect(shelf).not.toContain('WorldCupInvitations');
   expect(shelf).not.toContain('listCups');
   expect(stream).toContain('<WorldCupMixCard');
-  expect(shelf).toContain("AsyncStorage.setItem(key, 'dismissed')");
-  expect(shelf).toContain('world-cup-feature:${owner}');
+  expect(stream).toContain("if (showWorldCupFeature && worldCup?.mix) add('world-cup-feature'");
+  expect(stream).toContain('useDailyWorldCupFeature(worldCup?.mix ? worldCup.owner : null)');
+  expect(shelf).toContain('world-cup-feature-seen:${owner}');
+  expect(shelf).toContain('AsyncStorage.setItem(key, today)');
   expect(shelf).toContain('mix.songs.slice(0, 4)');
   expect(shelf).toContain('[0, 2].map');
 });
