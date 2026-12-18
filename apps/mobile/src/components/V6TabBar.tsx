@@ -8,7 +8,6 @@ import { Signal, Space, Tactile, Text, type IconName } from '../ui';
 import { tabTapParams } from '../navigation/tabs';
 import { NAV_BAR_HEIGHT, createSheetFrame, navBarHeight, shellNavHeight } from '../navigation/v6Shell';
 import { useTabBarPushStyle } from '../navigation/sheetProgress';
-import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { useShallow } from 'zustand/react/shallow';
 import { holdTabFor, holdTarget, TAB_HOLD_MS } from '../navigation/tabHold';
 import { usePlaylistStore } from '../store/playlistStore';
@@ -43,7 +42,6 @@ export function V6TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const barHeight = shellNavHeight(height, insets.bottom, fontScale);
   const scrimHeight = barHeight + ShellFrost.navScrimReach;
-  const keyboard = useKeyboardVisible();
   const route = state.routes[state.index]?.name ?? 'Stream';
   // RootNavigator draws no mini player on Luvs; everywhere else the Create card rests above it.
   const sheet = createSheetFrame(height, insets, false, fontScale, Space.sm);
@@ -86,7 +84,8 @@ export function V6TabBar({ state, navigation }: BottomTabBarProps) {
     Haptics.toggle();
     navigation.navigate('Library', { screen: 'PlaylistDetail', params: { playlistId } });
   };
-  if (keyboard) return null;
+  // Keep the shell mounted while Android's adjustResize keyboard is open. The app viewport shrinks above it, and
+  // returning null here also unmounts ProfileMenu, making the profile button appear unresponsive.
   // While the Create sheet is up the host covers the screen (its dimmed page closes it); otherwise only the bar.
   return <View pointerEvents="box-none" style={[styles.host, styles.hostOpen]}>
     <CreateSheet open={createOpen} bottom={sheet.bottom} maxHeight={sheet.maxHeight} onClose={() => setCreateOpen(false)} onPick={create} />

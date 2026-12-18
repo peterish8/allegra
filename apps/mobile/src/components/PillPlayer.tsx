@@ -13,7 +13,6 @@ import { AccessibilityInfo, Dimensions, I18nManager, StyleSheet, View, useWindow
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { usePlaybackStatus } from '../hooks/usePlaybackStatus';
 import { playerDrag, playerSheetProgress, createSheetProgress } from '../navigation/sheetProgress';
 import { miniContentOpacity, miniRideY } from '../navigation/playerTransition';
@@ -76,7 +75,6 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
   /** 0..1 while the line is being scrubbed (1.41.0: on the UI thread, no React render per frame). */
   const scrubbing = useSharedValue(0);
   const [infoWidth, setInfoWidth] = useState(1);
-  const keyboard = useKeyboardVisible();
   const seekGeneration = useRef(0);
   const track = useRef(songId); track.current = songId;
   const gestureSong = useRef(songId);
@@ -233,7 +231,7 @@ export default function PillPlayer({ title, artist, coverImageUri, playing, remo
     transform: [{ translateY: miniRideY(playerSheetProgress.value, restY, reduceMotion) }],
   }));
 
-  if (keyboard) return null;
+  // Android uses adjustResize, so keep playback controls in the resized viewport above the keyboard.
   const rowHeight = miniRowHeight(fontScale);
   const cardHeight = miniCardHeight(fontScale);
   // The Create sheet is up: the pill is part of the dimmed page under it, and a tap on it reaches the page's scrim
