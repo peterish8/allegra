@@ -364,7 +364,7 @@ const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             options={MINI_PLAYER_APPEARANCES.map(a => ({ value: a.value, label: a.label }))}
             onChange={settings.setMiniPlayerAppearance}
           />
-          <Kit.Switch label="Dynamic header" hint="The playing song\u2019s colours tint headers and cover glow throughout the app. Off keeps them solid."
+          <Kit.Switch label="Header glow" hint="Off uses a solid header. Turn it on for colours that follow the song playing."
             value={settings.headerGlow ?? false} onChange={settings.setHeaderGlow} />
           <Choice<ReduceEffects>
             label="Reduce effects"

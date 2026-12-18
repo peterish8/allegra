@@ -95,14 +95,27 @@ it('binds the header glow to the feed scroll and draws it instead of the static 
   expect(listProp('onScroll')?.getText(file)).toBe('onScroll={onScroll}');
 });
 
-it('shows the World Cup feature below Quick picks and keeps its mix available after dismissal', () => {
+it('keeps the World Cup feature in Made for you below Quick picks, with a separate playable collection', () => {
+  const quickPicks = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
+    && node.expression.getText(file) === 'add'
+    && node.arguments[0]?.getText(file) === "'quick-picks'");
+  const madeForYou = nodes.find((node): node is ts.CallExpression => ts.isCallExpression(node)
+    && node.expression.getText(file) === 'add'
+    && node.arguments[0]?.getText(file) === "'made-for-you'");
+  expect(quickPicks).toBeDefined();
+  expect(madeForYou).toBeDefined();
+  if (!quickPicks || !madeForYou) throw new Error('Expected Quick picks and Made for you sections.');
+  expect(quickPicks.getStart(file)).toBeLessThan(madeForYou.getStart(file));
+
+  const renderedNames: string[] = [];
+  const inspect = (node: ts.Node) => {
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) renderedNames.push(node.tagName.getText(file));
+    ts.forEachChild(node, inspect);
+  };
+  inspect(madeForYou.arguments[1]);
+  expect(renderedNames).toContain('WorldCupFeature');
+  expect(renderedNames).toContain('WorldCupMixCard');
+
   const shelf = fs.readFileSync(path.join(__dirname, '../components/stream/WorldCupShelf.tsx'), 'utf8');
-  const quickPicksIndex = source.indexOf("add('quick-picks'");
-  const madeForYouIndex = source.indexOf("add('made-for-you'");
-  expect(quickPicksIndex).toBeGreaterThanOrEqual(0);
-  expect(madeForYouIndex).toBeGreaterThan(quickPicksIndex);
   expect(shelf).toContain('mix.songs.slice(0, 4)');
-  expect(shelf).toContain('mix && dismissed === false && <FeaturedCupMix');
-  expect(shelf).toContain('mix && <CollectionCard');
-  expect(shelf).toContain('AsyncStorage.setItem(storageKey');
 });

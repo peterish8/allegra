@@ -96,7 +96,7 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
   it('shows Liked songs with no cover over a forest-green wash, a big title and a round Play (1.43.0)', () => {
     const detail = read('screens/PlaylistDetailScreen.tsx');
     expect(detail).toMatch(/const isLiked = playlistId === LIKED_PLAYLIST_ID;/);
-    expect(detail).toMatch(/const renderHeader = \(\) => isLiked \? renderLikedHeader\(\) : renderPlaylistHeader\(\);/);
+    expect(detail).toMatch(/const renderHeader = \(\) => isSearchActive[\s\S]*?: isLiked \? renderLikedHeader\(\) : renderPlaylistHeader\(\);/);
     expect(detail).toMatch(/colors=\{ShellFrost\.likedWashColors\}/);
     // 1.44.0 (owner: "a lil too big"): a 28pt title, icon-only download and sort, a 48dp Play.
     expect(detail).toMatch(/<Text variant="page" numberOfLines=\{2\} accessibilityRole="header">\{playlistName\}<\/Text>/);
@@ -139,7 +139,7 @@ describe('items 3 and 8: the bottom surface and navigation', () => {
     const header = detail.slice(detail.indexOf('const renderPlaylistHeader'), detail.indexOf('const renderHeader'));
     // Top to bottom: Find in playlist, the cover (it turns into song cards), the name on the left, its length,
     // download and share | shuffle and the round Play, then Add / Edit / Name and details / Sort.
-    const order = ['accessibilityLabel="Find in playlist"', '<CoverFlipCard', '<Text variant="page"', 'time-outline',
+    const order = ['<CoverFlipCard', '<Text variant="page"', 'time-outline',
       '<OfflineControl', 'label="Share playlist"', 'label="Shuffle playlist"', "renderRoundPlay('playlist')",
       '<Chip label="Add"', "isEditMode ? 'Done' : 'Edit'", '<Chip label="Name and details"', 'icon="swap-vertical"'];
     const at = order.map(part => header.indexOf(part));
