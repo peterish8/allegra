@@ -13,7 +13,7 @@ const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').rep
 
 describe('tabs and the Create sheet', () => {
   it('has Spotify\'s four tabs in Spotify\'s order', () => {
-    expect(NAV_TABS).toEqual(['Stream', 'Search', 'Library', 'Create']);
+    expect(NAV_TABS).toEqual(['Stream', 'Search', 'Library', 'More']);
     // tabs.ts imports react-native, so its set is read from the source here.
     expect(read('navigation', 'tabs.ts')).toMatch(/export const VISIBLE_TABS: ReadonlySet<string> = new Set\(\['Stream', 'Search', 'Library'\]\);/);
   });
@@ -77,12 +77,12 @@ describe('profile menu', () => {
 });
 
 describe('the bar and the headers are wired', () => {
-  it('the native bar draws Stream, Search, Library and Create, and Create opens the sheet', () => {
+  it('the native bar draws Stream, Search, Library and More with an ellipsis, and More opens the sheet', () => {
     const bar = read('..', 'android', 'app', 'src', 'main', 'java', 'com', 'lyricflow', 'app', 'views', 'NativeTabBarView.kt');
-    expect(bar).toMatch(/private val v6Tabs = listOf\("Stream", "Search", "Library", CREATE\)/);
-    expect(bar).toMatch(/if \(name == CREATE\) onMorePress\(mapOf\("open" to moreOpen\)\) else onTabPress\(mapOf\("route" to name\)\)/);
-    expect(bar).toMatch(/const val CREATE = "Create"/);
-    expect(bar).toMatch(/const val GLYPH_ADD = 0xf103/);
+    expect(bar).toMatch(/private val v6Tabs = listOf\("Stream", "Search", "Library", MORE_TAB\)/);
+    expect(bar).toMatch(/if \(name == MORE_TAB\) onMorePress\(mapOf\("open" to moreOpen\)\) else onTabPress\(mapOf\("route" to name\)\)/);
+    expect(bar).toMatch(/const val MORE_TAB = "More"/);
+    expect(bar).toMatch(/drawGlyph\(canvas, GLYPH_MORE/);
   });
 
   it('the JS bar toggles the sheet, shows the close disc and mounts the profile menu', () => {

@@ -1,5 +1,5 @@
 /**
- * The Create (+) tab's sheet (1.42.0, owner: Spotify's positions, "in plus btn keep luvs").
+ * The More tab's sheet (1.42.0, owner: Spotify's positions, "in plus btn keep luvs").
  *
  * Spotify's Create sheet lists Playlist, Collaborative playlist, Blend and Jam. Music World Cup leads the sheet, followed by Luvs, Playlist, Blend and LuvLink. Pure data, so the order is tested.
  */
@@ -27,13 +27,13 @@ export function showWorldCupLaunch(version: string | null | undefined): boolean 
   return /^1\.82\.[0-9]$/.test(version ?? '');
 }
 
-/** The four tabs, in Spotify's order. "Create" opens the sheet above; it is never a page. */
-export const NAV_TABS = ['Stream', 'Search', 'Library', 'Create'] as const;
+/** The four tabs, in Spotify's order. "More" opens the sheet above; it is never a page. */
+export const NAV_TABS = ['Stream', 'Search', 'Library', 'More'] as const;
 export type NavTab = typeof NAV_TABS[number];
-export const CREATE_TAB: NavTab = 'Create';
+export const CREATE_TAB: NavTab = 'More';
 
 /**
- * Which tab is lit for a route. Pages that are not tabs keep the tab they were opened from (Luvs from Create, an
+ * Which tab is lit for a route. Pages that are not tabs keep the tab they were opened from (Luvs from More, an
  * artist from Search); Settings comes from the profile menu, so they keep it too.
  */
 export const litTab = (route: string, previous: NavTab): NavTab =>

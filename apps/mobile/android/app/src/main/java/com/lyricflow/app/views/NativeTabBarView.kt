@@ -36,10 +36,10 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
     private val holdRunnables = arrayOfNulls<Runnable>(5)
     private val tabs = listOf("Stream", "Luvs", "Library")
     /**
-     * 1.42.0 (owner, Spotify's order): Stream, Search, Library and Create. Create is not a page: it opens the Create
+     * 1.42.0 (owner, Spotify's order): Stream, Search, Library and More. More is not a page: it opens the More
      * sheet (Luvs, Playlist, Blend, LuvLink) through onMorePress and turns into a white close disc while it is open.
      */
-    private val v6Tabs = listOf("Stream", "Search", "Library", CREATE)
+    private val v6Tabs = listOf("Stream", "Search", "Library", MORE_TAB)
     private val slotViews = ArrayList<View>(5)
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     // Labels in medium weight, not bold: they name the icon above them, they don't compete with it.
@@ -86,10 +86,10 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
                         info.className = "android.widget.Button"
                         info.isSelected = host.isSelected
                         // 1.41.3: TalkBack says "Library, Tab, selected", not "Button", for the navigation tabs.
-                        // Create opens a sheet: it stays a button that expands and collapses.
-                        val create = variant == "v6" && v6Tabs.getOrNull(index) == CREATE
-                        if (variant == "v6" && !create) info.roleDescription = "Tab"
-                        if (create) info.addAction(
+                        // More opens a sheet: it stays a button that expands and collapses.
+                        val moreTab = variant == "v6" && v6Tabs.getOrNull(index) == MORE_TAB
+                        if (variant == "v6" && !moreTab) info.roleDescription = "Tab"
+                        if (moreTab) info.addAction(
                             if (moreOpen) AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_COLLAPSE
                             else AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_EXPAND,
                         )
@@ -184,7 +184,6 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
                 addUpdateListener { moreMorph = it.animatedValue as Float; invalidate() }
                 start()
             }
-            slotViews.getOrNull(3)?.contentDescription = if (variant == "v6") (if (open) "Close Create" else CREATE) else if (open) "Close menu" else "More"
         }
         syncSelection()
         invalidate()
@@ -195,12 +194,12 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
         slotViews.forEachIndexed { i, view ->
             if (variant == "v6") {
                 val name = v6Tabs.getOrNull(i) ?: return@forEachIndexed
-                view.isSelected = name != CREATE && name == activeTab
-                view.contentDescription = if (name == CREATE && moreOpen) "Close Create" else name
+                view.isSelected = name != MORE_TAB && name == activeTab
+                view.contentDescription = if (name == MORE_TAB && moreOpen) "Close More" else name
                 return@forEachIndexed
             }
             view.isSelected = if (i == 3) moreActive else i < tabs.size && !moreActive && tabs[i] == activeTab
-            view.contentDescription = if (i >= 3) "More" else tabs[i]
+            view.contentDescription = if (i >= 3 && moreOpen) "Close menu" else if (i >= 3) "More" else tabs[i]
         }
     }
 
@@ -326,7 +325,7 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
     private fun activate(index: Int) {
         if (variant == "v6") {
             val name = v6Tabs.getOrNull(index) ?: return
-            if (name == CREATE) onMorePress(mapOf("open" to moreOpen)) else onTabPress(mapOf("route" to name))
+            if (name == MORE_TAB) onMorePress(mapOf("open" to moreOpen)) else onTabPress(mapOf("route" to name))
         }
         else if (index == 3) onMorePress(mapOf("open" to moreOpen))
         else onTabPress(mapOf("route" to tabs[index]))
@@ -375,7 +374,7 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
         val layout = v6Layout()
         val n = v6Tabs.size.toFloat()
         v6Tabs.forEachIndexed { index, name ->
-            val selected = name != CREATE && name == activeTab
+            val selected = name != MORE_TAB && name == activeTab
             val cx = width * (index + 0.5f) / n
             // The V6 bar grows with its system-scaled label (src/navigation/v6Shell.ts navBarHeight). Round 7 item 3:
             // the selected tab is its foreground only (filled icon, bright semibold label); no pill, tile or background.
@@ -388,8 +387,8 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
                 iconPaint.style = Paint.Style.FILL
             }
             val color = if (selected) activeTint else inactiveTint
-            if (name == CREATE) {
-                drawCreate(canvas, cx, color, index)
+            if (name == MORE_TAB) {
+                drawMoreTab(canvas, cx, color, index)
                 return@forEachIndexed
             }
             canvas.save()
@@ -462,26 +461,26 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
     }
 
     /**
-     * Create (1.42.0): a "+" over its label at rest. While the Create sheet is open it becomes Spotify's white disc
-     * with a dark close mark, cross-faded and turned in by [moreMorph] (the same 150ms morph More used).
+     * More: an ellipsis over its label at rest. While the More menu is open it becomes a white disc
+     * with a dark close mark, cross-faded and turned in by [moreMorph].
      */
-    private fun drawCreate(canvas: Canvas, cx: Float, color: Int, index: Int) {
+    private fun drawMoreTab(canvas: Canvas, cx: Float, color: Int, index: Int) {
         val rest = 1f - moreMorph
         val press = 1f - pressed[index] * 0.15f
         if (rest > 0f) {
             canvas.save()
             canvas.translate(cx, 18f)
-            drawGlyph(canvas, GLYPH_ADD, ColorUtils.setAlphaComponent(color, (Color.alpha(color) * rest * press).roundToInt()))
+            drawGlyph(canvas, GLYPH_MORE, ColorUtils.setAlphaComponent(color, (Color.alpha(color) * rest * press).roundToInt()))
             canvas.restore()
             labelPaint.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * rest).roundToInt())
             labelPaint.textSize = 12f * resources.configuration.fontScale.coerceAtLeast(1f)
             labelPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            canvas.drawText(CREATE, cx, 48f, labelPaint)
+            canvas.drawText(MORE_TAB, cx, 48f, labelPaint)
         }
         if (moreMorph > 0f) {
             iconPaint.style = Paint.Style.FILL
             iconPaint.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * moreMorph * press).roundToInt())
-            canvas.drawCircle(cx, V6_BAR_DP / 2f, CREATE_DISC_DP * (0.8f + 0.2f * moreMorph), iconPaint)
+            canvas.drawCircle(cx, V6_BAR_DP / 2f, MORE_DISC_DP * (0.8f + 0.2f * moreMorph), iconPaint)
             canvas.save()
             canvas.translate(cx, V6_BAR_DP / 2f)
             canvas.rotate((1f - moreMorph) * -45f)
@@ -522,11 +521,10 @@ class NativeTabBarView(context: Context, appContext: AppContext) : ExpoView(cont
             "Library" to (0xf3b5 to 0xf3b6), // library, library-outline
         )
         const val GLYPH_MORE = 0xf2ce // ellipsis-horizontal
-        const val GLYPH_ADD = 0xf103 // add
-        /** The Create tab's name: the label, TalkBack's name and what JS hears (it opens a sheet, not a page). */
-        const val CREATE = "Create"
-        /** The white close disc's radius while the Create sheet is open. */
-        const val CREATE_DISC_DP = 20f
+        /** The More tab's name: the label, TalkBack's name and what JS hears (it opens a sheet, not a page). */
+        const val MORE_TAB = "More"
+        /** The white close disc's radius while the More menu is open. */
+        const val MORE_DISC_DP = 20f
         const val GLYPH_CLOSE = 0xf24a // close
         @Volatile private var ionicons: Typeface? = null
         /** The font ships in assets/fonts (copied from @expo/vector-icons); loaded once per process. */

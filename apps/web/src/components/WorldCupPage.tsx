@@ -40,33 +40,29 @@ function useCupRefresh(load: (signal: AbortSignal) => void) {
   }, [load]);
 }
 
-export function WorldCupHome({ signedIn, onPlay }: { signedIn: boolean; onPlay: (song: UnifiedSong, queue: UnifiedSong[]) => void }) {
-  const [data, setData] = useState<{ cups: CupSummary[]; mix: Awaited<ReturnType<typeof fetchWorldCupMix>> }>({ cups: [], mix: null });
+function WorldCupMix({ signedIn, onPlay }: {
+  signedIn: boolean;
+  onPlay: (song: UnifiedSong, queue: UnifiedSong[]) => void;
+}) {
+  const [mix, setMix] = useState<Awaited<ReturnType<typeof fetchWorldCupMix>>>(null);
   useCupRefresh(useCallback(signal => {
     if (!signedIn) return;
-    void listWorldCups(false, undefined, signal).then(cups => { if (!signal.aborted) setData(previous => ({ ...previous, cups })); }).catch(() => {});
-    void fetchWorldCupMix(signal).then(mix => { if (!signal.aborted) setData(previous => ({ ...previous, mix })); }).catch(() => {});
+    void fetchWorldCupMix(signal).then(next => {
+      if (!signal.aborted) setMix(next);
+    }).catch(() => {});
   }, [signedIn]));
-  const active = data.cups.find(cup => cup.status === 'playing');
-  const ready = data.cups.find(cup => cup.mode === 'ai' && cup.status === 'ready');
-  return <section className="cup-home" aria-label="Music World Cup">
-    <div className="cup-home-links">
-      <Link href={paths.worldCup}><Trophy size={18} /> Music World Cup</Link>
-      {active && <Link href={active.path}>Continue here · {active.name}</Link>}
-      {ready && <Link href={ready.path}>AI Cup ready · {ready.name}</Link>}
-    </div>
-    {data.mix && <section className="cup-mix">
-      <div><h2>{data.mix.title}</h2><p>{data.mix.songs.length} songs picked from what you play and vote for</p></div>
-      <button type="button" className="cup-primary" onClick={() => {
-        const mix = data.mix;
-        if (mix?.songs[0]) onPlay(mix.songs[0], mix.songs);
-      }}><Play size={15} /> Play mix</button>
-      <details className="cup-mix-tracks"><summary>View tracks</summary>
-        {data.mix.songs.map(song => <button key={song.id} className="cup-row" onClick={() => {
-          if (data.mix) onPlay(song, data.mix.songs);
-        }}><strong>{song.title}</strong><span>{song.artist}</span></button>)}
-      </details>
-    </section>}
+  if (!mix?.songs.length) return null;
+  return <section className="cup-mix">
+    <div><h2>{mix.title}</h2><p>{mix.songs.length} songs picked from what you play and vote for</p></div>
+    <button type="button" className="cup-primary" onClick={() => {
+      const currentMix = mix;
+      if (currentMix.songs[0]) onPlay(currentMix.songs[0], currentMix.songs);
+    }}><Play size={15} /> Play mix</button>
+    <details className="cup-mix-tracks"><summary>View tracks</summary>
+      {mix.songs.map(song => <button key={song.id} className="cup-row" onClick={() => onPlay(song, mix.songs)}>
+        <strong>{song.title}</strong><span>{song.artist}</span>
+      </button>)}
+    </details>
   </section>;
 }
 
@@ -75,7 +71,7 @@ interface PageProps {
   signedIn: boolean;
   playlists: readonly { id: string; name: string }[];
   onSignIn: () => void;
-  onPlay: (song: UnifiedSong) => void;
+  onPlay: (song: UnifiedSong, queue?: UnifiedSong[]) => void;
   onPlaylist: (id: string) => void;
   playingId: string | null;
 }
@@ -242,6 +238,7 @@ export function WorldCupPage({ id, signedIn, playlists, onSignIn, onPlay, onPlay
           if (next.length) setArchive([...archive, ...next]); else setError('You’re at the end of the archive.');
         })}>Load older Cups</button>}
       </> : <>
+        <WorldCupMix signedIn={signedIn} onPlay={onPlay} />
         <button className="cup-primary" aria-expanded={creating} onClick={() => setCreating(value => !value)}>Create Quick Cup</button>
         {creating && <form className="cup-form" onSubmit={create}>
           <label>Song pool<select value={options.pool} onChange={event => setOptions({ ...options, pool: event.target.value as QuickCupInput['pool'] })}>

@@ -8,7 +8,7 @@ describe('Find within a playlist', () => {
   it('hides the pull-down search launcher while the header input is visible', () => {
     expect(source).toMatch(/!isEditMode && !isSearchActive \? \(\s*<Tactile[^>]*onPress=\{\(\) => setIsSearchActive\(true\)\}/);
     expect(source).toContain('!isEditMode && isSearchActive ? <View style={styles.findTarget} />');
-    expect(source).toMatch(/!isSearchActive \? \([\s\S]*?\) : \(\s*<View style=\{styles\.search\}>\s*<Ionicons[^\n]+\n\s*<TextInput/);
+    expect(source).toMatch(/!isSearchActive \? \([\s\S]*?\) : \(\s*<View style=\{styles\.searchRow\}>\s*<View style=\{styles\.search\}>\s*<Ionicons[^\n]+\n\s*<TextInput/);
   });
 
   it('opens search without bringing up the keyboard until the field is tapped', () => {

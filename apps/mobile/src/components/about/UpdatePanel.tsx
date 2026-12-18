@@ -146,6 +146,7 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
   const install = useCallback(async () => {
     if (installBusy.current) return;
     installBusy.current = true;
+    autoInstall.current = false;
     setInstalling(true);
     try {
       const result = await installUpdate();
@@ -172,10 +173,6 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
         const next = await updateDownloadStatus();
         if (!alive || !active) return;
         setStatus(next);
-        if (next.kind === 'ready' && autoInstall.current) {
-          autoInstall.current = false;
-          await install();
-        }
         if (next.kind === 'downloading') timer = setTimeout(poll, 700);
       } catch {
         if (alive) setNotice('Could not read the download. Close Updates and try again.');
@@ -195,6 +192,32 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
     });
     return () => { alive = false; if (timer) clearTimeout(timer); subscription.remove(); };
   }, [visible, install, downloading]);
+
+  // Commit the completed download to the screen before handing it to Android's installer.
+  useEffect(() => {
+    if (!visible || status.kind !== 'ready' || !autoInstall.current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleInstall = () => {
+      if (!autoInstall.current || AppState.currentState !== 'active' || timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (AppState.currentState === 'active' && autoInstall.current) void install();
+      }, Motion.duration.slow);
+    };
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        scheduleInstall();
+      } else if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    });
+    scheduleInstall();
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [visible, status.kind, install]);
 
   const check = useCallback(async () => {
     if (checkBusy.current) return;
@@ -285,7 +308,7 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
   const head: { icon: IconName; tone: 'wave' | 'ok' | 'warn' | 'plain'; title: string; sub: string } =
     checking ? { icon: 'sync', tone: 'plain', title: 'Checking for updates', sub: `You are on ${installedLabel}` }
     : downloading ? { icon: 'cloud-download-outline', tone: 'wave', title: `Downloading update · ${status.progress}%`, sub: 'You can keep listening or leave the app.' }
-    : ready ? { icon: 'phone-portrait-outline', tone: 'wave', title: 'Ready to install', sub: pendingDownload?.version ? 'Android will ask you to confirm version ' + pendingDownload.version + '.' : 'Android will ask you to confirm. Your library stays.' }
+    : ready ? { icon: 'phone-portrait-outline', tone: 'wave', title: 'Download complete · 100%', sub: pendingDownload?.version ? 'Android will ask you to confirm version ' + pendingDownload.version + '.' : 'Android will ask you to confirm. Your library stays.' }
     : available ? { icon: 'arrow-down-circle', tone: 'wave', title: build?.version ? `Update available · ${build.version}` : 'Update available', sub: `Released ${releasedAgo(build.publishedAt)}${build.sizeBytes ? ` · ${formatSize(build.sizeBytes)}` : ''}` }
     : build && standing === 'current' ? { icon: 'checkmark-circle', tone: 'ok', title: "You're on the latest version", sub: `Version ${installedLabel}` }
     : build && standing === 'older' ? { icon: 'checkmark-circle', tone: 'ok', title: 'This phone is ahead of the release', sub: `Version ${installedLabel}. The latest release came out ${releasedAgo(build.publishedAt)}.` }
@@ -329,7 +352,7 @@ export default function UpdatePanel({ visible, dropdown = false, onClose }: { vi
       </View>
     </View>
 
-    {downloading ? <ProgressBar percent={status.progress} /> : null}
+    {downloading || ready ? <ProgressBar percent={ready ? 100 : status.progress} /> : null}
 
     {notice || status.kind === 'error' ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice || status.message}</Text> : null}
 

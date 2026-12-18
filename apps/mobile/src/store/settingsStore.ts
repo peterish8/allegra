@@ -267,7 +267,7 @@ const DEFAULT_SETTINGS = {
   skipDuration: 15 as const,
   keepScreenOn: true,
   autoQueueRefill: true,
-  headerGlow: true,
+  headerGlow: false,
   listeningStats: true,
   hapticsEnabled: true,
   showTimeRemaining: true,
@@ -424,7 +424,7 @@ export const useSettingsStore = create<SettingsState>()(
       // Every change rewrote the whole saved settings, and the playlist history changes with every song: writes are
       // coalesced to one a second and flushed when the app leaves the foreground.
       storage: createJSONStorage(() => settingsStorage),
-      version: 7,
+      version: 8,
       // Migrate runs only when the saved version is older. A value saved at this version still has to be checked:
       // a damaged or unknown mini player appearance reads as Animated Glow rather than reaching the mini player.
       merge: (persisted, current) => {
@@ -445,6 +445,8 @@ export const useSettingsStore = create<SettingsState>()(
         const { lyricsFontSize, ...rest } = state;
         return {
           ...rest,
+          // Reset once on upgrade; subsequent manual choices persist.
+          headerGlow: version < 8 ? false : state.headerGlow ?? false,
           // V6 has one shell. The three retired appearance controls cannot revive old chrome.
           navBarStyle: 'modern-pill',
           appBackground: 'glow',

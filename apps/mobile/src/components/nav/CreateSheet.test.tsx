@@ -11,14 +11,14 @@ jest.mock('react-native-reanimated', () => ({
   useAnimatedStyle: (read: () => unknown) => read(),
 }));
 jest.mock('../../navigation/sheetProgress', () => ({ createSheetProgress: { value: 0 } }));
-jest.mock('../../ui', () => ({ ListRow: 'ListRow', Tactile: 'Tactile', Motion: {}, Radius: { sheet: 16 }, Signal: { ink: '#fff' }, Text: 'Text', Space: { sm: 8, md: 16, xl: 32 }, Surface: { scrim: '#000', raised: '#17191E' } }));
+jest.mock('../../ui', () => ({ IconButton: 'IconButton', ListRow: 'ListRow', Tactile: 'Tactile', Motion: {}, Radius: { sheet: 16 }, Signal: { ink: '#fff' }, Text: 'Text', Space: { sm: 8, md: 16, xl: 32 }, Surface: { scrim: '#000', raised: '#17191E' } }));
 import { CreateSheet } from './CreateSheet';
 import { CREATE_ITEMS, showWorldCupLaunch } from '../../navigation/createMenu';
 
 type Element = React.ReactElement<Record<string, unknown>>;
-function inspect(open: boolean, measuredHeight?: number) {
+function inspect(open: boolean) {
   const setContentHeight = jest.fn();
-  jest.mocked(React.useState).mockReturnValue([measuredHeight, setContentHeight]);
+  jest.mocked(React.useState).mockReturnValue([open, setContentHeight]);
   const onPick = jest.fn();
   const onClose = jest.fn();
   const root = CreateSheet({ open, bottom: 80, maxHeight: 650, onPick, onClose }) as Element;
@@ -30,24 +30,19 @@ it('presents the full-width card above the Android navigation and closes with Ba
   expect(inspect(false).root.props.visible).toBe(false);
   const { root, card, onClose } = inspect(true);
   expect(root.props.visible).toBe(true);
-  expect(root.props.animationType).toBe('fade');
+  expect(root.props.animationType).toBe('none');
   expect((card.props.style as Record<string, unknown>[])[0]).toMatchObject({ left: 0, right: 0 });
   expect(card.props.accessibilityViewIsModal).toBe(true);
   (root.props.onRequestClose as () => void)();
   expect(onClose).toHaveBeenCalledTimes(1);
 });
-it('gives the native scroll view a height before and after its content is measured', () => {
-  const { card, setContentHeight } = inspect(true);
-  expect((card.props.style as object[])[1]).toMatchObject({ height: 650 });
-  const scroll = card.props.children as Element;
-  (scroll.props.onContentSizeChange as (width: number, height: number) => void)(320, 380);
-  expect(setContentHeight).toHaveBeenCalledWith(380);
-  expect((inspect(true, 380).card.props.style as object[])[1]).toMatchObject({ height: 380 });
-  expect((inspect(true, 800).card.props.style as object[])[1]).toMatchObject({ height: 650 });
+it('caps the card above the navigation so the rows can scroll', () => {
+  const { card } = inspect(true);
+  expect((card.props.style as object[])[1]).toMatchObject({ bottom: 80, maxHeight: 650 });
 });
 it('shows World Cup first and retains the other actions and dismisses from the backdrop', () => {
   const { card, backdrop, onPick, onClose } = inspect(true);
-  const scroll = card.props.children as Element;
+  const [, scroll] = React.Children.toArray(card.props.children as React.ReactNode) as Element[];
   const rows = React.Children.toArray(scroll.props.children as React.ReactNode) as Element[];
   expect(rows.map(row => row.props.title)).toEqual(CREATE_ITEMS.map(item => item.title));
   expect(rows[0]?.props.trailing).toBeDefined();

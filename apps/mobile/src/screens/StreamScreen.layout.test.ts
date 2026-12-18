@@ -94,3 +94,15 @@ it('binds the header glow to the feed scroll and draws it instead of the static 
   expect(source).toMatch(/glowScrolled\(contentOffset\.y\)/);
   expect(listProp('onScroll')?.getText(file)).toBe('onScroll={onScroll}');
 });
+
+it('shows the World Cup feature below Quick picks and keeps its mix available after dismissal', () => {
+  const shelf = fs.readFileSync(path.join(__dirname, '../components/stream/WorldCupShelf.tsx'), 'utf8');
+  const quickPicksIndex = source.indexOf("add('quick-picks'");
+  const madeForYouIndex = source.indexOf("add('made-for-you'");
+  expect(quickPicksIndex).toBeGreaterThanOrEqual(0);
+  expect(madeForYouIndex).toBeGreaterThan(quickPicksIndex);
+  expect(shelf).toContain('mix.songs.slice(0, 4)');
+  expect(shelf).toContain('mix && dismissed === false && <FeaturedCupMix');
+  expect(shelf).toContain('mix && <CollectionCard');
+  expect(shelf).toContain('AsyncStorage.setItem(storageKey');
+});

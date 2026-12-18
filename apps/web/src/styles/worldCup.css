@@ -1,5 +1,5 @@
 .cup-page, .ai-connect { width: min(100%, 64rem); margin: 0 auto; padding: clamp(1rem, 4vw, 3.5rem); color: var(--ink); }
-.cup-header, .cup-toolbar, .cup-progress > div, .cup-home-links, .cup-mix { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.cup-header, .cup-toolbar, .cup-progress > div, .cup-mix { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .cup-header, .cup-progress > div, .cup-mix { justify-content: space-between; }
 .cup-header, .ai-connect-header {
   position: relative;
@@ -27,14 +27,13 @@
   stroke-width: .8;
 }
 .cup-header h1, .ai-connect h1 { font-size: var(--text-display); letter-spacing: -.065em; line-height: 1; margin: .3em 0; }
-.cup-page p, .cup-home p, .ai-connect p, .ai-connect li { color: var(--ink-muted); }
-.cup-back, .cup-primary, .cup-secondary, .cup-home-links a { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+.cup-page p, .ai-connect p, .ai-connect li { color: var(--ink-muted); }
+.cup-back, .cup-primary, .cup-secondary { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
 .cup-back { min-height: 44px; }
-.cup-primary, .cup-secondary, .cup-home-links a { min-height: 44px; padding: .65rem .9rem; border-radius: .85rem; border: 1px solid var(--border); font-weight: 650; font-size: .9rem; text-decoration: none; }
+.cup-primary, .cup-secondary { min-height: 44px; padding: .65rem .9rem; border-radius: .85rem; border: 1px solid var(--border); font-weight: 650; font-size: .9rem; text-decoration: none; }
 .cup-primary { color: var(--wave-ink); background: var(--wave); }
-.cup-secondary, .cup-home-links a { color: var(--ink); background: var(--surface-glass); box-shadow: var(--glass-edge); }
+.cup-secondary { color: var(--ink); background: var(--surface-glass); box-shadow: var(--glass-edge); }
 .cup-primary:disabled, .cup-secondary:disabled { cursor: wait; opacity: .55; }
-.cup-home { margin: .5rem 0 1.25rem; }
 .cup-mix { background: var(--glass-strong); border: 1px solid var(--border); border-radius: 1rem; margin-top: .8rem; padding: 1rem 1.15rem; }
 .cup-mix h2, .cup-mix p { margin: 0; }
 .cup-mix-tracks { width: 100%; }
