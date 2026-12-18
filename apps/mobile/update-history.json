@@ -28,7 +28,9 @@
             "Stream can suggest new songs based on your World Cup picks."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "99e448e5c681dca66ed1f2cc2508418527698dde",
+      "rollbackAsset": "LuvLyrics-rollback-1.82.0.apk"
     },
     {
       "version": "1.81.1",

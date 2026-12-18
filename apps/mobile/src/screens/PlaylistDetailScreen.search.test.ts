@@ -13,6 +13,8 @@ describe('Find within a playlist', () => {
     expect(source).toContain('isSearchActive ? <View style={{ height: topInset }} />');
     expect(source.match(/<TextInput\b/g)).toHaveLength(1);
     expect(source).toContain('label="Cancel" onPress={closeSearch}');
+    expect(source).toMatch(/const closeSearch = useCallback\(\(\) => \{[\s\S]*?setSearchQuery\(''\);[\s\S]*?setIsSearchActive\(false\);/);
+    expect(source).not.toMatch(/<Tactile[^>]*accessibilityLabel="Find in playlist"/);
   });
 
   it('keeps plain back and options controls in the normal header', () => {

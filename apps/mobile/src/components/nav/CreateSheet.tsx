@@ -1,6 +1,6 @@
 /** Create rises above the navigation; the mini player yields on the same motion clock. */
 import Constants from 'expo-constants';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, runOnJS, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { Control, IconButton, ListRow, Motion, Radius, Signal, Space, Surface, Tactile, Text } from '../../ui';
@@ -23,7 +23,9 @@ export const CreateSheet: React.FC<{ open: boolean; bottom: number; maxHeight: n
   const [mounted, setMounted] = useState(open);
   const [contentHeight, setContentHeight] = useState<number>();
   const height = Math.min((contentHeight ?? maxHeight) + Control.target, maxHeight);
-  const finishClose = useCallback(() => setMounted(false), []);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const finishClose = useCallback(() => { if (!openRef.current) setMounted(false); }, []);
   const cardMotion = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: reduce ? 0 : (1 - shown.value) * (maxHeight + bottom) }] }));
   const scrimMotion = useAnimatedStyle(() => ({ opacity: shown.value * SCRIM_OPACITY }));
   const glow = useSharedValue(0);

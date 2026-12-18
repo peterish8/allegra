@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/rules-of-hooks -- Presentation is inspected with a deterministic hook adapter. */
 import React from 'react';
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.82.0' } } }));
-jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useState: jest.fn(), useCallback: (fn: unknown) => fn }));
+jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useState: jest.fn(), useCallback: (fn: unknown) => fn, useRef: (value: unknown) => ({ current: value }) }));
 jest.mock('react-native', () => ({ Modal: 'Modal', ScrollView: 'ScrollView', View: 'View', StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles } }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true, default: { View: 'AnimatedView' },
