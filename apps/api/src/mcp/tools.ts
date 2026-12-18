@@ -246,7 +246,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
       description:
         'Search the Allegra music catalog by title, artist, or lyrics fragment for ONE song or a browse. ' +
         'To look up two or more songs, use search_catalog_batch instead: it takes up to 50 queries in one call and says which are matched. ' +
-        'Optional artist, language and excludeVersions (remix, karaoke, instrumental, ...) re-rank the results; each result says which version it is.',
+        'For Music World Cup, use cupSongId when present. Optional artist, language and excludeVersions (remix, karaoke, instrumental, ...) re-rank the results; each result says which version it is.',
       inputSchema: {
         query: z.string().min(1).max(200),
         limit: z.number().int().min(1).max(25).optional(),
@@ -276,7 +276,7 @@ export function registerTools(server: McpServer, services: AppServices, userId: 
         'status matched | ambiguous | unmatched | error, the best song and a few alternatives. Each song carries id, duration in seconds, version ' +
         '(original, remix, karaoke, ...) and a confidence from 0 to 1. Only use ids from status "matched" (or pick one from an "ambiguous" list yourself); ' +
         'an "unmatched" query means the catalog has no convincing song, so leave it out or ask rather than substituting another one. ' +
-        'releaseYear is accepted but the catalog does not store release years, so it is not used.',
+        'For Music World Cup, use cupSongId when present. releaseYear is accepted but the catalog does not store release years, so it is not used.',
       inputSchema: {
         queries: z
           .array(

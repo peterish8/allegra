@@ -117,7 +117,9 @@ export class CatalogService {
     let source: 'Saavn' | 'Gaana' = options.source ?? 'Saavn';
     let raw: SaavnSong[];
     if (source === 'Gaana') {
-      raw = await this.tryGaana(query, fetchLimit, page) ?? [];
+      const gaana = await this.call(this.gaanaBreaker, () => this.gaana.search(query, fetchLimit, page));
+      if (!gaana.ok) throw unavailable(gaana.reason);
+      raw = gaana.data;
     } else {
       const saavn = await this.call(this.saavnBreaker, () => this.saavn.search(query, fetchLimit, page));
       if (!saavn.ok) throw unavailable(saavn.reason);
