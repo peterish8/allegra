@@ -3,12 +3,20 @@ set -eu
 script="$(dirname "$0")/mobile-android-smoke.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# Exercise the script's actual step function with a disconnected emulator.
-sed -n '/^step() {/,/^}/p' "$script" > "$tmp/step.sh"
+# Exercise the script's actual step and finish functions with a disconnected emulator.
+sed -n '/^step() {/,/^}/p; /^finish() {/,/^}/p' "$script" > "$tmp/functions.sh"
 set +e
-DIAGNOSTICS="$tmp/diagnostics" bash -c 'source "$1"; alive() { return 1; }; finish() { echo diagnostics > "$DIAGNOSTICS"; }; step launch' _ "$tmp/step.sh"
+OUT="$tmp" PKG=com.lyricflow.app MODE=full TOP_PID=99999999 bash -c '
+  source "$1"
+  alive() { return 1; }
+  host_diag() { echo emulator-disconnected > "$OUT/host.txt"; }
+  adb() { if [ "$1" = logcat ]; then echo "[diag: fake device log"; else return 1; fi; }
+  step launch
+' _ "$tmp/functions.sh"
 status=$?
 set -e
 [ "$status" -eq 2 ] || { echo "Expected exit 2, got $status" >&2; exit 1; }
-[ -s "$tmp/diagnostics" ] || { echo 'Diagnostics were not collected' >&2; exit 1; }
+[ -s "$tmp/host.txt" ] && [ -s "$tmp/logcat.txt" ] && [ -s "$tmp/pid.txt" ] || {
+  echo 'Expected diagnostics were not collected' >&2; exit 1;
+}
 echo 'Emulator disconnect correctly fails after collecting diagnostics.'
