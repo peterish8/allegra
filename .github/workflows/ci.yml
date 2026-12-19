@@ -28,7 +28,10 @@ jobs:
       # One install for every workspace — the same resolution the Vercel build uses,
       # so a dependency declared in the wrong place fails here and not in production.
       - name: Install
-        run: npm ci
+        id: install
+        run: |
+          trap 'code=$?; echo "exit_code=$code" >> "$GITHUB_OUTPUT"' EXIT
+          npm ci
         env:
           # onnxruntime-node's postinstall only downloads the CUDA 12 GPU add-on on Linux (the CPU binaries ship in the
           # package). CI has no GPU, and that download from Microsoft's feed kept timing out and failing the install.
@@ -38,13 +41,64 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
       - name: Typecheck
-        run: npm run typecheck
+        id: typecheck
+        run: |
+          trap 'code=$?; echo "exit_code=$code" >> "$GITHUB_OUTPUT"' EXIT
+          npm run typecheck
 
       - name: Lint
-        run: npm run lint
+        id: lint
+        run: |
+          trap 'code=$?; echo "exit_code=$code" >> "$GITHUB_OUTPUT"' EXIT
+          npm run lint
 
       - name: Test
-        run: npm test
+        id: test
+        run: |
+          trap 'code=$?; echo "exit_code=$code" >> "$GITHUB_OUTPUT"' EXIT
+          npm test
 
       - name: Build
-        run: npm run build
+        id: build
+        run: |
+          trap 'code=$?; echo "exit_code=$code" >> "$GITHUB_OUTPUT"' EXIT
+          npm run build
+
+      - name: Smoke disconnect regression
+        id: smoke_disconnect
+        run: |
+          trap 'code=$?; echo "exit_code=$code" >> "$GITHUB_OUTPUT"' EXIT
+          bash .github/scripts/mobile-smoke-disconnect-test.sh
+
+      - name: Generate PR evidence
+        if: ${{ always() && github.event_name == 'pull_request' }}
+        env:
+          INSTALL_RESULT: ${{ steps.install.outcome }}
+          INSTALL_EXIT: ${{ steps.install.outputs.exit_code }}
+          TYPECHECK_RESULT: ${{ steps.typecheck.outcome }}
+          TYPECHECK_EXIT: ${{ steps.typecheck.outputs.exit_code }}
+          LINT_RESULT: ${{ steps.lint.outcome }}
+          LINT_EXIT: ${{ steps.lint.outputs.exit_code }}
+          TEST_RESULT: ${{ steps.test.outcome }}
+          TEST_EXIT: ${{ steps.test.outputs.exit_code }}
+          BUILD_RESULT: ${{ steps.build.outcome }}
+          BUILD_EXIT: ${{ steps.build.outputs.exit_code }}
+          SMOKE_RESULT: ${{ steps.smoke_disconnect.outcome }}
+          SMOKE_EXIT: ${{ steps.smoke_disconnect.outputs.exit_code }}
+        run: node .github/scripts/pr-evidence.mjs
+
+      - name: Upload PR evidence
+        if: ${{ always() && github.event_name == 'pull_request' }}
+        id: evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-evidence
+          path: pr-evidence/index.html
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Link PR evidence
+        if: ${{ always() && steps.evidence.outcome == 'success' }}
+        env:
+          ARTIFACT_URL: ${{ steps.evidence.outputs.artifact-url }}
+        run: echo "[Download PR evidence report]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
