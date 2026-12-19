@@ -51,7 +51,7 @@ adb() { timeout 60 "$ADB_BIN" "$@"; }
 alive() { [ "$(timeout 10 "$ADB_BIN" get-state 2>/dev/null)" = "device" ]; }
 step() {
   echo "== $(date -u +%H:%M:%S) $1"
-  if ! alive; then echo "== emulator is gone — stopping here"; finish; exit 0; fi
+  if ! alive; then echo "== emulator is gone — stopping here"; finish; exit 2; fi
 }
 # The emulator runs on this host, so when it dies the host knows why: a
 # segfault in qemu (and the library it was in) or the OOM killer shows in
