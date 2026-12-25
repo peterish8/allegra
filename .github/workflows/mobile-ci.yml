@@ -144,7 +144,8 @@ jobs:
           DEBUG_CERT_SHA256="$(keytool -list -v -keystore "$KEY" -storepass android -alias androiddebugkey | awk -F': ' '/SHA256: / { gsub(":", "", $2); print toupper($2); exit }')"
           echo "ANDROID_BUILD_CERT_SHA256=$DEBUG_CERT_SHA256" >> "$GITHUB_ENV"
       - uses: ./.github/actions/android-ccache
-      - name: Build release APK for both CI architectures
+      # Emulator CPU only: the main build compiles the phone's arm64 and runs release lint.
+      - name: Build release APK for the emulator
         working-directory: apps/mobile/android
         env:
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
@@ -153,7 +154,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --build-cache \
-            -PreactNativeArchitectures=arm64-v8a,x86_64 \
+            -PreactNativeArchitectures=x86_64 \
+            -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease \
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           ccache --show-stats
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apps/mobile/LuvLyrics-pr.apk"
@@ -174,6 +176,26 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # A saved, already-booted emulator. Change the key when api-level, target or options change.
+      - name: Restore the emulator snapshot
+        id: avd
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-google_apis-x86_64-v1
+      - name: Create the emulator snapshot
+        if: steps.avd.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: echo "Emulator snapshot saved."
       - name: Open the app on x86_64
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -181,8 +203,9 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          force-avd-creation: false
           working-directory: apps/mobile
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb shell setprop debug.hwui.renderer skiavk
             bash ../../.github/scripts/mobile-launch-check.sh LuvLyrics-pr.apk launch
