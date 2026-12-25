@@ -40,7 +40,7 @@ jobs:
           while IFS= read -r path; do
             case "$path" in
               apps/mobile/*.md|apps/mobile/docs/*) continue ;;
-              apps/mobile/*|packages/*|convex/*|scripts/mobile-*|.github/scripts/*|.github/workflows/mobile-*.yml)
+              apps/mobile/*|packages/*|convex/*|scripts/mobile-*|.github/scripts/*|.github/actions/*|.github/workflows/mobile-*.yml)
                 mobile=true
                 break
                 ;;
@@ -103,7 +103,7 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon \
+          ./gradlew :app:testDebugUnitTest --no-daemon --build-cache \
             -PreactNativeArchitectures=arm64-v8a \
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
       - name: Upload test reports
@@ -143,6 +143,7 @@ jobs:
           cp package/android/app/debug.keystore "$KEY"
           DEBUG_CERT_SHA256="$(keytool -list -v -keystore "$KEY" -storepass android -alias androiddebugkey | awk -F': ' '/SHA256: / { gsub(":", "", $2); print toupper($2); exit }')"
           echo "ANDROID_BUILD_CERT_SHA256=$DEBUG_CERT_SHA256" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/android-ccache
       - name: Build release APK for both CI architectures
         working-directory: apps/mobile/android
         env:
@@ -151,9 +152,10 @@ jobs:
           EXPO_PUBLIC_BUILD_COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon \
+          ./gradlew assembleRelease --no-daemon --build-cache \
             -PreactNativeArchitectures=arm64-v8a,x86_64 \
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          ccache --show-stats
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apps/mobile/LuvLyrics-pr.apk"
       - name: Verify Baseline Profile is in the APK
         run: |
