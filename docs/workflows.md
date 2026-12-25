@@ -98,7 +98,7 @@ npm run mobile:check            # the app's own gate: secrets, lint, typecheck, 
 - Shared code comes from `packages/` through the `@shared/*` alias (tsconfig, `metro.config.js`,
   `jest.config.js`). Code in `packages/` imports no npm packages: Metro would otherwise resolve them
   from the root `node_modules` and bundle a second React.
-- Pull requests: `.github/workflows/mobile-ci.yml` always reports `Mobile CI / Required`. It detects mobile-relevant paths and skips expensive mobile work on unrelated PRs. For relevant changes it runs the secret scan, lint, typecheck, JavaScript tests, Kotlin tests, then one arm64 + x86_64 release APK build and emulator launch.
+- Pull requests: `.github/workflows/mobile-ci.yml` always reports `Mobile CI / Required`. It detects mobile-relevant paths and skips expensive mobile work on unrelated PRs. For relevant changes it runs the secret scan, lint, typecheck, JavaScript tests, Kotlin tests, then one x86_64 release APK build (release lint skipped) and emulator launch. arm64 and release lint are covered by the main release build. Caches saved by a pull request run cannot be restored by other pull requests.
 - Main release: `.github/workflows/mobile-apk.yml` builds one privately signed arm64 APK after mobile code reaches `main`, verifies its signer, baseline profile and permissions, then publishes `apk-latest`. PR checks are not repeated after merge. The production signer stays out of PR jobs, so the signed APK is rebuilt on `main`.
 - Manual diagnostics: `.github/workflows/mobile-smoke.yml` remains available from the Actions tab for the full screenshot, playback and logcat walk-through; it no longer starts another emulator build on every merge.
 - App rules live in [`apps/mobile/CLAUDE.md`](../apps/mobile/CLAUDE.md).

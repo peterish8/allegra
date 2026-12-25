@@ -3,6 +3,27 @@
 Choices that are easy to undo by accident. Each says what was decided, why, and what would change
 it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-LOG.md`.
 
+## 2026-12-25
+
+### The mobile PR check builds only the emulator's CPU and skips release lint
+**Decided:** `mobile-ci.yml` builds x86_64 only and excludes the three `lintVital*` tasks.
+`mobile-apk.yml` on `main` still builds arm64 with release lint.
+**Why:** the PR check took 21.5 min and the owner wanted it shorter. An arm64-only compile error or a
+release lint finding now shows up first on `main`.
+**Changes if:** `main` release builds start failing on problems a PR check would have caught.
+
+### No emulator snapshot cache in the PR check
+**Decided:** `mobile-ci.yml` boots the emulator fresh; no `~/.android/avd` cache.
+**Why:** the snapshot was 2.3 GB, saved per PR, and saved about 1 min only on a repeat push (learning
+log item 24).
+**Changes if:** a run on `main` saves the snapshot and the measured gain is worth the cache space.
+
+### Android builds stay on GitHub Actions
+**Decided:** APK builds run on standard GitHub-hosted runners, not on a paid or card-required service.
+**Why:** the owner's laptop is slow and they want free cloud builds with no credit card; standard
+runners are free for a public repository.
+**Changes if:** the repository goes private and the free minutes run short.
+
 ## 2026-11-13
 
 ### Web and mobile color transitions
