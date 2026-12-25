@@ -1,0 +1,28 @@
+name: Android compiler cache
+description: Reuse compiled C++ from earlier runs. Put it before the Gradle build.
+
+runs:
+  using: composite
+  steps:
+    - name: Install ccache
+      shell: bash
+      run: |
+        command -v ccache >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ccache; }
+        {
+          echo "CCACHE_DIR=$HOME/.ccache"
+          # A fresh runner gives every file a new timestamp, so compare the compiler by content.
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CCACHE_MAXSIZE=500M"
+          # CMake reads these when it configures each native module.
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"
+
+    # A new key per run saves the updated cache; restore-keys picks the newest earlier one.
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.ccache
+        key: ccache-android-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ccache-android-${{ github.job }}-
+          ccache-android-

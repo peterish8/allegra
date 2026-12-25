@@ -50,14 +50,17 @@ jobs:
           tar -xzf expo-template-bare-minimum-*.tgz package/android/app/debug.keystore
           cp package/android/app/debug.keystore "$GITHUB_WORKSPACE/apps/mobile/android/app/debug.keystore"
 
+      - uses: ./.github/actions/android-ccache
+
       # Same release build as the phone APK, but for the emulator's x86_64 CPU.
       - name: Build release APK (x86_64)
         working-directory: apps/mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon \
+          ./gradlew assembleRelease --no-daemon --build-cache \
             -PreactNativeArchitectures=x86_64 \
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          ccache --show-stats
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apps/mobile/LuvLyrics-x86_64.apk"
 
       - name: Enable KVM
