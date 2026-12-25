@@ -200,6 +200,35 @@ refresh the checkout and release evidence before handing work to the next sessio
 
 ---
 
+## 2026-12-25 — Android CI speed: what went wrong
+
+**24. A 2.3 GB emulator snapshot cache that no other PR could use.** #182 cached the emulator
+snapshot in `mobile-ci.yml`; the first run saved 2.3 GB under its own pull request.
+*Cause:* Mobile CI runs only on pull requests, a cache saved there is scoped to that PR, and the
+repository has about 10 GB of cache for everything. *Fix:* the snapshot steps were removed (#183).
+*Rule:* before caching in a PR-only workflow, say who restores it; check with `gh cache list`.
+
+**25. A failed `apt-get update` would have passed the ccache install step.** Review caught it on #181.
+*Cause:* under `set -e` a failure on the left of `a && b` does not stop the script. *Fix:*
+`.github/actions/android-ccache/action.yml` uses an `if` block and `command -v ccache` (`c1731ff1`).
+*Rule:* required commands in a `run` step go on their own lines, not in an `&&` chain.
+
+**26. The speed estimate was too hopeful.** The PR check was estimated at 11–14 min; the first run
+took 17.1 min (from 21.5), and #181 alone took 24.8 min.
+*Cause:* the estimate came before any measured run, and the first runs had no compiler cache.
+*Fix:* the measured figures were reported. *Rule:* label a build time as measured or estimated, and
+compare warm-cache runs before claiming a gain.
+
+**27. The workflow doc still described the old PR build.** `docs/workflows.md` said arm64 + x86_64
+after #182 changed it to x86_64 only.
+*Cause:* #182 changed the workflow without the doc. *Fix:* the line was updated on
+`docs/ci-build-lessons`. *Rule:* a workflow behaviour change updates `docs/workflows.md`.
+
+**Would do differently:** treat cache scope and cache size as part of a CI change, and measure a run
+before quoting what it saves.
+
+---
+
 ---
 
 > **Good entry:** "Learned that a proxy returning 200 instead of 206 makes an audio element unable to seek at all — the browser needs a byte-range to seek within. Took two hours to find because playback itself looked perfect."

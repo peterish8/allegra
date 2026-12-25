@@ -141,6 +141,8 @@ Each of these shipped once looking finished; the stories are in `.planning/LEARN
   you want in `animate`, not in the stylesheet.
 - **A user reports a failure:** read `vercel logs` for the route before theorising.
 - **Then prove it live:** request the route on the deployment, open the page, use the build.
+- **Changed a CI workflow:** check who can restore each new cache (`gh cache list`), keep required
+  commands out of `&&` chains, and update `docs/workflows.md` (learning log items 24–27).
 
 ## End of every session goal
 
