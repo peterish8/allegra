@@ -7,7 +7,12 @@ runs:
     - name: Install ccache
       shell: bash
       run: |
-        command -v ccache >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ccache; }
+        if ! command -v ccache >/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache
+        fi
+        # Fail here, not later inside CMake, if it still is not there.
+        command -v ccache
         {
           echo "CCACHE_DIR=$HOME/.ccache"
           # A fresh runner gives every file a new timestamp, so compare the compiler by content.
