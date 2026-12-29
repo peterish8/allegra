@@ -1,0 +1,1106 @@
+{
+ "note": "Expected values were produced by running packages/shared/typeahead.ts over library.json. \"set\" ids are the fixture network answer: every matching song in library order unless listed by hand.",
+ "rules": [
+  {
+   "rule": "Key: NFKC, toLocaleLowerCase, runs of whitespace to one space, trim. Accents and punctuation are kept.",
+   "source": "packages/shared/typeahead.ts:10-12"
+  },
+  {
+   "rule": "Words: the normalised text split on anything that is not \\p{L}, \\p{M} or \\p{N}.",
+   "source": "packages/shared/typeahead.ts:14-16"
+  },
+  {
+   "rule": "Match: every query word is the start of some text word, in any order; a query with no words matches all.",
+   "source": "packages/shared/typeahead.ts:22-27"
+  },
+  {
+   "rule": "The text searched by both screens is \"title artist\" (SearchScreen.tsx:87, CommandPalette.tsx:58); ids here assume it.",
+   "source": "packages/shared/typeahead.ts:22"
+  },
+  {
+   "rule": "get(): exact key lookup; a hit moves to most recently used.",
+   "source": "packages/shared/typeahead.ts:45-53"
+  },
+  {
+   "rule": "set(): an empty key is ignored; oldest entries are dropped above capacity (default 200).",
+   "source": "packages/shared/typeahead.ts:39,55-65"
+  },
+  {
+   "rule": "instant(): empty key is null; own entry is exact:true.",
+   "source": "packages/shared/typeahead.ts:71-75"
+  },
+  {
+   "rule": "instant(): else the longest key.slice(0, n).trimEnd() that is cached, filtered by matchesQuery, exact:false, even if empty; no LRU touch.",
+   "source": "packages/shared/typeahead.ts:76-80"
+  },
+  {
+   "rule": "instant(): nothing cached is null.",
+   "source": "packages/shared/typeahead.ts:81"
+  },
+  {
+   "rule": "TYPEAHEAD_DEBOUNCE_MS = 90, TYPEAHEAD_LIMIT = 8 (web only; neither is applied by PrefixCache).",
+   "source": "packages/shared/typeahead.ts:86-88"
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "progressive-artist-then-backspace",
+   "note": "Only \"Ani\" is answered first, later \"Anirudh\"; then type one more h and backspace. Run steps in order on one cache.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "instant",
+     "input": "Ani",
+     "key": "ani",
+     "expected": null
+    },
+    {
+     "op": "set",
+     "input": "Ani",
+     "key": "ani",
+     "ids": [
+      "fx-001",
+      "fx-002",
+      "fx-003",
+      "fx-005",
+      "fx-006",
+      "fx-007",
+      "fx-008",
+      "fx-009",
+      "fx-010",
+      "fx-011",
+      "fx-016",
+      "fx-021",
+      "fx-022",
+      "fx-054"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "Ani",
+     "key": "ani",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-009",
+       "fx-010",
+       "fx-011",
+       "fx-016",
+       "fx-021",
+       "fx-022",
+       "fx-054"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anir",
+     "key": "anir",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-009",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Aniru",
+     "key": "aniru",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anirud",
+     "key": "anirud",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anirudh",
+     "key": "anirudh",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "Anirudh",
+     "key": "anirudh",
+     "ids": [
+      "fx-001",
+      "fx-002",
+      "fx-003",
+      "fx-005",
+      "fx-006",
+      "fx-007",
+      "fx-008",
+      "fx-016",
+      "fx-021",
+      "fx-022"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "Anirudh",
+     "key": "anirudh",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anirudhh",
+     "key": "anirudhh",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "Anirudhh",
+     "key": "anirudhh",
+     "ids": [
+      "fx-001",
+      "fx-002",
+      "fx-003",
+      "fx-005",
+      "fx-006",
+      "fx-016",
+      "fx-021",
+      "fx-022"
+     ],
+     "sizeAfter": 3
+    },
+    {
+     "op": "instant",
+     "input": "Anirudhh",
+     "key": "anirudhh",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anirudh",
+     "key": "anirudh",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anirud",
+     "key": "anirud",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Aniru",
+     "key": "aniru",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Anir",
+     "key": "anir",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-009",
+       "fx-016",
+       "fx-021",
+       "fx-022"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "Ani",
+     "key": "ani",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-005",
+       "fx-006",
+       "fx-007",
+       "fx-008",
+       "fx-009",
+       "fx-010",
+       "fx-011",
+       "fx-016",
+       "fx-021",
+       "fx-022",
+       "fx-054"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "An",
+     "key": "an",
+     "expected": null
+    },
+    {
+     "op": "instant",
+     "input": "",
+     "key": "",
+     "expected": null
+    }
+   ]
+  },
+  {
+   "name": "case-spacing-width",
+   "note": "NFKC, lowercasing, whitespace collapse and trim share one key.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "paper lantern",
+     "key": "paper lantern",
+     "ids": [
+      "fx-001",
+      "fx-002",
+      "fx-003",
+      "fx-004"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "  PAPER   Lantern  ",
+     "key": "paper lantern",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-004"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "ＰＡＰＥＲ ＬＡＮＴＥＲＮ",
+     "key": "paper lantern",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-004"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "paper\tlantern\nsky",
+     "key": "paper lantern sky",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-004"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "   ",
+     "key": "",
+     "expected": null
+    }
+   ]
+  },
+  {
+   "name": "diacritics-are-not-folded",
+   "note": "normalizeQuery keeps accents: \"cafe\" and \"café\" are different keys and match different rows.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "caf",
+     "key": "caf",
+     "ids": [
+      "fx-034",
+      "fx-035"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "café",
+     "key": "café",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-034"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "cafe",
+     "key": "cafe",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-035"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "café",
+     "key": "café",
+     "ids": [
+      "fx-034"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "cafe",
+     "key": "cafe",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-035"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "café",
+     "key": "café",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-034"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "punctuation",
+   "note": "Punctuation stays in the cache key but is a word break when narrowing.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "don",
+     "key": "don",
+     "ids": [
+      "fx-041",
+      "fx-042"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "don't",
+     "key": "don't",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-041",
+       "fx-042"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "dont",
+     "key": "dont",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-042"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "don't wake",
+     "key": "don't wake",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-041",
+       "fx-042"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "rock",
+     "key": "rock",
+     "ids": [
+      "fx-043",
+      "fx-044"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "rock &",
+     "key": "rock &",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-043",
+       "fx-044"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "rock & rain",
+     "key": "rock & rain",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-043",
+       "fx-044"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "rock and",
+     "key": "rock and",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-044"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "word-order-and-album",
+   "note": "Every typed word must start a word of \"title artist\"; album is not searched.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "n",
+     "key": "n",
+     "ids": [
+      "fx-019",
+      "fx-023",
+      "fx-031",
+      "fx-032",
+      "fx-038",
+      "fx-040",
+      "fx-048",
+      "fx-051",
+      "fx-052",
+      "fx-053",
+      "fx-054",
+      "fx-055",
+      "fx-056",
+      "fx-059",
+      "fx-060"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "north juno",
+     "key": "north juno",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-051",
+       "fx-052",
+       "fx-053",
+       "fx-054"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "n juno north",
+     "key": "n juno north",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-051",
+       "fx-052",
+       "fx-053",
+       "fx-054"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "northbound deluxe",
+     "key": "northbound deluxe",
+     "expected": {
+      "exact": false,
+      "ids": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "longest-prefix-wins-even-when-empty",
+   "note": "The longest cached prefix is used; an empty narrowed list is returned and shorter prefixes are not tried.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "mo",
+     "key": "mo",
+     "ids": [
+      "fx-005",
+      "fx-045"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "set",
+     "input": "mon",
+     "key": "mon",
+     "ids": [],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "mons",
+     "key": "mons",
+     "expected": {
+      "exact": false,
+      "ids": []
+     }
+    },
+    {
+     "op": "instant",
+     "input": "monsoon",
+     "key": "monsoon",
+     "expected": {
+      "exact": false,
+      "ids": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "tamil-script",
+   "note": "Combining marks are kept inside words; prefix slicing is by UTF-16 unit and can cut before a vowel sign.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "ம",
+     "key": "ம",
+     "ids": [
+      "fx-012",
+      "fx-013",
+      "fx-014",
+      "fx-015"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "மழ",
+     "key": "மழ",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-012",
+       "fx-013"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "மழை",
+     "key": "மழை",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-012",
+       "fx-013"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "மழை த",
+     "key": "மழை த",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-012"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "மழை",
+     "key": "மழை",
+     "ids": [
+      "fx-012",
+      "fx-013"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "மழைத்",
+     "key": "மழைத்",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-012"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "mazhai",
+     "key": "mazhai",
+     "expected": null
+    }
+   ]
+  },
+  {
+   "name": "romanised-and-hindi",
+   "note": "No transliteration: romanised and native-script queries do not meet.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "ma",
+     "key": "ma",
+     "ids": [
+      "fx-017",
+      "fx-018",
+      "fx-034",
+      "fx-035",
+      "fx-057",
+      "fx-058"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "mazhai",
+     "key": "mazhai",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-017",
+       "fx-018"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "mazhai thu",
+     "key": "mazhai thu",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-017"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "प",
+     "key": "प",
+     "ids": [
+      "fx-026"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "पहली",
+     "key": "पहली",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-026"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "pehli",
+     "key": "pehli",
+     "expected": null
+    },
+    {
+     "op": "set",
+     "input": "ka",
+     "key": "ka",
+     "ids": [
+      "fx-017",
+      "fx-018",
+      "fx-020",
+      "fx-021",
+      "fx-022",
+      "fx-030",
+      "fx-032",
+      "fx-033"
+     ],
+     "sizeAfter": 3
+    },
+    {
+     "op": "instant",
+     "input": "kaadhal",
+     "key": "kaadhal",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-021"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "kathal",
+     "key": "kathal",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-022"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "trailing-space-prefix",
+   "note": "A prefix ending in a space is trimmed before lookup.",
+   "capacity": 200,
+   "steps": [
+    {
+     "op": "set",
+     "input": "glass",
+     "key": "glass",
+     "ids": [
+      "fx-007"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "instant",
+     "input": "glass ",
+     "key": "glass",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-007"
+      ]
+     }
+    },
+    {
+     "op": "instant",
+     "input": "glass o",
+     "key": "glass o",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-007"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "lru-capacity-2",
+   "note": "An exact read refreshes recency; a prefix read does not.",
+   "capacity": 2,
+   "steps": [
+    {
+     "op": "set",
+     "input": "pa",
+     "key": "pa",
+     "ids": [
+      "fx-001",
+      "fx-002",
+      "fx-003",
+      "fx-004",
+      "fx-009",
+      "fx-019",
+      "fx-024",
+      "fx-033",
+      "fx-043",
+      "fx-047",
+      "fx-048"
+     ],
+     "sizeAfter": 1
+    },
+    {
+     "op": "set",
+     "input": "co",
+     "key": "co",
+     "ids": [
+      "fx-006",
+      "fx-040",
+      "fx-055"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "pa",
+     "key": "pa",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-004",
+       "fx-009",
+       "fx-019",
+       "fx-024",
+       "fx-033",
+       "fx-043",
+       "fx-047",
+       "fx-048"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "gl",
+     "key": "gl",
+     "ids": [
+      "fx-007"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "co",
+     "key": "co",
+     "expected": null
+    },
+    {
+     "op": "instant",
+     "input": "pa",
+     "key": "pa",
+     "expected": {
+      "exact": true,
+      "ids": [
+       "fx-001",
+       "fx-002",
+       "fx-003",
+       "fx-004",
+       "fx-009",
+       "fx-019",
+       "fx-024",
+       "fx-033",
+       "fx-043",
+       "fx-047",
+       "fx-048"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "ti",
+     "key": "ti",
+     "ids": [
+      "fx-004",
+      "fx-005",
+      "fx-009"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "set",
+     "input": "bl",
+     "key": "bl",
+     "ids": [
+      "fx-047",
+      "fx-058"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "tin",
+     "key": "tin",
+     "expected": {
+      "exact": false,
+      "ids": [
+       "fx-004",
+       "fx-009"
+      ]
+     }
+    },
+    {
+     "op": "set",
+     "input": "iv",
+     "key": "iv",
+     "ids": [
+      "fx-057"
+     ],
+     "sizeAfter": 2
+    },
+    {
+     "op": "instant",
+     "input": "ti",
+     "key": "ti",
+     "expected": null
+    }
+   ]
+  }
+ ]
+}
