@@ -1,22 +1,50 @@
 # Where the Kotlin LuvLyrics build stands
 
-Phase 1: writing the code. Only compiling is checked in this phase; tests and emulator runs come in Phase 2.
+Saved 2026-12-30. Phase 1 (writing the code) is nearly finished. Phase 2 (testing) has not started.
 
-## Written and compiling
+**The app builds (`:app:assembleDebug`, exit 0) but has never been opened on a phone or an emulator.** No Kotlin unit test, lint
+or release build has been run. Treat every feature as "code written", not "works".
 
-Foundation, launch and restore, Search, playback, queue, mini and full player, lyrics, adaptive quality, library, playlists,
-downloads, Stream, artist and album pages, share links, lyrics editor, music on the phone.
+## Written
 
-**None of it has been run yet.** Treat every row of the feature ledger as "code written", not "works".
+Foundation, launch and restore, Search, playback, queue, players, lyrics, adaptive quality, library, playlists, downloads, Stream,
+Luvs, artist and album pages, suggestions, stats, encrypted backup, voice Allegra, sign-in, sync and the first-sync choice, Connect,
+LuvLink, Echo rooms, ListenBrainz, Blend, sharing, scanner, World Cup, widget, updates, imports from Spotify, a file and the old app,
+About and feedback, crash rescue screen, player and lyrics tools.
 
-## Next, in order
+Website: lighter song files on slow links, `?quality=` in the API, search that resumes, recent searches, a held choice.
+Windows: opens where it was closed (version 0.5.0, 14 Rust tests pass; the window itself was not tried by hand).
 
-1. Luvs feed. Scan a code, code picture in the share sheet, Blends.
-2. Suggestions and learning controls, stats, settings and profile, encrypted backup, voice.
-3. Consent before sign-in, Connect, LuvLink.
-4. Widgets, notification extras, updates, import from a file and Spotify, data from the old app.
-5. The API ignores `?quality=` today: add it to `apps/api/src/lib/streamResolver.ts` and the contract. Matching web and Windows changes.
-6. Phase 2: unit tests, lint, release build, emulator journeys, launch timing, three cycles.
+## Left in Phase 1
+
+1. Two helpers were auditing for gaps and were stopped part-way: LIB, DL and STR rows (library), LCH, SRCH, PLY and NAT rows (player).
+   Their notes are in LEDGER-NOTES.md. Finish the rows they did not reach and read their code once: it compiles but was not reviewed closely.
+2. Music World Cup has pages but no way in. Add an `Act` in the Create sheet (`ui/Sheets.kt`), a row in Profile (`ui/SettingsPages.kt`)
+   and a shelf in Stream (`ui/Pages.kt`, songs from `WorldCups.mix()`). They open `Place(Kind.WorldCup)`.
+3. Check that `EchoPage(key)` reads the room code from its place's `arg` when opened from a link.
+4. Unit tests still to write: QueueMath, Typeahead, Prediction, SearchSession (reordered answers, touch hold, backspace), Snapshot, SyncPlan
+   (`removeOps`), Ears in five languages, Seal and Crate, Book, Session, `plan`/`between`/`edited` in live/Wire.kt, LinkRoom, WorldCups, Quality.
+   `app/src/test/resources/typeahead-cases.json` holds expected search answers from the shared TypeScript rules.
+5. FEATURE-LEDGER.md rows still say "not ported", and CODEMAP.md stops at slice 4. Bring both up to date.
+
+## Phase 2
+
+Unit tests, lint, release build, emulator journeys (launch time against the old app and prototype, process kill, slow and offline network,
+old-data import), root `npm run typecheck`, `lint` and `test`, design polish, the three cycles in the plan, then the ponytail cleanup and its
+Kotlin update.
+
+## Known gaps
+
+- Echo host sends our song id, not a YouTube Music id, so other Echo apps probably cannot play it. No field for the room server.
+- Old native queue file and stream-cache limit are not imported.
+- Spotify sign-in returns only to `lyricflow://`, so it cannot finish in the side-by-side build.
+- Widget start from the background is untried.
+- `Feedback.URL` uses the old app's feedback server, a different Convex deployment from the one the app syncs with. This matches the old app.
+- Left out on purpose: tour, rollback to an older version, debug overlay, listener provider keys, YouTube preview, extra cover styles.
+
+## Needs the owner
+
+Real signing key, Google sign-in, a real phone, the new certificate in `apps/web/public/.well-known/assetlinks.json`, merge, release, deploy.
 
 ## Build
 
