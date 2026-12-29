@@ -143,11 +143,12 @@ class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private 
     private var who: String? = null
     private var turns = 0
     private val disk = Dispatchers.IO.limitedParallelism(1)
+    val vault = LuvsVault(scope, files, disk) { library.owner }
 
     /** Called each time Luvs opens. Another listener starts from nothing. */
     fun start() {
         if (who == library.owner) { lane?.let(::load); return }
-        val owner = library.owner; who = owner; lanes = emptyList(); picked = 0; memory = Memory(owner)
+        val owner = library.owner; who = owner; lanes = emptyList(); picked = 0; memory = Memory(owner); vault.load(owner)
         scope.launch {
             val kept = withContext(disk) { Memory.of(files.read(FILE), owner) }
             // The lanes come from what they like, so give the database a moment to say what that is.
@@ -158,6 +159,8 @@ class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private 
     }
     /** New lanes, made from artists further down the list. */
     fun refresh() { turns++; picked = 0; build() }
+    /** The song languages changed: the same artists, asked again. Before the first lanes there is nothing to redo. */
+    fun relanguage() { if (lanes.isNotEmpty()) { picked = 0; build() } }
     private fun build() {
         val artists = favourites(); val shift = if (artists.isEmpty()) 0 else turns * ARTIST_LANES % artists.size
         val languages = settings.languages.ifEmpty { mine().mapNotNull { it.language?.lowercase() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }

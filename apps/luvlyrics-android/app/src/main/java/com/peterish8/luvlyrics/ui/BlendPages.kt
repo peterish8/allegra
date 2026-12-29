@@ -112,7 +112,7 @@ private fun words(e: ApiProblem) = if (e.offline) "Connect to the internet and t
     }
 }
 
-private suspend fun invite(app: App, blends: Blends, id: String) {
+internal suspend fun invite(app: App, blends: Blends, id: String) {
     try { app.nav.show(Sheet.Share("Blend with me on Allegra", "Anyone with this link can join. It works for 7 days.", blends.invite(id))) }
     catch (e: ApiProblem) { app.say(words(e)) }
 }
@@ -137,6 +137,7 @@ private suspend fun invite(app: App, blends: Blends, id: String) {
         }
     }
     val d = detail?.takeUnless { gone }
+    var story by remember(owner, p.arg) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         val tracks = remember(d, filter) { d?.tracks?.filter { t -> filter?.let { it in t.of } ?: true }.orEmpty() }
         val songs = remember(tracks) { tracks.map { it.song } }
@@ -159,6 +160,7 @@ private suspend fun invite(app: App, blends: Blends, id: String) {
                             Pill("Play", main = true, enabled = songs.isNotEmpty(), icon = Glyph.play) { app.player.play(songs, 0, d.name) }
                             Pill("Shuffle", enabled = songs.isNotEmpty(), icon = Glyph.shuffle) { app.player.play(songs, songs.indices.random(), d.name, shuffled = true) }
                         }
+                        if (d.ready && d.tracks.isNotEmpty()) Pill("Watch the story", icon = Glyph.play) { story = true }
                         Pill("Invite a friend", main = !d.ready, icon = Glyph.share) { app.scope.launch { invite(app, blends, d.id) } }
                         d.change?.let { Say(BlendText.change(it, d.tracks), centred, lines = 3) }
                         if (problem != null) Say("Couldn’t refresh just now. $problem", centred, lines = 3)
@@ -179,6 +181,8 @@ private suspend fun invite(app: App, blends: Blends, id: String) {
             }
         }
         if (reveal && d != null) Reveal(d) { reveal = false }
+        // The story tells the whole Blend, whoever the list is filtered to.
+        if (story && d != null && d.ready) BlendStory(d, remember(d) { d.tracks.map { it.song } }) { story = false }
     }
 }
 
