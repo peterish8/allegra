@@ -1,0 +1,88 @@
+package com.peterish8.luvlyrics.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.peterish8.luvlyrics.play.QualityChoice
+import org.json.JSONObject
+
+/** This phone's choices. They belong to the phone, so signing out keeps them. Every one of them changes something real. */
+class Settings(context: Context) {
+    private val p = context.getSharedPreferences("play", Context.MODE_PRIVATE)
+    private inline fun <reified E : Enum<E>> pick(key: String, or: E) = p.getString(key, null)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: or
+    private fun put(key: String, v: Any) { p.edit().apply { when (v) { is Boolean -> putBoolean(key, v); is Int -> putInt(key, v); is Float -> putFloat(key, v); else -> putString(key, "$v") } }.apply() }
+
+    /** Which version of a song to stream. */
+    var quality by mutableStateOf(pick("quality", QualityChoice.Auto)); private set
+    fun quality(q: QualityChoice) { quality = q; put("quality", q.name) }
+    var downloadQuality by mutableStateOf(pick("downloadQuality", QualityChoice.High)); private set
+    fun downloadQuality(q: QualityChoice) { downloadQuality = q; put("downloadQuality", q.name) }
+    var wifiOnly by mutableStateOf(p.getBoolean("wifiOnly", false)); private set
+    fun wifiOnly(on: Boolean) { wifiOnly = on; put("wifiOnly", on) }
+    /** Room for songs already heard, in MB. A new size counts from the next time the player starts. */
+    var cacheMb by mutableStateOf(p.getInt("cacheMb", 300)); private set
+    fun cacheMb(mb: Int) { cacheMb = mb; put("cacheMb", mb) }
+
+    /** Similar songs follow when the listener's own run out. */
+    var autoplay by mutableStateOf(p.getBoolean("autoplay", true)); private set
+    fun autoplay(on: Boolean) { autoplay = on; put("autoplay", on) }
+    /** 0 keeps to favourites, 1 looks for new things. It starts near what they know. */
+    var adventure by mutableStateOf(p.getFloat("adventure", .3f)); private set
+    fun adventure(v: Float) { adventure = v.coerceIn(0f, 1f); put("adventure", adventure) }
+    var languages by mutableStateOf(p.getString("languages", "").orEmpty().split(",").filter { it.isNotEmpty() }); private set
+    fun languages(l: List<String>) { languages = l; put("languages", l.joinToString(",")) }
+    /** Plays and searches shape the suggestions. Off means nothing new is kept. */
+    var learning by mutableStateOf(p.getBoolean("learning", true)); private set
+    fun learning(on: Boolean) { learning = on; put("learning", on) }
+
+    var lyricSize by mutableStateOf(p.getInt("lyricSize", 24)); private set
+    fun lyricSize(sp: Int) { lyricSize = sp.coerceIn(16, 40); put("lyricSize", lyricSize) }
+    var lyricsCentred by mutableStateOf(p.getBoolean("lyricsCentred", false)); private set
+    fun lyricsCentred(on: Boolean) { lyricsCentred = on; put("lyricsCentred", on) }
+    /** The screen stays on while the player is open. */
+    var stayOn by mutableStateOf(p.getBoolean("stayOn", false)); private set
+    fun stayOn(on: Boolean) { stayOn = on; put("stayOn", on) }
+    var haptics by mutableStateOf(p.getBoolean("haptics", true)); private set
+    fun haptics(on: Boolean) { haptics = on; put("haptics", on) }
+    var lessMotion by mutableStateOf(p.getBoolean("lessMotion", false)); private set
+    fun lessMotion(on: Boolean) { lessMotion = on; put("lessMotion", on) }
+
+    /** Allegra answers out loud as well as doing what was asked. */
+    var spokenReplies by mutableStateOf(p.getBoolean("spokenReplies", false)); private set
+    fun spokenReplies(on: Boolean) { spokenReplies = on; put("spokenReplies", on) }
+    /** "en", "ta", "hi": what the microphone listens for. */
+    var voiceLanguage by mutableStateOf(p.getString("voiceLanguage", "en").orEmpty()); private set
+    fun voiceLanguage(l: String) { voiceLanguage = l; put("voiceLanguage", l) }
+    /** Listening for "Allegra" while the app is open. Off until the listener turns it on. */
+    var wakeWord by mutableStateOf(p.getBoolean("wakeWord", false)); private set
+    fun wakeWord(on: Boolean) { wakeWord = on; put("wakeWord", on) }
+
+    /** The folder downloads are also copied to, chosen by the listener. */
+    var folder by mutableStateOf(p.getString("folder", null)); private set
+    fun folder(uri: String?) { folder = uri; if (uri == null) p.edit().remove("folder").apply() else put("folder", uri) }
+    /** Playlists pinned to the widget. */
+    var pinned by mutableStateOf(p.getString("pinned", "").orEmpty().split(",").filter { it.isNotEmpty() }); private set
+    fun pinned(ids: List<String>) { pinned = ids.take(4); put("pinned", pinned.joinToString(",")) }
+    var deviceName by mutableStateOf(p.getString("deviceName", "").orEmpty()); private set
+    fun deviceName(n: String) { deviceName = n.trim().take(40); put("deviceName", deviceName) }
+    var checkUpdates by mutableStateOf(p.getBoolean("checkUpdates", true)); private set
+    fun checkUpdates(on: Boolean) { checkUpdates = on; put("checkUpdates", on) }
+
+    /** The choices a backup carries. Not the folder: another phone has no right to it. */
+    fun json(): JSONObject = JSONObject().put("quality", quality.name).put("downloadQuality", downloadQuality.name).put("wifiOnly", wifiOnly).put("cacheMb", cacheMb).put("autoplay", autoplay)
+        .put("adventure", adventure.toDouble()).put("languages", languages.joinToString(",")).put("learning", learning).put("lyricSize", lyricSize).put("lyricsCentred", lyricsCentred).put("stayOn", stayOn)
+        .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage)
+    fun restore(o: JSONObject) {
+        QualityChoice.entries.firstOrNull { it.name == o.optString("quality") }?.let(::quality); QualityChoice.entries.firstOrNull { it.name == o.optString("downloadQuality") }?.let(::downloadQuality)
+        wifiOnly(o.optBoolean("wifiOnly", wifiOnly)); o.optInt("cacheMb", cacheMb).takeIf { it in CACHE_MB }?.let(::cacheMb); autoplay(o.optBoolean("autoplay", autoplay)); adventure(o.optDouble("adventure", adventure.toDouble()).toFloat())
+        if (o.has("languages")) languages(o.optString("languages").split(",").filter { it in LANGUAGES }); learning(o.optBoolean("learning", learning)); lyricSize(o.optInt("lyricSize", lyricSize)); lyricsCentred(o.optBoolean("lyricsCentred", lyricsCentred))
+        stayOn(o.optBoolean("stayOn", stayOn)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
+    }
+
+    companion object {
+        val CACHE_MB = listOf(100, 300, 1000, 3000)
+        /** The names the catalog uses for its languages. */
+        val LANGUAGES = listOf("english", "tamil", "hindi", "malayalam", "telugu", "kannada", "punjabi", "bengali", "marathi", "gujarati", "korean", "japanese", "spanish")
+    }
+}

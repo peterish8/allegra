@@ -1,0 +1,206 @@
+package com.peterish8.luvlyrics.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.room.withTransaction
+import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.Words
+import com.peterish8.luvlyrics.core.text
+import com.peterish8.luvlyrics.play.Listen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+import java.util.UUID
+
+data class Playlist(val id: String, val name: String, val description: String?, val cover: String?, val songs: Int, val seconds: Int, val offline: Boolean, val updatedAt: Long)
+
+/**
+ * The listener's own things: saved songs, likes, playlists, follows, searches and what was played. Screens read the state;
+ * every change is written here, together with the note that tells the account about it.
+ *
+ * Songs only this phone has never leave it. Follows and saved songs are this phone's too: the account has no place for them.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class Library(private val db: Db, private val scope: CoroutineScope, first: String) {
+    private val owners = MutableStateFlow(first)
+    /** The account whose rows are shown, or "" for a guest. */
+    val owner: String get() = owners.value
+
+    /** Null until the first read, so a page can wait instead of claiming there is nothing. */
+    var songs by mutableStateOf<List<Song>?>(null); private set
+    var liked by mutableStateOf<List<Song>?>(null); private set
+    var likedRefs by mutableStateOf<Set<String>>(emptySet()); private set
+    var playlists by mutableStateOf<List<Playlist>?>(null); private set
+    var downloaded by mutableStateOf<List<Song>>(emptyList()); private set
+    var hidden by mutableStateOf<List<Song>>(emptyList()); private set
+    var recent by mutableStateOf<List<Song>>(emptyList()); private set
+    var searches by mutableStateOf<List<SearchRow>>(emptyList()); private set
+    var follows by mutableStateOf<List<FollowRow>>(emptyList()); private set
+    /** Where each downloaded song is, for the player. */
+    var files by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    /** The listener paused learning: plays and searches are not kept while it is on. */
+    var learning = true
+    /** Something is waiting for the account. */
+    var onChange: () -> Unit = {}
+    private val writes = Mutex()
+
+    init {
+        watch({ db.songs().library().map { it.songs() } }) { songs = it }
+        watch({ o -> db.songs().likedSongs(o).map { it.songs() } }) { list -> liked = list; likedRefs = list.mapTo(HashSet()) { it.ref } }
+        watch({ o -> db.playlists().all(o).map { rows -> rows.map { Playlist(it.row.id, it.row.name, it.row.description, it.row.cover, it.songs, it.seconds, it.row.offline, it.row.updatedAt) } } }) { playlists = it }
+        watch({ db.songs().downloaded() }) { rows -> downloaded = rows.songs(); files = rows.mapNotNull { r -> r.file?.let { r.ref to it } }.toMap() }
+        watch({ db.songs().hidden().map { it.songs() } }) { hidden = it }
+        watch({ o -> db.history().recent(o, 60).map { it.songs() } }) { recent = it }
+        watch({ o -> db.history().searches(o) }) { searches = it }
+        watch({ o -> db.songs().follows(o) }) { follows = it }
+    }
+    private fun <T> watch(from: (String) -> Flow<T>, show: (T) -> Unit) { scope.launch { owners.flatMapLatest(from).flowOn(Dispatchers.Default).collect { show(it) } } }
+    private fun List<SongRow>.songs() = map(SongRow::song)
+
+    fun change(owner: String) { owners.value = owner }
+
+    /* ---------- reading one thing ---------- */
+
+    fun isLiked(s: Song) = s.ref in likedRefs
+    fun playlist(id: String): Flow<Playlist?> = combine(db.playlists().one(id), db.playlists().songs(id)) { p, s -> p?.let { Playlist(it.id, it.name, it.description, it.cover, s.size, s.sumOf(SongRow::duration), it.offline, it.updatedAt) } }
+    fun songsOf(id: String): Flow<List<Song>> = db.playlists().songs(id).map { it.songs() }.flowOn(Dispatchers.Default)
+    fun holding(s: Song): Flow<List<String>> = db.playlists().holding(owner, s.ref)
+    suspend fun row(ref: String): SongRow? = db.songs().one(ref)
+
+    /* ---------- songs ---------- */
+
+    fun toggleLike(s: Song) {
+        val on = !isLiked(s); val at = now()
+        // The heart answers the finger; the database follows.
+        likedRefs = if (on) likedRefs + s.ref else likedRefs - s.ref
+        write { o ->
+            if (on) { db.songs().learn(listOf(s)); db.songs().like(LikeRow(o, s.ref, at)) } else db.songs().unlike(o, s.ref)
+            if (!s.onPhone) tell(o, if (on) SyncPlan.likeOp(s.ref, s.snapshot(), at) else SyncPlan.unlikeOp(s.ref, at))
+        }
+    }
+    fun save(list: List<Song>, on: Boolean = true) = write { db.songs().learn(list); list.forEach { db.songs().save(it.ref, on, now()) } }
+    fun hide(s: Song, on: Boolean) = write { db.songs().learn(listOf(s)); db.songs().hide(s.ref, on) }
+    fun rename(s: Song, title: String, artist: String, album: String?) = write { db.songs().rename(s.ref, title.trim().ifEmpty { s.title }, artist.trim(), album?.trim()?.ifEmpty { null }) }
+    fun cover(s: Song, uri: String?) = write { db.songs().learn(listOf(s)); db.songs().cover(s.ref, uri) }
+    fun toggleFollow(name: String, image: String?) = write { o -> if (follows.any { it.name.equals(name, true) }) db.songs().unfollow(o, follows.first { it.name.equals(name, true) }.name) else db.songs().follow(FollowRow(o, name, image, now())) }
+
+    /* ---------- playlists ---------- */
+
+    /** Makes a playlist and returns its id at once. */
+    fun create(name: String, with: List<Song> = emptyList(), description: String? = null, cover: String? = null, id: String = newId()): String {
+        val at = now(); val clean = name.trim().take(100).ifEmpty { "New playlist" }
+        write { o ->
+            db.playlists().put(PlaylistRow(id, o, clean, description, cover, at, at, -(at / 1000).toInt()))
+            tell(o, SyncPlan.playlistOp(id, clean, description, at)); put(o, id, with, at + 1)
+        }
+        return id
+    }
+    fun renamePlaylist(id: String, name: String, description: String?) = write { o ->
+        val p = db.owners().playlists(o).firstOrNull { it.id == id } ?: return@write; val clean = name.trim().take(100).ifEmpty { p.name }; val at = now()
+        db.playlists().put(p.copy(name = clean, description = description, updatedAt = at)); tell(o, SyncPlan.playlistOp(id, clean, description, at))
+    }
+    /** Deletes a playlist. The songs stay in the Library. Calling the result puts it back. */
+    fun delete(id: String): () -> Unit {
+        var was: PlaylistRow? = null; var held: List<Song> = emptyList()
+        write { o -> was = db.owners().playlists(o).firstOrNull { it.id == id } ?: return@write; held = db.owners().songs(id).songs(); db.playlists().remove(id); tell(o, SyncPlan.playlistDeleteOp(id, now())) }
+        return { write { o -> val p = was ?: return@write; val at = now(); db.playlists().put(p.copy(updatedAt = at)); tell(o, SyncPlan.playlistOp(p.id, p.name, p.description, at)); put(o, p.id, held, at + 1) } }
+    }
+    fun addTo(id: String, list: List<Song>) = write { o -> put(o, id, list, now()) }
+    private suspend fun put(o: String, id: String, list: List<Song>, at: Long) {
+        if (list.isEmpty()) return
+        val have = db.playlists().rows(id).mapTo(HashSet()) { it.ref }; val fresh = list.distinctBy { it.ref }.filter { it.ref !in have }
+        db.songs().learn(fresh); db.playlists().append(id, fresh.map { it.ref }, at)
+        fresh.filter { !it.onPhone }.forEachIndexed { i, s -> tell(o, SyncPlan.addOp(id, s.ref, s.snapshot(), at + i)) }
+    }
+    /** Takes a song out. Calling the result puts it back where it was. */
+    fun takeFrom(id: String, s: Song): () -> Unit {
+        var order: List<String> = emptyList()
+        write { o -> order = db.playlists().rows(id).map { it.ref }; db.playlists().take(id, s.ref); if (!s.onPhone) tell(o, SyncPlan.removeOp(id, s.ref, now())) }
+        return { write { o -> put(o, id, listOf(s), now()); if (order.isNotEmpty()) db.playlists().order(id, order) } }
+    }
+    /** The order is this phone's: the account keeps the order songs were added in. */
+    fun reorder(id: String, refs: List<String>) = write { db.playlists().order(id, refs) }
+    fun keepOffline(id: String, on: Boolean) = write { o -> db.owners().playlists(o).firstOrNull { it.id == id }?.let { db.playlists().put(it.copy(offline = on)) } }
+
+    /* ---------- what they did ---------- */
+
+    fun heard(l: Listen) { if (!learning || l.heardSec < 1) return; write { o -> db.songs().learn(listOf(l.song)); db.history().played(PlayRow(owner = o, ref = l.song.ref, startedAt = l.startedAt, heardSec = l.heardSec, positionSec = l.positionSec, durationSec = l.song.duration, exit = l.exit.word, from = l.from)) } }
+    /** Remembers a search the listener acted on, not every letter on the way to it. */
+    fun searched(text: String) {
+        val key = Words.key(text); if (!learning || Words.letters(key) < 2) return
+        write { o -> val was = db.history().search(o, key); db.history().putSearch(SearchRow(o, key, text.trim(), now(), (was?.count ?: 0) + 1)) }
+    }
+    fun forgetSearch(key: String) = write { o -> db.history().forgetSearch(o, key) }
+    fun forgetSearches() = write { o -> db.history().forgetSearches(o) }
+    fun forgetPlays() = write { o -> db.history().forgetPlays(o) }
+    suspend fun plays(sinceDays: Int): List<PlayRow> = db.history().plays(owner, now() - sinceDays * 86_400_000L)
+
+    /* ---------- the account's side ---------- */
+
+    /** A guest signed in: what they made joins the account. Nothing is removed. */
+    suspend fun join(user: String) = writes.withLock {
+        db.withTransaction {
+            val likes = db.owners().likes("").map { it.song() }.filter { !it.onPhone }.map { it.ref to it.snapshot() }
+            val lists = db.owners().playlists("").map { p -> SyncPlan.MergeList(p.id, p.name, p.description, db.owners().songs(p.id).map { it.song() }.filter { !it.onPhone }.map { it.ref to it.snapshot() }) }
+            for (op in SyncPlan.mergeOps(likes, lists, now())) tell(user, op)
+            db.owners().move("", user)
+        }
+    }
+    suspend fun leave(user: String) = writes.withLock { db.withTransaction { db.owners().drop(user); db.jobs().dropMeta(rev(user)) } }
+
+    suspend fun revision(user: String) = db.jobs().meta(rev(user))?.toLongOrNull() ?: 0L
+    suspend fun waiting(user: String) = db.jobs().waiting(user, SyncPlan.BATCH)
+    suspend fun sent(ids: List<String>) = db.jobs().sent(ids)
+
+    /** Applies the account's rows together. An edit made here and not sent yet wins over the row it is about. */
+    suspend fun apply(user: String, rows: List<JSONObject>, about: Map<String, Song>, whole: Boolean, revision: Long) = writes.withLock {
+        db.withTransaction {
+            val pending = SyncPlan.pendingTargets(db.jobs().waiting(user, -1).map { JSONObject(it.body) })
+            if (whole) drop(user, rows, pending)
+            for (row in SyncPlan.order(rows)) {
+                if (SyncPlan.blockedByPending(row, pending)) continue
+                val ref = row.optString("ref"); val list = row.optString("playlistId")
+                when (row.optString("kind")) {
+                    "like" -> if (!row.optBoolean("liked")) db.songs().unlike(user, ref) else song(row, about)?.let { db.songs().learn(listOf(it)); db.songs().like(LikeRow(user, ref, row.optLong("likedAt"))) }
+                    "playlist" -> if (row.optBoolean("deleted")) db.playlists().remove(list) else {
+                        val was = db.owners().playlists(user).firstOrNull { it.id == list }; val made = row.optLong("createdAt")
+                        db.playlists().put((was ?: PlaylistRow(list, user, "", createdAt = made, position = -(made / 1000).toInt())).copy(name = row.optString("name"), description = row.text("description"), cover = row.text("coverUrl") ?: was?.cover, updatedAt = row.optLong("updatedAt", made)))
+                    }
+                    "playlist_item" -> if (row.optBoolean("deleted")) db.playlists().take(list, ref) else if (db.owners().playlists(user).any { it.id == list }) {
+                        // A song the catalog lost keeps its place, named as unavailable, so the count stays true.
+                        db.songs().learn(listOf(song(row, about) ?: SyncPlan.placeholder(ref))); db.playlists().append(list, listOf(ref), row.optLong("addedAt"))
+                    }
+                }
+            }
+            db.jobs().setMeta(MetaRow(rev(user), "$revision"))
+        }
+    }
+    private fun song(row: JSONObject, about: Map<String, Song>) = row.optJSONObject("song")?.let { Song.fromSnapshot(it.put("ref", row.optString("ref"))) } ?: about[row.optString("ref")]
+    /** A whole copy of the account arrived: rows it no longer lists go, except this phone's own songs and unsent edits. */
+    private suspend fun drop(user: String, rows: List<JSONObject>, pending: Set<String>) {
+        val live = rows.filterNot(SyncPlan::isTombstone); fun of(kind: String) = live.filter { it.optString("kind") == kind }
+        val likes = of("like").mapTo(HashSet()) { it.optString("ref") }; val lists = of("playlist").mapTo(HashSet()) { it.optString("playlistId") }; val items = of("playlist_item").mapTo(HashSet()) { it.optString("playlistId") + "\n" + it.optString("ref") }
+        fun mine(ref: String) = ref.startsWith("local:") || ref.startsWith("file:")
+        for (ref in db.owners().likedRefs(user)) if (!mine(ref) && ref !in likes && "like:$ref" !in pending) db.songs().unlike(user, ref)
+        for (p in db.owners().playlists(user)) if (p.id in lists || "playlist:${p.id}" in pending) { for (r in db.playlists().rows(p.id)) if (!mine(r.ref) && "${p.id}\n${r.ref}" !in items && "item:${p.id}:${r.ref}" !in pending) db.playlists().take(p.id, r.ref) } else db.playlists().remove(p.id)
+    }
+
+    private suspend fun tell(o: String, op: JSONObject) { if (o.isNotEmpty()) db.jobs().queue(OutboxRow(opId = UUID.randomUUID().toString(), owner = o, kind = "library", body = op.toString(), at = op.optLong("at"))) }
+
+    /** Changes run one after another, each whole or not at all, under the listener who made it. */
+    private fun write(run: suspend (String) -> Unit) { val o = owner; scope.launch { writes.withLock { db.withTransaction { run(o) } }; if (o.isNotEmpty()) onChange() } }
+    private fun now() = System.currentTimeMillis()
+    private fun newId() = UUID.randomUUID().toString().replace("-", "").take(20)
+    private fun rev(user: String) = "rev:$user"
+}
