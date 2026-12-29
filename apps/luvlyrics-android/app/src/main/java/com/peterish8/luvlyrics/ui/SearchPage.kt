@@ -93,7 +93,8 @@ import kotlinx.coroutines.flow.drop
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { s.submit(); app.library.searched(s.query); focus.clearFocus() }))
                 }
                 if (prediction != null) IconKey(Glyph.run, "Search for $prediction") { s.run(prediction); app.library.searched(prediction); focus.clearFocus() }
-                if (s.query.isNotEmpty()) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
+                if (s.query.isEmpty()) IconKey(Glyph.mic, "Ask Allegra") { focus.clearFocus(); app.nav.show(Sheet.Voice) }
+                else IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
             }
             if (k > .01f) Box(Modifier.size(width = 76.dp * k, height = Gap.touch).graphicsLayer { alpha = k }.press("Leave search", run = close), Alignment.Center) { Say("Cancel", type(15, FontWeight.SemiBold)) }
         }
