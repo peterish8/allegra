@@ -40,6 +40,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${linkScheme}" />
             </intent-filter>
+            <!-- The website's own links. Android opens them here without asking once assetlinks.json names this app's signing key. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="allegravibe.vercel.app" />
+                <data android:pathPrefix="/song/" />
+                <data android:pathPrefix="/shared/" />
+                <data android:pathPrefix="/blend/join/" />
+                <data android:pathPrefix="/luvlink/join/" />
+            </intent-filter>
         </activity>
         <service android:name=".play.PlayService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>

@@ -97,6 +97,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             }
             Bar(foot)
             PlayerSheet(foot)
+            if (app.started) EchoRequest()
             SheetHost()
             Notes(foot)
         }

@@ -27,12 +27,14 @@ import com.peterish8.luvlyrics.data.Db
 import com.peterish8.luvlyrics.data.Discover
 import com.peterish8.luvlyrics.data.Downloads
 import com.peterish8.luvlyrics.data.Folder
+import com.peterish8.luvlyrics.data.Join
 import com.peterish8.luvlyrics.data.Library
 import com.peterish8.luvlyrics.data.LibrarySync
 import com.peterish8.luvlyrics.data.Settings
 import com.peterish8.luvlyrics.data.WordsStore
 import com.peterish8.luvlyrics.data.http
 import com.peterish8.luvlyrics.data.Importer
+import com.peterish8.luvlyrics.data.Made
 import com.peterish8.luvlyrics.data.OldApp
 import com.peterish8.luvlyrics.data.SpotifyLink
 import com.peterish8.luvlyrics.echo.EchoRoom
@@ -135,7 +137,8 @@ class App : Application(), SingletonImageLoader.Factory {
     var restored = false; private set
     /** The app is on screen. The microphone is never open otherwise. */
     var inFront by mutableStateOf(false)
-    private var started = false
+    /** The rest of the app is up, after the first screen. */
+    var started by mutableStateOf(false); private set
 
     /** Puts the last screen back. Reads one small file and touches nothing else. */
     fun restore() {
@@ -172,15 +175,27 @@ class App : Application(), SingletonImageLoader.Factory {
         scope.launch { snapshotFlow { account.owner }.collect { who -> connect.stop(); if (who.isNotEmpty()) { connect.start(who); room.start(who) } } }
         scope.launch { snapshotFlow { inFront }.collect { connect.visible(it); if (it) live.nudge() } }
         scope.launch { snapshotFlow { settings.deviceName }.drop(1).collectLatest { delay(800); connect.rename() } }
-        WidgetSync.start(this); Shortcuts.set(this); updates.auto()
+        WidgetSync.start(this); Shortcuts.set(this); updates.auto(); echo.start(); brainz.flush()
         scope.launch { snapshotFlow { together }.collect { connect.canPlay(!it) } }
         scope.launch {
             snapshotFlow { account.owner }.collect { who ->
-                if (who == library.owner) { if (who.isNotEmpty()) sync.kick(); return@collect }
-                // Someone signed in on a guest's phone: what the guest made comes along.
-                if (library.owner.isEmpty()) library.join(who)
-                library.change(who); if (who.isNotEmpty()) sync.kick()
+                if (who == library.owner) { if (who.isNotEmpty()) { question(); sync.kick() }; return@collect }
+                // Someone signed in on a guest's phone. If the guest made anything, they say what becomes of it.
+                if (library.owner.isEmpty() && who.isNotEmpty() && !question()) library.join(who)
+                if (joining == null) library.change(who); if (who.isNotEmpty()) sync.kick()
             }
+        }
+    }
+
+    /** What a guest made here before signing in, while they have not said how it joins their account. Until then nothing of it is sent. */
+    var joining by mutableStateOf<Made?>(null); private set
+    private suspend fun question(): Boolean { joining = library.made(""); if (joining != null) nav.show(Sheet.Join); return joining != null }
+    fun join(how: Join) {
+        val made = joining ?: return; val who = account.owner; joining = null; nav.show(null)
+        scope.launch {
+            // To clear the account of the rest, what it holds has to be known first.
+            if (how == Join.Phone) { sync.sync(); if (!sync.arrived) { joining = made; return@launch say("Your account couldn’t be reached, so nothing changed. Try again in a moment.") } }
+            library.join(who, how); library.change(who); sync.kick(); say(when (how) { Join.Both -> "Both libraries are together now"; Join.Account -> "This phone uses your account’s library now"; Join.Phone -> "Your account uses this phone’s library now" })
         }
     }
 
@@ -206,7 +221,8 @@ class App : Application(), SingletonImageLoader.Factory {
         val who = account.owner
         // A deleted account has nowhere to send the last changes.
         if (told) sync.sync(); room.stop(); connect.stop(); live.close(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
-        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json") }
+        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json"); files.drop("luvs-vault.json") }
+        brainz.disconnect(); if (echo.role != Role.None) echo.leave(); joining = null
         account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who); WidgetSync.clear(this)
     }
 
@@ -214,7 +230,7 @@ class App : Application(), SingletonImageLoader.Factory {
         val cm = getSystemService(ConnectivityManager::class.java)
         fun read() { scope.launch {
             val was = online; online = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true; metered = cm.isActiveNetworkMetered
-            if (online && !was) { player.reconnected(); live.nudge(); sync.kick(); if (search.typing) search.retry() }
+            if (online && !was) { player.reconnected(); live.nudge(); brainz.flush(); sync.kick(); if (search.typing) search.retry() }
         } }
         read()
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

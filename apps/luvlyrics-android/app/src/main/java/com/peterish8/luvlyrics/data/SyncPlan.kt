@@ -70,6 +70,12 @@ object SyncPlan {
         return ops
     }
 
+    /** What takes out of the account everything the phone does not have: the "keep this phone's" answer. Sent after [mergeOps]. */
+    fun removeOps(likes: Collection<String>, lists: Collection<String>, keepLikes: Set<String>, keepLists: Set<String>, at: Long): List<JSONObject> {
+        var tick = at
+        return likes.filter { it !in keepLikes }.map { unlikeOp(it, tick++) } + lists.filter { it !in keepLists }.map { playlistDeleteOp(it, tick++) }
+    }
+
     data class MergeList(val id: String, val name: String, val description: String?, val items: List<Pair<String, JSONObject>>)
 
     /* ---------- pulled rows: order, paging, songs the rows do not carry ---------- */

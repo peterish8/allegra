@@ -109,6 +109,8 @@ sealed interface Sheet {
     data object Devices : Sheet
     data object Voice : Sheet
     data object SignIn : Sheet
+    /** How a guest's library joins the account they signed in to. */
+    data object Join : Sheet
     /** A password for the backup at [uri]. */
     data class Seal(val uri: android.net.Uri, val making: Boolean) : Sheet
     data class LyricsChoices(val song: Song) : Sheet

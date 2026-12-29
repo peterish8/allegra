@@ -107,6 +107,7 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
         item("rows") { Column {
             Go("Your listening", "Minutes, top artists and songs") { nav.push(Place(Kind.Stats)) }; Go("Suggestions and privacy", if (app.settings.learning) "Learning from what you play" else "Learning is off") { nav.push(Place(Kind.Privacy)) }
             Go("Blends", "One list from two people’s taste") { nav.push(Place(Kind.Blends)) }; Go("LuvLink", "Listen together, in time") { nav.push(Place(Kind.LuvLink)) }; Go("Bring your music in", "From Spotify, a file or the old app") { nav.push(Place(Kind.Import)) }; Go("Settings", "Sound, playing, lyrics, voice") { nav.push(Place(Kind.Settings)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) } } }
+        if (app.joining != null) item("join") { Go("Choose how your music joins your account", "Nothing syncs until you do") { nav.show(Sheet.Join) } }
         if (a.signedIn) item("out") { Column(Modifier.padding(Gap.gutter), Arrangement.spacedBy(12.dp)) { Say(app.sync.problem ?: if (app.sync.syncing) "Syncing" else "Your library is in sync", Type.meta, lines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Sync now", enabled = app.online && !app.sync.syncing) { app.sync.kick() }; Pill("Sign out") { nav.show(Sheet.Ask("Sign out?", "Your likes and playlists stay in your account and leave this phone. Downloads and settings stay here.", "Sign out") { run.launch { app.signOut(); app.say("Signed out") } }) } } } }
     }

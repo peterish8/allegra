@@ -37,6 +37,10 @@ data class Brought(val songs: Int, val likes: Int, val playlists: Int)
  *
  * Songs only this phone has never leave it. Follows and saved songs are this phone's too: the account has no place for them.
  */
+/** What a guest's library does when they sign in: both together, the account's, or this phone's. */
+enum class Join { Both, Account, Phone }
+data class Made(val likes: Int, val lists: Int)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class Library(private val db: Db, private val scope: CoroutineScope, first: String) {
     private val owners = MutableStateFlow(first)
@@ -191,12 +195,25 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
 
     /* ---------- the account's side ---------- */
 
-    /** A guest signed in: what they made joins the account. Nothing is removed. */
-    suspend fun join(user: String) = writes.withLock {
+    /** How many likes and playlists [who] has here, or null for none. "" is the guest. */
+    suspend fun made(who: String): Made? { val likes = db.owners().likedRefs(who).size; val lists = db.owners().playlists(who).size; return if (likes + lists == 0) null else Made(likes, lists) }
+
+    /** A guest signed in. Their plays and searches always come along; [how] is their answer for likes and playlists. Songs that are only on this phone stay whatever they choose. */
+    suspend fun join(user: String, how: Join = Join.Both) = writes.withLock {
         db.withTransaction {
+            if (how == Join.Account) {
+                for (ref in db.owners().likedRefs("")) if (!mine(ref)) db.songs().unlike("", ref)
+                for (p in db.owners().playlists("")) if (db.playlists().rows(p.id).none { mine(it.ref) }) db.playlists().remove(p.id)
+                for (p in db.owners().playlists("")) tell(user, SyncPlan.playlistOp(p.id, p.name, p.description, now()))
+                db.owners().move("", user); return@withTransaction
+            }
             val likes = db.owners().likes("").map { it.song() }.filter { !it.onPhone }.map { it.ref to it.snapshot() }
             val lists = db.owners().playlists("").map { p -> SyncPlan.MergeList(p.id, p.name, p.description, db.owners().songs(p.id).map { it.song() }.filter { !it.onPhone }.map { it.ref to it.snapshot() }) }
             for (op in SyncPlan.mergeOps(likes, lists, now())) tell(user, op)
+            if (how == Join.Phone) {
+                val had = db.owners().likedRefs(user).filterNot(::mine); val lists0 = db.owners().playlists(user).map { it.id }
+                for (op in SyncPlan.removeOps(had, lists0, likes.mapTo(HashSet()) { it.first }, lists.mapTo(HashSet()) { it.id }, now() + likes.size + lists.sumOf { it.items.size + 1 })) { tell(user, op); if (op.optString("op") == "unlike") db.songs().unlike(user, op.optString("ref")) else db.playlists().remove(op.optString("playlistId")) }
+            }
             db.owners().move("", user)
         }
     }
@@ -234,11 +251,12 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     private suspend fun drop(user: String, rows: List<JSONObject>, pending: Set<String>) {
         val live = rows.filterNot(SyncPlan::isTombstone); fun of(kind: String) = live.filter { it.optString("kind") == kind }
         val likes = of("like").mapTo(HashSet()) { it.optString("ref") }; val lists = of("playlist").mapTo(HashSet()) { it.optString("playlistId") }; val items = of("playlist_item").mapTo(HashSet()) { it.optString("playlistId") + "\n" + it.optString("ref") }
-        fun mine(ref: String) = ref.startsWith("local:") || ref.startsWith("file:")
         for (ref in db.owners().likedRefs(user)) if (!mine(ref) && ref !in likes && "like:$ref" !in pending) db.songs().unlike(user, ref)
         for (p in db.owners().playlists(user)) if (p.id in lists || "playlist:${p.id}" in pending) { for (r in db.playlists().rows(p.id)) if (!mine(r.ref) && "${p.id}\n${r.ref}" !in items && "item:${p.id}:${r.ref}" !in pending) db.playlists().take(p.id, r.ref) } else db.playlists().remove(p.id)
     }
 
+    /** Songs only this phone has. */
+    private fun mine(ref: String) = ref.startsWith("local:") || ref.startsWith("file:")
     private suspend fun tell(o: String, op: JSONObject) { if (o.isNotEmpty()) db.jobs().queue(OutboxRow(opId = UUID.randomUUID().toString(), owner = o, kind = "library", body = op.toString(), at = op.optLong("at"))) }
 
     /** Changes run one after another, each whole or not at all, under the listener who made it. */

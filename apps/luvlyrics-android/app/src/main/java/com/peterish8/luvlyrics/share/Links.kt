@@ -11,6 +11,7 @@ sealed interface Target {
     data class List(val code: String) : Target
     data class Blend(val code: String) : Target
     data class Room(val code: String) : Target
+    data class Echo(val code: String) : Target
     data class Play(val query: String) : Target
     data class Open(val place: String) : Target
 }
@@ -32,7 +33,7 @@ object Links {
         val own = Regex("^(?:lyricflow|luvnext)://(.*)$", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.trimEnd('/')?.lowercase()
         if (own != null) return when {
             own == "blend/join" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Blend); own == "luvlink/join" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Room)
-            own == "play" -> query["q"]?.trim()?.take(200)?.ifEmpty { null }?.let(Target::Play); own == "player" -> Target.Open("player"); own.startsWith("open/") -> Target.Open(own.removePrefix("open/")); else -> null
+            own == "together" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Echo); own == "play" -> query["q"]?.trim()?.take(200)?.ifEmpty { null }?.let(Target::Play); own == "player" -> Target.Open("player"); own.startsWith("open/") -> Target.Open(own.removePrefix("open/")); else -> null
         }
         val m = Regex("^https?://([^/]+)(/.*)?$", RegexOption.IGNORE_CASE).find(head) ?: return null
         if (m.groupValues[1].lowercase().removePrefix("www.") !in HOSTS) return null

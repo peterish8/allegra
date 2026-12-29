@@ -33,6 +33,8 @@ import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.text
 import com.peterish8.luvlyrics.data.ApiProblem
 import com.peterish8.luvlyrics.data.Download
+import com.peterish8.luvlyrics.data.Join
+import com.peterish8.luvlyrics.data.Made
 import com.peterish8.luvlyrics.data.PhoneMusic
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -110,7 +112,17 @@ private fun stamp(v: TextFieldValue, at: Float): TextFieldValue {
 
 /* ---------- sheets ---------- */
 
-@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
+@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
+
+/** The first sign-in on a phone that already has music. Nothing is sent until one of these is chosen, and downloads are never touched. */
+@Composable private fun JoinSheet() {
+    val app = LocalApp.current; val here = app.joining ?: return; val there by produceState<Made?>(null, app.sync.syncedAt) { value = app.library.made(app.account.owner) }; val known = app.sync.arrived
+    fun count(m: Made?) = "${countOf(m?.likes ?: 0, "liked song")} and ${countOf(m?.lists ?: 0, "playlist")}"
+    SheetTitle("Bring your music together", "This phone has ${count(here)}. " + if (known) "Your account has ${count(there)}." else if (app.online) "Checking your account." else "Your account can’t be reached yet.")
+    Act(Glyph.plus, "Keep both", "Everything from this phone and your account, in both places", close = false) { app.join(Join.Both) }
+    Act(Glyph.download, "Use my account’s library", "This phone’s likes and playlists are replaced. Songs saved on this phone stay.", close = false) { app.join(Join.Account) }
+    Act(Glyph.phone, "Use this phone’s library", "Your account’s likes and playlists are replaced, on the website too", close = false) { app.nav.show(Sheet.Ask("Replace your account’s library?", if (known) "Your account loses ${count(there)} and takes this phone’s instead. This can’t be undone." else "Your account’s likes and playlists are replaced by this phone’s. This can’t be undone.", "Replace it") { app.join(Join.Phone) }) }
+}
 
 @Composable private fun Choices(s: Song) {
     val app = LocalApp.current; val a = load("ly:${s.ref}") { app.api.lyricsChoices(s) }; val list = a.value; SheetTitle("Other lyrics", "Pick the words that fit this version of the song.")
