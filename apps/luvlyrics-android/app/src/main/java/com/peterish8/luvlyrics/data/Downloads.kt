@@ -56,6 +56,20 @@ class Downloads(private val context: Context, private val db: Db, private val sc
     init { scope.launch { db.jobs().downloads().collect { rows -> waiting = rows.map { Download(it.ref, when (it.state) { "running" -> Download.State.Running; "failed" -> Download.State.Failed; else -> Download.State.Queued }, if (it.total > 0) it.done.toFloat() / it.total else 0f, it.error) } } } }
     fun of(s: Song): Download? = waiting.firstOrNull { it.ref == s.ref }
 
+    /** A playlist kept offline fetches what is added to it while the app runs, from this phone or the account. */
+    init { scope.launch {
+        var had: Set<String>? = null
+        db.playlists().offline().collect { places ->
+            val fresh = had?.let { places.toSet() - it }.orEmpty(); had = places.toSet()
+            if (fresh.isNotEmpty()) add(fresh.map { it.substringAfter(' ') }.distinct().chunked(900).flatMap { db.songs().some(it) }.filter { it.file == null }.map { it.song() })
+        }
+    } }
+
+    /** Old downloads to delete once the version replacing them has arrived. */
+    private val replacing = java.util.concurrent.ConcurrentHashMap<String, Song>()
+    fun swap(old: Song, next: Song) { scope.launch { if (db.songs().one(next.ref)?.file != null) remove(old) else { replacing[next.ref] = old; add(listOf(next)) } } }
+    fun arrived(ref: String) { replacing.remove(ref)?.let(::remove) }
+
     fun add(songs: List<Song>) {
         val list = songs.filter { !it.onPhone && !SyncPlan.isPlaceholder(it) }; if (list.isEmpty()) return
         scope.launch {
@@ -68,7 +82,7 @@ class Downloads(private val context: Context, private val db: Db, private val sc
     fun cancel(ref: String) { scope.launch { db.jobs().drop(ref); withContext(Dispatchers.IO) { part(dir, ref).delete() } } }
     fun remove(s: Song) {
         scope.launch {
-            val file = db.songs().one(s.ref)?.file; db.jobs().drop(s.ref); db.songs().file(s.ref, null, 0, null); db.songs().cover(s.ref, null)
+            val row = db.songs().one(s.ref); val file = row?.file; db.jobs().drop(s.ref); db.songs().file(s.ref, null, 0, null); if (!Covers.picked(row?.cover)) db.songs().cover(s.ref, null)
             // Only files this app wrote are deleted, never one that merely plays from somewhere else.
             withContext(Dispatchers.IO) { if (file != null) File(file.removePrefix("file://")).takeIf { it.canonicalPath.startsWith(context.filesDir.canonicalPath) }?.delete(); listOf("audio", "jpg", "part").forEach { File(dir, "${name(s.ref)}.$it").delete() } }
         }
@@ -118,8 +132,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val file = withContext(Dispatchers.IO) { bytes(s, row) }
                 // Cancelled while the last bytes came in: nothing is kept.
                 if (jobs.download(s.ref) == null) { file.delete(); return true }
-                val cover = withContext(Dispatchers.IO) { cover(s) }
-                app.db.songs().file(s.ref, "file://${file.path}", file.length(), cover); jobs.drop(s.ref)
+                val cover = if (Covers.picked(app.db.songs().one(s.ref)?.cover)) null else withContext(Dispatchers.IO) { cover(s) }
+                app.db.songs().file(s.ref, "file://${file.path}", file.length(), cover); jobs.drop(s.ref); app.downloads.arrived(s.ref)
                 runCatching { app.words.keep(s) }; app.folder.copy(s, file); return true
             } catch (e: IOException) {
                 if (jobs.download(s.ref) == null) return true

@@ -86,6 +86,8 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     fun playlist(id: String): Flow<Playlist?> = combine(db.playlists().one(id), db.playlists().songs(id)) { p, s -> p?.let { Playlist(it.id, it.name, it.description, it.cover, s.size, s.sumOf(SongRow::duration), it.offline, it.updatedAt) } }
     fun songsOf(id: String): Flow<List<Song>> = db.playlists().songs(id).map { it.songs() }.flowOn(Dispatchers.Default)
     fun holding(s: Song): Flow<List<String>> = db.playlists().holding(owner, s.ref)
+    /** When each song joined the playlist. */
+    fun addedIn(id: String): Flow<Map<String, Long>> = db.playlists().watchRows(id).map { rows -> rows.associate { it.ref to it.addedAt } }
     suspend fun row(ref: String): SongRow? = db.songs().one(ref)
 
     /* ---------- songs ---------- */
@@ -103,6 +105,36 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     fun hide(s: Song, on: Boolean) = write { db.songs().learn(listOf(s)); db.songs().hide(s.ref, on) }
     fun rename(s: Song, title: String, artist: String, album: String?) = write { db.songs().rename(s.ref, title.trim().ifEmpty { s.title }, artist.trim(), album?.trim()?.ifEmpty { null }) }
     fun cover(s: Song, uri: String?) = write { db.songs().learn(listOf(s)); db.songs().cover(s.ref, uri) }
+    /** Songs deleted since the app started, so a page that read the phone's files knows to read them again. */
+    var removed by mutableStateOf(0); private set
+
+    /** Takes a song out of everything this listener has. A file that was only this phone's loses its row too; its bytes are the caller's job. */
+    fun forget(s: Song) = write { o ->
+        if (db.songs().likedAt(o, s.ref) != null) { db.songs().unlike(o, s.ref); if (!s.onPhone) tell(o, SyncPlan.unlikeOp(s.ref, now())) }
+        for (id in db.playlists().holds(o, s.ref)) { db.playlists().take(id, s.ref); if (!s.onPhone) tell(o, SyncPlan.removeOp(id, s.ref, now())) }
+        db.songs().save(s.ref, false, 0); if (s.onPhone) db.songs().delete(s.ref)
+        removed++
+    }
+    /** Puts [next] wherever [old] was: liked songs, every playlist at the same place, and the Library. */
+    fun replace(old: Song, next: Song) {
+        if (old.ref == next.ref) return
+        write { o ->
+            db.songs().learn(listOf(next)); val at = now()
+            db.songs().likedAt(o, old.ref)?.let { liked ->
+                db.songs().unlike(o, old.ref); db.songs().like(LikeRow(o, next.ref, liked))
+                if (!old.onPhone) tell(o, SyncPlan.unlikeOp(old.ref, at)); if (!next.onPhone) tell(o, SyncPlan.likeOp(next.ref, next.snapshot(), at))
+            }
+            for (id in db.playlists().holds(o, old.ref)) {
+                val rows = db.playlists().rows(id); val was = rows.firstOrNull { it.ref == old.ref } ?: continue
+                db.playlists().take(id, old.ref); if (!old.onPhone) tell(o, SyncPlan.removeOp(id, old.ref, at))
+                if (rows.any { it.ref == next.ref }) continue
+                db.playlists().putSongs(listOf(was.copy(ref = next.ref))); if (!next.onPhone) tell(o, SyncPlan.addOp(id, next.ref, next.snapshot(), at))
+            }
+            db.songs().one(old.ref)?.takeIf { it.saved }?.let { db.songs().save(next.ref, true, it.addedAt); db.songs().save(old.ref, false, 0) }
+        }
+    }
+    /** A picture for a playlist, kept on this phone; null goes back to its songs' covers. */
+    fun playlistCover(id: String, uri: String?) = write { o -> db.owners().playlists(o).firstOrNull { it.id == id }?.let { db.playlists().put(it.copy(cover = uri, updatedAt = now())) } }
     fun toggleFollow(name: String, image: String?) = write { o -> if (follows.any { it.name.equals(name, true) }) db.songs().unfollow(o, follows.first { it.name.equals(name, true) }.name) else db.songs().follow(FollowRow(o, name, image, now())) }
 
     /* ---------- playlists ---------- */

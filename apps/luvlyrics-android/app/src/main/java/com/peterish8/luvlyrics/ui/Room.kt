@@ -131,7 +131,9 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             Row(Modifier.padding(bottom = foot).widthIn(max = 520.dp).fillMaxWidth().height(Gap.nav).selectableGroup(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 for (t in Tab.entries) {
                     val on = nav.tab == t; val icon = when (t) { Tab.Stream -> Glyph.stream; Tab.Search -> Glyph.search; Tab.Luvs -> Glyph.luvs; Tab.Library -> Glyph.library }
-                    Column(Modifier.weight(1f).height(Gap.nav).semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f) { if (nav.open(t)) app.toTop() }, Arrangement.Center, Alignment.CenterHorizontally) {
+                    // Holding Library opens the playlist chosen in Settings. With none chosen, a hold is an ordinary press.
+                    val held = if (t != Tab.Library || app.settings.holdPlaylist.isEmpty()) null else app.library.playlists?.firstOrNull { it.id == app.settings.holdPlaylist }
+                    Column(Modifier.weight(1f).height(Gap.nav).semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f, hold = held?.let { p -> { nav.open(Tab.Library); nav.push(Place(Kind.Playlist, p.id, p.name)) } }, holdName = held?.let { "Open ${it.name}" }) { if (nav.open(t)) app.toTop() }, Arrangement.Center, Alignment.CenterHorizontally) {
                         Icon(icon, 24.dp, if (on) Ink.text else Ink.faint); Say(t.label, Type.tiny.copy(color = if (on) Ink.text else Ink.faint), Modifier.padding(top = 3.dp))
                     }
                 }

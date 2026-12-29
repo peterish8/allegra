@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,7 +108,7 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
         if (!a.signedIn) item("in") { Column(Modifier.padding(Gap.gutter), Arrangement.spacedBy(12.dp)) { Say("Sign in to keep your likes and playlists, and to listen with friends. Everything on this phone comes along.", Type.meta, lines = 3); Pill("Sign in with Google", main = true) { app.signIn() } } }
         item("rows") { Column {
             Go("Your listening", "Minutes, top artists and songs") { nav.push(Place(Kind.Stats)) }; Go("Suggestions and privacy", if (app.settings.learning) "Learning from what you play" else "Learning is off") { nav.push(Place(Kind.Privacy)) }
-            Go("Blends", "One list from two people’s taste") { nav.push(Place(Kind.Blends)) }; Go("LuvLink", "Listen together, in time") { nav.push(Place(Kind.LuvLink)) }; Go("Bring your music in", "From Spotify, a file or the old app") { nav.push(Place(Kind.Import)) }; Go("Settings", "Sound, playing, lyrics, voice") { nav.push(Place(Kind.Settings)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) } } }
+            Go("Blends", "One list from two people’s taste") { nav.push(Place(Kind.Blends)) }; Go("LuvLink", "Listen together, in time") { nav.push(Place(Kind.LuvLink)) }; Go("Bring your music in", "From Spotify, a file or the old app") { nav.push(Place(Kind.Import)) }; Go("Downloads", countOf(app.library.downloaded.size, "song")) { nav.push(Place(Kind.Downloads)) }; Go("Devices", "Play somewhere else") { nav.show(Sheet.Devices) }; Go("Settings", "Sound, playing, lyrics, voice") { nav.push(Place(Kind.Settings)) }; Go("About", "Report a problem") { nav.push(Place(Kind.About)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) } } }
         if (app.joining != null) item("join") { Go("Choose how your music joins your account", "Nothing syncs until you do") { nav.show(Sheet.Join) } }
         if (a.signedIn) item("out") { Column(Modifier.padding(Gap.gutter), Arrangement.spacedBy(12.dp)) { Say(app.sync.problem ?: if (app.sync.syncing) "Syncing" else "Your library is in sync", Type.meta, lines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Sync now", enabled = app.online && !app.sync.syncing) { app.sync.kick() }; Pill("Sign out") { nav.show(Sheet.Ask("Sign out?", "Your likes and playlists stay in your account and leave this phone. Downloads and settings stay here.", "Sign out") { run.launch { app.signOut(); app.say("Signed out") } }) } } } }
@@ -119,6 +121,8 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
     var emptied by remember { mutableStateOf(0) }; val held by produceState(0L, emptied) { value = withContext(Dispatchers.IO) { runCatching { PlayService.cacheBytes(app) }.getOrDefault(0L) } }
     LazyColumn(Modifier.fillMaxSize(), nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("Settings") }
+        // The numbers are the places of the groups below, in the order they are written.
+        item("jump") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(listOf("Sound" to 2, "Playing" to 3, "Lyrics" to 4, "Voice" to 5, "Shortcuts" to 6, "More" to 9)) { (label, at) -> Chip(label, false) { run.launch(app.uiClock) { nav.list(key).animateScrollToItem(at) } } } } }
         item("sound") { Group("Sound and data") {
             Choice("Streaming quality", if (s.quality == QualityChoice.Auto) "Follows your connection. A change comes with the next song." else "The next song uses this.", QualityChoice.entries.map { it to it.label }, { it == s.quality }) { s.quality(it) }
             Choice("Download quality", "", QualityChoice.entries.filter { it != QualityChoice.Auto }.map { it to it.label }, { it == s.downloadQuality }) { s.downloadQuality(it) }
@@ -131,14 +135,22 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
             Toggle("Keep playing similar songs", "When your own songs run out", s.autoplay) { s.autoplay(it) }
             Toggle("Keep the screen on", "While the player is open", s.stayOn) { s.stayOn(it) }; Toggle("Vibration", "Small ticks when you hold or move something", s.haptics) { s.haptics(it) }; Toggle("Less motion", "Things appear instead of moving", s.lessMotion) { s.lessMotion(it) }
             Choice("Display size", "", Settings.SCALES.map { it to when (it) { .85f -> "Small"; 1f -> "Normal"; 1.15f -> "Large"; else -> "Largest" } }, { it == s.scale }) { s.scale(it) } } }
-        item("words") { Group("Lyrics") { Slide("Lyrics size", (s.lyricSize - 16) / 24f, "Small", "Large", { "${16 + (it * 24).toInt()}" }) { s.lyricSize(16 + (it * 24).toInt()) }; Say("The words will look like this", type(s.lyricSize, androidx.compose.ui.text.font.FontWeight.Bold), Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 2); Toggle("Centre the lines", "", s.lyricsCentred) { s.lyricsCentred(it) } } }
+        item("words") { Group("Lyrics") { Slide("Lyrics size", (s.lyricSize - 16) / 24f, "Small", "Large", { "${16 + (it * 24).toInt()}" }) { s.lyricSize(16 + (it * 24).toInt()) }; Say("The words will look like this", type(s.lyricSize, androidx.compose.ui.text.font.FontWeight.Bold), Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 2); Toggle("Centre the lines", "", s.lyricsCentred) { s.lyricsCentred(it) }
+            Toggle("Light up word by word", "Off lights the whole line at once", s.lyricsByWord) { s.lyricsByWord(it) }
+            Choice("Line spacing", "", listOf(0 to "Tight", 4 to "Normal", 12 to "Airy"), { it == s.lyricsSpacing }) { s.lyricsSpacing(it) }
+            Choice("Lyrics timing", "For words that run late or early on every song", listOf(-1f to "1 s later", -.5f to "½ s later", 0f to "As written", .5f to "½ s sooner", 1f to "1 s sooner"), { it == s.lyricsDelay }) { s.lyricsDelay(it) }
+            Toggle("Follow the song", "Keeps the sung line in view", s.lyricsFollow) { s.lyricsFollow(it) }
+            Toggle("Scroll lyrics without timing", "Moves them steadily through the song", s.plainScroll) { s.plainScroll(it) }
+            Act(Glyph.repeat, "Reset lyrics settings", "", close = false) { s.lyricSize(24); s.lyricsCentred(false); s.lyricsByWord(true); s.lyricsSpacing(4); s.lyricsDelay(0f); s.lyricsFollow(true); s.plainScroll(true); app.say("Lyrics are back to how they started") } } }
         item("voice") { Group("Allegra") {
+            Toggle("Microphone in search", "Say a song and it plays", s.voiceButton) { s.voiceButton(it) }
             Choice("Allegra listens for", "Tamil and Hindi also work in English letters", listOf("en" to "English and mixed", "ta" to "தமிழ்", "hi" to "हिन्दी"), { it == s.voiceLanguage }) { s.voiceLanguage(it) }
             Toggle("Answer out loud", "A few words after the music has started", s.spokenReplies) { s.spokenReplies(it) }
             val permit = LocalPermit.current; if (app.allegra.wakeAble) Toggle("Listen for “Allegra”", "Only while the app is open. The sound stays on this phone. Uses more battery.", s.wakeWord) { on -> if (!on) s.wakeWord(false) else permit(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) s.wakeWord(true) else app.say("LuvLyrics isn’t allowed to use the microphone") } } } }
+        item("hold") { val lists = app.library.playlists.orEmpty(); Group("Library tab") { if (lists.isEmpty()) Say("Make a playlist and you can open it by holding the Library tab.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 2) else Choice("Hold Library to open", "One playlist, straight away", listOf("" to "Nothing") + lists.take(20).map { it.id to it.name }, { it == s.holdPlaylist }) { s.holdPlaylist(it) } } }
         item("widget") { val lists = app.library.playlists.orEmpty(); if (lists.isNotEmpty()) Group("Home screen widget") { Choice("Playlists on the widget", "Up to four", lists.take(20).map { it.id to it.name }, { it in s.pinned }) { id -> if (id in s.pinned) s.pinned(s.pinned - id) else if (s.pinned.size < 4) s.pinned(s.pinned + id) else app.say("Four is the most. Take one off first.") } } }
         item("name") { Group("This phone") { var n by remember { mutableStateOf(filled(s.deviceName)) }; Say("Its name on your other devices", Type.row, Modifier.padding(horizontal = Gap.gutter)); Entry(n, { n = it; s.deviceName(it.text) }, android.os.Build.MODEL) } }
-        item("more") { Group("More") { Go("ListenBrainz", app.brainz.name?.let { "Connected as $it" } ?: "Keep a public record of what you play") { nav.push(Place(Kind.Brainz)) }; Go("Suggestions and privacy", "Learning, history, backup") { nav.push(Place(Kind.Privacy)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) }; Go("Terms", "") { app.browse("/terms") }; Go("Privacy policy", "") { app.browse("/privacy") } } }
+        item("more") { Group("More") { Go("ListenBrainz", app.brainz.name?.let { "Connected as $it" } ?: "Keep a public record of what you play") { nav.push(Place(Kind.Brainz)) }; Go("Suggestions and privacy", "Learning, history, backup") { nav.push(Place(Kind.Privacy)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) }; Go("About", "Who made it, and where to report a problem") { nav.push(Place(Kind.About)) }; Go("Terms", "") { app.browse("/terms") }; Go("Privacy policy", "") { app.browse("/privacy") } } }
     }
 }
 

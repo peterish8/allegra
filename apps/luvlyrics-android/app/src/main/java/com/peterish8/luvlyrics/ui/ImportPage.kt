@@ -38,13 +38,13 @@ import com.peterish8.luvlyrics.data.Importer
 import com.peterish8.luvlyrics.data.SpotifyLink
 import kotlinx.coroutines.launch
 
-private enum class From { Old, File, Spotify }
+private enum class From { Old, List, File, Spotify }
 
 /** Bringing music in: from the LuvLyrics that was here before, from a file, or from a connected Spotify. */
 @Composable fun ImportPage(key: String) {
     val app = LocalApp.current; var from by rememberSaveable { mutableStateOf<From?>(null) }
     val importer = app.importer; val spotify = app.spotify; val old = app.oldApp
-    LaunchedEffect(app.account.owner) { importer.look(); spotify.look() }
+    LaunchedEffect(app.account.owner) { importer.look(); spotify.look(); ListJob.look(app.account.owner) }
     // Coming back from Spotify's page, with or without its link, asks again where things stand.
     LaunchedEffect(from, app.account.owner, app.inFront) { if (from == From.Spotify && app.inFront && app.account.signedIn && !spotify.syncing) spotify.refresh() }
     // Spotify's way back into the app lands here with something to say.
@@ -53,14 +53,16 @@ private enum class From { Old, File, Spotify }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importer.open(uri) }
     val pick = { take.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "text/*", "application/vnd.ms-excel", "application/octet-stream")) }
     LazyColumn(Modifier.fillMaxSize(), app.nav.list("$key#${from?.name.orEmpty()}"), PaddingValues(bottom = LocalEdges.current.bottom)) {
-        item("head") { Head(when (from) { From.Old -> "From the old LuvLyrics"; From.File -> "From a file"; From.Spotify -> "Spotify"; null -> "Bring your music in" }) }
+        item("head") { Head(when (from) { From.Old -> "From the old LuvLyrics"; From.File -> "From a file"; From.Spotify -> "Spotify"; From.List -> "A list of songs"; null -> "Bring your music in" }) }
         when (from) {
             null -> {
                 if (old.waiting || old.last != null) source("old", "The old LuvLyrics", "Songs, likes, playlists and downloads on this phone", Glyph.library) { from = From.Old }
+                source("list", "A list of songs", if (ListJob.rows.isEmpty()) "Paste titles from a chat or a note" else "Carry on where you left off", Glyph.words) { from = From.List }
                 source("file", "A Spotify download or a CSV", if (importer.step == Importer.Step.Choose) "A ZIP, JSON or CSV file. It stays on this phone." else "Carry on where you left off", Glyph.download) { from = From.File }
                 source("spotify", "Connect Spotify", if (spotify.syncing) "Transferring now" else "Bring liked songs and playlists across", Glyph.link) { from = From.Spotify }
             }
             From.Old -> oldFlow(app)
+            From.List -> listFlow(app)
             From.File -> if (!app.account.signedIn) signIn(app) else fileFlow(app, pick)
             From.Spotify -> if (!app.account.signedIn) signIn(app) else spotifyFlow(app)
         }

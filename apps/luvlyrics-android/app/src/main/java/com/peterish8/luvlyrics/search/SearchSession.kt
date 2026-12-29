@@ -53,6 +53,8 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     /** Set by the screen's owner: this listener's past searches, newest first, and their library. */
     var searched: List<String> = emptyList()
     var library: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) own = mine(query) }
+    /** Music files on this phone that are not in the library. They are found here too. */
+    var phone: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) own = mine(query) }
 
     val query: String get() = this.field.text
     val typing: Boolean get() = open && query.isNotBlank()
@@ -85,6 +87,9 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     /** The keyboard's search key: the full answer now. */
     fun submit() { if (query.isNotBlank()) look(quiet = true) }
     fun retry() { if (query.isNotBlank()) look(quiet = true) }
+
+    /** A further page of answers for [forQuery], added under what is there. */
+    fun more(forQuery: String, rows: List<Song>) { if (forQuery == query) songs = merge(songs, rows) }
 
     /** A finger is on the list, or has just left it. */
     fun touch(down: Boolean) { touching = down; if (!down) { waiting?.invoke(); waiting = null } }
@@ -136,7 +141,7 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     private fun predict(q: String) { prediction = Prediction.of(q, searched, songs.take(8).flatMap { listOf(it.leadArtist, it.name) }) }
 
     private fun mine(q: String): List<Song> {
-        val all = index ?: library.map { it to Words.of("${it.title} ${it.artist} ${it.album.orEmpty()}") }.also { index = it }
+        val all = index ?: (library + phone.filter { p -> library.none { it.ref == p.ref } }).map { it to Words.of("${it.title} ${it.artist} ${it.album.orEmpty()}") }.also { index = it }
         val wanted = Words.of(q); if (wanted.isEmpty()) return emptyList()
         return all.asSequence().filter { Words.match(it.second, wanted) }.map { it.first }.take(40).toList()
     }

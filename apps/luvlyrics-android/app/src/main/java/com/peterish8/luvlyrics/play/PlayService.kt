@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -74,6 +75,17 @@ class PlayService : MediaSessionService() {
             }
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) ready = false }
         })
+        // An equalizer attaches to the sound by its session number, so it is told when there is one.
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { effects(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION); audioSession = audioSessionId; effects(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION) }
+        })
+        audioSession = player.audioSessionId; effects(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+        reload = { player.currentMediaItem?.let { item ->
+            val at = player.currentPosition; player.stop()
+            // What was kept of this song is thrown away, so it is fetched afresh.
+            item.localConfiguration?.customCacheKey?.let { ref -> chosen.remove(ref); listOf(320, 160, 128, 64).forEach { runCatching { cache(this).removeResource(key(ref, it)) } } }
+            player.seekTo(at); player.prepare()
+        } }
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_note) })
         session = MediaSession.Builder(this, player).setCallback(Access(packageName))
             .setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_PLAYER), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
@@ -81,7 +93,9 @@ class PlayService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
     override fun onTaskRemoved(rootIntent: Intent?) { if (session?.player?.isPlaying != true) stopSelf() }
-    override fun onDestroy() { DefaultBandwidthMeter.getSingletonInstance(this).removeEventListener(Link); session?.run { player.release(); release() }; session = null; super.onDestroy() }
+    override fun onDestroy() { effects(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION); audioSession = 0; reload = null; DefaultBandwidthMeter.getSingletonInstance(this).removeEventListener(Link); session?.run { player.release(); release() }; session = null; super.onDestroy() }
+
+    private fun effects(action: String) { if (audioSession > 0) sendBroadcast(Intent(action).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSession).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)) }
 
     /** A dropped connection is waited out rather than given up on: a tunnel is not the end of the song. */
     private object Patient : DefaultLoadErrorHandlingPolicy(8) {
@@ -127,6 +141,10 @@ class PlayService : MediaSessionService() {
     companion object {
         private val chosen = ConcurrentHashMap<String, Int>()
         private var held: SimpleCache? = null
+        /** The sound's session number, 0 while there is none. */
+        var audioSession = 0; private set
+        /** Loads the current song again from where it is. Null while nothing owns the sound. */
+        var reload: (() -> Unit)? = null; private set
         private fun key(ref: String, kbps: Int) = "$ref@$kbps"
 
         /** The version a song is playing in, once it has started loading. */

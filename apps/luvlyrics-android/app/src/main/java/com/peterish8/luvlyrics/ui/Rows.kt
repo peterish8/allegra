@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.data.Download
 import com.peterish8.luvlyrics.data.SyncPlan
 import com.peterish8.luvlyrics.restore.Spot
 import kotlinx.coroutines.delay
@@ -59,7 +60,9 @@ import kotlinx.coroutines.flow.first
         cover = {
             if (number != null && !now) Box(Modifier.size(28.dp), Alignment.Center) { Say("$number", Type.meta) }
             else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(6.dp)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
-        }) { if (s.ref in app.library.files) Icon(Glyph.download, 15.dp, Ink.faint); if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
+        }) { val coming = if (s.onPhone) null else app.downloads.of(s)
+            if (coming != null) Say(when (coming.state) { Download.State.Failed -> "Didn’t download"; Download.State.Running -> "${(coming.progress * 100).toInt()}%"; else -> "Waiting" }, Type.tiny.copy(color = if (coming.state == Download.State.Failed) Ink.danger else Ink.faint))
+            else if (s.ref in app.library.files) Icon(Glyph.download, 15.dp, Ink.faint); if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
 }
 
 /** Three bars on the playing song. They move with the sound and stand still without it. */

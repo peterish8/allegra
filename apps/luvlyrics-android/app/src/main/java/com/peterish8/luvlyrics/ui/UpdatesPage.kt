@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.peterish8.luvlyrics.core.Rescue
 import com.peterish8.luvlyrics.update.Updates
 
 /** The installed version, what is new, and the one button that does whatever comes next. */
@@ -57,6 +58,7 @@ import com.peterish8.luvlyrics.update.Updates
             }
         }
         item("auto") { Flip("Check for updates by itself", app.settings.checkUpdates) { app.settings.checkUpdates(it) } }
+        item("releases") { Act(Glyph.link, "All releases", "Opens the releases page", close = false) { app.browse(Rescue.RELEASES) } }
         val notes = latest?.notes.orEmpty()
         if (notes.isNotEmpty()) {
             item("new") { Section("What’s new") }

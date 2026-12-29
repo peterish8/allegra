@@ -85,7 +85,7 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun add(rows: List<SongRow>): List<Long>
     @Upsert suspend fun put(rows: List<SongRow>)
     /** Fills in what a song says about itself without touching what this phone knows (file, saved, hidden). */
-    @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, albumId = COALESCE(:albumId, albumId), artwork = :artwork, stream = :stream, duration = :duration, language = COALESCE(:language, language) WHERE ref = :ref")
+    @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, albumId = COALESCE(:albumId, albumId), artwork = CASE WHEN :artwork LIKE 'file:%' THEN artwork ELSE :artwork END, stream = :stream, duration = :duration, language = COALESCE(:language, language) WHERE ref = :ref")
     suspend fun describe(ref: String, title: String, artist: String, album: String?, albumId: String?, artwork: String, stream: String, duration: Int, language: String?)
     @Query("UPDATE songs SET title = :title, artist = :artist, album = :album WHERE ref = :ref") suspend fun rename(ref: String, title: String, artist: String, album: String?)
     @Query("UPDATE songs SET saved = :saved, addedAt = CASE WHEN :saved AND addedAt = 0 THEN :at ELSE addedAt END, playlistOnly = CASE WHEN :saved THEN 0 ELSE playlistOnly END WHERE ref = :ref") suspend fun save(ref: String, saved: Boolean, at: Long)
@@ -98,6 +98,7 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT s.* FROM likes l JOIN songs s ON s.ref = l.ref WHERE l.owner = :owner ORDER BY l.at DESC") fun likedSongs(owner: String): Flow<List<SongRow>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun like(row: LikeRow)
     @Query("DELETE FROM likes WHERE owner = :owner AND ref = :ref") suspend fun unlike(owner: String, ref: String)
+    @Query("SELECT at FROM likes WHERE owner = :owner AND ref = :ref") suspend fun likedAt(owner: String, ref: String): Long?
 
     @Query("SELECT * FROM follows WHERE owner = :owner ORDER BY at DESC") fun follows(owner: String): Flow<List<FollowRow>>
     @Upsert suspend fun follow(row: FollowRow)
@@ -121,6 +122,10 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT s.* FROM playlist_songs x JOIN songs s ON s.ref = x.ref WHERE x.playlistId = :id ORDER BY x.position, x.addedAt") fun songs(id: String): Flow<List<SongRow>>
     @Query("SELECT playlistId FROM playlist_songs x JOIN playlists p ON p.id = x.playlistId WHERE x.ref = :ref AND p.owner = :owner") fun holding(owner: String, ref: String): Flow<List<String>>
     @Query("SELECT * FROM playlist_songs WHERE playlistId = :id ORDER BY position, addedAt") suspend fun rows(id: String): List<PlaylistSongRow>
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :id") fun watchRows(id: String): Flow<List<PlaylistSongRow>>
+    @Query("SELECT x.playlistId FROM playlist_songs x JOIN playlists p ON p.id = x.playlistId WHERE x.ref = :ref AND p.owner = :owner") suspend fun holds(owner: String, ref: String): List<String>
+    /** Every place in a playlist that is kept offline, as "playlist ref". */
+    @Query("SELECT x.playlistId || ' ' || x.ref FROM playlist_songs x JOIN playlists p ON p.id = x.playlistId WHERE p.offline = 1") fun offline(): Flow<List<String>>
     @Upsert suspend fun put(row: PlaylistRow)
     @Query("DELETE FROM playlists WHERE id = :id") suspend fun drop(id: String)
     @Query("DELETE FROM playlist_songs WHERE playlistId = :id") suspend fun empty(id: String)

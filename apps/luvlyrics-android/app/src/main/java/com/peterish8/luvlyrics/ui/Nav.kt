@@ -15,7 +15,7 @@ import org.json.JSONObject
 enum class Tab(val label: String) { Stream("Stream"), Search("Search"), Luvs("Luvs"), Library("Library") }
 
 /** Pages that open inside a tab. The bar and the mini player stay. */
-enum class Kind { Artist, Album, Releases, Playlist, Liked, Downloads, Phone, Hidden, Mix, QuickPicks, Profile, Settings, Privacy, Stats, StatsTop, Import, SharedPlaylist, Blends, Blend, BlendJoin, LuvLink, Scan, LyricsEditor, Updates, WorldCup, Echo, Brainz }
+enum class Kind { Artist, Album, Releases, Playlist, Liked, Downloads, Phone, Hidden, Mix, QuickPicks, Profile, Settings, Privacy, Stats, StatsTop, Import, SharedPlaylist, Blends, Blend, BlendJoin, LuvLink, Scan, LyricsEditor, Updates, WorldCup, Echo, Brainz, About }
 
 /** One page on a stack. [key] names it, so its scroll position and its motion belong to it and to nothing else. */
 data class Place(val kind: Kind, val arg: String = "", val title: String = "", val songs: List<Song> = emptyList()) {
@@ -116,4 +116,13 @@ sealed interface Sheet {
     data class LyricsChoices(val song: Song) : Sheet
     /** [code] is what a scannable code would carry: "saavn:<id>", "list:<code>", or null when there is none. */
     data class Share(val title: String, val text: String, val link: String, val code: String? = null) : Sheet
+    /** The songs to put in the playlist [id], from the library and the catalog. */
+    data class AddSongs(val id: String) : Sheet
+    data class SortBy(val options: List<com.peterish8.luvlyrics.data.Order>, val current: com.peterish8.luvlyrics.data.Order, val pick: (com.peterish8.luvlyrics.data.Order) -> Unit) : Sheet
+    data class CoverPick(val song: Song) : Sheet
+    data class Versions(val song: Song) : Sheet
+    data class DeleteSong(val song: Song) : Sheet
+    /** One line of a pasted list: pick another match, or search it again. */
+    data class ListRow(val index: Int) : Sheet
+    data object ListSave : Sheet
 }

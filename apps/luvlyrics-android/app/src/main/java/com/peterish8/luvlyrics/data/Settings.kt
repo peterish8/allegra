@@ -40,6 +40,27 @@ class Settings(context: Context) {
     fun lyricSize(sp: Int) { lyricSize = sp.coerceIn(16, 40); put("lyricSize", lyricSize) }
     var lyricsCentred by mutableStateOf(p.getBoolean("lyricsCentred", false)); private set
     fun lyricsCentred(on: Boolean) { lyricsCentred = on; put("lyricsCentred", on) }
+    /** Seconds added to every song's clock for the words: above 0 shows them sooner. */
+    var lyricsDelay by mutableStateOf(p.getFloat("lyricsDelay", 0f)); private set
+    fun lyricsDelay(v: Float) { lyricsDelay = v.coerceIn(-2f, 2f); put("lyricsDelay", lyricsDelay) }
+    /** Extra room between lines, in dp. */
+    var lyricsSpacing by mutableStateOf(p.getInt("lyricsSpacing", 4)); private set
+    fun lyricsSpacing(v: Int) { lyricsSpacing = v.coerceIn(0, 16); put("lyricsSpacing", lyricsSpacing) }
+    /** The sung line lights up word by word, not all at once. */
+    var lyricsByWord by mutableStateOf(p.getBoolean("lyricsByWord", true)); private set
+    fun lyricsByWord(on: Boolean) { lyricsByWord = on; put("lyricsByWord", on) }
+    /** Timed words keep the sung line in view. */
+    var lyricsFollow by mutableStateOf(p.getBoolean("lyricsFollow", true)); private set
+    fun lyricsFollow(on: Boolean) { lyricsFollow = on; put("lyricsFollow", on) }
+    /** Words without timing move on by themselves through the song. */
+    var plainScroll by mutableStateOf(p.getBoolean("plainScroll", true)); private set
+    fun plainScroll(on: Boolean) { plainScroll = on; put("plainScroll", on) }
+    /** The microphone in the search field. */
+    var voiceButton by mutableStateOf(p.getBoolean("voiceButton", true)); private set
+    fun voiceButton(on: Boolean) { voiceButton = on; put("voiceButton", on) }
+    /** The playlist that holding the Library tab opens. */
+    var holdPlaylist by mutableStateOf(p.getString("holdPlaylist", "").orEmpty()); private set
+    fun holdPlaylist(id: String) { holdPlaylist = id; put("holdPlaylist", id) }
     /** The screen stays on while the player is open. */
     var stayOn by mutableStateOf(p.getBoolean("stayOn", false)); private set
     fun stayOn(on: Boolean) { stayOn = on; put("stayOn", on) }
@@ -75,11 +96,13 @@ class Settings(context: Context) {
     /** The choices a backup carries. Not the folder: another phone has no right to it. */
     fun json(): JSONObject = JSONObject().put("quality", quality.name).put("downloadQuality", downloadQuality.name).put("wifiOnly", wifiOnly).put("cacheMb", cacheMb).put("autoplay", autoplay)
         .put("adventure", adventure.toDouble()).put("languages", languages.joinToString(",")).put("learning", learning).put("lyricSize", lyricSize).put("lyricsCentred", lyricsCentred).put("stayOn", stayOn)
+        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton)
         .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage)
     fun restore(o: JSONObject) {
         QualityChoice.entries.firstOrNull { it.name == o.optString("quality") }?.let(::quality); QualityChoice.entries.firstOrNull { it.name == o.optString("downloadQuality") }?.let(::downloadQuality)
         wifiOnly(o.optBoolean("wifiOnly", wifiOnly)); o.optInt("cacheMb", cacheMb).takeIf { it in CACHE_MB }?.let(::cacheMb); autoplay(o.optBoolean("autoplay", autoplay)); adventure(o.optDouble("adventure", adventure.toDouble()).toFloat())
         if (o.has("languages")) languages(o.optString("languages").split(",").filter { it in LANGUAGES }); learning(o.optBoolean("learning", learning)); lyricSize(o.optInt("lyricSize", lyricSize)); lyricsCentred(o.optBoolean("lyricsCentred", lyricsCentred))
+        lyricsDelay(o.optDouble("lyricsDelay", lyricsDelay.toDouble()).toFloat()); lyricsSpacing(o.optInt("lyricsSpacing", lyricsSpacing)); lyricsByWord(o.optBoolean("lyricsByWord", lyricsByWord)); lyricsFollow(o.optBoolean("lyricsFollow", lyricsFollow)); plainScroll(o.optBoolean("plainScroll", plainScroll)); voiceButton(o.optBoolean("voiceButton", voiceButton))
         stayOn(o.optBoolean("stayOn", stayOn)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
     }
 

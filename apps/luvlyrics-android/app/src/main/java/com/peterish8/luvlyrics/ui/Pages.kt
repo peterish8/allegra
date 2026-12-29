@@ -31,6 +31,26 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Velocity
+import com.peterish8.luvlyrics.App
+import com.peterish8.luvlyrics.data.Discover
+import com.peterish8.luvlyrics.data.Order
+import com.peterish8.luvlyrics.data.found
+import com.peterish8.luvlyrics.data.sorted
+import kotlinx.coroutines.flow.flowOf
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.ArtistPage
 import com.peterish8.luvlyrics.core.Song
@@ -55,13 +75,23 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current
     LaunchedEffect(app.online) { d.load() }; FindAgain(list, key)
     val glow = Glow.of(app.player.song?.art(150)) ?: Color.Transparent
-    LazyColumn(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(glow.copy(alpha = glow.alpha * .20f), Color.Transparent), endY = 420.dp.toPx())) }, list, PaddingValues(bottom = edges.bottom)) {
+    // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
+    val far = with(LocalDensity.current) { 96.dp.toPx() }
+    val refresh = { d.load(true); app.say(if (app.online) "Refreshing" else "You’re offline") }
+    val pull = remember(d, far) { object : NestedScrollConnection {
+        var got = 0f
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (available.y < 0) got = 0f; return Offset.Zero }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && available.y > 0) got += available.y; return Offset.Zero }
+        override suspend fun onPreFling(available: Velocity): Velocity { if (got > far) refresh(); got = 0f; return Velocity.Zero }
+    } }
+    LazyColumn(Modifier.fillMaxSize().nestedScroll(pull).semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }.drawBehind { drawRect(Brush.verticalGradient(listOf(glow.copy(alpha = glow.alpha * .20f), Color.Transparent), endY = 420.dp.toPx())) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head", "head") { Row(Modifier.fillMaxWidth().padding(top = edges.top + 4.dp, start = Gap.gutter, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Title("Stream", Modifier.weight(1f), Type.page); IconKey(Glyph.plus, "Create") { nav.show(Sheet.Create) }; IconKey(Glyph.you, "You and settings") { nav.push(Place(Kind.Profile)) } } }
         // Six places to carry on from, two by two.
         val quick = quick(app.library.playlists.orEmpty(), lib.recent, lib.liked.orEmpty().size)
         items(quick.chunked(2), { "q:${it.first().key}" }, { "quick" }) { pair -> Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
             for (q in pair) Row(Modifier.weight(1f).height(Gap.row).press(q.title, RoundedCornerShape(8.dp), hold = q.song?.let { s -> { nav.show(Sheet.SongMenu(s)) } }) { if (q.song != null) app.player.play(q.song, "Recently played") else nav.push(q.place!!) }.background(Ink.control.copy(alpha = .8f)), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Cover(q.art, Gap.row, corner = 8.dp, glyph = if (q.place?.kind == Kind.Liked) Glyph.heart else Glyph.disc); Say(q.title, type(13, androidx.compose.ui.text.font.FontWeight.SemiBold), Modifier.weight(1f).padding(end = 8.dp), 2) }
             if (pair.size == 1) Box(Modifier.weight(1f)) } }
+        item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(Discover.MOODS, { it.first }) { (name, ask) -> Chip(name, false) { nav.push(Place(Kind.Mix, ask, name)) } } } }
         if (d.forYou.isNotEmpty()) item("for", "shelf") { Section("Made for you", more = { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }); SongShelf(d.forYou, "Made for you") }
         if (lib.recent.isNotEmpty()) item("recent", "shelf") { Section("Recently played"); SongShelf(lib.recent.take(20), "Recently played", false) }
         if (d.artists.isNotEmpty()) item("artists", "shelf") { Section("Artists for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true) { nav.push(Place(Kind.Artist, a.name, a.name)) } } } }
@@ -80,10 +110,16 @@ private fun quick(lists: List<Playlist>, recent: List<Song>, liked: Int): List<Q
 /* ---------- Library ---------- */
 
 private enum class Shelf(val label: String) { Playlists("Playlists"), Songs("Songs"), Artists("Artists"), Albums("Albums") }
-private enum class Order(val label: String) { Recent("Recent"), Title("Title"), Artist("Artist") }
+
+/** How a list was last sorted, remembered for this listener. */
+@Composable private fun order(list: String, first: Order): Pair<Order, (Order) -> Unit> {
+    val app = LocalApp.current; var order by remember(list) { mutableStateOf(first) }
+    LaunchedEffect(list, app.account.owner) { order = app.library.note("sort:$list")?.optString("by")?.let { n -> Order.entries.firstOrNull { it.name == n } } ?: first }
+    return order to { o -> order = o; app.library.note("sort:$list", JSONObject().put("by", o.name)) }
+}
 
 @Composable fun LibraryPage(key: String) {
-    val app = LocalApp.current; val lib = app.library; val nav = app.nav; val edges = LocalEdges.current; var shelf by rememberSaveable { mutableStateOf(Shelf.Playlists) }; var order by rememberSaveable { mutableStateOf(Order.Recent) }
+    val app = LocalApp.current; val lib = app.library; val nav = app.nav; val edges = LocalEdges.current; var shelf by rememberSaveable { mutableStateOf(Shelf.Playlists) }; val (order, sortBy) = order("songs", Order.Recent)
     val list = nav.list("$key#${shelf.name}"); FindAgain(list, "$key#${shelf.name}")
     Column {
         Row(Modifier.fillMaxWidth().padding(top = edges.top + 4.dp, start = Gap.gutter, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Title("Library", Modifier.weight(1f), Type.page); IconKey(Glyph.search, "Search your library") { app.search.narrow(com.peterish8.luvlyrics.search.Scope.Library); app.search.activate(); nav.open(Tab.Search) }; IconKey(Glyph.plus, "Create") { nav.show(Sheet.Create) } }
@@ -94,14 +130,15 @@ private enum class Order(val label: String) { Recent("Recent"), Title("Title"), 
                     item("liked", "fixed") { Line("Liked songs", lib.liked?.let { countOf(it.size, "song") } ?: "", { nav.push(Place(Kind.Liked)) }, cover = { Cover("", Gap.cover, glyph = Glyph.heart) }) }
                     item("down", "fixed") { Line("Downloads", countOf(lib.downloaded.size, "song"), { nav.push(Place(Kind.Downloads)) }, cover = { Cover("", Gap.cover, glyph = Glyph.download) }) }
                     item("phone", "fixed") { Line("On this phone", "Music files you already have", { nav.push(Place(Kind.Phone)) }, cover = { Cover("", Gap.cover, glyph = Glyph.library) }) }
+                    if (lib.hidden.isNotEmpty()) item("hidden", "fixed") { Line("Hidden songs", countOf(lib.hidden.size, "song"), { nav.push(Place(Kind.Hidden)) }, cover = { Cover("", Gap.cover, glyph = Glyph.hide) }) }
                     val all = lib.playlists
                     if (all == null || (all.isEmpty() && app.account.signedIn && !app.sync.arrived)) item("wait") { Waiting(3) }
                     else if (all.isEmpty()) item("none") { Empty("No playlists yet", "Make one for a mood, a trip or a person.", "New playlist") { nav.show(Sheet.NewPlaylist()) } }
                     else items(all, { it.id }, { "playlist" }) { p -> Line(p.name, lengthOf(p.songs, p.seconds), { nav.push(Place(Kind.Playlist, p.id, p.name)) }, Modifier.animateItem(), hold = { nav.show(Sheet.PlaylistMenu(p.id)) }, cover = { PlaylistCover(p.id, p.cover, Gap.cover) }) { if (p.offline) Icon(Glyph.download, 15.dp, Ink.faint); IconKey(Glyph.more, "More for ${p.name}", color = Ink.faint) { nav.show(Sheet.PlaylistMenu(p.id)) } } }
                 }
-                Shelf.Songs -> { val all = lib.songs?.let { s -> when (order) { Order.Recent -> s; Order.Title -> s.sortedBy { it.name.lowercase() }; Order.Artist -> s.sortedBy { it.artist.lowercase() } } }
+                Shelf.Songs -> { val all = lib.songs?.let { sorted(it, order) }
                     if (all == null) item("wait") { Waiting() } else if (all.isEmpty()) item("none") { Empty("No songs saved", "Save a song from its menu, or add music that’s already on this phone.", "Add from this phone") { nav.push(Place(Kind.Phone)) } }
-                    else { item("order", "head") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, icon = Glyph.play) { app.player.play(all, 0, "Your songs") }; Pill(order.label, icon = Glyph.settings) { order = Order.entries[(order.ordinal + 1) % 3] } } }
+                    else { item("order", "head") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, icon = Glyph.play) { app.player.play(all, 0, "Your songs") }; Pill(order.label, icon = Glyph.settings) { nav.show(Sheet.SortBy(listOf(Order.Recent, Order.Title, Order.Artist), order, sortBy)) } } }
                         items(all, { it.ref }, { "song" }) { s -> SongRow(s, Modifier.animateItem()) { app.player.play(all, all.indexOf(s), "Your songs") } } } }
                 Shelf.Artists -> { val names = (lib.follows.map { it.name to it.image } + (lib.songs.orEmpty() + lib.liked.orEmpty()).filter { it.leadArtist.isNotBlank() }.groupBy { it.leadArtist }.map { it.key to app.discover.face(it.key) }).distinctBy { it.first.lowercase() }
                     if (names.isEmpty()) item("none") { Empty("No artists yet", "Follow an artist, or like a few songs, and they show up here.") } else items(names, { it.first }, { "artist" }) { (name, image) -> Line(name, if (lib.follows.any { it.name.equals(name, true) }) "Following" else "Artist", { nav.push(Place(Kind.Artist, name, name)) }, cover = { Cover(image ?: app.discover.face(name).orEmpty(), Gap.cover, round = true) }) } }
@@ -125,36 +162,48 @@ private enum class Order(val label: String) { Recent("Recent"), Title("Title"), 
         Kind.Releases -> { val a = load("a:${p.arg}") { app.api.artist(p.arg) }; Column { Head(p.title); if (a.value != null) LazyColumn(contentPadding = PaddingValues(bottom = LocalEdges.current.bottom)) { items(a.value.albums, { it.id }) { AlbumLine(it) } } else Wait(a.problem, a.again) } }
         Kind.Album -> { val a = load("l:${p.arg}") { app.api.album(p.arg) }; Songs(key, a.value?.name ?: p.title, a.value?.let { listOfNotNull(it.artist.ifBlank { null }, it.year).joinToString(" · ") }.orEmpty(), a.value?.artwork.orEmpty(), a.value?.songs, a.problem, a.again, numbered = true) }
         Kind.Playlist -> { val it by remember(p.arg) { lib.playlist(p.arg) }.collectAsState(null); val songs by remember(p.arg) { lib.songsOf(p.arg) }.collectAsState(null)
-            Songs(key, it?.name ?: p.title, it?.description.orEmpty(), it?.cover ?: songs?.firstOrNull()?.art(500).orEmpty(), songs, playlist = p.arg, empty = "Add songs from any song’s menu, or find some now.", menu = { app.nav.show(Sheet.PlaylistMenu(p.arg)) }) }
+            Songs(key, it?.name ?: p.title, it?.description.orEmpty(), it?.cover ?: songs?.firstOrNull()?.art(500).orEmpty(), songs, playlist = p.arg, empty = "Pick songs from your library or search everywhere.", menu = { app.nav.show(Sheet.PlaylistMenu(p.arg)) }) }
         Kind.Liked -> Songs(key, "Liked songs", "", lib.liked?.firstOrNull()?.art(500).orEmpty(), lib.liked, empty = "Tap the heart on a song and it lands here.")
-        Kind.Mix, Kind.QuickPicks -> if (p.kind == Kind.QuickPicks) Songs(key, "Made for you", "Picked from what you play", app.discover.forYou.firstOrNull()?.art(500).orEmpty(), app.discover.forYou)
-            else if (p.arg.isEmpty()) Songs(key, p.title, "", p.songs.firstOrNull()?.art(500).orEmpty(), p.songs)
-            else { val a = load("m:${p.arg}") { app.api.search(p.arg, 40) }; Songs(key, p.title, "", a.value?.firstOrNull()?.art(500).orEmpty(), a.value, a.problem, a.again) }
+        Kind.Mix, Kind.QuickPicks -> if (p.kind == Kind.QuickPicks) Songs(key, "Made for you", "Picked from what you play", app.discover.forYou.firstOrNull()?.art(500).orEmpty(), app.discover.forYou, extra = { saveMix(app, "Made for you", app.discover.forYou) })
+            else if (p.arg.isEmpty()) Songs(key, p.title, "", p.songs.firstOrNull()?.art(500).orEmpty(), p.songs, extra = { saveMix(app, p.title, p.songs) })
+            else { val a = load("m:${p.arg}") { app.api.search(p.arg, 40) }; Songs(key, p.title, "", a.value?.firstOrNull()?.art(500).orEmpty(), a.value, a.problem, a.again, extra = { saveMix(app, p.title, a.value.orEmpty()) }) }
         Kind.Hidden -> Songs(key, "Hidden songs", "These stay out of your library", "", lib.hidden, empty = "Songs you hide are kept here, so you can bring them back.")
         else -> MorePages(p, key)
     }
 }
+/** A mix changes from day to day; this keeps today's as a playlist. */
+private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { if (songs.isNotEmpty()) item("keep") { Box(Modifier.fillMaxWidth().padding(Gap.gutter)) { Pill("Save as playlist", icon = Glyph.plus) {
+    val name = "$title · ${SimpleDateFormat("d MMM", Locale.getDefault()).format(Date())}"; val id = app.library.create(name, songs); app.nav.push(Place(Kind.Playlist, id, name)); app.say("Saved to your playlists") } } } }
 @Composable private fun Wait(problem: String?, again: () -> Unit) { if (problem == null) Waiting() else Empty("This didn’t load", problem, "Try again", run = again) }
 @Composable private fun AlbumLine(a: Album) { val nav = LocalApp.current.nav; Line(a.name, listOfNotNull(a.year, a.artist.ifBlank { null }).joinToString(" · "), { nav.push(Place(Kind.Album, a.id, a.name)) }, cover = { Cover(a.artwork, Gap.cover) }) { Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
 
 /** A list of songs with a head: an album, a playlist, a mix. The cover's own light runs down behind it into the page. */
 @Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
     val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; val glow = Glow.of(art.replace("500x500", "150x150").ifEmpty { null }) ?: Ink.raised; FindAgain(list, key)
+    val (order, sortBy) = order(playlist ?: key, Order.Custom)
+    val added by remember(playlist) { playlist?.let(app.library::addedIn) ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
+    var finding by rememberSaveable(key) { mutableStateOf(false) }; var typed by rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     // While a row is being moved, the list on screen is this one.
-    var moving by remember { mutableStateOf<Pair<List<Song>, String>?>(null) }; val shown = moving?.first ?: songs
+    var moving by remember { mutableStateOf<Pair<List<Song>, String>?>(null) }; val shown = moving?.first ?: songs?.let { if (playlist == null) it else sorted(it, order, added) }
+    val rows = shown?.let { if (finding) found(it, typed.text) else it }
+    // A row can only be dragged while the whole list is in the listener's own order.
+    val drag = playlist != null && order == Order.Custom && !finding
     LazyColumn(Modifier.fillMaxSize().drawBehind { val y = -(if (list.firstVisibleItemIndex > 0) 900f else list.firstVisibleItemScrollOffset.toFloat()); drawRect(Brush.verticalGradient(listOf(glow.copy(alpha = .38f), Color.Transparent), startY = y, endY = y + 460.dp.toPx())) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head", "head") { Column {
-            Row(Modifier.fillMaxWidth().padding(top = edges.top + 4.dp, start = 4.dp, end = 4.dp), Arrangement.SpaceBetween) { IconKey(Glyph.chevron, "Back") { app.nav.back() }; if (menu != null) IconKey(Glyph.more, "More for $title", onClick = menu) }
+            Row(Modifier.fillMaxWidth().padding(top = edges.top + 4.dp, start = 4.dp, end = 4.dp)) { IconKey(Glyph.chevron, "Back") { app.nav.back() }; Box(Modifier.weight(1f)); if (!songs.isNullOrEmpty() && (playlist != null || songs.size > 8)) IconKey(if (finding) Glyph.close else Glyph.search, if (finding) "Close search" else "Find in this list") { finding = !finding; typed = TextFieldValue() }; if (menu != null) IconKey(Glyph.more, "More for $title", onClick = menu) }
+            if (finding) Entry(typed, { typed = it }, "Find in this list", true)
             if (art.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) { Cover(art, 196.dp, corner = 12.dp) }
             Column(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(4.dp)) { Title(title, style = Type.page); if (under.isNotEmpty()) Say(under, type(15, color = Ink.soft), lines = 3); if (!shown.isNullOrEmpty()) Say(lengthOf(shown.size, shown.sumOf { it.duration }), Type.meta) }
             if (!shown.isNullOrEmpty()) Row(Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 val here = app.player.from == title && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (app.player.from == title && app.player.song != null) app.player.toggle() else app.player.play(shown, 0, title) }
                 Pill("Shuffle", icon = Glyph.shuffle) { app.player.play(shown, shown.indices.random(), title, shuffled = true) }
                 DownloadAll(shown, playlist)
-            } } }
-        if (shown == null) item("wait") { Wait(problem, again) } else if (shown.isEmpty()) item("none") { Empty("Nothing here yet", empty, if (playlist != null) "Find songs" else null) { app.search.activate(); app.nav.open(Tab.Search) } }
-        else itemsIndexed(shown, { _, s -> s.ref }, { _, _ -> "song" }) { i, s ->
-            SongRow(s, if (moving?.second == s.ref) Modifier else Modifier.animateItem(), playlist = playlist, number = if (numbered) i + 1 else null, end = if (playlist == null) null else ({ Grip(s, shown, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, i, title) }) }
+            }
+            if (playlist != null && !songs.isNullOrEmpty()) Row(Modifier.padding(horizontal = Gap.gutter), Arrangement.spacedBy(8.dp)) { Pill("Add songs", icon = Glyph.plus) { app.nav.show(Sheet.AddSongs(playlist)) }; Pill(order.label, icon = Glyph.settings) { app.nav.show(Sheet.SortBy(Order.entries, order, sortBy)) } } } }
+        if (rows == null || shown == null) item("wait") { Wait(problem, again) } else if (shown.isEmpty()) item("none") { Empty("Nothing here yet", empty, if (playlist != null) "Add songs" else null) { playlist?.let { app.nav.show(Sheet.AddSongs(it)) } } }
+        else if (rows.isEmpty()) item("nomatch") { Empty("Not in this list", "Nothing here matches “${typed.text.trim()}”.") }
+        else itemsIndexed(rows, { _, s -> s.ref }, { _, _ -> "song" }) { i, s ->
+            SongRow(s, if (moving?.second == s.ref) Modifier else Modifier.animateItem(), playlist = playlist, number = if (numbered) i + 1 else null, end = if (!drag) null else ({ Grip(s, shown, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist!!, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, shown.indexOf(s), title) }) }
         extra()
         // Once the saved order arrives, the list is the library's again.
     }
@@ -176,7 +225,10 @@ private enum class Order(val label: String) { Recent("Recent"), Title("Title"), 
             Row(Modifier.fillMaxWidth().padding(top = edges.top + 4.dp, start = 4.dp)) { IconKey(Glyph.chevron, "Back") { app.nav.back() } }
             Cover(face, 168.dp, round = true); Title(p.title.ifEmpty { p.arg }, Modifier.padding(top = 14.dp, start = Gap.gutter, end = Gap.gutter), Type.page)
             it?.followers?.let { n -> Say("${compact(n)} followers", Type.meta, Modifier.padding(top = 2.dp)) }
-            Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, enabled = !it?.songs.isNullOrEmpty(), icon = Glyph.play) { app.player.play(it!!.songs, 0, p.arg) }; Pill(if (follows) "Following" else "Follow", icon = if (follows) Glyph.tick else Glyph.plus) { app.library.toggleFollow(p.arg, face.ifEmpty { null }) } } } }
+            Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, enabled = !it?.songs.isNullOrEmpty(), icon = Glyph.play) { app.player.play(it!!.songs, 0, p.arg) }; Pill(if (follows) "Following" else "Follow", icon = if (follows) Glyph.tick else Glyph.plus) { app.library.toggleFollow(p.arg, face.ifEmpty { null }) }
+                val top = it?.songs.orEmpty()
+                IconKey(Glyph.shuffle, "Shuffle ${p.arg}", enabled = top.isNotEmpty()) { app.player.play(top, top.indices.random(), p.arg, shuffled = true) }
+                IconKey(Glyph.radio, "Start radio from ${p.arg}", enabled = top.isNotEmpty()) { app.autoplay.from(top.first()) } } } }
         if (it == null) item("wait") { Wait(a.problem, a.again) } else {
             if (it.songs.isNotEmpty()) { item("top", "head") { Section("Popular", more = { app.nav.push(Place(Kind.Mix, "", "Popular by ${p.arg}", it.songs)) }) }; itemsIndexed(it.songs.take(8), { _, s -> s.ref }, { _, _ -> "song" }) { i, s -> SongRow(s, under = s.album ?: s.by, number = i + 1) { app.player.play(it.songs, i, p.arg) } } }
             if (it.albums.isNotEmpty()) item("albums") { Section("Albums", more = { app.nav.push(Place(Kind.Releases, p.arg, "Albums by ${p.arg}")) }); AlbumShelf(it.albums.take(12)) }

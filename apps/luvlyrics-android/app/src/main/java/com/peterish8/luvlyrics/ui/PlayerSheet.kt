@@ -49,7 +49,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -91,6 +93,9 @@ private fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
         // `size` in the layer is what the outline is made from, so reading `open` there redraws without laying anything out again.
         Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k); this.shape = Grown(shape); clip = true }
             .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
+                // Already open: a flick up shows the words, and a flick down from them or the queue goes back to the cover.
+                if (nav.deck == Deck.Player && open.value > .98f && v < -800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Lyrics); return@draggable }
+                if ((nav.deck == Deck.Lyrics || nav.deck == Deck.Queue) && v > 800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Player); return@draggable }
                 val to = if (v < -800) true else if (v > 800) false else open.value > if (nav.deck == Deck.Closed) .25f else .75f
                 // The spring starts at the speed the finger had.
                 launch { open.animateTo(if (to) 1f else 0f, moves.open(), -v / top0) }; if (to != (nav.deck != Deck.Closed)) nav.deck(if (to) Deck.Player else Deck.Closed)
@@ -103,10 +108,16 @@ private fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
             Box(Modifier.graphicsLayer {
                 val k = open.value; val s = mix(s0, at.width, k) / at.width; transformOrigin = TransformOrigin(0f, 0f); scaleX = s; scaleY = s
                 translationX = mix(from, at.left, k); translationY = mix((mini - s0) / 2, at.top, k); alpha = if (nav.deck == Deck.Lyrics || nav.deck == Deck.Queue) 0f else 1f
-            }.size(with(d) { at.width.toDp() }).then(if (small) Modifier else Modifier.pointerInput(song.ref) {
+            // Only where the cover can be seen: hidden behind the words or the queue it must not take their touches.
+            }.size(with(d) { at.width.toDp() }).then(if (small || nav.deck != Deck.Player) Modifier else Modifier.pointerInput(song.ref) {
                 var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (x < -120) app.player.next() else if (x > 120) app.player.back() }) { _, by -> x += by }
+            }.pointerInput(song.ref) {
+                // Twice on the left goes back five seconds, twice on the right goes on.
+                detectTapGestures(onDoubleTap = { o -> app.player.seek((app.player.position() + if (o.x < size.width / 2) -5f else 5f).coerceIn(0f, app.player.length())) })
             }).clearAndSetSemantics { }) { Cover(song.art(500), with(d) { at.width.toDp() }, corner = 12.dp) }
         }
+        LaunchedEffect(nav.deck) { if (nav.deck != Deck.Lyrics) PlayerTools.fullLyrics = false; if (nav.deck == Deck.Closed) { PlayerTools.open = false; PlayerTools.ambient = false } }
+        PlayerExtras(song)
     }
 }
 
@@ -117,9 +128,10 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
     Rect(Offset(x, y), Size(s, s))
 }
 
-@Composable private fun MiniRow(s: Song, modifier: Modifier, onOpen: () -> Unit) { val p = LocalApp.current.player; val permit = LocalPermit.current
-    Box(modifier.fillMaxWidth().height(Gap.mini)) {
-        Row(Modifier.fillMaxSize().press("Open the player, ${s.name}, ${s.by}", RoundedCornerShape(12.dp), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun MiniRow(s: Song, modifier: Modifier, onOpen: () -> Unit) { val app = LocalApp.current; val p = app.player; val permit = LocalPermit.current
+    // A sideways swipe skips, as in the full player.
+    Box(modifier.fillMaxWidth().height(Gap.mini).pointerInput(s.ref) { var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (x < -120) p.next() else if (x > 120) p.back() }) { _, by -> x += by } }) {
+        Row(Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction("Next song") { p.next(); true }, CustomAccessibilityAction("Previous song") { p.back(); true }) }.press(hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More", name = "Open the player, ${s.name}, ${s.by}", shape = RoundedCornerShape(12.dp), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Say(s.name, Type.rowOn); Say(if (p.waiting) "Waiting for the network" else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by, Type.meta) }
             IconKey(if (p.playing) Glyph.pause else Glyph.play, if (p.playing) "Pause" else "Play", fill = !p.playing) { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() }
             IconKey(Glyph.skip, "Next song", fill = true) { p.next() }
@@ -131,7 +143,8 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
 @Composable private fun Full(s: Song, wide: Boolean) {
     val app = LocalApp.current; val nav = app.nav; val p = app.player; val d = LocalDensity.current; val edges = LocalEdges.current
     Column(Modifier.fillMaxSize().padding(top = edges.top + 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val full = nav.deck == Deck.Lyrics && PlayerTools.fullLyrics
+        if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconKey(Glyph.down, "Close the player") { nav.deck(Deck.Closed) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Say(when (nav.deck) { Deck.Lyrics -> "Lyrics"; Deck.Queue -> "Up next"; else -> if (p.from.isEmpty()) "Now playing" else if (p.outside?.away == true) "Playing on" else "Playing from" }, Type.meta); if (nav.deck == Deck.Player && p.from.isNotEmpty()) Say(p.from, Type.rowOn) }
             IconKey(Glyph.more, "More for ${s.name}") { nav.show(Sheet.SongMenu(s)) }
@@ -145,7 +158,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
                 else Column(Modifier.fillMaxSize().padding(bottom = 8.dp), Arrangement.Bottom) { Controls(s) }
             }
         }
-        if (nav.deck != Deck.Player && nav.deck != Deck.Closed) Compact()
+        if (nav.deck != Deck.Player && nav.deck != Deck.Closed && !full) Compact()
         Spacer(Modifier.height(with(d) { edges.bottom - Gap.nav - Gap.mini - 24.dp }))
     }
 }
@@ -169,6 +182,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
         Pill("Lyrics", icon = Glyph.words) { nav.deck(Deck.Lyrics) }
         IconKey(Glyph.devices, "Devices", state = app.connect.view.active?.name, color = if (app.connect.view.far) Ink.text else Color.White.copy(alpha = .6f)) { nav.show(Sheet.Devices) }
         IconKey(Glyph.queue, "Up next", color = Color.White.copy(alpha = .8f)) { nav.deck(Deck.Queue) }
+        IconKey(Glyph.settings, "Sound and player tools", color = Color.White.copy(alpha = .6f)) { PlayerTools.open = true }
     }
 }
 
@@ -193,7 +207,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
     val p = LocalApp.current.player; var held by remember { mutableFloatStateOf(-1f) }; val length = p.length().coerceAtLeast(1f)
     fun now(): Float { p.beat; return if (held >= 0) held * length else p.position() }
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = "Position"; val at = now(); stateDescription = "${clock(at.roundToInt())} of ${clock(length.roundToInt())}"; progressBarRangeInfo = ProgressBarRangeInfo(at.coerceIn(0f, length), 0f..length); setProgress { p.seek(it.coerceIn(0f, length)); true } }
+        Box(Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = "Position"; val at = now(); stateDescription = "${clock(at.roundToInt())} of ${clock(length.roundToInt())}"; progressBarRangeInfo = ProgressBarRangeInfo(at.coerceIn(0f, length), 0f..length); customActions = listOf(CustomAccessibilityAction("Forward 10 seconds") { p.seek((now() + 10).coerceAtMost(length)); true }, CustomAccessibilityAction("Back 10 seconds") { p.seek((now() - 10).coerceAtLeast(0f)); true }); setProgress { p.seek(it.coerceIn(0f, length)); true } }
             .pointerInput(length) { detectTapGestures { p.seek(it.x / size.width * length) } }
             .pointerInput(length) { detectHorizontalDragGestures({ held = (it.x / size.width).coerceIn(0f, 1f) }, { if (held >= 0) p.seek(held * length); held = -1f }, { held = -1f }) { c, _ -> held = (c.position.x / size.width).coerceIn(0f, 1f) } }
             .drawBehind {

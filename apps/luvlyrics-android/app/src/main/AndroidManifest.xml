@@ -64,5 +64,7 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
+        <!-- Its own process: it must open when the app itself cannot. -->
+        <activity android:name=".core.RescueActivity" android:process=":rescue" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Black.NoTitleBar" />
     </application>
 </manifest>

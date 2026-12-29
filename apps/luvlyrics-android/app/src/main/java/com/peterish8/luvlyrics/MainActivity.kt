@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import com.peterish8.luvlyrics.core.Rescue
 import com.peterish8.luvlyrics.ui.Deck
 import com.peterish8.luvlyrics.ui.Room
 
@@ -20,14 +21,17 @@ class MainActivity : ComponentActivity() {
     private val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> answer?.invoke(granted); answer = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Rescue.install(this)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         val cold = savedInstanceState == null
+        // Crashed just after opening, twice running: a plain screen that can get past it comes instead of this one.
+        if (cold && Rescue.trapped(this) && Rescue.show(this)) return finish()
         app.restore()
         // A link or the notification says where to go, and that beats the last screen.
         if (cold) open(intent)
-        setContent { Room(app, reveal = cold, permit = ::permit, ready = { reportFullyDrawn(); app.start() }) }
+        setContent { Room(app, reveal = cold, permit = ::permit, ready = { reportFullyDrawn(); app.start(); window.decorView.postDelayed({ Rescue.settle(applicationContext) }, Rescue.EARLY_MS) }) }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); open(intent) }
     override fun onStart() { super.onStart(); app.inFront = true }
