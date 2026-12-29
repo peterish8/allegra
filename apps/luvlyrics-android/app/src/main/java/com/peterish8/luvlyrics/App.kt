@@ -17,6 +17,7 @@ import coil3.svg.SvgDecoder
 import com.peterish8.luvlyrics.account.Account
 import com.peterish8.luvlyrics.account.heard
 import com.peterish8.luvlyrics.account.listened
+import com.peterish8.luvlyrics.brainz.ListenBrainz
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.json
 import com.peterish8.luvlyrics.core.objects
@@ -31,6 +32,15 @@ import com.peterish8.luvlyrics.data.LibrarySync
 import com.peterish8.luvlyrics.data.Settings
 import com.peterish8.luvlyrics.data.WordsStore
 import com.peterish8.luvlyrics.data.http
+import com.peterish8.luvlyrics.data.Importer
+import com.peterish8.luvlyrics.data.OldApp
+import com.peterish8.luvlyrics.data.SpotifyLink
+import com.peterish8.luvlyrics.echo.EchoRoom
+import com.peterish8.luvlyrics.echo.EchoSeat
+import com.peterish8.luvlyrics.echo.Role
+import com.peterish8.luvlyrics.live.Connect
+import com.peterish8.luvlyrics.live.LinkRoom
+import com.peterish8.luvlyrics.live.Live
 import com.peterish8.luvlyrics.luvs.LuvsFeed
 import com.peterish8.luvlyrics.play.Autoplay
 import com.peterish8.luvlyrics.play.Link
@@ -48,10 +58,15 @@ import com.peterish8.luvlyrics.ui.Nav
 import com.peterish8.luvlyrics.ui.Note
 import com.peterish8.luvlyrics.ui.Sheet
 import com.peterish8.luvlyrics.ui.Tab
+import com.peterish8.luvlyrics.update.Updates
 import com.peterish8.luvlyrics.voice.Allegra
+import com.peterish8.luvlyrics.widget.Shortcuts
+import com.peterish8.luvlyrics.widget.WidgetSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +88,13 @@ class App : Application(), SingletonImageLoader.Factory {
     val library by lazy { Library(db, scope, account.owner) }
     val sync by lazy { LibrarySync(scope, api, library) { account.owner } }
     val player by lazy { Player(this, scope, files) { account.owner } }
+    val live by lazy { Live(scope, BuildConfig.CONVEX_URL) { account.token(it) } }
+    val connect by lazy { Connect(this) }
+    val room by lazy { LinkRoom(this) }
+    val echo by lazy { EchoRoom(this, EchoSeat(this)) }
+    /** Listening with other people, so this phone's sound belongs to a room. */
+    val together get() = room.on || echo.role != Role.None
+    val brainz by lazy { ListenBrainz(this) }
     val taste by lazy { TasteStore(scope, api, library, settings) }
     val autoplay by lazy { Autoplay(scope, api, player, taste, settings) }
     val allegra by lazy { Allegra(this) }
@@ -90,6 +112,10 @@ class App : Application(), SingletonImageLoader.Factory {
     val folder by lazy { Folder(this, settings) }
     val words by lazy { WordsStore(scope, api, db) }
     val share by lazy { Share(this) }
+    val updates by lazy { Updates(this) }
+    val oldApp by lazy { OldApp(this, library, settings) }
+    val importer by lazy { Importer(this, scope, api, library, files) { account.owner } }
+    val spotify by lazy { SpotifyLink(this, scope, api, { account.owner }, { sync.kick() }) }
     val discover by lazy { Discover(scope, api, library, files, { settings.languages }, taste) }
     private val snapshots by lazy { SnapshotStore(files) }
 
@@ -127,13 +153,14 @@ class App : Application(), SingletonImageLoader.Factory {
         watchNetwork()
         player.local = { library.files[it.ref] }; player.online = { online }
         player.onHeard = { s, at -> if (library.learning) account.heard(api, s, at) }
-        player.onListen = { l -> library.heard(l); autoplay.heard(l); taste.heard(l); if (library.learning) account.listened(api, l) }
-        player.onNeed = autoplay::fill
+        player.onListen = { l -> library.heard(l); autoplay.heard(l); taste.heard(l); brainz.heard(l); if (library.learning) account.listened(api, l) }
+        player.onNeed = { if (!room.on && echo.role != Role.Guest) autoplay.fill() }; player.route = connect::route
         player.open()
+        if (oldApp.waiting) scope.launch { oldApp.bring() }
         library.onChange = sync::changed; downloads.resume(); taste.start()
         scope.launch { snapshotFlow { settings.adventure }.drop(1).collect { autoplay.again() } }
         scope.launch { snapshotFlow { settings.wakeWord to inFront }.collect { (on, front) -> if (on && front) allegra.wake() else allegra.away() } }
-        scope.launch { snapshotFlow { settings.quality }.collect { Link.choice = it; PlayService.rechoose(player.song?.ref) } }
+        scope.launch { snapshotFlow { settings.quality }.collect { Link.choice = it; PlayService.rechoose(player.ownSong?.ref) } }
         scope.launch { snapshotFlow { settings.autoplay }.collect { autoplay.on = it; if (it) autoplay.fill() } }
         scope.launch { snapshotFlow { settings.learning }.collect { library.learning = it } }
         scope.launch { snapshotFlow { settings.wifiOnly }.drop(1).collect { downloads.rules() } }
@@ -142,6 +169,11 @@ class App : Application(), SingletonImageLoader.Factory {
             val answers = withContext(disk) { files.read(ANSWERS)?.takeIf { it.optString("owner") == account.owner }?.optJSONArray("answers").objects().map { Triple(it.optString("q"), Song.restoreList(it.optJSONArray("songs")), it.optLong("at")) } }
             search.remember(answers)
         }
+        scope.launch { snapshotFlow { account.owner }.collect { who -> connect.stop(); if (who.isNotEmpty()) { connect.start(who); room.start(who) } } }
+        scope.launch { snapshotFlow { inFront }.collect { connect.visible(it); if (it) live.nudge() } }
+        scope.launch { snapshotFlow { settings.deviceName }.drop(1).collectLatest { delay(800); connect.rename() } }
+        WidgetSync.start(this); Shortcuts.set(this); updates.auto()
+        scope.launch { snapshotFlow { together }.collect { connect.canPlay(!it) } }
         scope.launch {
             snapshotFlow { account.owner }.collect { who ->
                 if (who == library.owner) { if (who.isNotEmpty()) sync.kick(); return@collect }
@@ -155,7 +187,7 @@ class App : Application(), SingletonImageLoader.Factory {
     /** Writes down what is on screen. Called whenever the app leaves the front, which is the last moment Android promises. */
     fun remember() {
         val s = Snapshot(account.owner, nav.tab, nav.stacks(), nav.spots(), search.query, search.field.selection.start, search.field.selection.end, search.open, search.filter,
-            search.songs, search.albums, System.currentTimeMillis(), player.song, player.position(), nav.deck != Deck.Closed)
+            search.songs, search.albums, System.currentTimeMillis(), player.ownSong, player.ownPosition(), nav.deck != Deck.Closed)
         val answers = search.kept(); val who = account.owner
         scope.launch(disk) {
             runCatching { snapshots.save(s) }
@@ -173,16 +205,16 @@ class App : Application(), SingletonImageLoader.Factory {
     suspend fun signOut(told: Boolean = true) {
         val who = account.owner
         // A deleted account has nowhere to send the last changes.
-        if (told) sync.sync(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
+        if (told) sync.sync(); room.stop(); connect.stop(); live.close(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
         withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json") }
-        account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who)
+        account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who); WidgetSync.clear(this)
     }
 
     private fun watchNetwork() {
         val cm = getSystemService(ConnectivityManager::class.java)
         fun read() { scope.launch {
             val was = online; online = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true; metered = cm.isActiveNetworkMetered
-            if (online && !was) { player.reconnected(); sync.kick(); if (search.typing) search.retry() }
+            if (online && !was) { player.reconnected(); live.nudge(); sync.kick(); if (search.typing) search.retry() }
         } }
         read()
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

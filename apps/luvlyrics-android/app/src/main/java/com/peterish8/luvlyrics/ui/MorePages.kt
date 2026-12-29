@@ -40,7 +40,7 @@ import org.json.JSONObject
 /** The pages the first journey does not need. Each group lives in its own file. */
 @Composable fun MorePages(p: Place, key: String) { when (p.kind) {
     Kind.Downloads -> DownloadsPage(key); Kind.Phone -> PhonePage(key); Kind.LyricsEditor -> LyricsEditor(p.songs.firstOrNull()); Kind.SharedPlaylist -> SharedPage(p, key)
-    Kind.Scan -> ScanPage(p); Kind.Blends -> BlendsPage(key); Kind.Blend -> BlendPage(p, key); Kind.BlendJoin -> BlendJoinPage(p); Kind.Profile -> ProfilePage(key); Kind.Settings -> SettingsPage(key); Kind.Privacy -> PrivacyPage(key)
+    Kind.Scan -> ScanPage(p); Kind.Blends -> BlendsPage(key); Kind.Blend -> BlendPage(p, key); Kind.BlendJoin -> BlendJoinPage(p); Kind.Profile -> ProfilePage(key); Kind.Settings -> SettingsPage(key); Kind.Privacy -> PrivacyPage(key); Kind.Updates -> UpdatesPage(key); Kind.Import -> ImportPage(key); Kind.LuvLink -> LuvLinkPage(p, key); Kind.Echo -> EchoPage(key); Kind.Brainz -> BrainzPage(key)
     Kind.Stats -> StatsPage(key); Kind.StatsTop -> StatsTopPage(p, key)
     else -> Column { Head(p.title) }
 } }

@@ -109,6 +109,7 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         Act(Glyph.library, if (saved) "Remove from Library" else "Save to Library", on = saved) { lib.save(listOf(s), !saved); app.say(if (saved) "Removed from Library" else "Saved to Library") { lib.save(listOf(s), saved) } }
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
         if (s.albumId != null && !s.onPhone) Act(Glyph.disc, "Go to album", s.album.orEmpty()) { nav.push(Place(Kind.Album, s.albumId, s.album.orEmpty())) }
+        if (app.player.ownSong?.ref == s.ref && app.player.outside == null) Act(Glyph.clock, "Speed and pitch", close = false) { nav.show(Sheet.Tempo) }
         Act(Glyph.words, "Edit lyrics") { nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }
         if (!s.onPhone) Act(Glyph.share, "Share") { app.share.song(s) }
         Act(Glyph.edit, "Edit details", close = false) { nav.show(Sheet.EditSong(s)) }

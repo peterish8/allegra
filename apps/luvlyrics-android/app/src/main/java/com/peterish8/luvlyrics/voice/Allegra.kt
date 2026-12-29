@@ -50,12 +50,12 @@ class Allegra(private val app: App) {
         close?.cancel(); sleepName(); voice?.stop(); words = ""; reply = ""; level = 0f
         if (!able) { state = State.Trouble; reply = "This phone has no speech recognition. You can type instead."; return }
         // Its own music would drown the listener out.
-        wasPlaying = app.player.playing; if (wasPlaying) app.player.pause(); state = State.Listening
+        wasPlaying = app.player.sounding; if (wasPlaying) app.player.hush(); state = State.Listening
         ear?.destroy(); ear = SpeechRecognizer.createSpeechRecognizer(app).also { it.setRecognitionListener(Hearing()); it.startListening(ask(partial = true)) }
     }
     /** The listener changed their mind. */
     fun stop() { ear?.cancel(); ear?.destroy(); ear = null; if (state == State.Listening) carryOn(); state = State.Idle; close?.cancel(); wake() }
-    private fun carryOn() { if (wasPlaying && !app.player.playing) app.player.toggle(); wasPlaying = false }
+    private fun carryOn() { if (wasPlaying && !app.player.sounding) app.player.here { toggle() }; wasPlaying = false }
     private fun ask(partial: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag()).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
     private fun tag() = when (app.settings.voiceLanguage) { "ta" -> "ta-IN"; "hi" -> "hi-IN"; else -> "en-IN" }
 
@@ -79,7 +79,7 @@ class Allegra(private val app: App) {
         if (!moves && order != Order.Pause) carryOn() else wasPlaying = false
         when (order) {
             Order.Next -> { p.next(); done("Next one") }; Order.Back -> { p.back(); done("Going back") }; Order.Pause -> { if (p.playing) p.pause(); done("Paused") }; Order.Resume -> { if (!p.playing) p.toggle(); done(if (p.song == null) "There’s nothing to play yet" else "Playing") }
-            Order.Again -> { p.seek(0f); if (!p.playing) p.toggle(); done("From the top") }; Order.Shuffle -> { p.changeShuffle(true); done("Shuffled") }; Order.RepeatOne -> { while (p.repeat != Repeat.One) p.cycleRepeat(); done("On repeat") }
+            Order.Again -> { p.seek(0f); if (!p.playing) p.toggle(); done("From the top") }; Order.Shuffle -> { p.changeShuffle(true); done("Shuffled") }; Order.RepeatOne -> { p.changeRepeat(Repeat.One); done("On repeat") }
             Order.Like -> { val s = p.song; if (s == null) done("Nothing is playing") else { if (!app.library.isLiked(s)) app.library.toggleLike(s); done("Added to Liked songs") } }
             Order.Lyrics -> { if (p.song == null) done("Nothing is playing") else { finish(); nav.deck(Deck.Lyrics) } }
             Order.What -> done(p.song?.let { "This is ${it.name} by ${it.by}" } ?: "Nothing is playing")

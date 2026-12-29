@@ -120,7 +120,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
 @Composable private fun MiniRow(s: Song, modifier: Modifier, onOpen: () -> Unit) { val p = LocalApp.current.player; val permit = LocalPermit.current
     Box(modifier.fillMaxWidth().height(Gap.mini)) {
         Row(Modifier.fillMaxSize().press("Open the player, ${s.name}, ${s.by}", RoundedCornerShape(12.dp), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Say(s.name, Type.rowOn); Say(if (p.waiting) "Waiting for the network" else s.by, Type.meta) }
+            Column(Modifier.weight(1f)) { Say(s.name, Type.rowOn); Say(if (p.waiting) "Waiting for the network" else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by, Type.meta) }
             IconKey(if (p.playing) Glyph.pause else Glyph.play, if (p.playing) "Pause" else "Play", fill = !p.playing) { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() }
             IconKey(Glyph.skip, "Next song", fill = true) { p.next() }
         }
@@ -133,7 +133,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
     Column(Modifier.fillMaxSize().padding(top = edges.top + 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconKey(Glyph.down, "Close the player") { nav.deck(Deck.Closed) }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Say(when (nav.deck) { Deck.Lyrics -> "Lyrics"; Deck.Queue -> "Up next"; else -> if (p.from.isEmpty()) "Now playing" else "Playing from" }, Type.meta); if (nav.deck == Deck.Player && p.from.isNotEmpty()) Say(p.from, Type.rowOn) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Say(when (nav.deck) { Deck.Lyrics -> "Lyrics"; Deck.Queue -> "Up next"; else -> if (p.from.isEmpty()) "Now playing" else if (p.outside?.away == true) "Playing on" else "Playing from" }, Type.meta); if (nav.deck == Deck.Player && p.from.isNotEmpty()) Say(p.from, Type.rowOn) }
             IconKey(Glyph.more, "More for ${s.name}") { nav.show(Sheet.SongMenu(s)) }
         }
         when (nav.deck) {
@@ -167,6 +167,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
         IconKey(Glyph.moon, "Sleep timer", state = if (p.sleepLeft > 0) "${clock((p.sleepLeft / 1000).toInt())} left" else if (p.pauseAtEnd) "At the end of this song" else "Off", color = if (p.sleepLeft > 0 || p.pauseAtEnd) Ink.text else Color.White.copy(alpha = .6f)) { nav.show(Sheet.Sleep) }
         Pill("Lyrics", icon = Glyph.words) { nav.deck(Deck.Lyrics) }
+        IconKey(Glyph.devices, "Devices", state = app.connect.view.active?.name, color = if (app.connect.view.far) Ink.text else Color.White.copy(alpha = .6f)) { nav.show(Sheet.Devices) }
         IconKey(Glyph.queue, "Up next", color = Color.White.copy(alpha = .8f)) { nav.deck(Deck.Queue) }
     }
 }

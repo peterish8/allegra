@@ -79,10 +79,10 @@ import java.io.IOException
     Box(Modifier.size(46.dp, 28.dp).drawBehind { drawRoundRect(if (on) Ink.text else Ink.control, cornerRadius = CornerRadius(size.height / 2)); val r = size.height / 2 - 4.dp.toPx(); drawCircle(if (on) Ink.ground else Ink.faint, r, Offset(size.height / 2 + (size.width - size.height) * x, size.height / 2)) })
 }
 @Composable fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).then(if (on) Modifier.background(Ink.text) else Modifier.border(1.5.dp, Ink.faint, RoundedCornerShape(6.dp))), Alignment.Center) { if (on) Icon(Glyph.tick, 18.dp, Ink.ground) }
-@OptIn(ExperimentalLayoutApi::class) @Composable private fun <T> Choice(text: String, under: String, all: List<Pair<T, String>>, on: (T) -> Boolean, set: (T) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 10.dp)) {
+@OptIn(ExperimentalLayoutApi::class) @Composable fun <T> Choice(text: String, under: String, all: List<Pair<T, String>>, on: (T) -> Boolean, set: (T) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 10.dp)) {
     Say(text, Type.row); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 3); FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for ((v, n) in all) Chip(n, on(v)) { set(v) } } }
 /** A line between two ends. Dragging shows at once and saves when let go. */
-@Composable private fun Slide(name: String, value: Float, left: String, right: String, words: (Float) -> String, set: (Float) -> Unit) {
+@Composable fun Slide(name: String, value: Float, left: String, right: String, words: (Float) -> String, set: (Float) -> Unit) {
     var held by remember { mutableFloatStateOf(-1f) }; val now = if (held >= 0) held else value
     Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 4.dp)) {
         Box(Modifier.fillMaxWidth().height(Gap.touch).semantics { contentDescription = name; stateDescription = words(now); progressBarRangeInfo = ProgressBarRangeInfo(now, 0f..1f, 9); setProgress { set(it.coerceIn(0f, 1f)); true } }
@@ -92,8 +92,8 @@ import java.io.IOException
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(left, Type.meta); Say(words(now), Type.meta.copy(color = Ink.text)); Say(right, Type.meta) } }
 }
 /** A way deeper in. */
-@Composable private fun Go(text: String, under: String, run: () -> Unit) = Line(text, under, run) { Icon(Glyph.forward, 16.dp, Ink.faint, Modifier.padding(end = 12.dp)) }
-@Composable private fun Group(title: String, body: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(bottom = 8.dp)) { Section(title); body() }
+@Composable fun Go(text: String, under: String, run: () -> Unit) = Line(text, under, run) { Icon(Glyph.forward, 16.dp, Ink.faint, Modifier.padding(end = 12.dp)) }
+@Composable fun Group(title: String, body: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(bottom = 8.dp)) { Section(title); body() }
 private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
 
 /* ---------- pages ---------- */
@@ -137,7 +137,7 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
             val permit = LocalPermit.current; if (app.allegra.wakeAble) Toggle("Listen for “Allegra”", "Only while the app is open. The sound stays on this phone. Uses more battery.", s.wakeWord) { on -> if (!on) s.wakeWord(false) else permit(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) s.wakeWord(true) else app.say("LuvLyrics isn’t allowed to use the microphone") } } } }
         item("widget") { val lists = app.library.playlists.orEmpty(); if (lists.isNotEmpty()) Group("Home screen widget") { Choice("Playlists on the widget", "Up to four", lists.take(20).map { it.id to it.name }, { it in s.pinned }) { id -> if (id in s.pinned) s.pinned(s.pinned - id) else if (s.pinned.size < 4) s.pinned(s.pinned + id) else app.say("Four is the most. Take one off first.") } } }
         item("name") { Group("This phone") { var n by remember { mutableStateOf(filled(s.deviceName)) }; Say("Its name on your other devices", Type.row, Modifier.padding(horizontal = Gap.gutter)); Entry(n, { n = it; s.deviceName(it.text) }, android.os.Build.MODEL) } }
-        item("more") { Group("More") { Go("Suggestions and privacy", "Learning, history, backup") { nav.push(Place(Kind.Privacy)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) }; Go("Terms", "") { app.browse("/terms") }; Go("Privacy policy", "") { app.browse("/privacy") } } }
+        item("more") { Group("More") { Go("ListenBrainz", app.brainz.name?.let { "Connected as $it" } ?: "Keep a public record of what you play") { nav.push(Place(Kind.Brainz)) }; Go("Suggestions and privacy", "Learning, history, backup") { nav.push(Place(Kind.Privacy)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) }; Go("Terms", "") { app.browse("/terms") }; Go("Privacy policy", "") { app.browse("/privacy") } } }
     }
 }
 

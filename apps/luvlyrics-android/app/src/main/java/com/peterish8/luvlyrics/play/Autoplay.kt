@@ -32,8 +32,9 @@ class Autoplay(private val scope: CoroutineScope, private val api: Api, private 
     private fun begin(s: Song) { radio = Radio(s); asked.clear(); dropped.clear(); why = emptyMap() }
 
     fun fill() {
-        if (!on || player.repeat != Repeat.Off || player.upcoming.count { !it.auto } > 1) return
-        val seed = player.queue.lastOrNull { !it.auto }?.song ?: return
+        // Another device or a room keeps its own queue.
+        if (!on || player.outside != null || player.ownRepeat != Repeat.Off || player.ownRest.count { !it.auto } > 1) return
+        val seed = player.ownQueue.lastOrNull { !it.auto }?.song ?: return
         // Another list was started: a new radio, from its last song.
         val r = radio?.takeIf { it.seed.ref == seed.ref } ?: run { if (seed.onPhone) return; begin(seed); radio!! }
         val near = r.refillSeed; if (!asked.add(near.ref)) return rank(r)
@@ -46,9 +47,9 @@ class Autoplay(private val scope: CoroutineScope, private val api: Api, private 
     fun forget() { radio = null; asked.clear(); dropped.clear(); why = emptyMap() }
 
     private fun rank(r: Radio) {
-        val now = player.song ?: return; val own = player.upcoming.filter { !it.auto }.map { it.song }
+        if (player.outside != null) return; val now = player.ownSong ?: return; val own = player.ownRest.filter { !it.auto }.map { it.song }
         val picks = r.next(15, own.mapTo(HashSet()) { it.ref } + dropped + now.ref, own.lastOrNull() ?: now, settings.adventure); if (picks.isEmpty()) return
         why = why + picks.associate { it.song.ref to it.why }
-        if (player.upcoming.filter { it.auto }.map { it.song.ref } != picks.map { it.song.ref }) player.radio(picks.map { it.song })
+        if (player.ownRest.filter { it.auto }.map { it.song.ref } != picks.map { it.song.ref }) player.radio(picks.map { it.song })
     }
 }
