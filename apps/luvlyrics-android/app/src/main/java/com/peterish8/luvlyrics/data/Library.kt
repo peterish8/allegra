@@ -4,10 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.room.withTransaction
+import com.peterish8.luvlyrics.core.Exit
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.Words
 import com.peterish8.luvlyrics.core.text
 import com.peterish8.luvlyrics.play.Listen
+import com.peterish8.luvlyrics.taste.Heard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,10 +22,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
 data class Playlist(val id: String, val name: String, val description: String?, val cover: String?, val songs: Int, val seconds: Int, val offline: Boolean, val updatedAt: Long)
+
+/** What came in with a [Crate]. */
+data class Brought(val songs: Int, val likes: Int, val playlists: Int)
 
 /**
  * The listener's own things: saved songs, likes, playlists, follows, searches and what was played. Screens read the state;
@@ -146,6 +152,43 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     fun forgetPlays() = write { o -> db.history().forgetPlays(o) }
     suspend fun plays(sinceDays: Int): List<PlayRow> = db.history().plays(owner, now() - sinceDays * 86_400_000L)
 
+    /** Listens of the last [days], with the songs they were of. */
+    suspend fun history(days: Int): List<Heard> = withContext(Dispatchers.Default) { val rows = db.history().plays(owner, now() - days * 86_400_000L); val songs = rows.map { it.ref }.distinct().chunked(900).flatMap { db.songs().some(it) }.associate { it.ref to it.song() }
+        rows.mapNotNull { r -> songs[r.ref]?.let { s -> Heard(s, r.startedAt, r.heardSec, r.positionSec, Exit.entries.firstOrNull { it.word == r.exit } ?: Exit.Lost) } } }
+    /** A small thing remembered for this listener only. */
+    suspend fun note(key: String): JSONObject? = db.jobs().meta("note:$key:$owner")?.let { runCatching { JSONObject(it) }.getOrNull() }
+    fun note(key: String, value: JSONObject) { val o = owner; scope.launch { db.jobs().setMeta(MetaRow("note:$key:$o", value.toString())) } }
+
+    /* ---------- packing and unpacking ---------- */
+
+    /** Everything this listener has, for a backup. */
+    suspend fun pack(): Crate = withContext(Dispatchers.Default) { val o = owner; val who = db.owners()
+        val likes = who.likeRows(o); val lists = who.playlists(o).map { p -> Crate.Listed(p.id, p.name, p.description, p.cover, p.createdAt, p.offline, db.playlists().rows(p.id).map { it.ref }) }; val plays = db.history().plays(o, 0)
+        val refs = (likes.map { it.ref } + lists.flatMap { it.refs } + plays.map { it.ref }).toSet(); val songs = (who.savedSongs() + refs.chunked(900).flatMap { db.songs().some(it) }).distinctBy { it.ref }
+        Crate(songs, likes.map { it.ref to it.at }, lists, plays, who.searches(o), who.follows(o), who.picked()) }
+
+    /** Adds a [Crate]. What is already here wins, so bringing the same one twice changes nothing. */
+    suspend fun bring(c: Crate): Brought = writes.withLock {
+        val o = owner; var likes = 0; var lists = 0; var added = 0; val told = ArrayList<JSONObject>()
+        db.withTransaction {
+            added = db.songs().add(c.songs).count { it != -1L }; val about = c.songs.associateBy { it.ref }
+            for (s in c.songs) { if (s.saved) db.songs().save(s.ref, true, s.addedAt.takeIf { it > 0 } ?: now()); if (s.file != null && db.songs().one(s.ref)?.file == null) db.songs().file(s.ref, s.file, s.bytes, s.cover) }
+            val had = db.owners().likedRefs(o).toHashSet()
+            for ((ref, at) in c.likes) if (ref !in had && ref in about) { db.songs().like(LikeRow(o, ref, at.takeIf { it > 0 } ?: now())); likes++; about[ref]?.song()?.takeIf { !it.onPhone }?.let { told += SyncPlan.likeOp(ref, it.snapshot(), at.takeIf { t -> t > 0 } ?: now()) } }
+            for (p in c.lists) {
+                val here = db.owners().anyPlaylist(p.id); val id = if (here == null || here.owner == o) p.id else newId(); val at = now()
+                if (here == null || here.owner != o) { val made = p.createdAt.takeIf { it > 0 } ?: at; db.playlists().put(PlaylistRow(id, o, p.name, p.description, p.cover, made, at, -(made / 1000).toInt(), p.offline)); lists++; told += SyncPlan.playlistOp(id, p.name, p.description, at) }
+                val have = db.playlists().rows(id).mapTo(HashSet()) { it.ref }; val fresh = p.refs.distinct().filter { it !in have && it in about }; db.playlists().append(id, fresh, at)
+                fresh.forEachIndexed { i, ref -> about[ref]?.song()?.takeIf { !it.onPhone }?.let { told += SyncPlan.addOp(id, ref, it.snapshot(), at + 1 + i) } }
+            }
+            db.history().playedAll(c.plays.filter { it.ref in about }.map { it.copy(id = 0, owner = o) })
+            for (s in c.searches) if (db.history().search(o, s.key) == null) db.history().putSearch(s.copy(owner = o))
+            for (f in c.follows) db.songs().follow(f.copy(owner = o)); for (l in c.lyrics) if (db.songs().lyrics(l.ref)?.picked != true) db.songs().putLyrics(l)
+            told.forEach { tell(o, it) }
+        }
+        Brought(added, likes, lists)
+    }.also { if (owner.isNotEmpty()) onChange() }
+
     /* ---------- the account's side ---------- */
 
     /** A guest signed in: what they made joins the account. Nothing is removed. */
@@ -157,7 +200,7 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
             db.owners().move("", user)
         }
     }
-    suspend fun leave(user: String) = writes.withLock { db.withTransaction { db.owners().drop(user); db.jobs().dropMeta(rev(user)) } }
+    suspend fun leave(user: String) = writes.withLock { db.withTransaction { db.owners().drop(user); db.jobs().dropMeta(rev(user)); db.jobs().dropNotes("note:%:$user") } }
 
     suspend fun revision(user: String) = db.jobs().meta(rev(user))?.toLongOrNull() ?: 0L
     suspend fun waiting(user: String) = db.jobs().waiting(user, SyncPlan.BATCH)

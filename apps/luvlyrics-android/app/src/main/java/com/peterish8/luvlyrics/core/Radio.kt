@@ -38,7 +38,7 @@ class Radio(val seed: Song) {
     private val feedback = LinkedHashMap<String, Double>()
     private val positives = ArrayList<Song>()
     private var favourites = mapOf<String, Double>(); private var names = mapOf<String, String>(); private var languages = setOf<String>()
-    private var skips = 0; private var added = 0
+    private var skips = 0; private var added = 0; private var lean = 1.0
 
     init { taste(null); markPlayed(seed) }
 
@@ -68,7 +68,9 @@ class Radio(val seed: Song) {
     }
     val needsMore get() = candidates.values.count { eligible(it, emptySet()) } < 12
 
-    fun next(limit: Int, exclude: Set<String> = emptySet(), after: Song? = null): List<Pick> {
+    /** [adventure] of .3 is the shared radio exactly; less keeps to favourites, more looks further. */
+    fun next(limit: Int, exclude: Set<String> = emptySet(), after: Song? = null, adventure: Float = .3f): List<Pick> {
+        lean = 1.3 - adventure; val every = when { adventure < .1f -> Int.MAX_VALUE; adventure < .45f -> 5; adventure < .75f -> 3; else -> 2 }
         class Entry(val c: Candidate, val score: Double, val why: String, val enjoyed: Boolean)
         val centre = centre(); val pool = candidates.values.filter { eligible(it, exclude) }.mapTo(ArrayList()) { c -> score(c, centre).let { Entry(c, it.first, it.second, it.third) } }
         val picks = ArrayList<Pick>(); val per = HashMap<String, Int>(); var last = after?.lead
@@ -76,7 +78,7 @@ class Radio(val seed: Song) {
             val slot = picks.size; var best = -1; var top = Double.NEGATIVE_INFINITY
             val adjusted = pool.map { e -> val lead = e.c.song.lead; e.score - (if (lead == last) 1.5 else 0.0) - (if ((per[lead] ?: 0) >= 2) 100.0 else 0.0) }
             adjusted.forEachIndexed { i, v -> if (v > top || (v == top && best >= 0 && pool[i].c.order < pool[best].c.order)) { best = i; top = v } }
-            val discover = slot % 5 == 4
+            val discover = slot % every == every - 1
             if (discover) { var d = -1; adjusted.forEachIndexed { i, v -> if (unfamiliar(pool[i].c.song) && v >= top - 1.2 && (d < 0 || v > adjusted[d])) d = i }; if (d >= 0) best = d }
             if (best < 0 || top < -50) break
             val e = pool.removeAt(best); val song = e.c.song; val title = baseTitle(song.title)
@@ -102,7 +104,7 @@ class Radio(val seed: Song) {
         for ((k, v) in c.bySeed) { val w = v * (centre[k] ?: .1); close += w; if (k == seed.key) fromSeed += w else if (k == latest?.key) fromLatest += w }
         val artists = creditedArtists(s.artist); var affinity = 0.0; var loved = ""
         for (n in artists) { val v = favourites[artistKey(n)] ?: 0.0; if (v > affinity) { affinity = v; loved = names[artistKey(n)] ?: n } }
-        val taste = affinity * 1.2 * if (skips >= 3) 2 else 1
+        val taste = affinity * 1.2 * lean * if (skips >= 3) 2 else 1
         val values = artists.map { feedback[artistKey(it)] ?: 0.0 }; val worst = min(0.0, values.minOrNull() ?: 0.0); val good = max(0.0, values.maxOrNull() ?: 0.0)
         val session = (if (worst <= -.5) worst else good) * 1.2
         val foreign = if (s.language != null && languages.isNotEmpty() && s.language.lowercase() !in languages) 1.0 else 0.0

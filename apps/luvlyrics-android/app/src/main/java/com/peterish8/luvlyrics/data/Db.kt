@@ -175,6 +175,7 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun meta(key: String): String?
     @Upsert suspend fun setMeta(row: MetaRow)
     @Query("DELETE FROM meta WHERE `key` = :key") suspend fun dropMeta(key: String)
+    @Query("DELETE FROM meta WHERE `key` LIKE :like") suspend fun dropNotes(like: String)
 }
 
 
@@ -184,6 +185,12 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT ref FROM likes WHERE owner = :owner") suspend fun likedRefs(owner: String): List<String>
     @Query("SELECT * FROM playlists WHERE owner = :owner ORDER BY position") suspend fun playlists(owner: String): List<PlaylistRow>
     @Query("SELECT s.* FROM playlist_songs x JOIN songs s ON s.ref = x.ref WHERE x.playlistId = :id ORDER BY x.position, x.addedAt") suspend fun songs(id: String): List<SongRow>
+    @Query("SELECT * FROM likes WHERE owner = :owner ORDER BY at") suspend fun likeRows(owner: String): List<LikeRow>
+    @Query("SELECT * FROM playlists WHERE id = :id") suspend fun anyPlaylist(id: String): PlaylistRow?
+    @Query("SELECT * FROM songs WHERE saved = 1") suspend fun savedSongs(): List<SongRow>
+    @Query("SELECT * FROM searches WHERE owner = :owner") suspend fun searches(owner: String): List<SearchRow>
+    @Query("SELECT * FROM follows WHERE owner = :owner") suspend fun follows(owner: String): List<FollowRow>
+    @Query("SELECT * FROM lyrics WHERE picked = 1") suspend fun picked(): List<LyricsRow>
     @Query("UPDATE OR IGNORE likes SET owner = :to WHERE owner = :from") suspend fun moveLikes(from: String, to: String)
     @Query("UPDATE playlists SET owner = :to WHERE owner = :from") suspend fun movePlaylists(from: String, to: String)
     @Query("UPDATE OR IGNORE plays SET owner = :to WHERE owner = :from") suspend fun movePlays(from: String, to: String)
