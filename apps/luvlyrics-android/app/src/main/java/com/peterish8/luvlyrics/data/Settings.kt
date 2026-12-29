@@ -43,6 +43,9 @@ class Settings(context: Context) {
     /** The screen stays on while the player is open. */
     var stayOn by mutableStateOf(p.getBoolean("stayOn", false)); private set
     fun stayOn(on: Boolean) { stayOn = on; put("stayOn", on) }
+    /** How big everything is drawn, on top of the phone's own setting. */
+    var scale by mutableStateOf(p.getFloat("scale", 1f)); private set
+    fun scale(v: Float) { scale = v; put("scale", v) }
     var haptics by mutableStateOf(p.getBoolean("haptics", true)); private set
     fun haptics(on: Boolean) { haptics = on; put("haptics", on) }
     var lessMotion by mutableStateOf(p.getBoolean("lessMotion", false)); private set
@@ -81,6 +84,7 @@ class Settings(context: Context) {
     }
 
     companion object {
+        val SCALES = listOf(.85f, 1f, 1.15f, 1.3f)
         val CACHE_MB = listOf(100, 300, 1000, 3000)
         /** The names the catalog uses for its languages. */
         val LANGUAGES = listOf("english", "tamil", "hindi", "malayalam", "telugu", "kannada", "punjabi", "bengali", "marathi", "gujarati", "korean", "japanese", "spanish")

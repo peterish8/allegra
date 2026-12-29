@@ -30,7 +30,8 @@ class MainActivity : ComponentActivity() {
         setContent { Room(app, reveal = cold, permit = ::permit, ready = { reportFullyDrawn(); app.start() }) }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); open(intent) }
-    override fun onStop() { super.onStop(); app.remember() }
+    override fun onStart() { super.onStart(); app.inFront = true }
+    override fun onStop() { super.onStop(); app.inFront = false; app.remember() }
 
     private fun open(intent: Intent?) { when (intent?.action) { OPEN_PLAYER -> app.nav.deck(Deck.Player); Intent.ACTION_VIEW -> intent.dataString?.let(app.share::open) } }
 

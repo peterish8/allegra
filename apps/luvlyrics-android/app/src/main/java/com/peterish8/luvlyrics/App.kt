@@ -21,6 +21,7 @@ import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.json
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.data.Api
+import com.peterish8.luvlyrics.data.Backup
 import com.peterish8.luvlyrics.data.Db
 import com.peterish8.luvlyrics.data.Discover
 import com.peterish8.luvlyrics.data.Downloads
@@ -30,6 +31,7 @@ import com.peterish8.luvlyrics.data.LibrarySync
 import com.peterish8.luvlyrics.data.Settings
 import com.peterish8.luvlyrics.data.WordsStore
 import com.peterish8.luvlyrics.data.http
+import com.peterish8.luvlyrics.luvs.LuvsFeed
 import com.peterish8.luvlyrics.play.Autoplay
 import com.peterish8.luvlyrics.play.Link
 import com.peterish8.luvlyrics.play.PlayService
@@ -40,10 +42,13 @@ import com.peterish8.luvlyrics.restore.SnapshotStore
 import com.peterish8.luvlyrics.search.SearchSession
 import com.peterish8.luvlyrics.search.SearchSource
 import com.peterish8.luvlyrics.share.Share
+import com.peterish8.luvlyrics.taste.TasteStore
 import com.peterish8.luvlyrics.ui.Deck
 import com.peterish8.luvlyrics.ui.Nav
 import com.peterish8.luvlyrics.ui.Note
+import com.peterish8.luvlyrics.ui.Sheet
 import com.peterish8.luvlyrics.ui.Tab
+import com.peterish8.luvlyrics.voice.Allegra
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +73,10 @@ class App : Application(), SingletonImageLoader.Factory {
     val library by lazy { Library(db, scope, account.owner) }
     val sync by lazy { LibrarySync(scope, api, library) { account.owner } }
     val player by lazy { Player(this, scope, files) { account.owner } }
-    val autoplay by lazy { Autoplay(scope, api, player) }
+    val taste by lazy { TasteStore(scope, api, library, settings) }
+    val autoplay by lazy { Autoplay(scope, api, player, taste, settings) }
+    val allegra by lazy { Allegra(this) }
+    val backup by lazy { Backup(this, library, settings, taste) }
     val search by lazy {
         SearchSession(scope, object : SearchSource {
             override suspend fun quick(query: String) = api.suggest(query)
@@ -77,11 +85,12 @@ class App : Application(), SingletonImageLoader.Factory {
         })
     }
     val settings by lazy { Settings(this) }
+    val luvs by lazy { LuvsFeed(scope, api, library, files, settings) }
     val downloads by lazy { Downloads(this, db, scope, settings) }
     val folder by lazy { Folder(this, settings) }
     val words by lazy { WordsStore(scope, api, db) }
     val share by lazy { Share(this) }
-    val discover by lazy { Discover(scope, api, library, files) { settings.languages } }
+    val discover by lazy { Discover(scope, api, library, files, { settings.languages }, taste) }
     private val snapshots by lazy { SnapshotStore(files) }
 
     var online by mutableStateOf(true); private set
@@ -98,6 +107,8 @@ class App : Application(), SingletonImageLoader.Factory {
     var uiClock: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
     /** True when this launch drew something from the last one. */
     var restored = false; private set
+    /** The app is on screen. The microphone is never open otherwise. */
+    var inFront by mutableStateOf(false)
     private var started = false
 
     /** Puts the last screen back. Reads one small file and touches nothing else. */
@@ -116,10 +127,12 @@ class App : Application(), SingletonImageLoader.Factory {
         watchNetwork()
         player.local = { library.files[it.ref] }; player.online = { online }
         player.onHeard = { s, at -> if (library.learning) account.heard(api, s, at) }
-        player.onListen = { l -> library.heard(l); autoplay.heard(l); if (library.learning) account.listened(api, l) }
+        player.onListen = { l -> library.heard(l); autoplay.heard(l); taste.heard(l); if (library.learning) account.listened(api, l) }
         player.onNeed = autoplay::fill
         player.open()
-        library.onChange = sync::changed; downloads.resume()
+        library.onChange = sync::changed; downloads.resume(); taste.start()
+        scope.launch { snapshotFlow { settings.adventure }.drop(1).collect { autoplay.again() } }
+        scope.launch { snapshotFlow { settings.wakeWord to inFront }.collect { (on, front) -> if (on && front) allegra.wake() else allegra.away() } }
         scope.launch { snapshotFlow { settings.quality }.collect { Link.choice = it; PlayService.rechoose(player.song?.ref) } }
         scope.launch { snapshotFlow { settings.autoplay }.collect { autoplay.on = it; if (it) autoplay.fill() } }
         scope.launch { snapshotFlow { settings.learning }.collect { library.learning = it } }
@@ -150,11 +163,18 @@ class App : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    /** Opens the sheet that explains an account, then asks Google. */
+    fun signIn() { nav.show(Sheet.SignIn) }
+    fun signInAgreed() { scope.launch { account.signIn(); if (account.signedIn) { if (nav.sheet == Sheet.SignIn) nav.show(null); say("Signed in. Your music is on its way.") } } }
+    /** A page of the website, in the browser. */
+    fun browse(path: String) { runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(if (path.startsWith("https:")) path else BuildConfig.API_URL + path)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { say("There is no browser to open this with") } }
+
     /** Signs out and leaves nothing of the account on this phone. Downloads and settings stay. */
-    suspend fun signOut() {
+    suspend fun signOut(told: Boolean = true) {
         val who = account.owner
-        sync.sync(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
-        withContext(disk) { snapshots.drop(); files.drop(ANSWERS) }
+        // A deleted account has nowhere to send the last changes.
+        if (told) sync.sync(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
+        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json") }
         account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who)
     }
 

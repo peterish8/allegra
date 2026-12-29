@@ -107,6 +107,10 @@ sealed interface Sheet {
     data object Sleep : Sheet
     data object Tempo : Sheet
     data object Devices : Sheet
+    data object Voice : Sheet
+    data object SignIn : Sheet
+    /** A password for the backup at [uri]. */
+    data class Seal(val uri: android.net.Uri, val making: Boolean) : Sheet
     data class LyricsChoices(val song: Song) : Sheet
     /** [code] is what a scannable code would carry: "saavn:<id>", "list:<code>", or null when there is none. */
     data class Share(val title: String, val text: String, val link: String, val code: String? = null) : Sheet

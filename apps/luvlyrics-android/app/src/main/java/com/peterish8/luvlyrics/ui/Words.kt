@@ -63,12 +63,12 @@ private var auto = false
 
 /** One line. When its words are timed, white runs through them as they are sung; only this line draws every frame. */
 @Composable private fun SungLine(l: Lyric, on: Boolean, past: Boolean, time: () -> Float) {
-    val style = type(24, FontWeight.Bold, line = 31f); val dim = Color.White.copy(alpha = if (past) .38f else .3f)
-    if (!on || l.sung.isEmpty()) return BasicText(l.text, style = style.copy(color = if (on) Ink.text else dim))
+    val set = LocalApp.current.settings; val style = type(set.lyricSize, FontWeight.Bold, line = set.lyricSize * 1.3f, align = if (set.lyricsCentred) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start); val dim = Color.White.copy(alpha = if (past) .38f else .3f)
+    if (!on || l.sung.isEmpty()) return BasicText(l.text, Modifier.fillMaxWidth(), style.copy(color = if (on) Ink.text else dim))
     val p = LocalApp.current.player; var frame by remember { mutableLongStateOf(0L) }; var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
     LaunchedEffect(p.playing) { if (p.playing) while (true) withFrameNanos { frame = it } }
-    Box { BasicText(l.text, style = style.copy(color = dim))
-        BasicText(l.text, Modifier.drawWithContent { frame; val t = laid ?: return@drawWithContent; val n = l.letters(time()).coerceIn(0f, l.text.length.toFloat()); val at = n.toInt()
+    Box { BasicText(l.text, Modifier.fillMaxWidth(), style.copy(color = dim))
+        BasicText(l.text, Modifier.fillMaxWidth().drawWithContent { frame; val t = laid ?: return@drawWithContent; val n = l.letters(time()).coerceIn(0f, l.text.length.toFloat()); val at = n.toInt()
             for (row in 0 until t.lineCount) { val from = t.getLineStart(row); val to = t.getLineEnd(row); if (at < from) break
                 val x = if (at >= to) size.width else { val a = t.getHorizontalPosition(at, true); val b = if (at + 1 <= l.text.length) t.getHorizontalPosition(at + 1, true) else a; a + (if (b > a) b - a else 0f) * (n - at) }
                 clipRect(0f, t.getLineTop(row), x, t.getLineBottom(row)) { this@drawWithContent.drawContent() } } }, style.copy(color = Ink.text), onTextLayout = { laid = it }) }

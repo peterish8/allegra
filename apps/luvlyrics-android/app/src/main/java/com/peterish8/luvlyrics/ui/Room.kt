@@ -67,7 +67,10 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
 @Composable fun Room(app: App, reveal: Boolean, permit: (String, (Boolean) -> Unit) -> Unit, ready: () -> Unit) {
     val context = LocalContext.current; val nav = app.nav
     val calm = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-    val moves = remember(calm) { Moves(calm) }
+    val still = calm || app.settings.lessMotion; val moves = remember(still) { Moves(still) }
+    val view = androidx.compose.ui.platform.LocalView.current; val haptics = app.settings.haptics; val lit = app.settings.stayOn && nav.deck != Deck.Closed
+    androidx.compose.runtime.SideEffect { view.isHapticFeedbackEnabled = haptics; view.keepScreenOn = lit }
+    val own = androidx.compose.ui.platform.LocalDensity.current; val density = remember(own, app.settings.scale) { androidx.compose.ui.unit.Density(own.density * app.settings.scale, own.fontScale) }
     val safe = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasSong = app.player.song != null
     val edges = Edges(safe.calculateTopPadding(), foot + Gap.nav + (if (hasSong) Gap.mini + 8.dp else 0.dp) + 16.dp)
@@ -75,18 +78,18 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     val clock = androidx.compose.runtime.rememberCoroutineScope(); remember(clock) { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
 
-    CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalEdges provides edges, LocalPermit provides permit) {
+    CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalEdges provides edges, LocalPermit provides permit, androidx.compose.ui.platform.LocalDensity provides density) {
         val lean = remember { Animatable(0f) }
         // Back follows the finger, and lets go of nothing until it is really meant.
         PredictiveBackHandler(nav.canGoBack) { swipe ->
-            try { swipe.collect { if (nav.sheet == null && nav.deck == Deck.Closed && !calm) lean.snapTo(it.progress) }; nav.back(); lean.snapTo(0f) } catch (e: CancellationException) { lean.animateTo(0f, moves.settle()); throw e }
+            try { swipe.collect { if (nav.sheet == null && nav.deck == Deck.Closed && !still) lean.snapTo(it.progress) }; nav.back(); lean.snapTo(0f) } catch (e: CancellationException) { lean.animateTo(0f, moves.settle()); throw e }
         }
-        Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !calm)) {
+        Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !still)) {
             val keep = rememberSaveableStateHolder()
             AnimatedContent(Shown(nav.tab, nav.top, nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
                 transitionSpec = {
                     val d = nav.direction
-                    if (calm || d == 0) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
+                    if (still || d == 0) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
                     // Deeper comes in from the right over the page it came from; back uncovers that page again.
                     else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
                 }) { shown ->

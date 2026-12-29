@@ -40,6 +40,8 @@ import org.json.JSONObject
 /** The pages the first journey does not need. Each group lives in its own file. */
 @Composable fun MorePages(p: Place, key: String) { when (p.kind) {
     Kind.Downloads -> DownloadsPage(key); Kind.Phone -> PhonePage(key); Kind.LyricsEditor -> LyricsEditor(p.songs.firstOrNull()); Kind.SharedPlaylist -> SharedPage(p, key)
+    Kind.Scan -> ScanPage(p); Kind.Blends -> BlendsPage(key); Kind.Blend -> BlendPage(p, key); Kind.BlendJoin -> BlendJoinPage(p); Kind.Profile -> ProfilePage(key); Kind.Settings -> SettingsPage(key); Kind.Privacy -> PrivacyPage(key)
+    Kind.Stats -> StatsPage(key); Kind.StatsTop -> StatsTopPage(p, key)
     else -> Column { Head(p.title) }
 } }
 
@@ -108,7 +110,7 @@ private fun stamp(v: TextFieldValue, at: Float): TextFieldValue {
 
 /* ---------- sheets ---------- */
 
-@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); else -> Unit } }
+@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
 
 @Composable private fun Choices(s: Song) {
     val app = LocalApp.current; val a = load("ly:${s.ref}") { app.api.lyricsChoices(s) }; val list = a.value; SheetTitle("Other lyrics", "Pick the words that fit this version of the song.")
