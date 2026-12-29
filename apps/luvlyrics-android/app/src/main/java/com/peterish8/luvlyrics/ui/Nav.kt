@@ -1,0 +1,113 @@
+package com.peterish8.luvlyrics.ui
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.json
+import com.peterish8.luvlyrics.restore.Spot
+import org.json.JSONObject
+
+/** The four places at the bottom, the same in Allegra and LuvLyrics. */
+enum class Tab(val label: String) { Stream("Stream"), Search("Search"), Luvs("Luvs"), Library("Library") }
+
+/** Pages that open inside a tab. The bar and the mini player stay. */
+enum class Kind { Artist, Album, Releases, Playlist, Liked, Downloads, Phone, Hidden, Mix, QuickPicks, Profile, Settings, Privacy, Stats, StatsTop, Import, SharedPlaylist, Blends, Blend, BlendJoin, LuvLink, Scan, LyricsEditor, Updates, WorldCup }
+
+/** One page on a stack. [key] names it, so its scroll position and its motion belong to it and to nothing else. */
+data class Place(val kind: Kind, val arg: String = "", val title: String = "", val songs: List<Song> = emptyList()) {
+    val key get() = "${kind.name}:$arg"
+    fun json(): JSONObject = JSONObject().put("kind", kind.name).put("arg", arg).put("title", title).also { if (songs.isNotEmpty()) it.put("songs", songs.take(50).json()) }
+    companion object {
+        fun of(o: JSONObject): Place? = Kind.entries.firstOrNull { it.name == o.optString("kind") }?.takeIf { it != Kind.Scan }?.let { Place(it, o.optString("arg"), o.optString("title"), Song.restoreList(o.optJSONArray("songs"))) }
+    }
+}
+
+/** What the player shows over everything. */
+enum class Deck { Closed, Player, Lyrics, Queue }
+
+/**
+ * Where the listener is. Every tab keeps its own stack, so leaving one and coming back returns to the same page and row.
+ * Back undoes one thing at a time: a sheet, the player, a page, then the tab.
+ */
+class Nav {
+    var tab by mutableStateOf(Tab.Stream); private set
+    private val stacks: Map<Tab, SnapshotStateList<Place>> = Tab.entries.associateWith { mutableStateListOf() }
+    var deck by mutableStateOf(Deck.Closed); private set
+    var sheet by mutableStateOf<Sheet?>(null); private set
+    /** +1 when the last move went deeper, -1 when it came back, 0 for a change of tab. The page motion reads it. */
+    var direction by mutableStateOf(0); private set
+    /** The listener has moved since the start, so a late restore must not move them again. */
+    var moved = false; private set
+    private val lists = HashMap<String, LazyListState>()
+    private val spots = HashMap<String, Spot>()
+
+    val stack: List<Place> get() = stacks.getValue(tab)
+    val top: Place? get() = stack.lastOrNull()
+    val key: String get() = "${tab.name}/${top?.key ?: "root"}"
+
+    /** Tapping the open tab goes back to its first page, then to the top of it. Returns true when it was already there. */
+    fun open(t: Tab): Boolean {
+        moved = true; deck = Deck.Closed; sheet = null
+        if (t != tab) { direction = 0; tab = t; return false }
+        val s = stacks.getValue(t); if (s.isEmpty()) return true
+        direction = -1; s.forEach { forget(it) }; s.clear(); return false
+    }
+    fun push(p: Place) { moved = true; sheet = null; deck = Deck.Closed; if (top?.key == p.key) return; direction = 1; stacks.getValue(tab).add(p) }
+    fun show(s: Sheet?) { sheet = s }
+    fun deck(d: Deck) { moved = true; deck = d }
+
+    val canGoBack get() = sheet != null || deck != Deck.Closed || stack.isNotEmpty() || tab != Tab.Stream
+    fun back() {
+        moved = true
+        when {
+            sheet != null -> sheet = null
+            deck == Deck.Lyrics || deck == Deck.Queue -> deck = Deck.Player
+            deck == Deck.Player -> deck = Deck.Closed
+            stack.isNotEmpty() -> { direction = -1; stacks.getValue(tab).run { forget(last()); removeAt(lastIndex) } }
+            else -> { direction = 0; tab = Tab.Stream }
+        }
+    }
+
+    /** The list of the page called [key]. It starts where it was left, on this launch or the last one. */
+    fun list(key: String = this.key): LazyListState = lists.getOrPut(key) { spots[key].let { LazyListState(it?.index ?: 0, it?.offset ?: 0) } }
+    /** The row that was on top when the app closed. The page finds it again if the list has changed since. */
+    fun anchor(key: String = this.key): Spot? = spots.remove(key)
+    private fun forget(p: Place) { val k = "${tab.name}/${p.key}"; lists.remove(k); spots.remove(k) }
+
+    fun stacks(): Map<Tab, List<Place>> = stacks.mapValues { it.value.toList() }
+    fun spots(): Map<String, Spot> {
+        val live = Tab.entries.flatMap { t -> listOf("${t.name}/root") + stacks.getValue(t).map { "${t.name}/${it.key}" } }.toSet()
+        val now = lists.filterKeys { it.substringBefore('#') in live }.mapValues { (_, l) -> Spot(l.layoutInfo.visibleItemsInfo.firstOrNull { it.index == l.firstVisibleItemIndex }?.key as? String, l.firstVisibleItemIndex, l.firstVisibleItemScrollOffset) }
+        return spots.filterKeys { it.substringBefore('#') in live } + now
+    }
+    fun restore(tab: Tab, stacks: Map<Tab, List<Place>>, spots: Map<String, Spot>, playerOpen: Boolean) {
+        if (moved) return
+        this.tab = tab; stacks.forEach { (t, p) -> this.stacks.getValue(t).apply { clear(); addAll(p) } }; this.spots.putAll(spots); if (playerOpen) deck = Deck.Player
+    }
+    /** Another listener signed in or out. */
+    fun reset() { Tab.entries.forEach { stacks.getValue(it).clear() }; lists.clear(); spots.clear(); deck = Deck.Closed; sheet = null; tab = Tab.Stream; direction = 0 }
+}
+
+/** A sheet that rises from the bottom. One at a time. */
+sealed interface Sheet {
+    /** Everything that can be done with a song. [playlist] is the list it was opened from. */
+    data class SongMenu(val song: Song, val playlist: String? = null) : Sheet
+    data class SaveTo(val songs: List<Song>) : Sheet
+    data class NewPlaylist(val then: List<Song> = emptyList()) : Sheet
+    data class PlaylistMenu(val id: String) : Sheet
+    data class RenamePlaylist(val id: String, val name: String) : Sheet
+    data class EditSong(val song: Song) : Sheet
+    data class Details(val song: Song) : Sheet
+    data class Ask(val title: String, val text: String, val yes: String, val run: () -> Unit) : Sheet
+    data object Create : Sheet
+    data object Sleep : Sheet
+    data object Tempo : Sheet
+    data object Devices : Sheet
+    data class LyricsChoices(val song: Song) : Sheet
+    /** [code] is what a scannable code would carry: "saavn:<id>", "list:<code>", or null when there is none. */
+    data class Share(val title: String, val text: String, val link: String, val code: String? = null) : Sheet
+}

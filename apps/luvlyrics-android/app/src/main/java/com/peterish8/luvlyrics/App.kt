@@ -1,0 +1,181 @@
+package com.peterish8.luvlyrics
+
+import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import coil3.svg.SvgDecoder
+import com.peterish8.luvlyrics.account.Account
+import com.peterish8.luvlyrics.account.heard
+import com.peterish8.luvlyrics.account.listened
+import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.json
+import com.peterish8.luvlyrics.core.objects
+import com.peterish8.luvlyrics.data.Api
+import com.peterish8.luvlyrics.data.Db
+import com.peterish8.luvlyrics.data.Discover
+import com.peterish8.luvlyrics.data.Downloads
+import com.peterish8.luvlyrics.data.Folder
+import com.peterish8.luvlyrics.data.Library
+import com.peterish8.luvlyrics.data.LibrarySync
+import com.peterish8.luvlyrics.data.Settings
+import com.peterish8.luvlyrics.data.WordsStore
+import com.peterish8.luvlyrics.data.http
+import com.peterish8.luvlyrics.play.Autoplay
+import com.peterish8.luvlyrics.play.Link
+import com.peterish8.luvlyrics.play.PlayService
+import com.peterish8.luvlyrics.play.Player
+import com.peterish8.luvlyrics.restore.SafeFiles
+import com.peterish8.luvlyrics.restore.Snapshot
+import com.peterish8.luvlyrics.restore.SnapshotStore
+import com.peterish8.luvlyrics.search.SearchSession
+import com.peterish8.luvlyrics.search.SearchSource
+import com.peterish8.luvlyrics.share.Share
+import com.peterish8.luvlyrics.ui.Deck
+import com.peterish8.luvlyrics.ui.Nav
+import com.peterish8.luvlyrics.ui.Note
+import com.peterish8.luvlyrics.ui.Tab
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Everything that lives as long as the app. Each part is made the first time it is needed, so opening the app costs only what
+ * the first screen uses: a small file. The database, the player and the network all start after that screen is drawn.
+ */
+class App : Application(), SingletonImageLoader.Factory {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    val files by lazy { SafeFiles(filesDir) }
+    val account by lazy { Account(this) }
+    val api by lazy { Api { account } }
+    val nav = Nav()
+    val db by lazy { Db.open(this) }
+    val library by lazy { Library(db, scope, account.owner) }
+    val sync by lazy { LibrarySync(scope, api, library) { account.owner } }
+    val player by lazy { Player(this, scope, files) { account.owner } }
+    val autoplay by lazy { Autoplay(scope, api, player) }
+    val search by lazy {
+        SearchSession(scope, object : SearchSource {
+            override suspend fun quick(query: String) = api.suggest(query)
+            override suspend fun full(query: String) = api.search(query)
+            override suspend fun albums(query: String) = api.searchAlbums(query)
+        })
+    }
+    val settings by lazy { Settings(this) }
+    val downloads by lazy { Downloads(this, db, scope, settings) }
+    val folder by lazy { Folder(this, settings) }
+    val words by lazy { WordsStore(scope, api, db) }
+    val share by lazy { Share(this) }
+    val discover by lazy { Discover(scope, api, library, files) { settings.languages } }
+    private val snapshots by lazy { SnapshotStore(files) }
+
+    var online by mutableStateOf(true); private set
+    /** This network may cost the listener money. */
+    var metered by mutableStateOf(false); private set
+    /** The message above the bar. */
+    var note by mutableStateOf<Note?>(null); private set
+    private var notes = 0
+    fun say(text: String, undo: (() -> Unit)? = null) { note = Note(++notes, text, undo) }
+    fun unsay(id: Int) { if (note?.id == id) note = null }
+    /** The open tab was tapped again: its page goes to the top, and an open search closes. */
+    fun toTop() { if (nav.tab == Tab.Search && search.open) return search.close(); scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
+    /** The clock animations started outside a page run on. The room sets it. */
+    var uiClock: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
+    /** True when this launch drew something from the last one. */
+    var restored = false; private set
+    private var started = false
+
+    /** Puts the last screen back. Reads one small file and touches nothing else. */
+    fun restore() {
+        if (restored || started) return
+        val s = snapshots.load(account.owner) ?: return
+        restored = true
+        nav.restore(s.tab, s.stacks, s.spots, s.playerOpen && s.song != null)
+        search.restore(s.query, s.from, s.to, s.searching, s.scope, s.songs, s.albums, s.answeredAt)
+        s.song?.let { player.preview(it, s.second) }
+    }
+
+    /** The rest of the app, once the first screen is up. */
+    fun start() {
+        if (started) return; started = true
+        watchNetwork()
+        player.local = { library.files[it.ref] }; player.online = { online }
+        player.onHeard = { s, at -> if (library.learning) account.heard(api, s, at) }
+        player.onListen = { l -> library.heard(l); autoplay.heard(l); if (library.learning) account.listened(api, l) }
+        player.onNeed = autoplay::fill
+        player.open()
+        library.onChange = sync::changed; downloads.resume()
+        scope.launch { snapshotFlow { settings.quality }.collect { Link.choice = it; PlayService.rechoose(player.song?.ref) } }
+        scope.launch { snapshotFlow { settings.autoplay }.collect { autoplay.on = it; if (it) autoplay.fill() } }
+        scope.launch { snapshotFlow { settings.learning }.collect { library.learning = it } }
+        scope.launch { snapshotFlow { settings.wifiOnly }.drop(1).collect { downloads.rules() } }
+        scope.launch { snapshotFlow { library.searches to library.songs }.collect { (searches, songs) -> search.searched = searches.map { it.text }; search.library = songs.orEmpty() } }
+        scope.launch {
+            val answers = withContext(disk) { files.read(ANSWERS)?.takeIf { it.optString("owner") == account.owner }?.optJSONArray("answers").objects().map { Triple(it.optString("q"), Song.restoreList(it.optJSONArray("songs")), it.optLong("at")) } }
+            search.remember(answers)
+        }
+        scope.launch {
+            snapshotFlow { account.owner }.collect { who ->
+                if (who == library.owner) { if (who.isNotEmpty()) sync.kick(); return@collect }
+                // Someone signed in on a guest's phone: what the guest made comes along.
+                if (library.owner.isEmpty()) library.join(who)
+                library.change(who); if (who.isNotEmpty()) sync.kick()
+            }
+        }
+    }
+
+    /** Writes down what is on screen. Called whenever the app leaves the front, which is the last moment Android promises. */
+    fun remember() {
+        val s = Snapshot(account.owner, nav.tab, nav.stacks(), nav.spots(), search.query, search.field.selection.start, search.field.selection.end, search.open, search.filter,
+            search.songs, search.albums, System.currentTimeMillis(), player.song, player.position(), nav.deck != Deck.Closed)
+        val answers = search.kept(); val who = account.owner
+        scope.launch(disk) {
+            runCatching { snapshots.save(s) }
+            runCatching { files.write(ANSWERS, JSONObject().put("owner", who).put("answers", JSONArray().also { a -> answers.forEach { (q, rows, at) -> a.put(JSONObject().put("q", q).put("songs", rows.take(20).json()).put("at", at)) } }).toString()) }
+        }
+    }
+
+    /** Signs out and leaves nothing of the account on this phone. Downloads and settings stay. */
+    suspend fun signOut() {
+        val who = account.owner
+        sync.sync(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
+        withContext(disk) { snapshots.drop(); files.drop(ANSWERS) }
+        account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who)
+    }
+
+    private fun watchNetwork() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        fun read() { scope.launch {
+            val was = online; online = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true; metered = cm.isActiveNetworkMetered
+            if (online && !was) { player.reconnected(); sync.kick(); if (search.typing) search.retry() }
+        } }
+        read()
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { Link.changed(); read() }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = read()
+            override fun onLost(network: Network) = read()
+        })
+    }
+
+    /** The phone's own page for this app, where a refused permission can be given back. */
+    fun openSettings() { runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+
+    override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory(callFactory = { http })); add(SvgDecoder.Factory()) }.crossfade(160).build()
+
+    private companion object { const val ANSWERS = "answers.json" }
+}
