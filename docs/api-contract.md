@@ -371,6 +371,11 @@ Returns **audio bytes**.
 
 Also sets `Cross-Origin-Resource-Policy: cross-origin` (needed for Web Audio).
 **A `206` must never be collapsed to `200` — seeking dies silently.**
+
+`?quality=64|128|160|320` (optional) asks for a smaller file: the best version no larger than that many
+kbps, or the smallest the song has. Any other value is ignored. Without it the answer is the best version,
+as before. Versions are separate files whose bytes do not line up, so a client keeps one value for the whole
+song, its Range requests included, and changes it only between songs.
 Frontend usage: `<audio src={`${API}/api/stream/${song.id}`} crossOrigin="anonymous" />`
 
 ### `POST /api/auth/anon`
