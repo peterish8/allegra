@@ -25,6 +25,7 @@ import { LEGAL_PATHS } from '@shared/legal';
 import { flags } from '../lib/flags';
 import { paths } from '../lib/routes';
 import { fetchAccountSettings, setPersonalization, fetchHealth } from '../lib/api';
+import { forgetSearches } from '../lib/recentSearches';
 import { DEFAULT_KARAOKE_MIX, type KaraokeMix } from '../lib/karaokeMix';
 import {
   clearRoformerCache,
@@ -194,6 +195,7 @@ export function SettingsPage({ account, signInAvailable, onOpenAccount, karaokeB
     try {
       const found = await setPersonalization(next);
       setPersonalizationState(found.personalization !== false);
+      if (!next) forgetSearches();
       window.dispatchEvent(new CustomEvent('allegra:library'));
     } catch { setPrivacyError('Could not save that preference. Try again.'); }
     finally { setPrivacyBusy(false); }
