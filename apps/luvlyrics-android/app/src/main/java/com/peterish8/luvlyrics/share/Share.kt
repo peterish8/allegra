@@ -48,7 +48,10 @@ class Share(private val app: App) {
     suspend fun find(t: Target.OneSong): Song? = (t.ref?.let { r -> runCatching { app.api.songs(listOf(r.removePrefix("saavn:"))) }.getOrNull()?.firstOrNull() }) ?: if (t.title.isEmpty()) null else app.api.search("${t.title} ${t.artist}".trim(), 5).firstOrNull()
 
     /** True when the link was ours. */
-    fun open(url: String): Boolean { val t = Links.parse(url) ?: return false; open(t); return true }
+    fun open(url: String): Boolean {
+        if ("open/import?" in url && app.spotify.back(url)) { app.nav.open(Tab.Library); app.nav.push(Place(Kind.Import)); return true }
+        val t = Links.parse(url) ?: return false; open(t); return true
+    }
     fun open(t: Target) {
         val nav = app.nav
         when (t) {
