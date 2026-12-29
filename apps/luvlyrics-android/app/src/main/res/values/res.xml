@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">LuvLyrics Next</string>
+    <color name="ground">#0B0D10</color>
+    <style name="Theme.LuvLyrics" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
