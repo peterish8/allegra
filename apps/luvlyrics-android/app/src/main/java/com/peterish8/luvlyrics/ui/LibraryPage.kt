@@ -5,8 +5,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.derivedStateOf
@@ -74,20 +76,22 @@ private class Kept(val key: String, val title: String, val under: String, val to
 /** Everything the listener keeps, as covers they know by sight. The shelves lie side by side: the finger pulls the next one in. */
 @Composable fun LibraryPage(key: String) {
     val app = LocalApp.current; val nav = app.nav; val edges = LocalEdges.current; val moves = LocalMoves.current; val light = LocalLight.current; val run = rememberCoroutineScope()
-    val pages = rememberPagerState(Shelf.entries.indexOfFirst { it.label == app.settings.libraryShelf }.coerceAtLeast(0)) { Shelf.entries.size }; val chips = rememberLazyListState()
+    val pages = rememberLazyListState(Shelf.entries.indexOfFirst { it.label == app.settings.libraryShelf }.coerceAtLeast(0)); val chips = rememberLazyListState()
     // The nearer shelf is the lit one, so the light changes under the finger and not after it.
-    val now by remember { derivedStateOf { if (pages.isScrollInProgress) pages.targetPage else pages.currentPage } }
-    fun go(to: Int) { run.launch { if (moves.calm) pages.scrollToPage(to) else pages.animateScrollToPage(to, animationSpec = moves.open()) } }
+    val now by remember { derivedStateOf { pages.firstVisibleItemIndex + if (pages.firstVisibleItemScrollOffset * 2 > pages.layoutInfo.viewportSize.width.coerceAtLeast(1)) 1 else 0 } }
+    fun go(to: Int) { run.launch { if (moves.calm) pages.scrollToItem(to) else pages.animateScrollBy((to - pages.firstVisibleItemIndex) * pages.layoutInfo.viewportSize.width.toFloat() - pages.firstVisibleItemScrollOffset, moves.open()) } }
     LaunchedEffect(now) { chips.show(now, moves.calm) }
     // Library tapped while it is open: to the top of this shelf, and from there to the playlists.
     val seen = remember { intArrayOf(nav.again) }
-    LaunchedEffect(nav.again) { if (seen[0] == nav.again) return@LaunchedEffect; seen[0] = nav.again; val list = nav.list("$key#${Shelf.entries[pages.currentPage].name}")
-        if (list.canScrollBackward) { if (moves.calm) list.scrollToItem(0) else list.animateScrollToItem(0) } else if (pages.currentPage != 0) go(0) }
+    LaunchedEffect(nav.again) { if (seen[0] == nav.again) return@LaunchedEffect; seen[0] = nav.again; val list = nav.list("$key#${Shelf.entries[now].name}")
+        if (list.canScrollBackward) { if (moves.calm) list.scrollToItem(0) else list.animateScrollToItem(0) } else if (now != 0) go(0) }
     Column(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) }) {
         Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f), Type.page)
             IconKey(Glyph.search, "Search your library") { app.search.narrow(Scope.Library); nav.open(Tab.Search); app.search.summon() }; IconKey(Glyph.plus, "New playlist") { nav.show(Sheet.NewPlaylist()) } }
         LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp).selectableGroup()) { items(Shelf.entries) { Chip(it.label, now == it.ordinal) { go(it.ordinal) } } }
-        HorizontalPager(pages, Modifier.fillMaxSize(), key = { Shelf.entries[it].name }, beyondViewportPageCount = 0) { Shelves(app, Shelf.entries[it], "$key#${Shelf.entries[it].name}") }
+        // A row that stops at one shelf at a time. Not a pager: covers cannot find their way home into one when a page closes.
+        val one = remember(pages) { val by = SnapLayoutInfoProvider(pages, SnapPosition.Start); object : SnapLayoutInfoProvider by by { override fun calculateApproachOffset(velocity: Float, decayOffset: Float) = 0f } }
+        LazyRow(Modifier.fillMaxSize(), pages, flingBehavior = rememberSnapFlingBehavior(one)) { items(Shelf.entries, { it.name }) { Box(Modifier.fillParentMaxSize()) { Shelves(app, it, "$key#${it.name}") } } }
     }
 }
 
