@@ -46,6 +46,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.peterish8.luvlyrics.ui.Standard
 import com.peterish8.luvlyrics.ui.melting
+import com.peterish8.luvlyrics.ui.quiet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -89,6 +90,8 @@ class Moving { val up = Animatable(0f); val wash = Wash() }
     LaunchedEffect(want) {
         if (want == null) { moving.up.animateTo(0f, tween(260, easing = Standard)); player?.run { stop(); clearMediaItems() }; moving.wash.forget(); delay(1_000); player?.release(); player = null; return@LaunchedEffect }
         moving.up.snapTo(0f); moving.wash.forget(); drew = 0; size = VideoSize.UNKNOWN
+        // The player for it is a heavy thing to make. It waits until the big player has come to rest and nothing else is to be done.
+        if (player == null) { delay(500); quiet() }
         val p = player ?: ExoPlayer.Builder(context).setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 12_000, 500, 1_000).build()).build().also { x ->
             x.volume = 0f; x.repeatMode = Player.REPEAT_MODE_ONE; x.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
             // No sound is ever fetched, and nothing sharper than the screen can show.

@@ -33,6 +33,9 @@ object Tricks {
                 app.player.pause(); app.player.seek(47f) }
             // A song the server does not have, alone in the queue.
             "dead" -> { app.settings.autoplay(false); app.autoplay.on = false; app.player.play(songs(app)[1].copy(ref = "saavn:nowhere", stream = "/api/stream/nowhere")) }
+            // The phone's own battery saver.
+            "saving" -> { val on = v == "1"; org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIsPowerSaveMode(on); app.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)) }
+            "toggle" -> app.player.toggle()
             "seek" -> app.player.seek(v.toFloat())
             "next" -> { app.player.next(); if (v == "still") { app.player.pause(); app.player.seek(20f) } }
             "deck" -> app.nav.deck(Deck.valueOf(v))

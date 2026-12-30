@@ -123,6 +123,7 @@ class App : Application(), SingletonImageLoader.Factory {
     private val coverFill by lazy { CoverFill(db, api::songs, { api.search(it, 5) }, downloads::picture) }
     val words by lazy { WordsStore(scope, api, db) }
     val canvas by lazy { CanvasStore(scope) }
+    val thrift by lazy { com.peterish8.luvlyrics.canvas.Thrift(this) }
     val share by lazy { Share(this) }
     val updates by lazy { Updates(this) }
     val oldApp by lazy { OldApp(this, library, settings) }

@@ -10,10 +10,12 @@ import com.peterish8.luvlyrics.data.answer
 import com.peterish8.luvlyrics.data.http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import org.json.JSONArray
@@ -35,7 +37,7 @@ class CanvasStore(private val scope: CoroutineScope) {
     fun want(s: Song) {
         if (of == s.ref && (url != null || job?.isActive == true)) return
         job?.cancel(); of = s.ref; val now = System.currentTimeMillis(); val had = kept[s.ref]?.takeIf { it.until > now }; url = had?.url; if (had != null) return
-        job = scope.launch { val found = find(s); if (of != s.ref) return@launch
+        job = scope.launch { val found = withContext(Dispatchers.Default) { find(s) }; if (of != s.ref) return@launch
             // A miss is asked again sooner: a new song often gets its video later.
             kept[s.ref] = Kept(found, System.currentTimeMillis() + if (found != null) DAY else DAY / 48); if (kept.size > 200) kept.remove(kept.keys.first()); url = found }
     }

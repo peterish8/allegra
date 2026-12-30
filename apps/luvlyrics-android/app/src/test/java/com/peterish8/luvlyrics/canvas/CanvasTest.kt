@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 class CanvasTest {
     private val w = Wanted("Copper Kite", "Mira Vale", "Night Ferry")
 
+    @Test fun `moving covers rest while the phone saves something`() { assertEquals(Thrift.Saving.Battery, Thrift.why(true, true, true)); assertEquals(Thrift.Saving.Data, Thrift.why(false, true, true)); assertNull(Thrift.why(false, true, false)); assertNull(Thrift.why(false, false, true)) }
     @Test fun `the studio release beats a remix and a stranger is refused`() {
         val own = CanvasMatch.score(w, "Copper Kite", "Mira Vale", "Night Ferry")!!; val remix = CanvasMatch.score(w, "Copper Kite (Remix)", "Mira Vale", "Remixes")!!
         assertTrue(own > remix); assertTrue(own >= CanvasMatch.ENOUGH); assertNull(CanvasMatch.score(w, "Copper Kite", "Someone Else", "Night Ferry"))
