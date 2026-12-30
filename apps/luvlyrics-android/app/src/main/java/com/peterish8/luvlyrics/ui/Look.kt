@@ -207,7 +207,7 @@ fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); 
 @Composable fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, name: String = title, dim: Boolean = false, shown: androidx.compose.ui.text.AnnotatedString? = null, shownUnder: androidx.compose.ui.text.AnnotatedString? = null, cover: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) =
     Row(modifier.defaultMinSize(minHeight = Gap.row).alpha(if (dim) .45f else 1f).press(name, hold = hold, holdName = "More", give = .985f, run = onClick).padding(PaddingValues(start = Gap.gutter, end = 4.dp, top = 6.dp, bottom = 6.dp)), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         cover()
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { if (shown != null) Say(shown, if (on) Type.rowOn else Type.row) else Say(title, if (on) Type.rowOn else Type.row); if (shownUnder != null) Say(shownUnder, Type.meta) else if (under.isNotEmpty()) Say(under, Type.meta) }
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { val two = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 2 else 1; if (shown != null) Say(shown, if (on) Type.rowOn else Type.row, lines = two) else Say(title, if (on) Type.rowOn else Type.row, lines = two); if (shownUnder != null) Say(shownUnder, Type.meta) else if (under.isNotEmpty()) Say(under, Type.meta) }
         end()
     }
 

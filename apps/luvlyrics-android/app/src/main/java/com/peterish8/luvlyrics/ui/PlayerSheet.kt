@@ -292,7 +292,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
 }
 
 /** Something small that jumps once when it becomes true, and only then. */
-@Composable private fun Beat(on: Boolean, content: @Composable () -> Unit) { val moves = LocalMoves.current; val s = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }
+@Composable fun Beat(on: Boolean, content: @Composable () -> Unit) { val moves = LocalMoves.current; val s = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }
     LaunchedEffect(on) { if (on && !was) { s.snapTo(.72f); s.animateTo(1f, moves.release()) }; was = on }; Box(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }) { content() } }
 
 @Composable private fun Transport(modifier: Modifier) { val p = LocalApp.current.player

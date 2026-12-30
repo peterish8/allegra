@@ -107,10 +107,12 @@ import kotlinx.coroutines.launch
     val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val app = LocalApp.current; val at by rememberUpdatedState(open); val head by remember { derivedStateOf { at() < .6f } }; val leaving by remember { derivedStateOf { at() > .01f } }
     val prediction = s.prediction?.takeIf { s.field.selection.end == s.query.length }
     LaunchedEffect(s.summoned) { if (s.summoned) { ask.requestFocus(); s.summoned = false } }
+    // With large text the word would take the field's room, so a sign says the same.
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
     Box(modifier.fillMaxWidth()) {
         if (head) Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { val k = at(); alpha = 1 - (k * 1.6f).coerceAtMost(1f); translationY = -k * 20.dp.toPx() }, verticalAlignment = Alignment.CenterVertically) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) }
         val on = s.query.isEmpty()
-        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val left = (Gap.gutter - 8.dp * k).roundToPx(); val right = (Gap.gutter + 68.dp * k).roundToPx(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth - left - right, tall)); layout(c.maxWidth, tall) { p.place(left, ((1 - k) * 66.dp.toPx() + 6.dp.toPx()).toInt()) } }
+        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val left = (Gap.gutter - 8.dp * k).roundToPx(); val right = (Gap.gutter + (if (big) 36.dp else 68.dp) * k).roundToPx(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth - left - right, tall)); layout(c.maxWidth, tall) { p.place(left, ((1 - k) * 66.dp.toPx() + 6.dp.toPx()).toInt()) } }
             .clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, at().coerceIn(0f, 1f))) }.asking(s.live == Live.Asking).rim(100.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Glyph.search, 21.dp, Ink.soft)
             Box(Modifier.weight(1f).padding(horizontal = 12.dp), Alignment.CenterStart) {
@@ -125,7 +127,7 @@ import kotlinx.coroutines.launch
             if (!on) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
             else if (app.settings.voiceButton) IconKey(Glyph.mic, "Ask Allegra") { focus.clearFocus(); app.nav.show(Sheet.Voice) }
         }
-        if (leaving) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 4.dp).height(Gap.touch).graphicsLayer { val k = at(); alpha = k.coerceIn(0f, 1f); translationX = (1 - k) * 40.dp.toPx() }.press("Leave search", run = close).padding(horizontal = 10.dp), Alignment.Center) { Say("Cancel", type(15, FontWeight.SemiBold)) }
+        if (leaving) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 4.dp).height(Gap.touch).graphicsLayer { val k = at(); alpha = k.coerceIn(0f, 1f); translationX = (1 - k) * 40.dp.toPx() }.press("Leave search", run = close).padding(horizontal = if (big) 13.dp else 10.dp), Alignment.Center) { if (big) Icon(Glyph.down, 22.dp) else Say("Cancel", type(15, FontWeight.SemiBold)) }
     }
 }
 /** The wait, on the field itself: a light in the colour of the song that plays runs along the lower edge. An answer that is quick never shows it. With less motion it stands still. */
@@ -180,7 +182,7 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
     Column {
         val chips = androidx.compose.foundation.lazy.rememberLazyListState(); val calm = LocalMoves.current.calm; LaunchedEffect(s.filter) { chips.show(s.filter.ordinal, calm) }
         LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp).selectableGroup()) { items(Scope.entries) { Chip(it.label, s.filter == it) { s.narrow(it) } } }
-        LazyColumn(Modifier.fillMaxSize().pointerInput(s) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); s.touch(true); do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed }); s.touch(false) } }, list, PaddingValues(top = 4.dp, bottom = edges.bottom)) {
+        LazyColumn(Modifier.fillMaxSize().veiled(list).pointerInput(s) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); s.touch(true); do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed }); s.touch(false) } }, list, PaddingValues(top = 4.dp, bottom = edges.bottom)) {
             val here = Modifier
             if (s.live == Live.Offline || s.live == Live.Failed) item("state", "state") { Row(here.arrives(this).fillMaxWidth().padding(start = Gap.gutter, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Icon(Glyph.offline, 18.dp, Ink.soft); Say(if (s.live == Live.Offline) (if (nothing) "You’re offline" else if (songs.isEmpty()) "You’re offline. This is what you have here." else "You’re offline. These are saved answers.") else "Search isn’t answering right now", Type.meta, Modifier.weight(1f), 2)

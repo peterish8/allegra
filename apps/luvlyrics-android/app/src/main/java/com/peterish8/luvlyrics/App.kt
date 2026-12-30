@@ -137,7 +137,7 @@ class App : Application(), SingletonImageLoader.Factory {
     fun say(text: String, busy: com.peterish8.luvlyrics.ui.Busy) { note = Note(++notes, text, busy = busy) }
     fun unsay(id: Int) { if (note?.id == id) note = null }
     /** The open tab was tapped again: its page goes to the top. On Search the field opens, ready to type, or closes. */
-    fun toTop() { if (nav.tab == Tab.Search) return if (search.open) search.close() else search.summon(); scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
+    fun toTop() { if (nav.tab == Tab.Search) return if (search.open) search.close() else search.summon(); nav.again++; scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
     /** The clock animations started outside a page run on. The room sets it. */
     var uiClock: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
     /** True when this launch drew something from the last one. */

@@ -53,6 +53,9 @@ class Nav {
     /** The address is kept too, so a page can show what was touched before its own answer arrives. */
     class Lifted(val id: String, val art: String)
 
+    /** How often the open tab was tapped again while it was on its first page. A page with lists of its own watches it. */
+    var again by androidx.compose.runtime.mutableIntStateOf(0)
+
     val stack: List<Place> get() = stacks.getValue(tab)
     val top: Place? get() = stack.lastOrNull()
     val key: String get() = "${tab.name}/${top?.key ?: "root"}"

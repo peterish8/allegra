@@ -5,6 +5,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -97,6 +103,15 @@ import kotlinx.coroutines.flow.first
 
 /** A name with the letters that were typed in full white and the rest a step quieter, so the eye finds the match. */
 @Composable fun lit(text: String, typed: String): androidx.compose.ui.text.AnnotatedString = remember(text, typed) { val at = hits(text, typed); if (at.isEmpty()) androidx.compose.ui.text.AnnotatedString(text) else androidx.compose.ui.text.buildAnnotatedString { append(text); addStyle(androidx.compose.ui.text.SpanStyle(color = Ink.soft), 0, text.length); for (r in at) addStyle(androidx.compose.ui.text.SpanStyle(color = Ink.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), r.first, r.last + 1) } }
+
+/** Words that change in place: the old ones rise away, the new ones come from below. A number that grew and a name that changed both read as one movement. */
+@Composable fun Roll(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) { val moves = LocalMoves.current
+    androidx.compose.animation.AnimatedContent(text, modifier, { if (moves.calm) androidx.compose.animation.ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
+        else androidx.compose.animation.ContentTransform(fadeIn(moves.fade()) + slideInVertically(moves.settle()) { it / 2 }, fadeOut(moves.fade()) + slideOutVertically(moves.settle()) { -it / 2 }, sizeTransform = androidx.compose.animation.SizeTransform(false) { _, _ -> moves.settle() }) }, Alignment.CenterStart, "roll") { Say(it, style) } }
+
+/** What scrolls up under a fixed header fades before it reaches it, and only once something is up there. */
+fun Modifier.veiled(list: LazyListState) = drawWithContent { drawContent(); val k = if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / 24.dp.toPx()).coerceIn(0f, 1f)
+    if (k > 0f) { val h = 28.dp.toPx(); drawRect(Brush.verticalGradient(0f to Ink.ground, 1f to androidx.compose.ui.graphics.Color.Transparent, endY = h), size = Size(size.width, h), alpha = k) } }
 
 /** Brings a chosen chip fully into sight. */
 suspend fun LazyListState.show(i: Int, calm: Boolean) { val at = layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }; val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
