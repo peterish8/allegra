@@ -10,17 +10,18 @@ import com.peterish8.luvlyrics.core.Words
 class Typeahead<T>(private val capacity: Int = 200, private val text: (T) -> String) {
     class Answer<T>(val items: List<T>, val exact: Boolean, val at: Long)
     private class Kept<T>(val items: List<T>, val words: List<List<String>>, val at: Long)
-    private val kept = LinkedHashMap<String, Kept<T>>(64, .75f, true)
+    private val kept = LinkedHashMap<String, Kept<T>>()
 
     val size get() = kept.size
 
     fun put(query: String, items: List<T>, at: Long) {
         val key = Words.key(query); if (key.isEmpty()) return
-        kept[key] = Kept(items, items.map { Words.of(text(it)) }, at)
+        kept.remove(key); kept[key] = Kept(items, items.map { Words.of(text(it)) }, at)
         while (kept.size > capacity) kept.remove(kept.keys.first())
     }
 
-    fun exact(query: String): Answer<T>? = kept[Words.key(query)]?.let { Answer(it.items, true, it.at) }
+    /** Asking for an answer again makes it the last to be dropped. */
+    fun exact(query: String): Answer<T>? { val key = Words.key(query); val k = kept.remove(key) ?: return null; kept[key] = k; return Answer(k.items, true, k.at) }
 
     /** The best thing to show right now, or null when nothing useful is known. An empty narrowing is not useful: a shorter query may still hold a match. */
     fun instant(query: String): Answer<T>? {

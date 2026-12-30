@@ -96,6 +96,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         if (lib.recent.isNotEmpty()) item("recent", "shelf") { Section("Recently played"); SongShelf(lib.recent.take(20), "Recently played", false) }
         if (d.artists.isNotEmpty()) item("artists", "shelf") { Section("Artists for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true) { nav.push(Place(Kind.Artist, a.name, a.name)) } } } }
         if (d.trending.isNotEmpty()) { item("trend", "head") { Section("Popular now", more = { nav.push(Place(Kind.Mix, "", "Popular now", d.trending)) }) }; itemsIndexed(d.trending.take(8), { _, s -> "t:${s.ref}" }, { _, _ -> "song" }) { i, s -> SongRow(s, number = i + 1) { app.player.play(d.trending, i, "Popular now") } } }
+        d.cup?.let { (name, songs) -> item("cup", "shelf") { Section(name, more = { nav.push(Place(Kind.Mix, "", name, songs)) }); SongShelf(songs, name) } }
         if (d.more.isNotEmpty()) item("more", "shelf") { Section("Something else"); SongShelf(d.more, "Something else") }
         if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Waiting() }
     }

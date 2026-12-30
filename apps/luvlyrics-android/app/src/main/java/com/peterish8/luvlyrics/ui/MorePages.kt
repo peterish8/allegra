@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +38,7 @@ import com.peterish8.luvlyrics.data.Download
 import com.peterish8.luvlyrics.data.Join
 import com.peterish8.luvlyrics.data.Made
 import com.peterish8.luvlyrics.data.PhoneMusic
+import com.peterish8.luvlyrics.core.Words
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -69,13 +72,37 @@ fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 
 @Composable private fun PhonePage(key: String) {
     val app = LocalApp.current; val permit = LocalPermit.current; val phone = remember { PhoneMusic(app) }; var allowed by remember { mutableStateOf(phone.granted()) }; var refused by remember { mutableStateOf(false) }
     val songs by produceState<List<Song>?>(null, allowed) { if (allowed) value = phone.songs() }; val saved = app.library.songs.orEmpty().mapTo(HashSet()) { it.ref }
-    LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
+    var asked by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }; var choosing by remember { mutableStateOf(false) }; var chosen by remember { mutableStateOf(emptySet<String>()) }
+    val shown = remember(songs, asked.text) { val words = Words.of(asked.text); songs?.filter { words.isEmpty() || Words.match(Words.of("${it.title} ${it.artist} ${it.album.orEmpty()}"), words) } }
+    val leave = { choosing = false; chosen = emptySet() }
+    BackHandler(choosing) { leave() }
+    fun add(these: List<Song>) { app.library.save(these); app.say("Added ${countOf(these.size, "song")}") { app.library.save(these, false) } }
+    LazyColumn(Modifier.fillMaxSize().imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("On this phone") }
-        val all = songs
+        val all = shown
         if (!allowed) item("ask") { Empty("Play the music already here", if (refused) "LuvLyrics isn’t allowed to see your music. You can change that in the phone’s settings." else "LuvLyrics needs to see your music files. They stay on this phone.", if (refused) "Open settings" else "Allow") { if (refused) app.openSettings() else permit(phone.permission) { allowed = it; refused = !it } } }
-        else if (all == null) item("wait") { Waiting() } else if (all.isEmpty()) item("none") { Empty("No music files found", "Songs you copy to this phone show up here.") }
-        else { item("play") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, icon = Glyph.play) { app.player.play(all, 0, "On this phone") }; val left = all.filter { it.ref !in saved }; if (left.isNotEmpty()) Pill("Add all to Library") { app.library.save(left); app.say("Added ${countOf(left.size, "song")}") { app.library.save(left, false) } } } }
-            items(all, { it.ref }) { s -> SongRow(s, end = { val on = s.ref in saved; IconKey(if (on) Glyph.tick else Glyph.plus, if (on) "Remove from Library" else "Add to Library", color = if (on) Ink.text else Ink.faint) { app.library.save(listOf(s), !on) } }) { app.player.play(all, all.indexOf(s), "On this phone") } } }
+        else if (all == null) item("wait") { Waiting() } else if (songs.orEmpty().isEmpty()) item("none") { Empty("No music files found", "Songs you copy to this phone show up here.") }
+        else {
+            item("find") { Entry(asked, { asked = it }, "Search these songs") }
+            item("play") { val left = all.filter { it.ref !in saved }; val picked = left.filter { it.ref in chosen }
+                LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (choosing) {
+                        item { Pill("Add ${picked.size}", main = true, enabled = picked.isNotEmpty()) { add(picked); leave() } }
+                        item { Pill("Select all", enabled = picked.size < left.size) { chosen = left.mapTo(HashSet()) { it.ref } } }
+                        item { Pill("Cancel") { leave() } }
+                    } else if (all.isNotEmpty()) {
+                        item { Pill("Play", main = true, icon = Glyph.play) { app.player.play(all, 0, "On this phone") } }
+                        if (left.isNotEmpty()) { item { Pill("Select") { choosing = true } }; item { Pill("Add all to Library") { add(left) } } }
+                    }
+                } }
+            if (all.isEmpty()) item("nomatch") { Empty("No matches", "No file here matches “${asked.text.trim()}”.") }
+            items(all, { it.ref }) { s -> val on = s.ref in saved; val ticked = s.ref in chosen
+                val tick = { if (!on) chosen = if (ticked) chosen - s.ref else chosen + s.ref }
+                SongRow(s, end = {
+                    if (!choosing) IconKey(if (on) Glyph.tick else Glyph.plus, if (on) "Remove from Library" else "Add to Library", color = if (on) Ink.text else Ink.faint) { app.library.save(listOf(s), !on) }
+                    else if (on) Say("In Library", Type.meta, Modifier.padding(end = 12.dp))
+                    else IconKey(Glyph.tick, "Select ${s.name}", color = if (ticked) Ink.text else Ink.faint.copy(alpha = .3f), state = if (ticked) "Selected" else "Not selected") { tick() }
+                }) { if (choosing) tick() else app.player.play(all, all.indexOf(s), "On this phone") } } }
     }
 }
 

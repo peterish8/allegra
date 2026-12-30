@@ -33,7 +33,7 @@ object Seal {
         val small = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(plain) } }.toByteArray(); return MAGIC + salt + iv + c.doFinal(small)
     }
     fun open(sealed: ByteArray, password: CharArray): ByteArray {
-        val head = MAGIC.size + SALT + IV; if (sealed.size <= head || !sealed.copyOf(MAGIC.size).contentEquals(MAGIC)) throw Wrong("This isn’t a LuvLyrics backup")
+        val head = MAGIC.size + SALT + IV; if (sealed.size <= head + 16 || !sealed.copyOf(MAGIC.size).contentEquals(MAGIC)) throw Wrong("This isn’t a LuvLyrics backup")
         val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key(password, sealed.copyOfRange(MAGIC.size, MAGIC.size + SALT)), GCMParameterSpec(128, sealed, MAGIC.size + SALT, IV)); c.updateAAD(MAGIC)
         val small = try { c.doFinal(sealed, head, sealed.size - head) } catch (_: GeneralSecurityException) { throw Wrong("That password doesn’t open this backup") }
         return GZIPInputStream(ByteArrayInputStream(small)).use { i -> val o = ByteArrayOutputStream(); val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > MOST) throw Wrong("This backup is too large") }; o.toByteArray() }

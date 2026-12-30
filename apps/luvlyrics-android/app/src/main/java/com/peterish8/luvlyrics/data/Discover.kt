@@ -11,6 +11,7 @@ import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.Words
 import com.peterish8.luvlyrics.core.json
 import com.peterish8.luvlyrics.restore.SafeFiles
+import com.peterish8.luvlyrics.social.WorldCups
 import com.peterish8.luvlyrics.taste.TasteStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,8 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
     val forYou: List<Song> get() = picks.map { it.song }
     var more by mutableStateOf<List<Song>>(emptyList()); private set
     var artists by mutableStateOf<List<Face>>(emptyList()); private set
+    /** What this listener's World Cup votes point to, with its name. Null until there are enough votes. */
+    var cup by mutableStateOf<Pair<String, List<Song>>?>(null); private set
     var problem by mutableStateOf<String?>(null); private set
     /** The kept page has been read, so an empty one is really empty. */
     var ready by mutableStateOf(false); private set
@@ -63,6 +66,7 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
                 if (!ready) { withContext(Dispatchers.IO) { files.read(FILE) }?.let(::show); ready = true }
                 val now = languages(); if (!force && now == said && System.currentTimeMillis() - at < HOUR) return@launch
                 val s = api.home(now); trending = s.trending; offered = s.forYou; more = s.more; at = System.currentTimeMillis(); said = now; problem = null
+                cup = try { WorldCups(api).mix() } catch (_: ApiProblem) { null }
                 val names = (taste.book?.topArtists.orEmpty().take(8).map { it.first } + library.recent.map { it.leadArtist } + library.follows.map { it.name } + (s.forYou + s.trending).map { it.leadArtist }).filter { it.isNotBlank() }.distinct().take(12)
                 artists = api.faces(names); artists.forEach { f -> f.image?.let { faces[Words.key(f.name)] = it } }
                 val o = JSONObject().put("at", at).put("languages", said.joinToString(",")).put("trending", trending.json()).put("forYou", offered.json()).put("more", more.json()).put("faces", JSONObject().also { j -> artists.forEach { j.put(it.name, it.image.orEmpty()) } })
