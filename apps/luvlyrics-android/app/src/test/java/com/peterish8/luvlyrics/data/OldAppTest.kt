@@ -150,7 +150,7 @@ class OldAppTest {
         fun again() { context.getSharedPreferences("oldapp", Context.MODE_PRIVATE).edit().clear().commit(); left = null; runBlocking { assertNull(OldApp(context, library, settings).bring { left = it }.problem) } }
         q.writeText("""{"v":1,"tag":"library#7","index":2,"positionMs":61500,"shuffle":true,"repeat":"all","items":[{"id":"a1","uri":"file:///x"},{"id":"gone","uri":"https://cdn.test/expired"},{"id":"stream:gaana:g1","uri":"https://cdn.test/1"},{"id":"stream:saavn:new","uri":"https://cdn.test/2","title":"Never kept","artist":"Four","artworkUri":"https://c.test/a.jpg","durationSec":"201"}]}""")
         again(); assertEquals(listOf("saavn:s1", "gaana:g1", "saavn:new"), left!!.songs.map { it.ref }); assertEquals(1, left!!.at); assertEquals(61.5f, left!!.second, .01f)
-        assertTrue("the download is played from the phone", left!!.songs[0].stream.startsWith("file:///")); assertEquals("Never kept", left!!.songs[2].title); assertEquals(201, left!!.songs[2].duration)
+        assertTrue("the download is played from the phone", left!!.songs[0].stream.startsWith("file://" + File("/").absolutePath.take(1))); assertEquals("Never kept", left!!.songs[2].title); assertEquals(201, left!!.songs[2].duration)
         // The song itself is gone: the next one, from its start.
         q.writeText(q.readText().replace("\"index\":2", "\"index\":1")); again(); assertEquals(0f, left!!.second, 0f)
         for (bad in listOf("", "{", "[]", """{"v":2,"items":[{"id":"a1"}]}""", """{"v":1,"items":[]}""", """{"v":1,"index":-9,"items":"no"}""", "PK\u0003\u0004".repeat(2_000_000))) { q.writeText(bad); again(); assertNull(left) }
