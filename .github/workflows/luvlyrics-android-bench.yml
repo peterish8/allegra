@@ -1,0 +1,126 @@
+name: Measure LuvLyrics for Android
+
+# Start times, frame times, time to sound and search times of the Kotlin app on GitHub's emulator, against the invented server. It runs only when
+# the label "bench" (quick build), "bench-full" (the shrunk release beside the quick build) or "bench-rough" (killing it, no network, turning it, hammering it)
+# is put on the pull request. The numbers compare builds on one kind of machine. They are never phone numbers.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luvlyrics-android-bench-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build to measure
+    if: startsWith(github.event.label.name, 'bench')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      runs: ${{ steps.runs.outputs.runs }}
+    defaults:
+      run:
+        working-directory: apps/luvlyrics-android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/luvlyrics-android
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
+      - id: runs
+        shell: bash
+        env:
+          KIND: ${{ github.event.label.name }}
+        run: |
+          case "$KIND" in
+            bench) r='[{"name":"quick","build":"quick","what":"launch frames sound offline search"}]';;
+            bench-full) r='[{"name":"quick","build":"quick","what":"launch frames"},{"name":"full","build":"full","what":"launch frames"}]';;
+            *) r='[{"name":"rough","build":"quick","what":"rough"},{"name":"monkey","build":"quick","what":"monkey"}]';;
+          esac
+          echo "runs=$r" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        shell: bash
+        env:
+          KIND: ${{ github.event.label.name }}
+        run: |
+          bash tools/emulator/eye/build.sh "$PWD/bench-apk/eye.apk"
+          build() { ./gradlew :app:assembleRelease "$@" -PapiUrl=http://10.0.2.2:9099 --console=plain 2>&1 | tee build.log; }
+          again() { build "$@" || { grep -q "status code 429" build.log && sleep 60 && build "$@"; } || { grep -q "status code 429" build.log && sleep 120 && build "$@"; }; }
+          again -Pquick; cp app/build/outputs/apk/release/app-release.apk bench-apk/quick.apk
+          if [ "$KIND" = bench-full ]; then again; cp app/build/outputs/apk/release/app-release.apk bench-apk/full.apk; fi; ls -la bench-apk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-apk
+          path: apps/luvlyrics-android/bench-apk/
+          compression-level: 0
+          retention-days: 1
+
+  measure:
+    name: Measure, ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.runs) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/luvlyrics-android/tools
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: bench-apk
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Measure
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          WALK_OUT: ${{ github.workspace }}/bench
+          WALK_HWUI: skiavk
+          BENCH_BUILD: ${{ matrix.build }}
+          BENCH_COMMIT: ${{ github.event.pull_request.head.sha }}
+          WHAT: ${{ matrix.what }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -no-snapshot-save -skin 720x1600
+          script: bash apps/luvlyrics-android/tools/bench.sh apk/${{ matrix.build }}.apk apk/eye.apk $WHAT
+
+      - name: Show the table
+        if: always()
+        run: cat bench/bench.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: bench-${{ matrix.name }}
+          path: bench/
+          retention-days: 7

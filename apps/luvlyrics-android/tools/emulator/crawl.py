@@ -88,7 +88,7 @@ def crawl(page, route):
         phone.touch([(540, 1500, 0), (540, 800, 260), (540, 800, 330)]); time.sleep(.5)
 
 def main(group):
-    phone.eye(); adb('logcat', '-c'); do('kill:'); do('open:'); time.sleep(5)
+    import rough; phone.eye(); rough.fenced(); adb('logcat', '-c'); do('kill:'); do('open:'); time.sleep(5)
     # A small library to press in: a playlist with songs, some liked ones.
     for s in ['tap:More', 'tap:Playlist', 'wait:.6', 'text:night drive', 'tap:Create', 'wait:1.2', 'tap:Stream', 'tap:Stream', 'to:Made for you', f'hold:{SONG}', 'wait:.8', 'tap:Add to playlist', 'wait:.6', 'tap:night drive', 'wait:.6', f'hold:{SONG}', 'wait:.8', 'tap:Add to Liked songs', 'wait:.6']: do(s)
     t = time.time()

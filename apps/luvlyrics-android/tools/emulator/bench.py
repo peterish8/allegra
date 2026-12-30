@@ -1,6 +1,6 @@
 """python bench.py [launch|frames|sound|offline|search ...]   Numbers from one emulator, as median, p95 and worst. They compare builds on one machine; they are never phone numbers.
 The app has to be installed and talk to tools/mock-api.mjs on this computer (bench.sh does both)."""
-import json, os, re, subprocess, sys, time
+import os, re, sys, time, traceback
 import phone
 from phone import APP, MAIN, OUT, adb, do, find, net, nodes, now, shell, touch
 rows = []
@@ -91,11 +91,12 @@ def search():
     net('hold=x:0'); say('Letter to matching answer', lat, note='late answers for "ani", "anir", "anirud" ' + ('never replaced newer ones' if not wrong else f'showed up wrongly: {wrong[:3]}'))
 
 if __name__ == '__main__':
-    phone.eye(); jobs = {'launch': launch, 'frames': moving, 'sound': sound, 'offline': offline, 'search': search}
+    import rough
+    phone.eye(); jobs = {'launch': launch, 'frames': moving, 'sound': sound, 'offline': offline, 'search': search, 'rough': rough.rough, 'monkey': rough.monkey}
     where = f"{shell('getprop', 'ro.product.model').strip()}, Android {shell('getprop', 'ro.build.version.release').strip()}, {shell('wm', 'size').split()[-1]}, {shell('nproc').strip()} cores; {(re.search(r'GLES: (.*)', shell('dumpsys', 'SurfaceFlinger')) or ['', '?'])[1].strip()[:110]}"
-    for j in sys.argv[1:] or jobs:
+    for j in sys.argv[1:] or ['launch', 'frames', 'sound', 'offline', 'search']:
         print('==', j, flush=True)
         try: jobs[j]()
-        except Exception as e: print('   FAILED', j, repr(e)); rows.append((j, 'failed', repr(e)[:60], '', 0, ''))
+        except Exception as e: traceback.print_exc(); rows.append((j, 'failed', repr(e)[:60], '', 0, ''))
     out = [f'### Emulator numbers, not phone numbers', '', f"Build: {os.environ.get('BENCH_BUILD', '?')} at {os.environ.get('BENCH_COMMIT', '?')[:7]}. Device: {where}. The invented server shapes each answer, not the whole line.", '', '| What | Median | p95 | Worst | n | Note |', '|---|---|---|---|---|---|'] + ['| ' + ' | '.join(map(str, r)) + ' |' for r in rows] + ['', 'Crashes: ' + (', '.join(phone.died()) or 'none')]
     (OUT / 'bench.md').write_text('\n'.join(out)); print('\n'.join(out))
