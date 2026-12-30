@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.MainActivity
+import com.peterish8.luvlyrics.booth.Contrast
 import com.peterish8.luvlyrics.booth.sound
 import com.peterish8.luvlyrics.core.Exit
 import com.peterish8.luvlyrics.core.Song
@@ -42,9 +43,9 @@ import java.util.concurrent.TimeUnit
  * What is known and not mended yet stands in src/test/resources/easy-known.txt. That list only gets shorter.
  */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
-abstract class Easy(private val large: Boolean) {
+abstract class Easy(private val large: Boolean, private val bright: Boolean = false) {
     private val speaker: org.robolectric.android.controller.ServiceController<com.peterish8.luvlyrics.play.PlayService>
-    init { songs = JSONArray(File("../tools/fixtures/library.json").readText()).let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Song("saavn:" + getString("id"), getString("title"), getString("artist"), getString("album"), "al-" + getString("album").hashCode(), "", "/api/stream/x", getInt("durationSec"), "english") } } }
+    init { songs = JSONArray(File("../tools/fixtures/library.json").readText()).let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Song("saavn:" + getString("id"), getString("title"), getString("artist"), getString("album"), "al-" + getString("album").hashCode(), if (!bright) "" else "file://" + cover(COVERS[i % 3], 500), "/api/stream/x", getInt("durationSec"), "english") } } }
         offline(); speaker = sound(); if (large) { RuntimeEnvironment.setQualifiers("w360dp-h740dp-normal-long-notround-any-420dpi-keyshidden-nonav"); RuntimeEnvironment.setFontScale(2f) } else RuntimeEnvironment.setQualifiers("w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav")
         File(RuntimeEnvironment.getApplication().filesDir, "discover.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("languages", "").put("trending", songs.take(14).json()).put("forYou", songs.drop(6).take(14).json()).put("more", songs.drop(12).take(12).json()).put("faces", JSONObject().put(songs[0].leadArtist, "").put(songs[9].leadArtist, "")).toString()) }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -59,11 +60,13 @@ abstract class Easy(private val large: Boolean) {
         rule.mainClock.autoAdvance = false; ui { app.settings.lessMotion(true) }; pass(900); val lib = app.library; val now = System.currentTimeMillis()
         ui { for (i in 0 until 60) lib.heard(Listen(songs[(i * i + i * 3) % 24], now - i * 9 * 3_600_000L, 200.0, 200.0, Exit.Ended, "Made for you")); songs.take(9).forEach(lib::toggleLike); lib.save(songs.take(12)); lib.hide(songs[30], true); lib.create("empty one") }
         val list = ui { lib.create("night drive", songs.drop(3).take(12)) }; ui { app.player.play(songs.take(14), 2, "Made for you") }; pass(700)
-        for ((page, open) in pages(list)) { ui { app.nav.reset(); open(app) }; pass(420); look(page, true); for (i in 1..3) { if (!lower()) break; pass(80); look(page, false) } }
+        if (bright) for (c in 0..2) { ui { app.player.play(songs.take(14), c, "Made for you") }; for ((page, open) in pages(list).filter { it.first in BRIGHT }) { ui { app.nav.reset(); open(app) }; pass(900); read("${COVERS[c]} $page") } }
+        else for ((page, open) in pages(list)) { ui { app.nav.reset(); open(app) }; pass(420); look(page, true); for (i in 1..3) { if (!lower()) break; pass(80); look(page, false) } }
         // The bar and the mini player stand on every page: what is wrong with them is said once.
-        val said = found.groupBy { it.substringAfter(": ") }.flatMap { (what, on) -> if (on.size > 9) listOf("Everywhere: $what") else on }.map { if (large) "large $it" else it }.toSortedSet()
-        val known = File("src/test/resources/easy-known.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") && it.startsWith("large ") == large }.toSortedSet()
-        File("build/easy-${if (large) "large" else "usual"}.txt").writeText(said.joinToString("\n")); println("Mended, may leave easy-known.txt: " + (known - said))
+        val name = if (bright) "bright" else if (large) "large" else "usual"
+        val said = found.groupBy { it.substringAfter(": ") }.flatMap { (what, on) -> if (on.size > 9) listOf("Everywhere: $what") else on }.map { if (name == "usual") it else "$name $it" }.toSortedSet()
+        val known = File("src/test/resources/easy-known.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") && it.substringBefore(' ').takeIf { w -> w == "large" || w == "bright" }.let { w -> w ?: "usual" } == name }.toSortedSet()
+        File("build/easy-$name.txt").writeText(said.joinToString("\n")); println("Mended, may leave easy-known.txt: " + (known - said))
         assertTrue("Someone could not use this:\n" + (said - known).joinToString("\n"), (said - known).isEmpty())
     }
 
@@ -97,6 +100,16 @@ abstract class Easy(private val large: Boolean) {
 
     /** Scrolls what is on top down by most of a screen. False when there is nothing below. */
     private fun lower(): Boolean { val it = all(true).lastOrNull { o -> o.n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { r -> r.value() < r.maxValue() } == true && o.box.height > 200 && !o.n.config.contains(SemanticsActions.SetText) } ?: return false; ui { it.n.config[SemanticsActions.ScrollBy].action?.invoke(0f, it.box.height * .8f) }; return true }
+
+    /** Can the words be read on a cover as bright as covers get? */
+    private fun read(page: String) { val w = rule.activity.window; val v = w.decorView; val shot = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); val done = java.util.concurrent.CountDownLatch(1)
+        android.view.PixelCopy.request(w, shot, { done.countDown() }, android.os.Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS)
+        if (System.getenv("EASY_SHOTS") != null) File("build/easy-$page.png").outputStream().use { shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        // What lies under the mini player or behind the open player is not read there, and lyrics that are not sung yet are dim on purpose.
+        val on = all(false); val foot = all(true).filter { touchable(it.n) && "Open the player" in it.spoken + it.n.config.getOrNull(SemanticsActions.OnClick)?.label }.minOfOrNull { it.box.top } ?: Float.MAX_VALUE; val deck = app.nav.deck != Deck.Closed
+        for (t in on) { val laid = ArrayList<TextLayoutResult>(); t.n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid); val l = laid.firstOrNull() ?: continue; val text = l.layoutInput.text.text
+            if (t.box.height < t.n.size.height - 2 || t.clip != null && t.box.bottom > foot || deck && text in listOf("Stream", "Search", "Library", "More") || text.startsWith("Streetlight")) continue
+            val k = Contrast.behind(shot, t.box, l) ?: continue; if (k < Contrast.needed(l) - .05f) found += "$page: “${text.take(50)}” has %.0f of the 10 it needs".format(10 * k / Contrast.needed(l)) }; shot.recycle() }
 
     private fun look(page: String, top: Boolean) { val dp = rule.activity.resources.displayMetrics.density * app.settings.scale; fun bad(what: String) { found += "$page: $what" }
         val on = all(true); val touch = on.filter { touchable(it.n) }; val screen = on.first().box
@@ -134,6 +147,10 @@ abstract class Easy(private val large: Boolean) {
                 Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (data == null) 404 else 200).message("").body(body.toString().toResponseBody("application/json".toMediaType())).build() }
             val held = Class.forName("com.peterish8.luvlyrics.data.ApiKt").getDeclaredField("http\$delegate").apply { isAccessible = true }.get(null)!!
             held.javaClass.getDeclaredField("_value").apply { isAccessible = true }.set(held, OkHttpClient.Builder().addInterceptor(answers).build()) }
+        private val COVERS = listOf("white", "yellow", "lime")
+        private val BRIGHT = setOf("Stream", "Library", "Album", "Stats", "Player", "Up next", "Song menu")
+/** One plain colour as a picture on this computer, so nothing asks the internet for it. */
+        private fun cover(name: String, size: Int): String { for (px in listOf(150, 500)) File("build/easy/$name-${px}x$px.png").apply { parentFile!!.mkdirs(); if (!exists()) { val b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(mapOf("white" to 0xFFFFFFFF, "yellow" to 0xFFFFE600, "lime" to 0xFFB6FF00).getValue(name).toInt()); outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }; return File("build/easy/$name-${size}x$size.png").absolutePath }
         private fun wire(l: List<Song>) = JSONArray().also { a -> l.forEach { a.put(JSONObject().put("id", it.apiId).put("title", it.title).put("artist", it.artist).put("album", it.album).put("albumId", it.albumId).put("streamUrl", it.stream).put("duration", it.duration).put("source", "Saavn")) } }
         /** Said twice on a page on purpose: both do the same thing. */
         private val SAME = setOf("Pause", "Play", "Try again", "New playlist")
@@ -144,3 +161,5 @@ abstract class Easy(private val large: Boolean) {
 class EasyTest : Easy(false)
 /** A narrow phone with the largest text there is. */
 class EasyLargeTest : Easy(true)
+/** The brightest covers there are, white, yellow and lime: words on them, on their light and on their colours still have to be read. */
+class EasyBrightTest : Easy(false, true)

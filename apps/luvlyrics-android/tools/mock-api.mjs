@@ -26,7 +26,7 @@ const languageOf = (row) => LANGUAGE.find(([test]) => test.test(row.title))?.[1]
 const songs = library.map((row) => ({
   id: row.id, title: row.title, artist: row.artist, album: row.album, albumId: `al-${slug(row.album)}`,
   artwork: `/art/${row.id}-500x500.svg`, streamUrl: `/api/stream/${row.id}`, duration: row.durationSec,
-  hasLyrics: true, language: languageOf(row), playCount: 1000, source: 'Saavn',
+  cover: row.cover, hasLyrics: true, language: languageOf(row), playCount: 1000, source: 'Saavn',
 }));
 
 function slug(text) { let h = 0; for (const c of text) h = (h * 31 + c.codePointAt(0)) >>> 0; return h.toString(36); }
@@ -117,6 +117,8 @@ function clip(request, response, file) {
 function art(id) {
   const seed = Math.imul(parseInt(slug(id), 36), 2654435761) >>> 0; const hue = seed % 360; const n = (k, span) => ((seed >> k) & 255) / 255 * span; const c = (turn, sat, light) => `hsl(${(hue + turn) % 360} ${sat}% ${light}%)`;
   const song = songs.find((s) => id.startsWith(s.id)); const name = (song?.album ?? '').replace(/[<>&"]/g, ''); const by = (song?.artist ?? '').replace(/[<>&"]/g, '');
+  // The brightest covers there are. Words on top of them have to stay readable.
+  if (song?.cover) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect width="500" height="500" fill="${song.cover}"/><circle cx="250" cy="270" r="120" fill="#fff" opacity=".55"/><text x="30" y="64" font-family="sans-serif" font-weight="700" font-size="36" fill="#222">${name}</text></svg>`;
   const hills = (y, tall, fill) => `<path d="M0 ${y}C90 ${y - tall} 160 ${y + tall * 0.4} 250 ${y - tall * 0.5}S420 ${y - tall} 500 ${y}V500H0Z" fill="${fill}"/>`;
   const scenes = [
     () => `<circle cx="${150 + n(3, 200)}" cy="190" r="${66 + n(5, 34)}" fill="${c(40, 95, 72)}"/>${hills(330, 70, c(320, 55, 34))}${hills(385, 60, c(300, 55, 24))}${hills(440, 40, c(280, 50, 13))}`,

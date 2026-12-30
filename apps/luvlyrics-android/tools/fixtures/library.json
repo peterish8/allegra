@@ -58,5 +58,8 @@
   {"id":"fx-057","title":"Ivory Pylon","artist":"Marrow & Pine","album":"Grid","durationSec":232},
   {"id":"fx-058","title":"Blue Ledger","artist":"Marrow & Pine","album":"Grid","durationSec":190},
   {"id":"fx-059","title":"Small Hours Arcade","artist":"Neon Barley","album":"Coin Return","durationSec":207},
-  {"id":"fx-060","title":"Last Tram Home","artist":"Neon Barley","album":"Coin Return","durationSec":253}
+  {"id":"fx-060","title":"Last Tram Home","artist":"Neon Barley","album":"Coin Return","durationSec":253},
+  {"id":"fx-061","title":"Paper White","artist":"Halo & Dust","album":"Blank Page","durationSec":201,"cover":"#ffffff"},
+  {"id":"fx-062","title":"Lemon Hour","artist":"Halo & Dust","album":"Citrus","durationSec":188,"cover":"#ffe600"},
+  {"id":"fx-063","title":"Lime Street","artist":"Halo & Dust","album":"Green Light","durationSec":223,"cover":"#b6ff00"}
 ]

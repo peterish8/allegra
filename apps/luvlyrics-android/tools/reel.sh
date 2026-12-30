@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."; out=$(realpath -m "$1"); shift; mkdir -p "$out"; export WALK_OUT="$out/work"; mkdir -p "$WALK_OUT"
 for c in "$@"; do
   r="$out/work/$c"; rm -rf "$r"; mkdir -p "$r"; python3 -B tools/emulator/walks.py --steps "$c" > "$r/steps.txt"
-  BOOTH="$r/steps.txt" BOOTH_REEL="$r" BOOTH_OUT="$r" BOOTH_PHONE="${BOOTH_PHONE:-w411dp-h914dp-normal-long-notround-any-280dpi-keyshidden-nonav}" ./gradlew :app:testDebugUnitTest --tests '*Booth' -PapiUrl=http://127.0.0.1:9099 --console=plain 2>&1 | grep -E '^e: |NOT FOUND|STEP FAILED|booth:|FAILED|went wrong|BUILD' || true
+  BOOTH="$r/steps.txt" BOOTH_REEL="$r" BOOTH_OUT="$r" BOOTH_PHONE="${BOOTH_PHONE:-w411dp-h914dp-normal-long-notround-any-280dpi-keyshidden-nonav}" ./gradlew :app:testDebugUnitTest --tests '*Booth' -PapiUrl=http://127.0.0.1:${MOCK_PORT:-9099} --console=plain 2>&1 | grep -E '^e: |NOT FOUND|STEP FAILED|booth:|FAILED|went wrong|BUILD' || true
   ffmpeg -v error -y -framerate $((60 / ${BOOTH_EVERY:-1})) -i "$r/%06d.jpg" -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p "$WALK_OUT/$c.raw.mp4"; cp "$r/reel.json" "$WALK_OUT/$c.json"; mkdir -p "$out/pages"; cp "$r"/*.png "$out/pages/" 2>/dev/null || true; rm -f "$r"/*.jpg
   python3 -B tools/emulator/cut.py "$out/$c.mp4" "$c"
 done

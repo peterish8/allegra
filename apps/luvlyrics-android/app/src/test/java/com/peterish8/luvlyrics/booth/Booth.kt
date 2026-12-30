@@ -56,8 +56,8 @@ class Booth {
     /** Lets [ms] of the app's own time pass, frame by frame, while real work (network, files) gets real time to finish. */
     private fun pass(ms: Long, each: ((Int) -> Unit)? = null) { var at = 0L; var i = 0; while (at < ms) { rule.mainClock.advanceTimeByFrame(); at += 16; if (shots >= 0) { if (shots % every == 0) snap() else shots++ }; if (each != null) each(i++) else if (at % 32 == 0L) Thread.sleep(12); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) } }
 
-    private fun snap() { val w = rule.activity.window; val v = w.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val done = CountDownLatch(1); val to = File(reel, "%06d.jpg".format(shots / every)).also { shots++ }
-        PixelCopy.request(w, b, { done.countDown() }, Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS); pens.execute { to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } }
+    private fun snap() { val b = picture(); val to = File(reel, "%06d.jpg".format(shots / every)).also { shots++ }
+        pens.execute { to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } }
     /** The steps of tools/emulator/walks.py, one a line: "what|seconds to keep after it|caption". Everything before "film" is not kept. */
     private fun film(lines: List<String>): Int { var missed = 0; val marks = org.json.JSONArray(); rest = 0
         val from = lines.indexOf("film"); lines.forEachIndexed { i, line -> if (i == from) { shots = 0; return@forEachIndexed }; val (what, keep, words) = (line.split("|") + listOf("", "")).take(3); val at = sec
@@ -99,6 +99,9 @@ class Booth {
             // film:name|frames|every|tap:Calm   keeps every n-th frame of what the step sets off
             "film" -> { val (name, frames, every, then) = v.split("|", limit = 4); film(name, frames.toInt(), every.toInt(), then) }
             "scale" -> rule.runOnUiThread { app.settings.scale(v.toFloat()) }
+            // contrast: says which words cannot be read well enough on what is behind them
+            "contrast" -> { val b = picture(); for (n in nodes()) { val t = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(t); val laid = t.firstOrNull() ?: continue; if (n.boundsInRoot.height < n.size.height - 2 || n.boundsInRoot.width < 8) continue
+                val k = Contrast.behind(b, n.boundsInRoot, laid) ?: continue; if (k < Contrast.needed(laid)) println("CONTRAST $v “${laid.layoutInput.text.text.take(40)}” has %.1f, needs %.1f".format(k, Contrast.needed(laid))) } }
             "list" -> println(nodes().mapNotNull { said(it) }.distinct())
             "app" -> { rule.runOnUiThread { Tricks.run(app, v) }; pass(1_200) }
             else -> error("unknown step $k")
@@ -126,7 +129,8 @@ class Booth {
 
     /** Pictures fade in from the first time they are really drawn, and here that is only when one is taken: so the first is thrown away. */
     private fun shot(name: String) { val to = File(out, "$name.png"); save(to, .1f); Thread.sleep(200); pass(64); save(to, 1f) }
-    private fun save(to: File, scale: Float) { val w = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window ?: rule.activity.window; val v = w.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val done = CountDownLatch(1)
-        PixelCopy.request(w, b, { done.countDown() }, Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS)
+    private fun picture(): Bitmap { val w = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window ?: rule.activity.window; val v = w.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val done = CountDownLatch(1)
+        PixelCopy.request(w, b, { done.countDown() }, Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS); return b }
+    private fun save(to: File, scale: Float) { val b = picture()
         val small = if (scale == 1f) b else Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true); to.outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 90, it) } }
 }
