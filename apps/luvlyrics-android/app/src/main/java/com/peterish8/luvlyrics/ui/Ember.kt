@@ -88,6 +88,9 @@ half4 main(float2 p) {
     }
 }
 
+/** The dark foot of a picture that carries white words. Deep enough for a white cover: 4.5 to 1 from where the words begin. */
+private val Under = Brush.verticalGradient(.38f to Color.Transparent, .62f to Color.Black.copy(alpha = .56f), 1f to Color.Black.copy(alpha = .84f))
+
 /** Songs as pictures: one large beside two small, then the other way round. */
 @Composable fun Mosaic(songs: List<Song>, from: String) { val wide = LocalConfiguration.current.screenWidthDp.coerceAtMost(520).dp; val big = wide * .56f; val gap = 10.dp; val small = (big - gap) / 2
     LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(gap)) { val groups = songs.chunked(3).filter { it.size == 3 }
@@ -95,5 +98,5 @@ half4 main(float2 p) {
 }
 @Composable private fun Tile(s: Song, size: Dp, songs: List<Song>, from: String) { val app = LocalApp.current; val spot = remember { Spot() }; val large = size > 160.dp; val corner = if (large) 30.dp else 22.dp
     Box(Modifier.size(size).press("${s.name}, ${s.by}", RoundedCornerShape(corner), hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More") { Flight.go(s.art(500), spot); app.player.play(songs, songs.indexOf(s), from) }) {
-        Cover(s.art(500), size, Modifier.spot(spot), corner); Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .72f))) })
+        Cover(s.art(500), size, Modifier.spot(spot), corner); Box(Modifier.fillMaxSize().drawBehind { drawRect(Under) })
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = if (large) 18.dp else 12.dp, vertical = if (large) 16.dp else 10.dp)) { Say(s.name, type(if (large) 18 else 13, FontWeight.Bold)); if (large) Say(s.by, type(13, color = Color.White.copy(alpha = .8f))) } } }

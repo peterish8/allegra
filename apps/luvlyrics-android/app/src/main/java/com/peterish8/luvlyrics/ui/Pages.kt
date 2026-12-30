@@ -232,8 +232,9 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
 @Composable private fun ArtistScreen(p: Place, key: String) {
     val app = LocalApp.current; val a = load("a:${p.arg}") { app.api.artist(p.arg) }; val it: ArtistPage? = a.value; val follows = app.library.follows.any { f -> f.name.equals(p.arg, true) }
     val face = it?.image?.ifEmpty { null } ?: app.discover.face(p.arg) ?: app.nav.lifted[p.key]?.art.orEmpty(); val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key)
-    Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = edges.bottom)) {
+    // Until the face is here the room's own light stands at the top, so the page is never an empty black.
+    val light = LocalLight.current; Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head") { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Hero(p.key, face, app.nav.lifted[p.key]?.art?.ifEmpty { null } ?: face, p.title.ifEmpty { p.arg }, listOf(it?.followers?.let { n -> "${compact(n)} followers" }.orEmpty()), list, Glyph.person)
             Strip(Modifier.padding(vertical = 10.dp)) { Pill("Play", main = true, enabled = !it?.songs.isNullOrEmpty(), icon = Glyph.play) { app.player.play(it!!.songs, 0, p.arg) }; Pill(if (follows) "Following" else "Follow", icon = if (follows) Glyph.tick else Glyph.plus) { app.library.toggleFollow(p.arg, face.ifEmpty { null }) }

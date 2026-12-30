@@ -39,6 +39,13 @@ object Tricks {
             "go" -> app.nav.push(Place(Kind.valueOf(v.substringBefore('=')), v.substringAfter('=', ""), v.substringAfter('=', "")))
             // What stands in a page's place when it broke. The breaking itself is tried in ui/TroubleTest.kt.
             "tripped" -> { app.nav.push(Place(Kind.valueOf(v))); app.trouble.met(app.nav) { } }
+            // The records room with only so many covers: "shelf:3".
+            "shelf" -> app.nav.push(Place(Kind.Records, "few", "A short shelf", songs(app).distinctBy { it.artwork }.take(v.toInt())))
+            // Covers nearly white, yellow and lime: played, and in a playlist called "bright".
+            "bright" -> { val all = listOf(0xFFFFFFFF, 0xFFFFF04A, 0xFFC8FF3D, 0xFFFFE9F2).mapIndexed { i, c -> val f = java.io.File(app.filesDir, "bright$i.png"); val b = android.graphics.Bitmap.createBitmap(500, 500, android.graphics.Bitmap.Config.ARGB_8888); val p = android.graphics.Paint(1); android.graphics.Canvas(b).run { drawColor(c.toInt()); p.color = 0x22000000; drawCircle(330f, 180f, 90f, p); p.color = 0x18000000; drawRect(60f, 330f, 440f, 344f, p) }; f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                songs(app)[i].copy(ref = "saavn:bright$i", artwork = "file://${f.path}") }; app.library.create("bright", all); app.player.play(all, v.toIntOrNull() ?: 0, "bright") }
+            "backing" -> app.nav.backing = v.toFloat()
+            "added" -> { val p = app.library.playlists!!.first { it.name == v }; val s = songs(app)[4]; app.say("Added to ${p.name}", com.peterish8.luvlyrics.ui.Sight(p.id, p.name, from = androidx.compose.ui.geometry.Rect(700f, 500f, 820f, 620f), flies = s.art(150))) { } }
             "say" -> app.say(v)
             // Downloads in every state, as rows of the table: nothing is fetched here.
             "coming" -> app.scope.launch { val jobs = app.db.jobs(); songs(app).take(5).forEachIndexed { i, s -> app.db.songs().learn(listOf(s)); jobs.put(com.peterish8.luvlyrics.data.DownloadRow(s.ref, listOf("running", "running", "paused", "failed", "queued")[i], if (i < 3) 30L + 20 * i else 0, 100, if (i == 3) "This song can’t be downloaded right now" else null, i.toLong())) } }

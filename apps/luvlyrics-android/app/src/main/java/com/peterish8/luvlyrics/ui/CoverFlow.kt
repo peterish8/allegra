@@ -82,7 +82,7 @@ private const val SEEN = 4
     suspend fun to(slot: Int, moves: Moves, speed: Float = 0f) { pos.animateTo(slot.toFloat(), if (moves.calm) moves.open() else spring(.9f, 210f), speed) }
 }
 
-private class Print(val art: Art) { val b: Bitmap = art.image.asAndroidBitmap(); val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); val dark = LinearGradient(0f, b.height * .45f, 0f, b.height.toFloat(), 0, 0xD9000000.toInt(), Shader.TileMode.CLAMP) }
+private class Print(val art: Art) { val b: Bitmap = art.image.asAndroidBitmap(); val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); /** The dark foot under the words. The front cover carries it in full, so white words read on a white cover too. */ val dark = LinearGradient(0f, b.height * .42f, 0f, b.height.toFloat(), intArrayOf(0, 0x96000000.toInt(), 0xD6000000.toInt()), floatArrayOf(0f, .52f, 1f), Shader.TileMode.CLAMP) }
 private val warp = Matrix(); private val pen = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 
 /** One cover on its four corners, with round corners of its own that turn with it. */
@@ -90,7 +90,7 @@ private fun DrawScope.print(p: Print?, q: FloatArray, side: Float, corner: Float
     val w = p?.b?.width?.toFloat() ?: 100f; val h = p?.b?.height?.toFloat() ?: 100f; if (!warp.setPolyToPoly(floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0, q, 0, 4)) return; val r = corner * w / side
     drawIntoCanvas { val c = it.nativeCanvas; c.save(); c.concat(warp); val a = (alpha * 255).roundToInt()
         if (p == null) { pen.shader = null; pen.color = 0xFF161616.toInt(); pen.alpha = a; c.drawRoundRect(0f, 0f, w, h, r, r, pen) }
-        else { pen.color = -0x1000000; pen.shader = p.shader; pen.alpha = a; c.drawRoundRect(0f, 0f, w, h, r, r, pen); pen.shader = p.dark; pen.alpha = (a * (.35f + shade).coerceAtMost(1f)).roundToInt(); c.drawRoundRect(0f, 0f, w, h, r, r, pen) }
+        else { pen.color = -0x1000000; pen.shader = p.shader; pen.alpha = a; c.drawRoundRect(0f, 0f, w, h, r, r, pen); pen.shader = p.dark; pen.alpha = a; c.drawRoundRect(0f, 0f, w, h, r, r, pen) }
         if (shade > 0f) { pen.shader = null; pen.color = -0x1000000; pen.alpha = (a * shade).roundToInt(); c.drawRoundRect(0f, 0f, w, h, r, r, pen) }
         pen.shader = null; c.restore() }
 }
