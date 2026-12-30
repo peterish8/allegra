@@ -86,7 +86,7 @@ internal val Side = 28.dp; internal val Thumb = 46.dp
 }
 
 /** Something small that jumps once when it becomes true, and only then. */
-@Composable internal fun Beat(on: Boolean, content: @Composable () -> Unit) { val moves = LocalMoves.current; val s = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }
+@Composable fun Beat(on: Boolean, content: @Composable () -> Unit) { val moves = LocalMoves.current; val s = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }
     LaunchedEffect(on) { if (on && !was) { s.snapTo(.72f); s.animateTo(1f, moves.release()) }; was = on }; Box(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }) { content() } }
 /** The heart gives a small beat when it is filled, and only then. */
 @Composable fun Heart(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Beat(on) { IconKey(Glyph.heart, if (on) "Remove from Liked songs" else "Add to Liked songs", modifier, fill = on, onClick = onClick) }

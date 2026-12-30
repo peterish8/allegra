@@ -112,7 +112,7 @@ object StageMath {
     /** The same colour, no brighter than white words can be read on (4.5 to 1 and a little over, for second lines are not quite white). Darker colours are left alone. */
     fun calm(c: Int): Int { val l = light(c); if (l <= READ) return c; val k = (READ / l).toDouble().pow(1 / 2.2).toFloat(); return (255 shl 24) or ((c shr 16 and 255) * k).toInt().shl(16) or ((c shr 8 and 255) * k).toInt().shl(8) or ((c and 255) * k).toInt() }
     fun light(c: Int): Float { fun one(v: Int): Double { val x = v / 255.0; return if (x <= .04045) x / 12.92 else ((x + .055) / 1.055).pow(2.4) }; return (.2126 * one(c shr 16 and 255) + .7152 * one(c shr 8 and 255) + .0722 * one(c and 255)).toFloat() }
-    private const val READ = .15f
+    private const val READ = .14f
     /** How much black over a light of [l] leaves [to] of it. Measured in light, drawn in the screen's own steps. */
     fun shade(l: Float, to: Float) = if (l <= to) 0f else 1f - (to / l).toDouble().pow(1 / 2.2).toFloat()
 
