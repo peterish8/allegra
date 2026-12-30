@@ -55,6 +55,8 @@ object People {
             "link" -> link(app, v)
             "echo" -> echo(app, v)
             "offline" -> put(app, "online", v != "1")
+            // Nothing answers any more, and six songs are on the phone.
+            "dark" -> { answer(app); dark = v == "1"; put(app, "online", !dark); app.scope.launch { app.db.songs().learn(all.take(6)); all.take(6).forEach { app.db.songs().file(it.ref, "/nowhere/${it.ref.hashCode()}.m4a", 1, null, now) } } }
             // Luvs with only so many songs left, and nothing more to come.
             "short" -> { val l = app.luvs.lane!!; put(l, "loading", true); put(l, "songs", l.songs.take(v.toInt())) }
             "settle" -> put(app.luvs.lane!!, "loading", false)
@@ -69,7 +71,7 @@ object People {
         return true
     }
 
-    private var match = 82
+    private var match = 82; private var dark = false
 
     /* ---------- state that only the server can set ---------- */
 
@@ -80,7 +82,7 @@ object People {
     private fun pass(): String { val b = { s: String -> android.util.Base64.encodeToString(s.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING) }; return "${b("{}")}.${b("{\"sub\":\"maya|1\",\"exp\":${now / 1000 + 86_400}}")}.x" }
 
     /** Answers the account's routes here and lets nothing but the test server through. */
-    private fun answer(app: App) { val own = Interceptor { chain -> val r = chain.request(); val path = r.url.encodedPath
+    private fun answer(app: App) { val own = Interceptor { chain -> val r = chain.request(); val path = r.url.encodedPath; if (dark) throw IOException("no network")
         val said = runCatching { reply(r.method, path, r.body?.let { val b = okio.Buffer(); it.writeTo(b); b.readUtf8() }.orEmpty()) }.getOrElse { it.printStackTrace(); null }
         if (said == null) { if (r.url.host != "127.0.0.1") throw IOException("the booth stays on this computer"); chain.proceed(r) }
         else Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(said.first).message("ok").body((if (said.first == 200) JSONObject().put("success", true).put("data", said.second) else JSONObject().put("success", false).put("error", said.second)).toString().toResponseBody("application/json".toMediaType())).build() }
