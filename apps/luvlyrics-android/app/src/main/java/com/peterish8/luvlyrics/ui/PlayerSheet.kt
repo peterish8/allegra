@@ -101,11 +101,11 @@ private val Side = 28.dp; private val Thumb = 46.dp
  * or an upward pull grows the card to the whole screen while the cover opens into the top of it and melts into its own light;
  * with the lyrics open the same cover shrinks to a thumbnail beside the title. Every one of these can turn back half-way.
  */
-@Composable fun PlayerSheet(foot: Dp) {
+@Composable fun PlayerSheet(foot: Dp, open: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>) {
     val app = LocalApp.current; val had = remember { app.player.song != null }; val born = remember { Animatable(if (had) 1f else 0f) }; val song = app.player.song ?: return; val p = app.player; val set = app.settings
     val nav = app.nav; val moves = LocalMoves.current; val run = rememberCoroutineScope(); val d = LocalDensity.current; val context = LocalContext.current; val view = LocalView.current
     fun turn(ms: Int): AnimationSpec<Float> = if (moves.calm) snap() else tween(ms, easing = Morph)
-    val open = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }; val words = remember { Animatable(if (nav.deck == Deck.Lyrics) 1f else 0f) }; val line = remember { Animatable(if (nav.deck == Deck.Queue) 1f else 0f) }
+    val words = remember { Animatable(if (nav.deck == Deck.Lyrics) 1f else 0f) }; val line = remember { Animatable(if (nav.deck == Deck.Queue) 1f else 0f) }
     val full = remember { Animatable(if (set.coverFull) 1f else 0f) }; val bare = remember { Animatable(0f) }
     LaunchedEffect(nav.deck != Deck.Closed) { open.animateTo(if (nav.deck == Deck.Closed) 0f else 1f, moves.open()) }
     LaunchedEffect(nav.deck) {
@@ -291,7 +291,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
             val t = android.os.SystemClock.uptimeMillis(); taps = if (t - tapped < 320) taps + 1 else 1; tapped = t
             // Three quick taps change how a line lights up: all at once, or word by word.
             if (taps == 3) { app.settings.lyricsByWord(!app.settings.lyricsByWord); app.say(if (app.settings.lyricsByWord) "Lyrics light up word by word" else "Lyrics light up line by line"); nav.deck(Deck.Lyrics) } else nav.deck(if (on) Deck.Player else Deck.Lyrics)
-        }, Alignment.Center) { Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Color.White.copy(alpha = .9f) else Color.Transparent), Alignment.Center) { Solid(Ion.quote, 24.dp, if (on) Color(0xFF15151A) else Quiet) } }
+        }, Alignment.Center) { Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Color.White.copy(alpha = .9f) else Color.Transparent), Alignment.Center) { Solid(Ion.quote, 24.dp, if (on) Ink.ground else Quiet) } }
     }
 }
 
@@ -339,4 +339,4 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
 }
 
 /** An outline that is made again whenever something it reads changes. */
-private class Grown(private val shape: Shape) : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = shape.createOutline(size, layoutDirection, density) }
+class Grown(private val shape: Shape) : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = shape.createOutline(size, layoutDirection, density) }

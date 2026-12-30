@@ -109,7 +109,7 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
     val found = sought(query, all, { it.name }) { "${it.words} ${it.part.title}" }.groupBy { it.part }
     // Back leaves the search first, unless the player or a sheet is on top and wants it.
     BackHandler(query.isNotEmpty() && app.nav.sheet == null && app.nav.deck == Deck.Closed) { query = "" }
-    LazyColumn(Modifier.fillMaxSize().imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
+    val light = Glow.light(app.player.song?.art(150)); LazyColumn(Modifier.fillMaxSize().drawBehind { settingsGlow(light) }.imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("Settings") }
         item("find") { Finder(query) { query = it } }
         if (query.isBlank()) {
@@ -118,7 +118,7 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
             item("legal") { Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.Center) { for ((name, to) in listOf("Terms" to "/terms", "Privacy policy" to "/privacy")) Box(Modifier.heightIn(min = Gap.touch).press(name) { app.browse(to) }.padding(horizontal = 14.dp), Alignment.Center) { Say(name, Type.meta) } } }
         } else {
             if (found.isEmpty()) item("none") { Empty("No setting for “${query.trim()}”", "Try another word, like data, screen or words.", modifier = Modifier.animateItem(moves.fade(), moves.open(), moves.fade())) }
-            for ((part, list) in found) item("found ${part.name}") { Column(Modifier.animateItem(moves.fade(), moves.open(), moves.fade()).fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 5.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = .06f)).padding(bottom = 8.dp)) {
+            for ((part, list) in found) item("found ${part.name}") { Column(Modifier.animateItem(moves.fade(), moves.open(), moves.fade()).fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 5.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = .08f)).padding(bottom = 8.dp)) {
                 Row(Modifier.padding(start = Gap.gutter, top = 14.dp, bottom = 2.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Sign(part, 16.dp, part.tint); Say(part.title, Type.meta.copy(color = part.tint)) }
                 CompositionLocalProvider(LocalTint provides part.tint) { for (s in list) s.control() } } }
         }
@@ -139,7 +139,7 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
 @Composable private fun Card(part: Part, brief: String, open: Boolean, toggle: () -> Unit, body: @Composable () -> Unit) {
     val moves = LocalMoves.current; val on by animateFloatAsState(if (open) 1f else 0f, moves.settle(), label = "part"); val see = remember { BringIntoViewRequester() }; val shape = RoundedCornerShape(24.dp)
     LaunchedEffect(open) { if (open) { delay(if (moves.calm) 30 else 280); see.bringIntoView() } }
-    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 5.dp).fillMaxWidth().bringIntoViewRequester(see).clip(shape).drawBehind { drawRect(Color.White.copy(alpha = .06f)); drawRect(part.tint.copy(alpha = .07f * on.coerceIn(0f, 1f))) }) {
+    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 5.dp).fillMaxWidth().bringIntoViewRequester(see).clip(shape).drawBehind { drawRect(Color.White.copy(alpha = .08f)); drawRect(part.tint.copy(alpha = .07f * on.coerceIn(0f, 1f))) }) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { stateDescription = if (open) "Open" else "Closed" }.press(part.title, shape, give = .99f, run = toggle).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).drawBehind { drawRect(part.tint.copy(alpha = .16f + .84f * on.coerceIn(0f, 1f))) }, Alignment.Center) { Sign(part, 22.dp, lerp(part.tint, Ink.ground, on.coerceIn(0f, 1f))) }
             Column(Modifier.weight(1f)) { Say(part.title, type(16, FontWeight.SemiBold)); Say(brief, Type.meta, Modifier.padding(top = 2.dp), 2) }
@@ -155,7 +155,7 @@ private fun how(v: Float) = if (v < .1f) "Only favourites" else if (v < .4f) "Mo
 /** Drag across it to choose how new the suggestions are. Grey and still at the favourites end, full of colour at the other. */
 @Composable private fun Taste(app: App) {
     val s = app.settings; var held by remember { mutableFloatStateOf(-1f) }; val now = if (held >= 0) held else s.adventure; val step = (now * 16).toInt() / 16f; val shape = RoundedCornerShape(28.dp)
-    val tones = remember(step) { val mix = { grey: Color, full: Color -> lerp(grey, full, step).toArgb() }; Tones(mix(Color(0xFF14161B), Color(0xFF241046)), mix(Color(0xFF3A3E48), Color(0xFFE0486E)), mix(Color(0xFF7C818E), Color(0xFFFFC56B)), mix(Color(0xFF2A2D36), Color(0xFF4757E8))) }
+    val tones = remember(step) { val mix = { grey: Color, full: Color -> lerp(grey, full, step).toArgb() }; Tones(mix(Ink.ground, Color(0xFF241046)), mix(Ink.pressed, Color(0xFFE0486E)), mix(Ink.faint, Color(0xFFFFC56B)), mix(Ink.control, Color(0xFF4757E8))) }
     fun at(x: Float, w: Int) = (x / w).coerceIn(0f, 1f)
     Box(Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp).fillMaxWidth().height(156.dp).clip(shape)
         .semantics { contentDescription = "How new your suggestions are"; stateDescription = how(now); progressBarRangeInfo = ProgressBarRangeInfo(now, 0f..1f, 9); setProgress { s.adventure(it.coerceIn(0f, 1f)); true } }

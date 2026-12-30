@@ -117,18 +117,3 @@ import kotlinx.coroutines.flow.first
         if (list.isScrollInProgress) return@LaunchedEffect
         list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == name }?.let { if (it.index != list.firstVisibleItemIndex) list.scrollToItem(it.index, spot.offset) }
     } }
-
-/** A short message above the bar, with Undo when something was taken away. It leaves by itself. */
-data class Note(val id: Int, val text: String, val undo: (() -> Unit)? = null)
-@Composable fun Notes(foot: Dp) {
-    val app = LocalApp.current; val moves = LocalMoves.current; val note = app.note; var shown by remember { mutableStateOf(note) }; val p = remember { Animatable(0f) }
-    LaunchedEffect(app.player.say) { app.player.say?.let { app.say(it); app.player.say = null } }
-    LaunchedEffect(note) { if (note != null) { shown = note; p.animateTo(1f, moves.settle()); delay(if (note.undo != null) 6_000 else 3_500); app.unsay(note.id) } else { p.animateTo(0f, moves.settle()); shown = null } }
-    val n = shown ?: return
-    Box(Modifier.fillMaxSize().padding(bottom = foot + Gap.nav + (if (app.player.song != null && app.nav.deck == Deck.Closed) Gap.mini + 16.dp else 0.dp) + 12.dp, start = 12.dp, end = 12.dp), Alignment.BottomCenter) {
-        Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().graphicsLayer { alpha = p.value.coerceIn(0f, 1f); translationY = (1 - p.value) * 16.dp.toPx() }.clip(RoundedCornerShape(12.dp)).background(Ink.pressed).padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Say(n.text, Type.row, Modifier.weight(1f).padding(vertical = 14.dp), 3)
-            if (n.undo != null) Box(Modifier.height(Gap.touch).press("Undo") { n.undo.invoke(); app.unsay(n.id) }.padding(horizontal = 14.dp), Alignment.Center) { Say("Undo", Type.action) }
-        }
-    }
-}

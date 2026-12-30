@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -145,5 +146,5 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
         app.scope.launch { try { if (making) app.say("Backed up ${countOf(app.backup.save(uri, a), "song")}") else app.backup.load(uri, a).let { app.say(if (it.songs + it.likes + it.playlists == 0) "Everything in it was already here" else "Added ${countOf(it.songs, "song")}, ${countOf(it.likes, "like")} and ${countOf(it.playlists, "playlist")}") }; app.nav.show(null) }
             catch (e: IOException) { problem = e.message ?: "That file couldn’t be used" } catch (_: org.json.JSONException) { problem = "This backup is damaged" } finally { busy = false } } }
 }
-@Composable private fun Secret(v: String, hint: String, set: (String) -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(Ink.control).padding(14.dp)) { if (v.isEmpty()) Say(hint, type(16, color = Ink.faint))
+@Composable private fun Secret(v: String, hint: String, set: (String) -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(CircleShape).background(Ink.control).padding(horizontal = 18.dp, vertical = 14.dp)) { if (v.isEmpty()) Say(hint, type(16, color = Ink.faint))
     BasicTextField(v, set, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = type(16), singleLine = true, cursorBrush = SolidColor(Ink.text), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }

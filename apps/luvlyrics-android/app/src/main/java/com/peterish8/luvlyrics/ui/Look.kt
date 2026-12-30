@@ -82,7 +82,9 @@ import kotlin.math.min
  */
 object Ink {
     val ground = Color(0xFF0B0D10); val deep = Color(0xFF0D0F12); val raised = Color(0xFF17191E); val control = Color(0xFF22252C); val pressed = Color(0xFF2A2D34)
-    val text = Color(0xFFF4F4F5); val soft = Color(0xFFA3A5AE); val faint = Color(0xFF8A8D96); val danger = Color(0xFFFF6B61); val line = Color(0x0FFFFFFF)
+    val text = Color(0xFFF4F4F5); val soft = Color(0xFFA3A5AE); val faint = Color(0xFF8A8D96); val danger = Color(0xFFFF6B61); val line = Color(0x0FFFFFFF); val card = Color(0xFF121316)
+    /** What a page stands on. Pages that open with a picture, and Settings, stand on black; the rest on [ground]. These are the shades of the app this one replaces: add no others. */
+    fun of(k: Kind?) = when (k) { Kind.Artist, Kind.Album, Kind.Releases, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden, Kind.SharedPlaylist, Kind.Settings, Kind.Records -> Color.Black; else -> ground }
 }
 object Gap { val gutter = 16.dp; val row = 56.dp; val cover = 44.dp; val touch = 48.dp; val nav = 56.dp; val mini = 64.dp }
 
@@ -116,6 +118,8 @@ object Type {
 /** Stroked glyphs on a 24 grid, one family everywhere. */
 object Glyph {
     private fun p(d: String) = PathParser().parsePathString(d).toPath()
+    val grid = p("M4.5 4.5h6v6h-6ZM13.5 4.5h6v6h-6ZM4.5 13.5h6v6h-6ZM13.5 13.5h6v6h-6Z")
+    val rows = p("M4.5 6h3v3h-3ZM11 7.5h8.5M4.5 15h3v3h-3ZM11 16.5h8.5")
     val stream = p("M4 10.6 12 4l8 6.6V19a1.4 1.4 0 0 1-1.4 1.4H14.5V14.6h-5V20.4H5.4A1.4 1.4 0 0 1 4 19Z")
     val search = p("M10.8 4.2a6.6 6.6 0 1 0 0 13.2a6.6 6.6 0 1 0 0-13.2M15.6 15.6 20 20")
     val luvs = p("M7 4.5h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM12 15.6s-3.6-2-3.6-4.6A1.95 1.95 0 0 1 12 9.9a1.95 1.95 0 0 1 3.6 1.1c0 2.6-3.6 4.6-3.6 4.6Z")
@@ -165,7 +169,7 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
 
 /** A filter. The chosen one is white, or the colour of its part in Settings. */
 @Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, RoundedCornerShape(12.dp), role = Role.Tab, run = onClick).background(if (on) LocalTint.current else Color.White.copy(alpha = .09f)).padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center) {
+    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, CircleShape, role = Role.Tab, run = onClick).background(if (on) LocalTint.current else Color.White.copy(alpha = .09f)).padding(horizontal = 16.dp, vertical = 9.dp), Alignment.Center) {
         Say(text, type(14, FontWeight.SemiBold, if (on) Ink.ground else Ink.text)) }
 
 /** Artwork, or a quiet disc while it loads or when there is none. */
@@ -186,15 +190,18 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
         end()
     }
 
-/** The light a cover throws: its own vivid colour, lifted enough to read on black. */
+/** The light a cover throws: its own vivid colour, lifted enough to read on black, and a second one beside it. */
 object Glow {
+    @androidx.compose.runtime.Immutable data class Light(val main: Color, val other: Color)
+    private val others = HashMap<String, Color>()
+    @Composable fun light(url: String?): Light? = of(url)?.let { Light(it, others[url] ?: it) }
     private val known = mutableStateMapOf<String, Color>(); private val order = ArrayDeque<String>()
     operator fun get(url: String?): Color? = url?.let { known[it] }
     @Composable fun of(url: String?): Color? { val context = LocalContext.current; LaunchedEffect(url) { if (!url.isNullOrEmpty()) load(context, url) }; return get(url) }
     private suspend fun load(context: android.content.Context, url: String) {
         if (url in known) return
         val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(96).allowHardware(false).build()) as? SuccessResult ?: return
-        val c = withContext(Dispatchers.Default) { mix(r.image.toBitmap()) }; known[url] = c; order.addLast(url); if (order.size > 60) known.remove(order.removeFirst())
+        val (c, two) = withContext(Dispatchers.Default) { r.image.toBitmap().let { mix(it) to Color(Tones.of(it).other) } }; others[url] = two; known[url] = c; order.addLast(url); if (order.size > 60) order.removeFirst().let { known.remove(it); others.remove(it) }
     }
     private fun mix(b: Bitmap): Color {
         val n = 24; val px = IntArray(n * n); Bitmap.createScaledBitmap(b, n, n, true).getPixels(px, 0, n, 0, 0, n, n)

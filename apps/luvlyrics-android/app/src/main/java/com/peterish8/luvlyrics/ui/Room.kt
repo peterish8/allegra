@@ -86,7 +86,12 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             try { swipe.collect { if (nav.sheet == null && nav.deck == Deck.Closed && !still) lean.snapTo(it.progress) }; nav.back(); lean.snapTo(0f) } catch (e: CancellationException) { lean.animateTo(0f, moves.settle()); throw e }
         }
         Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !still)) {
+            val behind = rememberBehind()
+            Box(Modifier.fillMaxSize().seenThrough(behind)) {
             val keep = rememberSaveableStateHolder()
+            // How far the player is open. The page rides on top of it: it is pushed up and out as the player rises, and comes down with it.
+            val rise = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }
+            Box(Modifier.fillMaxSize().pushed(rise, foot, still)) {
             // A page under the player or a sheet is not read out and cannot be stepped into.
             @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().then(if (nav.deck == Deck.Closed && nav.sheet == null) Modifier else Modifier.clearAndSetSemantics { })) { val floor = this
             AnimatedContent(Shown(nav.tab, nav.top, nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
@@ -97,17 +102,20 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
                     // Deeper comes in from the right over the page it came from; back uncovers that page again.
                     else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
                 }) { shown ->
-                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) { Page(shown.tab, shown.place, shown.key) } } }
+                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.of(shown.place?.kind))) { Page(shown.tab, shown.place, shown.key) } } }
             } }
             // Whatever scrolls up fades before it reaches the clock.
-            Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Ink.ground.copy(alpha = .94f), .6f to Ink.ground.copy(alpha = .7f), 1f to Color.Transparent)))
+            // A page with its own picture up there does this itself.
+            val room = Ink.of(nav.top?.kind); if (room == Ink.ground || nav.top?.kind == Kind.Settings) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to room.copy(alpha = .94f), .6f to room.copy(alpha = .7f), 1f to Color.Transparent)))
+            }
             MoreCard(foot)
             Bar(foot)
-            PlayerSheet(foot)
-            MeCard()
+            PlayerSheet(foot, rise)
+            SideBar()
             if (app.started) EchoRequest()
             SheetHost()
-            Notes(foot)
+            }
+            Notes(foot, behind)
         }
     }
 }
@@ -129,4 +137,12 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
 @Composable private fun Page(tab: Tab, place: Place?, key: String) {
     if (place != null) return PlacePage(place, key)
     when (tab) { Tab.Stream -> StreamPage(key); Tab.Search -> SearchPage(key); Tab.Luvs -> LuvsPage(); Tab.Library -> LibraryPage(key) }
+}
+
+/** The page as a card lying on the player: its lower corners round off and its edge stays on the player's while that pushes it up. */
+@Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, still: Boolean): Modifier {
+    val card = remember(foot) { object : androidx.compose.ui.graphics.Shape { override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
+        val k = (rise.value * 9).coerceIn(0f, 1f); val edge = size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(36.dp.toPx() * k)
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height + (edge - 10.dp.toPx() - size.height) * k), bottomRight = r, bottomLeft = r)) } } }
+    return if (still) this else graphicsLayer { val k = rise.value; if (k > .001f) { translationY = -(size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx()) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true } }
 }

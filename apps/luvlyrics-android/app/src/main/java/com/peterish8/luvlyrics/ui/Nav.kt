@@ -15,7 +15,7 @@ import org.json.JSONObject
 enum class Tab(val label: String) { Stream("Stream"), Search("Search"), Luvs("Luvs"), Library("Library"); companion object { val bar = listOf(Stream, Search, Library) } }
 
 /** Pages that open inside a tab. The bar and the mini player stay. */
-enum class Kind { Artist, Album, Releases, Playlist, Liked, Downloads, Phone, Hidden, Mix, QuickPicks, Profile, Settings, Privacy, Stats, StatsTop, Import, SharedPlaylist, Blends, Blend, BlendJoin, LuvLink, Scan, LyricsEditor, Updates, WorldCup, Echo, Brainz, About }
+enum class Kind { Artist, Album, Releases, Playlist, Liked, Downloads, Phone, Hidden, Mix, QuickPicks, Profile, Settings, Privacy, Stats, StatsTop, Import, SharedPlaylist, Blends, Blend, BlendJoin, LuvLink, Scan, LyricsEditor, Updates, WorldCup, Echo, Brainz, About, Records }
 
 /** One page on a stack. [key] names it, so its scroll position and its motion belong to it and to nothing else. */
 data class Place(val kind: Kind, val arg: String = "", val title: String = "", val songs: List<Song> = emptyList()) {

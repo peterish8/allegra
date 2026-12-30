@@ -130,6 +130,8 @@ class App : Application(), SingletonImageLoader.Factory {
     var note by mutableStateOf<Note?>(null); private set
     private var notes = 0
     fun say(text: String, undo: (() -> Unit)? = null) { note = Note(++notes, text, undo) }
+    /** Says that something is on its way, and how it went once it is over. */
+    fun say(text: String, busy: com.peterish8.luvlyrics.ui.Busy) { note = Note(++notes, text, busy = busy) }
     fun unsay(id: Int) { if (note?.id == id) note = null }
     /** The open tab was tapped again: its page goes to the top, and an open search closes. */
     fun toTop() { if (nav.tab == Tab.Search && search.open) return search.close(); scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }

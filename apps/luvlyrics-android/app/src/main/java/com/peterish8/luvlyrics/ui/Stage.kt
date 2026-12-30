@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
 /** Four colours of a cover: a deep one, its own, a light one and a second. White text reads on all but the light one. */
 class Tones(val deep: Int, val main: Int, val light: Int, val other: Int) {
     companion object {
-        val plain = Tones(Argb.rgb(12, 12, 16), Argb.rgb(40, 40, 52), Argb.WHITE, Argb.rgb(30, 30, 44))
+        val plain = Tones(0xFF0B0D10.toInt(), 0xFF22252C.toInt(), Argb.WHITE, 0xFF17191E.toInt())
         fun of(b: Bitmap): Tones {
             val p = Palette.from(b).maximumColorCount(12).generate()
             val main = p.vibrantSwatch ?: p.darkVibrantSwatch ?: p.dominantSwatch ?: return plain; val deep = p.darkMutedSwatch ?: p.darkVibrantSwatch ?: p.dominantSwatch ?: return plain
@@ -68,6 +68,11 @@ class Art(val url: String, val image: ImageBitmap, val room: ImageBitmap, val to
 object Arts {
     private val kept = android.util.LruCache<String, Art>(6)
     operator fun get(url: String?): Art? = url?.let { kept.get(it) }
+    private val shelf = android.util.LruCache<String, Art>(20)
+    /** Small enough to keep a shelf of them: the picture and its colours, with no room around it. */
+    suspend fun small(context: Context, url: String): Art? { shelf.get(url)?.let { return it }
+        val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(420).allowHardware(false).build()) as? SuccessResult ?: return null
+        return withContext(Dispatchers.Default) { val b = r.image.toBitmap(); val i = b.asImageBitmap(); Art(url, i, i, Tones.of(b)) }.also { shelf.put(url, it) } }
     suspend fun load(context: Context, url: String): Art? {
         if (url.isEmpty()) return null; kept.get(url)?.let { return it }
         val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(1080).allowHardware(false).build()) as? SuccessResult ?: return null

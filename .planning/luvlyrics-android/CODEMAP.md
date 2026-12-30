@@ -29,6 +29,11 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Sharing and links | `share/Links.kt`, `share/Share.kt`, `ui/ShareSheet.kt` | none |
 | Choices | `data/Settings.kt` | `Settings` |
 | Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/SettingsPages.kt` (shared controls, profile, privacy, backup) | page state; values in `Settings` |
+| Records room | `ui/RecordsPage.kt` (shelf, table, arm), `ui/Crate.kt` (`Crate` = shelf shapes, `Deckle` = needle maths, tested in `CrateTest`), `ui/Ember.kt` (`RecordsCard` on Stream, `ember` edge light, `Mosaic`) | page state for the shelf; what plays and where is `play/Player.kt` |
+| Library shelves | `ui/LibraryPage.kt` (grid or list, swipe between shelves, `order()` = remembered sort) | `data/Library.kt`; grid or list in `data/Settings.kt` |
+| Listener's side bar, app mark | `ui/SideBar.kt` (`SideBar`, `Logo` opens updates) | `Nav.sheet == Sheet.Me` |
+| Messages (toast) | `ui/Toast.kt` (`Notes`, frosted glass, `Busy`) | `App.note` |
+| Cover head of album, artist, playlist; page light | `ui/Hero.kt` (`Hero`, `HeroBar`, `headerGlow`, `settingsGlow`) | `Nav.list(key)` |
 | Luvs | `luvs/LuvsFeed.kt`, `luvs/LuvsPlayer.kt`, `luvs/Vault.kt`, `ui/LuvsPage.kt`, `ui/LuvsVault.kt` | `LuvsFeed`, `Vault` (`files/luvs-vault.json`) |
 | Suggestions, moods, learning | `taste/Book.kt`, `taste/Moods.kt`, `taste/TasteStore.kt` | `TasteStore` |
 | Stats | `core/Stats.kt`, `ui/StatsPages.kt` | none, worked out from plays |

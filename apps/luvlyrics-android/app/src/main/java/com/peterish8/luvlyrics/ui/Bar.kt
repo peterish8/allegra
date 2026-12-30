@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 @Composable fun Bar(foot: Dp) {
     val app = LocalApp.current; val nav = app.nav; val more = nav.sheet == Sheet.Create; var tapped by remember { mutableLongStateOf(0L) }
     Column(Modifier.fillMaxSize(), Arrangement.Bottom) {
-        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 96.dp).background(Brush.verticalGradient(0f to Color.Transparent, .25f to Color(0x33000000), .5f to Color(0xB3000000), .64f to Color(0xEB000000), .8f to Color(0xFA000000), 1f to Color.Black)), Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 96.dp).background(Brush.verticalGradient(0f to Color.Transparent, .25f to Color(0x26000000), .55f to Color(0x8C000000), .8f to Color(0xD9000000), 1f to Color.Black)), Alignment.BottomCenter) {
             Row(Modifier.padding(bottom = foot).widthIn(max = 520.dp).fillMaxWidth().height(Gap.nav).selectableGroup(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 for (t in Tab.bar) {
                     val on = nav.lit == t && !more
@@ -97,35 +97,9 @@ import androidx.compose.ui.unit.dp
 @Composable private fun Entry(icon: Path, title: String, under: String, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).press(title, RoundedCornerShape(12.dp), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.control), Alignment.Center) { Solid(icon, 20.dp) }; Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f)); Say(under, Type.meta, lines = 2) } }
 
-/** Who is listening, at the top left of Stream, Search and Library. A dot says there is a newer LuvLyrics. */
-@Composable fun Me(modifier: Modifier = Modifier) { val app = LocalApp.current; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null; // Looked at only once the app has settled: it costs a launch more than a dot is worth.
-    val news by androidx.compose.runtime.produceState(false, app.started) { if (app.started) { kotlinx.coroutines.delay(2_500); androidx.compose.runtime.snapshotFlow { app.updates.waiting }.collect { value = it } } }
-    Box(modifier.size(Gap.touch).semantics { contentDescription = if (news) "You, with an update waiting" else "You" }.press("You and settings", CircleShape, give = .92f) { app.nav.show(Sheet.Me) }, Alignment.Center) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Ink.control), Alignment.Center) { if (first != null) Say(first, type(14, FontWeight.SemiBold)) else Icon(Glyph.person, 18.dp) }
-        if (news) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(10.dp).clip(CircleShape).background(Ink.text).border(2.dp, Ink.ground, CircleShape)) } }
-
-/** The menu under that picture. It grows out of it and goes back into it. */
-@Composable fun MeCard() {
-    val app = LocalApp.current; val nav = app.nav; val open = nav.sheet == Sheet.Me; val k = remember { Animatable(0f) }; val moves = LocalMoves.current; LaunchedEffect(open) { k.animateTo(if (open) 1f else 0f, moves.open()) }
-    if (!open && k.value == 0f) return
-    val a = app.account
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .55f * k.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { nav.show(null) } }) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = LocalEdges.current.top + 60.dp).widthIn(max = 340.dp).fillMaxWidth().graphicsLayer { val s = .4f + .6f * k.value; scaleX = s; scaleY = s; alpha = (k.value * 1.6f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(.05f, 0f) }
-            .clip(RoundedCornerShape(16.dp)).background(Ink.raised).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "You" }.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            Way(Glyph.person, if (a.signedIn) a.name ?: "You" else "Sign in", if (a.signedIn) "Your account and sync" else "Keep your likes and playlists everywhere") { if (a.signedIn) nav.push(Place(Kind.Profile)) else { nav.show(null); app.signIn() } }
-            Say("Listening", type(12, FontWeight.SemiBold, Ink.faint), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
-            Way(Ion.stats, "Listening stats", "Your top songs, artists and habits", true) { nav.push(Place(Kind.Stats)) }
-            Way(Ion.download, "Downloads", "Songs saved on this phone for offline", true) { nav.push(Place(Kind.Downloads)) }
-            Way(Glyph.library, "Import from Spotify", "Bring your playlists and likes here") { nav.push(Place(Kind.Import)) }
-            Way(Glyph.scan, "Scan a code", "Open a song or playlist someone shared") { nav.push(Place(Kind.Scan)) }
-            Say("App", type(12, FontWeight.SemiBold, Ink.faint), Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
-            Way(Ion.settings, "Settings and privacy", "Playback, lyrics, look and what is saved", true) { nav.push(Place(Kind.Settings)) }
-            Way(Ion.info, "About LuvLyrics", if (app.updates.waiting) "An update is ready" else "Version, updates and credits", true) { nav.push(Place(Kind.About)) }
-        }
-    }
-}
-@Composable private fun Way(icon: Path, title: String, under: String, solid: Boolean = false, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).press(title, RoundedCornerShape(12.dp), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    if (solid) Solid(icon, 21.dp) else Icon(icon, 21.dp); Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f)); Say(under, Type.meta, lines = 2) } }
+/** Who is listening, at the top left of Stream, Search and Library. It opens their side of the app. */
+@Composable fun Me(modifier: Modifier = Modifier) { val app = LocalApp.current; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
+    Box(modifier.size(Gap.touch).semantics { contentDescription = "You and settings" }.press("You and settings", CircleShape, give = .92f) { app.nav.show(Sheet.Me) }, Alignment.Center) { Box(Modifier.size(32.dp).clip(CircleShape).background(Ink.control), Alignment.Center) { if (first != null) Say(first, type(14, FontWeight.SemiBold)) else Icon(Glyph.person, 18.dp) } } }
 
 /** A round glass button of the header, 40 inside a finger's 48. */
 @Composable fun HeadKey(icon: Path, name: String, on: Boolean = false, run: () -> Unit) = Box(Modifier.size(Gap.touch).semantics { contentDescription = name }.press(name, CircleShape, give = .92f, run = run), Alignment.Center) {

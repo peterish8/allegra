@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -92,7 +93,7 @@ import kotlinx.coroutines.launch
     Box(modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { alpha = 1 - k * 1.6f; translationY = -k * 20.dp.toPx() }, verticalAlignment = Alignment.CenterVertically) { if (k < .6f) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) } }
         Row(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, ((1 - k) * 66.dp.toPx() + 6.dp.toPx()).toInt()) }.fillMaxWidth().padding(start = Gap.gutter - 8.dp * k, end = Gap.gutter - 12.dp * k), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(56.dp - 6.dp * k).clip(RoundedCornerShape(14.dp)).drawBehind { drawRect(lerp(Ink.control, Ink.raised, k)) }.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(56.dp - 6.dp * k).clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, k)) }.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Glyph.search, 21.dp, Ink.soft)
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp), Alignment.CenterStart) {
                     if (s.query.isEmpty()) Say("Songs, artists, albums", type(16, color = Ink.faint), Modifier.clearAndSetSemantics { })
@@ -208,5 +209,5 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 3); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 2) }
     }
 }
-@Composable private fun Mood(name: String, art: String, modifier: Modifier, to: Place) { val lift = rememberLift(); Row(modifier.height(60.dp).press(name, RoundedCornerShape(12.dp)) { lift.open(to, art) }.background(Ink.raised), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-    Say(name, Type.rowOn, Modifier.weight(1f).padding(start = 14.dp)); Box(Modifier.graphicsLayer { rotationZ = 9f; translationX = 8.dp.toPx(); translationY = 6.dp.toPx() }) { Cover(art, 54.dp, Modifier.leaves(lift, to)) } } }
+@Composable private fun Mood(name: String, art: String, modifier: Modifier, to: Place) { val lift = rememberLift(); Row(modifier.height(56.dp).press(name, CircleShape) { lift.open(to, art) }.background(androidx.compose.ui.graphics.Color.White.copy(alpha = .09f)).padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Cover(art, 44.dp, Modifier.leaves(lift, to), round = true, glyph = Glyph.disc); Say(name, Type.rowOn, Modifier.weight(1f).padding(end = 10.dp)) } }

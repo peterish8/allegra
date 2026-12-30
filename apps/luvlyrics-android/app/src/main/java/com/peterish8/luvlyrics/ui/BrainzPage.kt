@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
         } else {
             item("token") {
                 Say(if (b.needsToken) "ListenBrainz stopped accepting your token. Paste a new one." else "Copy your token from your ListenBrainz settings page. It stays on this phone and goes only to ListenBrainz.", Type.row, side, 5)
-                Box(side.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink.control).padding(14.dp)) {
+                Box(side.fillMaxWidth().clip(androidx.compose.foundation.shape.CircleShape).background(Ink.control).padding(horizontal = 18.dp, vertical = 14.dp)) {
                     if (token.isEmpty()) Say("Paste token", type(16, color = Ink.faint))
                     BasicTextField(token, { token = it.take(100) }, Modifier.fillMaxWidth().semantics { contentDescription = "ListenBrainz token" }, textStyle = type(16), singleLine = true, cursorBrush = SolidColor(Ink.text),
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))

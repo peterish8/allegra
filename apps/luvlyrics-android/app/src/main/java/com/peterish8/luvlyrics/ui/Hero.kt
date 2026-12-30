@@ -1,0 +1,97 @@
+package com.peterish8.luvlyrics.ui
+
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+
+/* The light on a page, with the numbers of the app this one replaces: soft pools of the cover's colours, never a tint over the page. */
+
+private fun DrawScope.pool(c: Color, at: Offset, rx: Float, ry: Float, vararg stops: Pair<Float, Float>) = withTransform({ scale(1f, ry / rx, at) }) {
+    drawCircle(Brush.radialGradient(*stops.map { (x, a) -> x to c.copy(alpha = a) }.toTypedArray(), center = at, radius = rx), rx, at) }
+
+/** Two pools over the top fifth of Stream and Library. They leave with the header as the page scrolls. */
+fun DrawScope.headerGlow(light: Glow.Light?, scrolled: Float, top: Float) {
+    light ?: return; val body = maxOf(120.dp.toPx(), size.height * .2f) + top; val on = 1 - scrolled / body; if (on <= 0f) return
+    val tall = body * 1.6f; val out = 16.dp.toPx(); val w = size.width + 2 * out; fun at(x: Float, y: Float) = Offset(w * x - out, tall * y - scrolled)
+    // A dark version of the cover's colour: at full strength it reads as paint.
+    val a = lerp(Color.Black, light.main, .72f); val b = lerp(Color.Black, light.other, .72f)
+    pool(a, at(.22f, .18f), w * .62f, tall * .58f, 0f to .42f * on, .55f to .14f * on, 1f to 0f); pool(b, at(.84f, .10f), w * .52f, tall * .50f, 0f to .36f * on, .6f to .10f * on, 1f to 0f)
+}
+
+private val Neutral = Glow.Light(Color(0xFF7D8087), Color(0xFF5F6269))
+/** Settings' own room: a glow behind the title and a quieter one off the top right, both gone by the middle, so everything sits on black. */
+fun DrawScope.settingsGlow(light: Glow.Light?) { val l = light ?: Neutral
+    pool(l.main, Offset(size.width * .3f, 0f), size.width * .95f, size.height * .42f, 0f to .42f, .45f to .14f, 1f to 0f); pool(l.other, Offset(size.width * .96f, size.height * .06f), size.width * .6f, size.height * .28f, 0f to .22f, 1f to 0f)
+    drawRect(Brush.verticalGradient(.18f to Color.Transparent, .5f to Color.Black)) }
+
+private val Melt = arrayOf(0f to 0f, .45f to 0f, .55f to .08f, .65f to .22f, .75f to .42f, .85f to .65f, .93f to .85f, .98f to .96f, 1f to 1f)
+private fun shade(vararg stops: Pair<Float, Float>) = Brush.verticalGradient(*stops.map { (y, a) -> y to Color.Black.copy(alpha = a) }.toTypedArray())
+/** Liked songs have no cover of their own: deep green, lit from the top left, going down into black. */
+private val Liked = arrayOf(0f to Color(0xFF2F8058), .28f to Color(0xFF1C5C3D), .58f to Color(0xFF0F3424), .82f to Color(0xFF07170F), 1f to Color.Black)
+
+@Composable fun heroHeight(art: Boolean): Dp { val c = LocalConfiguration.current; return if (art) min((c.screenWidthDp * 1.05f).dp, (c.screenHeightDp * .55f).dp) else LocalEdges.current.top + 190.dp }
+private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far else firstVisibleItemScrollOffset.toFloat()
+
+/**
+ * The head of an album, an artist, a playlist or a mix: its picture from edge to edge, going down into black, with the title on
+ * the dark end. The picture is the one that was touched to come here: it grows into this place, and only then does the black rise.
+ */
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false) {
+    val tall = heroHeight(art.isNotEmpty() || liked); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
+    val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; val dark = remember { shade(*Melt) }; val top = remember { shade(0f to .5f, .28f to 0f) }
+    Box(Modifier.fillMaxWidth().height(tall).clipToBounds(), Alignment.BottomCenter) {
+        Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds().drawWithContent {
+            if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
+            drawContent(); val k = melt?.value ?: 1f; drawRect(top, alpha = k); if (!liked) drawRect(dark, alpha = k) }) {
+            if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else if (liked) Icon(glyph, 44.dp, Color.White, Modifier.align(Alignment.Center), fill = true)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Say(title, Type.page.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
+    }
+}
+
+/** Stays at the top of such a page: the way back, and the title on black once the picture has gone. */
+@Composable fun HeroBar(title: String, art: Boolean, list: LazyListState, end: @Composable RowScope.() -> Unit = {}) {
+    val nav = LocalApp.current.nav; val far = with(LocalDensity.current) { heroHeight(art).toPx() }; val on = { ((list.past(far) / far - .55f) / .25f).coerceIn(0f, 1f) }
+    Row(Modifier.fillMaxWidth().drawBehind { val k = on(); if (k > 0f) drawRect(Color.Black, alpha = k) }.padding(top = LocalEdges.current.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconKey(Glyph.chevron, "Back") { nav.back() }; Say(title, type(16, androidx.compose.ui.text.font.FontWeight.SemiBold), Modifier.weight(1f).graphicsLayer { alpha = on() }); end() }
+}

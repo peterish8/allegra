@@ -61,6 +61,9 @@ class Settings(context: Context) {
     /** Covers that move, for the songs that have one. */
     var canvas by mutableStateOf(p.getBoolean("canvas", true)); private set
     fun canvas(on: Boolean) { canvas = on; put("canvas", on) }
+    /** The Library shows covers side by side. Off, it is a list. */
+    var libraryGrid by mutableStateOf(p.getBoolean("libraryGrid", true)); private set
+    fun libraryGrid(on: Boolean) { libraryGrid = on; put("libraryGrid", on) }
     /** The microphone in the search field. */
     var voiceButton by mutableStateOf(p.getBoolean("voiceButton", true)); private set
     fun voiceButton(on: Boolean) { voiceButton = on; put("voiceButton", on) }
@@ -102,14 +105,14 @@ class Settings(context: Context) {
     /** The choices a backup carries. Not the folder: another phone has no right to it. */
     fun json(): JSONObject = JSONObject().put("quality", quality.name).put("downloadQuality", downloadQuality.name).put("wifiOnly", wifiOnly).put("cacheMb", cacheMb).put("autoplay", autoplay)
         .put("adventure", adventure.toDouble()).put("languages", languages.joinToString(",")).put("learning", learning).put("lyricSize", lyricSize).put("lyricsCentred", lyricsCentred).put("stayOn", stayOn)
-        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("canvas", canvas)
+        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("libraryGrid", libraryGrid).put("canvas", canvas)
         .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage)
     fun restore(o: JSONObject) {
         QualityChoice.entries.firstOrNull { it.name == o.optString("quality") }?.let(::quality); QualityChoice.entries.firstOrNull { it.name == o.optString("downloadQuality") }?.let(::downloadQuality)
         wifiOnly(o.optBoolean("wifiOnly", wifiOnly)); o.optInt("cacheMb", cacheMb).takeIf { it in CACHE_MB }?.let(::cacheMb); autoplay(o.optBoolean("autoplay", autoplay)); adventure(o.optDouble("adventure", adventure.toDouble()).toFloat())
         if (o.has("languages")) languages(o.optString("languages").split(",").filter { it in LANGUAGES }); learning(o.optBoolean("learning", learning)); lyricSize(o.optInt("lyricSize", lyricSize)); lyricsCentred(o.optBoolean("lyricsCentred", lyricsCentred))
         lyricsDelay(o.optDouble("lyricsDelay", lyricsDelay.toDouble()).toFloat()); lyricsSpacing(o.optInt("lyricsSpacing", lyricsSpacing)); lyricsByWord(o.optBoolean("lyricsByWord", lyricsByWord)); lyricsFollow(o.optBoolean("lyricsFollow", lyricsFollow)); plainScroll(o.optBoolean("plainScroll", plainScroll)); voiceButton(o.optBoolean("voiceButton", voiceButton))
-        coverFull(o.optBoolean("coverFull", coverFull)); canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
+        coverFull(o.optBoolean("coverFull", coverFull)); libraryGrid(o.optBoolean("libraryGrid", libraryGrid)); canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
     }
 
     companion object {

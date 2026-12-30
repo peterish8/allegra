@@ -99,7 +99,7 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
     Line(r.name, listOf(if (artist) countOf(r.plays, "play") else r.song.by, lengthWords(r.seconds)).joinToString(" · "), { if (to != null) lift.open(to, art) else run() }, hold = if (artist) null else { { app.nav.show(Sheet.SongMenu(r.song)) } }, cover = { Say("${i + 1}", Type.rowOn, Modifier.width(24.dp)); Cover(art, Gap.cover, Modifier.leaves(lift, to), round = artist) }) { if (move.isNotEmpty()) Say(move, Type.meta, Modifier.padding(horizontal = 12.dp)) } }
 @Composable private fun Fact(a: String, b: String) = Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 9.dp), Arrangement.spacedBy(12.dp)) { Say(a, Type.row, Modifier.weight(1f)); Say(b, Type.row.copy(color = Ink.soft)) }
 @Composable private fun Tile(what: String, name: String, under: String, art: String, modifier: Modifier, round: Boolean = false, run: () -> Unit) =
-    Column(modifier.press("$what: $name", RoundedCornerShape(14.dp), run = run).background(Ink.raised).padding(14.dp), Arrangement.spacedBy(4.dp)) { Say(what, Type.meta); Cover(art, 96.dp, Modifier.padding(vertical = 8.dp), round = round); Say(name, Type.rowOn, lines = 2); Say(under, Type.meta) }
+    Column(modifier.press("$what: $name", RoundedCornerShape(14.dp), run = run).background(Ink.card).padding(14.dp), Arrangement.spacedBy(4.dp)) { Say(what, Type.meta); Cover(art, 96.dp, Modifier.padding(vertical = 8.dp), round = round); Say(name, Type.rowOn, lines = 2); Say(under, Type.meta) }
 
 /** Bars that grow in once. A screen reader hears the numbers. */
 @Composable private fun Chart(title: String, values: List<Double>, first: String, last: String, words: String) {

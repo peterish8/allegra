@@ -41,7 +41,7 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
     /** The kept page has been read, so an empty one is really empty. */
     var ready by mutableStateOf(false); private set
     private val faces = mutableStateMapOf<String, String>()
-    private var at = 0L; private var loading = false; private var said = emptyList<String>()
+    private var at = 0L; var loading by mutableStateOf(false); private set; private var said = emptyList<String>()
 
     val feature: Feature? get() {
         val loved = library.liked.orEmpty()
