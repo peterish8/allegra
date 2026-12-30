@@ -67,7 +67,7 @@ fun LazyListScope.listFlow(app: App) {
         return
     }
     val ready = rows.count { it.song != null }; val looking = rows.count { it.matches == null }
-    item("sum") { Say(if (ListJob.offline) "The connection dropped. What was found is kept." else if (looking > 0) "Looking: ${rows.size - looking} of ${rows.size}" else "${countOf(ready, "song")} ready. Tap a line to change it.", Type.meta, Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp), 2) }
+    item("sum") { Roll(if (ListJob.offline) "The connection dropped. What was found is kept." else if (looking > 0) "Looking: ${rows.size - looking} of ${rows.size}" else "${countOf(ready, "song")} ready. Tap a line to change it.", Type.meta, Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp)) }
     item("go") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         if (ListJob.offline) Pill("Try again", main = true) { ListJob.look(app) } else Pill("Save ${countOf(ready, "song")}", main = true, enabled = ready > 0 && looking == 0) { app.nav.show(Sheet.ListSave) }
         Pill("Edit the list") { ListJob.back() }

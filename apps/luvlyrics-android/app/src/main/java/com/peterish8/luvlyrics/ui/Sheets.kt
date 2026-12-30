@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -79,8 +81,10 @@ import kotlinx.coroutines.launch
 @Composable fun SheetTitle(text: String, under: String = "") = Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { Title(text); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 4) }
 
 /** A field in a sheet. It takes the keyboard when the sheet opens. */
-@Composable fun Entry(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hint: String, focus: Boolean = false, lines: Int = 1, done: () -> Unit = {}) { val ask = remember { FocusRequester() }; if (focus) LaunchedEffect(Unit) { ask.requestFocus() }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(if (lines == 1) CircleShape else RoundedCornerShape(Bend.card)).background(Ink.control).padding(horizontal = 18.dp, vertical = 14.dp)) { if (value.text.isEmpty()) Say(hint, type(16, color = Ink.faint))
+@Composable fun Entry(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hint: String, focus: Boolean = false, lines: Int = 1, label: Boolean = false, done: () -> Unit = {}) { val ask = remember { FocusRequester() }; if (focus) LaunchedEffect(Unit) { ask.requestFocus() }
+    // Filled fields need their name in sight: without it nobody knows which is which.
+    if (label) Say(hint, type(12, color = Ink.soft), Modifier.padding(start = 38.dp, top = 6.dp).clearAndSetSemantics { })
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (label) 2.dp else 6.dp, bottom = 6.dp).clip(if (lines == 1) CircleShape else RoundedCornerShape(Bend.card)).background(Ink.control).padding(horizontal = 18.dp, vertical = 14.dp)) { if (value.text.isEmpty()) Say(hint, type(16, color = Ink.faint))
         BasicTextField(value, onValue, Modifier.fillMaxWidth().focusRequester(ask).semantics { contentDescription = hint }, textStyle = type(16), singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(Ink.text), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), keyboardActions = KeyboardActions(onDone = { done() })) } }
 fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
 
@@ -98,10 +102,9 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         Quick(Glyph.queue, "Queue", "Add to queue") { spot -> nav.show(null); app.player.addToQueue(listOf(s)); Flight.light(spot); app.say("${s.name} is in the queue") },
         if (s.onPhone) null else if (here) Quick(Glyph.tick, "Downloaded", "Remove download", true) { nav.show(null); app.say("Removed the download", app.downloads.remove(s)) } else if (coming == null) Quick(Glyph.download, "Download", "Download") { nav.show(null); app.downloads.add(listOf(s)); app.say(if (app.online) "Downloading ${s.name}" else "Downloads when you’re back online") }
         else if (coming.state == Download.State.Running || coming.state == Download.State.Queued) Quick(Glyph.pause, if (coming.state == Download.State.Running) "${(coming.progress * 100).toInt()}%" else "In line", "Pause the download") { app.downloads.pause(s.ref) } else Quick(if (coming.state == Download.State.Paused) Glyph.download else Glyph.repeat, if (coming.state == Download.State.Paused) "Resume" else "Try again", if (coming.state == Download.State.Paused) "Resume the download" else "Try the download again") { app.downloads.retry(s.ref) })
-    // Words under signs need room. Large text gets the same five as rows.
-    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        if (!big) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp)) { for (q in quick) QuickKey(q, Modifier.weight(1f)) } else for (q in quick) { val spot = remember(q.label) { Spot() }; Act(if (q.icon === Ion.heart || q.icon === Ion.heartLine) Glyph.heart else q.icon, q.says, on = q.on, close = false, modifier = Modifier.spot(spot)) { q.run(spot) } }
+    val scroll = rememberScrollState()
+    Column(Modifier.veiled { scroll.value.toFloat() }.verticalScroll(scroll)) {
+        QuickRow(quick)
         if (playlist != null) Act(Glyph.trash, "Remove from this playlist") { val back = lib.takeFrom(playlist, s); app.say("Removed ${s.name}", back) }
         if (coming != null) Act(Glyph.close, "Cancel the download", coming.error.orEmpty()) { app.downloads.cancel(s.ref) }
         if (!s.onPhone) Act(Glyph.radio, "Go to radio", "Songs that go with this one") { app.autoplay.from(s) }
@@ -112,9 +115,12 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         if (app.player.ownSong?.ref == s.ref && app.player.outside == null) Act(Glyph.clock, "Speed and pitch", close = false) { nav.show(Sheet.Tempo) }
         if (app.player.song?.ref == s.ref) { Act(Glyph.repeat, "Repeat", when (app.player.repeat) { Repeat.Off -> "Off"; Repeat.All -> "All songs"; Repeat.One -> "This song" }, on = app.player.repeat != Repeat.Off, close = false) { app.player.cycleRepeat() }; Act(Glyph.settings, "Sound and player", "Volume, speed, equalizer, ambient mode") { nav.deck(Deck.Player); PlayerTools.open = true } }
         // What is done once to a song, if ever, stands behind one row that says what it holds.
-        var more by remember { mutableStateOf(false) }; val moves = LocalMoves.current; val turn by androidx.compose.animation.core.animateFloatAsState(if (more) 180f else 0f, moves.settle(), label = "turn")
+        var more by remember { mutableStateOf(false) }; val moves = LocalMoves.current
+        // What was opened comes into sight by itself.
+        LaunchedEffect(more) { if (more) { val until = android.os.SystemClock.uptimeMillis() + 700; while (android.os.SystemClock.uptimeMillis() < until && !scroll.isScrollInProgress) { androidx.compose.runtime.withFrameNanos { }; scroll.scrollTo(scroll.maxValue) } } }
+        val turn by androidx.compose.animation.core.animateFloatAsState(if (more) 180f else 0f, moves.settle(), label = "turn")
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { stateDescription = if (more) "Open" else "Closed" }.press("Change this song", give = .985f) { more = !more }.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Icon(Glyph.edit, 21.dp); Column(Modifier.weight(1f)) { Say("Change this song", Type.row); Say("Name, cover, lyrics, version, file", Type.meta, lines = 2) }; Icon(Glyph.down, 18.dp, Ink.soft, Modifier.graphicsLayer { rotationZ = turn }) }
-        androidx.compose.animation.AnimatedVisibility(more, enter = androidx.compose.animation.fadeIn(moves.fade()) + if (moves.calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(moves.open()), exit = androidx.compose.animation.fadeOut(moves.fade()) + if (moves.calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(moves.open())) { Column {
+        androidx.compose.animation.AnimatedVisibility(more, enter = androidx.compose.animation.fadeIn(moves.fade()) + if (moves.calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(moves.open(), Alignment.Top), exit = androidx.compose.animation.fadeOut(moves.fade()) + if (moves.calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(moves.open(), Alignment.Top)) { Column {
             Act(Glyph.edit, "Edit details", close = false) { nav.show(Sheet.EditSong(s)) }
             Act(Glyph.disc, "Change cover", close = false) { nav.show(Sheet.CoverPick(s)) }
             Act(Glyph.words, "Edit lyrics") { nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }
@@ -128,40 +134,54 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
     }
 }
 private class Quick(val icon: Path, val label: String, val says: String, val on: Boolean = false, val run: (Spot) -> Unit)
+/** The things done most, side by side in reach of a thumb. Words under signs need room, so large text gets the same ones as rows. */
+@Composable private fun QuickRow(all: List<Quick>) { val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+    if (!big) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp)) { for (q in all) QuickKey(q, Modifier.weight(1f)) } else for (q in all) { val spot = remember(q.label) { Spot() }; Act(if (q.icon === Ion.heart || q.icon === Ion.heartLine) Glyph.heart else q.icon, q.says, on = q.on, close = false, modifier = Modifier.spot(spot)) { q.run(spot) } } }
 /** A sign on a round key with its word under it. */
 @Composable private fun QuickKey(q: Quick, modifier: Modifier) { val spot = remember { Spot() }; val ion = q.icon === Ion.heart || q.icon === Ion.heartLine
     Column(modifier.press(q.says, RoundedCornerShape(Bend.small), give = .92f) { q.run(spot) }.padding(vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(52.dp).spot(spot).clip(CircleShape).background(if (q.on) Ink.text else Ink.control).then(if (q.on) Modifier else Modifier.rim(100.dp)), Alignment.Center) { val c = if (q.on) Ink.ground else Ink.text; if (ion) Solid(q.icon, 22.dp, c) else Icon(q.icon, 22.dp, c) }
         Roll(q.label, type(12, color = Ink.soft)) } }
-@Composable private fun SaveTo(songs: List<Song>) { val app = LocalApp.current; val lib = app.library; val nav = app.nav; val one = songs.singleOrNull(); val inside by remember(one) { one?.let(lib::holding) ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList())
-    SheetTitle(if (one != null) "Add to playlist" else "Add ${countOf(songs.size, "song")} to playlist"); Act(Glyph.plus, "New playlist", close = false) { nav.show(Sheet.NewPlaylist(songs)) }
+/** Where a song lives, and where it could. Adding is one touch: the cover flies into the message, which has Undo. Taking out keeps the list open. */
+@Composable private fun SaveTo(songs: List<Song>) { val app = LocalApp.current; val lib = app.library; val nav = app.nav; val one = songs.singleOrNull(); val inside by remember(one) { one?.let(lib::holding) ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList()); val pic = remember { Spot() }
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { songs.firstOrNull()?.let { Cover(it.art(150), 52.dp, Modifier.spot(pic)) }; Column(Modifier.weight(1f)) { Title("Add to playlist"); Say(one?.name ?: countOf(songs.size, "song"), Type.meta, Modifier.padding(top = 2.dp)) } }
+    val all = lib.playlists.orEmpty(); var find by remember { mutableStateOf(TextFieldValue()) }; var by by remember { mutableStateOf(com.peterish8.luvlyrics.data.Stand.Recent) }
+    LaunchedEffect(Unit) { lib.note("sort:savein")?.optString("by")?.let { n -> com.peterish8.luvlyrics.data.Stand.entries.firstOrNull { it.name == n }?.let { by = it } } }
+    // The order is set when the sheet opens: a playlist that just got a song doesn't jump away from the finger.
+    val order = remember(by, all.isEmpty(), all.size) { com.peterish8.luvlyrics.data.standing(all, by).map { it.id } }; val shown = order.mapNotNull { id -> all.firstOrNull { it.id == id } }.filter { it.name.contains(find.text.trim(), true) }
     val missing = songs.filter { !it.onPhone && it.ref !in lib.files && app.downloads.of(it) == null }
-    if (missing.isNotEmpty()) Act(Glyph.download, if (one != null) "Download this song" else "Download ${countOf(missing.size, "song")}", close = false) { app.downloads.add(missing); app.say("Downloading") }
-    var find by remember { mutableStateOf(TextFieldValue()) }; val all = lib.playlists.orEmpty(); if (all.size > 6) Entry(find, { find = it }, "Find a playlist")
-    LazyColumn { items(all.filter { it.name.contains(find.text.trim(), true) }, { it.id }) { p -> val has = p.id in inside
-        Line(p.name, countOf(p.songs, "song"), { if (has && one != null) lib.takeFrom(p.id, one) else { lib.addTo(p.id, songs); if (one == null) { nav.show(null); app.say("Added to ${p.name}", Sight(p.id, p.name)) } } }, cover = { PlaylistCover(p.id, p.cover, Gap.cover) }, name = if (has) "Remove from ${p.name}" else "Add to ${p.name}") { Mark(has) } } } }
+    LazyColumn {
+        item("new") { Act(Glyph.plus, "New playlist", close = false) { nav.show(Sheet.NewPlaylist(songs)) } }
+        if (missing.isNotEmpty()) item("get") { Act(Glyph.download, if (one != null) "Keep on this phone" else "Keep ${countOf(missing.size, "song")} on this phone", close = false) { keepAll(app, missing) } }
+        if (all.size > 6) item("find") { Entry(find, { find = it }, "Find a playlist") }
+        if (all.size > 3) item("order") { Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (o in com.peterish8.luvlyrics.data.Stand.entries) Chip(o.label, by == o) { by = o; lib.note("sort:savein", org.json.JSONObject().put("by", o.name)) } } }
+        items(shown, { it.id }) { p -> val has = one != null && p.id in inside
+            Line(p.name, "", { if (has) lib.takeFrom(p.id, one!!) else { val from = pic.rect(); val undo = lib.addTo(p.id, songs); nav.show(null); app.say("Added to ${p.name}", Sight(p.id, p.name, from = from, flies = songs.first().art(150)), undo) } }, Modifier.settles(this), below = { Roll(countOf(p.songs, "song"), Type.meta) }, cover = { PlaylistCover(p.id, p.cover, Gap.cover) }, name = if (has) "Remove from ${p.name}" else "Add to ${p.name}") { Mark(has) } }
+        if (shown.isEmpty() && all.isNotEmpty()) item("none") { Say("No playlist is called that", Type.meta, Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) } } }
 /** The round tick at the end of a row that can be in or out. */
-@Composable fun Mark(on: Boolean) = Box(Modifier.padding(end = 16.dp).size(24.dp).clip(CircleShape).background(if (on) Ink.text else Ink.control).then(if (on) Modifier else Modifier.rim(100.dp)), Alignment.Center) { if (on) Icon(Glyph.tick, 15.dp, Ink.ground) }
+@Composable fun Mark(on: Boolean, modifier: Modifier = Modifier.padding(end = 16.dp)) { val moves = LocalMoves.current; val k by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, moves.settle(), label = "mark")
+    Box(modifier.size(24.dp).clip(CircleShape).background(Ink.control).rim(100.dp), Alignment.Center) { Box(Modifier.matchParentSize().graphicsLayer { val s = .4f + .6f * k; scaleX = s; scaleY = s; alpha = k.coerceIn(0f, 1f) }.clip(CircleShape).background(Ink.text), Alignment.Center) { Icon(Glyph.tick, 15.dp, Ink.ground) } } }
 @Composable private fun NewPlaylist(then: List<Song>) { val app = LocalApp.current; var name by remember { mutableStateOf(TextFieldValue()) }; val go = { val id = app.library.create(name.text, then); app.nav.show(null); if (then.isEmpty()) app.nav.push(Place(Kind.Playlist, id, name.text.trim().ifEmpty { "New playlist" })) else name.text.trim().ifEmpty { "New playlist" }.let { app.say("Added to $it", Sight(id, it)) } }
     SheetTitle("New playlist"); Entry(name, { name = it }, "Name", true, done = go); Pill("Create", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), true, onClick = go) }
 @Composable private fun Rename(id: String, was: String) { val app = LocalApp.current; var name by remember { mutableStateOf(filled(was)) }; val it by remember(id) { app.library.playlist(id) }.collectAsState(null); var about by remember(it?.id) { mutableStateOf(filled(it?.description.orEmpty())) }
-    val go = { app.library.renamePlaylist(id, name.text, about.text.trim().ifEmpty { null }); app.nav.show(null) }; SheetTitle("Edit playlist"); Entry(name, { name = it }, "Name", true); Entry(about, { v -> about = v }, "Description", lines = 3); Pill("Save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), true, onClick = go) }
+    val go = { val undo = app.library.renamePlaylist(id, name.text, about.text.trim().ifEmpty { null }); app.nav.show(null); app.say("Saved", undo) }; SheetTitle("Edit playlist"); Entry(name, { name = it }, "Name", true, label = true, done = go); Entry(about, { v -> about = v }, "Description", lines = 3, label = true); Pill("Save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), true, onClick = go) }
 @Composable private fun PlaylistMenu(id: String) { val app = LocalApp.current; val lib = app.library; val nav = app.nav; val p by remember(id) { lib.playlist(id) }.collectAsState(null); val songs by remember(id) { lib.songsOf(id) }.collectAsState(emptyList())
-    val photo = photoPicker { path -> lib.playlistCover(id, path); nav.show(null) }; val it = p ?: return
-    SheetTitle(it.name, lengthOf(it.songs, it.seconds))
-    // Eight things to do don't fit a short screen.
+    val it = p ?: return; val photo = photoPicker { path -> nav.show(null); app.say("Cover changed", Sight(id, it.name), lib.playlistCover(id, path)) }; val web = songs.any { !it.onPhone }
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { PlaylistCover(id, it.cover, 72.dp, 16.dp); Column(Modifier.weight(1f)) { Title(it.name); Say(lengthOf(it.songs, it.seconds), Type.meta, Modifier.padding(top = 2.dp)) } }
+    val quick = listOfNotNull(Quick(Glyph.plus, "Add songs", "Add songs") { nav.show(Sheet.AddSongs(id)) },
+        if (songs.isEmpty()) null else Quick(Glyph.skip, "Play next", "Play next") { spot -> nav.show(null); app.player.playNext(songs); Flight.light(spot); app.say("${it.name} plays next") }, if (songs.isEmpty()) null else Quick(Glyph.queue, "Queue", "Add to queue") { spot -> nav.show(null); app.player.addToQueue(songs); Flight.light(spot); app.say("${it.name} is in the queue") },
+        if (!web) null else Quick(if (it.offline) Glyph.tick else Glyph.download, if (it.offline) "Kept" else "Keep", if (it.offline) "Stop keeping offline" else "Keep offline", it.offline) { _ -> nav.show(null); lib.keepOffline(id, !it.offline)
+            if (it.offline) { val back = songs.filter { it.ref in lib.files }.map(app.downloads::remove); songs.forEach { app.downloads.cancel(it.ref) }; app.say("${it.name} is no longer kept on this phone") { lib.keepOffline(id, true); back.forEach { undo -> undo() } } } else keepAll(app, songs) },
+        if (!web) null else Quick(Glyph.share, "Share", "Share") { _ -> nav.show(null); app.share.playlist(it, songs) })
     Column(Modifier.verticalScroll(rememberScrollState())) {
-    Act(Glyph.plus, "Add songs", close = false) { nav.show(Sheet.AddSongs(id)) }
-    if (songs.isNotEmpty()) { Act(Glyph.queue, "Play next") { app.player.playNext(songs); app.say("Playing next") }; Act(Glyph.queue, "Add to queue") { app.player.addToQueue(songs); app.say("Added to queue") } }
+    QuickRow(quick)
     Act(Glyph.edit, "Edit name and description", close = false) { nav.show(Sheet.RenamePlaylist(id, it.name)) }
     Act(Glyph.disc, "Choose a cover from photos", close = false) { photo() }
-    if (!it.cover.isNullOrEmpty()) Act(Glyph.back, "Use the songs’ covers") { lib.playlistCover(id, null) }
-    if (songs.any { !it.onPhone }) Act(if (it.offline) Glyph.trash else Glyph.download, if (it.offline) "Stop keeping offline" else "Keep offline", if (it.offline) "" else "New songs download by themselves") { lib.keepOffline(id, !it.offline); if (it.offline) { val back = songs.filter { it.ref in lib.files }.map(app.downloads::remove); songs.forEach { app.downloads.cancel(it.ref) }; app.say("${it.name} is no longer kept on this phone") { lib.keepOffline(id, true); back.forEach { undo -> undo() } } } else keepAll(app, songs) }
-    if (songs.any { !it.onPhone }) Act(Glyph.share, "Share") { app.share.playlist(it, songs) }
+    if (!it.cover.isNullOrEmpty()) Act(Glyph.back, "Use the songs’ covers") { app.say("Shows its songs’ covers again", lib.playlistCover(id, null)) }
     Act(Glyph.trash, "Delete playlist", "Your songs stay in the Library", true) { val back = lib.delete(id); if (nav.top?.arg == id) nav.back(); app.say("Deleted ${it.name}", back) } } }
 @Composable private fun EditSong(s: Song) { val app = LocalApp.current; var t by remember { mutableStateOf(filled(s.title)) }; var a by remember { mutableStateOf(filled(s.artist)) }; var l by remember { mutableStateOf(filled(s.album.orEmpty())) }
-    SheetTitle("Edit details", "Changes how this song is named on this phone."); Entry(t, { t = it }, "Title"); Entry(a, { a = it }, "Artist"); Entry(l, { l = it }, "Album")
-    Pill("Save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), true) { app.library.save(listOf(s)); app.library.rename(s, t.text, a.text, l.text); app.nav.show(null) } }
+    SheetTitle("Edit details", "Changes how this song is named on this phone."); Entry(t, { t = it }, "Title", label = true); Entry(a, { a = it }, "Artist", label = true); Entry(l, { l = it }, "Album", label = true)
+    Pill("Save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), true) { val undo = app.library.rename(s, t.text, a.text, l.text); app.nav.show(null); app.say("Saved", undo) } }
 @Composable private fun Details(s: Song) { val app = LocalApp.current; SheetTitle(s.name, s.artist)
     val rows = listOfNotNull(s.album?.let { "Album" to it }, "Length" to clock(s.duration), s.language?.let { "Language" to it.replaceFirstChar(Char::uppercase) }, "Plays from" to if (s.onPhone) "This phone" else if (s.ref in app.library.files) "Downloaded" else s.ref.substringBefore(':').replaceFirstChar(Char::uppercase), PlayService.version(s.ref)?.let { "Quality" to "$it kbps" }, app.autoplay.why[s.ref]?.let { "Why it’s here" to it })
     for ((k, v) in rows) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp)) { Say(k, Type.row.copy(color = Ink.soft), Modifier.weight(.4f)); Say(v, Type.row, Modifier.weight(.6f), 3) } }

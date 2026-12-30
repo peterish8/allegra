@@ -127,11 +127,13 @@ import kotlinx.coroutines.flow.first
 /** Words that change in place: the old ones rise away, the new ones come from below. A number that grew and a name that changed both read as one movement. */
 @Composable fun Roll(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) { val moves = LocalMoves.current
     androidx.compose.animation.AnimatedContent(text, modifier, { if (moves.calm) androidx.compose.animation.ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
-        else androidx.compose.animation.ContentTransform(fadeIn(moves.fade()) + slideInVertically(moves.settle()) { it / 2 }, fadeOut(moves.fade()) + slideOutVertically(moves.settle()) { -it / 2 }, sizeTransform = androidx.compose.animation.SizeTransform(false) { _, _ -> moves.settle() }) }, Alignment.CenterStart, "roll") { Say(it, style) } }
+        else androidx.compose.animation.ContentTransform(fadeIn(moves.fade()) + slideInVertically(moves.settle()) { it / 2 }, fadeOut(moves.fade()) + slideOutVertically(moves.settle()) { -it / 2 }, sizeTransform = androidx.compose.animation.SizeTransform(false) { _, _ -> moves.settle() }) }, Alignment.CenterStart, "roll") { Say(it, style, lines = 2) } }
 
 /** What scrolls up under a fixed header fades before it reaches it, and only once something is up there. */
-fun Modifier.veiled(list: LazyListState) = drawWithContent { drawContent(); val k = if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / 24.dp.toPx()).coerceIn(0f, 1f)
-    if (k > 0f) { val h = 28.dp.toPx(); drawRect(Brush.verticalGradient(0f to Ink.ground, 1f to androidx.compose.ui.graphics.Color.Transparent, endY = h), size = Size(size.width, h), alpha = k) } }
+fun Modifier.veiled(list: LazyListState) = veiled { if (list.firstVisibleItemIndex > 0) 1e4f else list.firstVisibleItemScrollOffset.toFloat() }
+fun Modifier.veiled(gone: () -> Float) = graphicsLayer { compositingStrategy = if (gone() > 0f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent { drawContent(); val k = (gone() / 24.dp.toPx()).coerceIn(0f, 1f)
+    // It takes the words away instead of painting over them, so whatever light lies behind stays whole.
+    if (k > 0f) { val h = 28.dp.toPx(); drawRect(Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 1 - k), 1f to androidx.compose.ui.graphics.Color.Black, endY = h), size = Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) } }
 
 /** Brings a chosen chip fully into sight. */
 suspend fun LazyListState.show(i: Int, calm: Boolean) { val at = layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }; val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding

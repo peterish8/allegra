@@ -8,19 +8,32 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.core.Song
@@ -32,28 +45,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** A new picture for one song: a photo, one found online, or the original again. */
+/** A new picture for one song: a photo, one chosen before, one found online, or the original again. Covers are picked by eye, so they are shown as covers. */
 @Composable fun CoverPick(s: Song) {
     val app = LocalApp.current; val lib = app.library
-    val row by produceState<Pair<String?, String?>>(null to null, s.ref) { value = lib.row(s.ref).let { it?.cover to it?.file } }
-    fun set(path: String?) { lib.cover(s, path); app.nav.show(null); app.say(if (path == null) "Original cover is back" else "Cover changed") }
-    val photo = photoPicker { set(it) }
-    var find by remember { mutableStateOf(filled("${s.name} ${s.leadArtist}".trim())) }; val (got, problem) = catalog(find.text); var busy by remember { mutableStateOf(false) }
+    val row by produceState<Pair<String?, String?>>(null to null, s.ref) { value = lib.row(s.ref).let { it?.cover to it?.file } }; val before by produceState(emptyList<String>()) { value = Covers.recent(app) }
+    fun set(path: String?) { val undo = lib.cover(s, path); app.nav.show(null); app.say(if (path == null) "Original cover is back" else "Cover changed", Sight(art = path.orEmpty()), undo) }
+    val photo = photoPicker { set(it) }; val across = if (LocalDensity.current.fontScale >= 1.3f) 2 else 3
+    var find by remember { mutableStateOf(filled("${s.name} ${s.leadArtist}".trim())) }; val (got, problem) = catalog(find.text); var busy by remember { mutableStateOf<String?>(null) }
     Column {
         SheetTitle("Change cover", "Changes the picture on this phone.")
-        Act(Glyph.disc, "Choose from photos", close = false) { photo() }
-        if (Covers.picked(row.first)) Act(Glyph.back, "Use the original cover", close = false) {
-            // A downloaded song goes back to the picture that came with the download.
-            set(row.second?.let { File(app.filesDir, "downloads/${Downloads.name(s.ref)}.jpg").takeIf(File::isFile)?.let { f -> "file://${f.path}" } })
-        }
-        Entry(find, { find = it }, "Search for a cover")
         LazyColumn(Modifier.weight(1f, false)) {
+            item("photo") { Act(Glyph.disc, "Choose from photos", close = false) { photo() } }
+            if (Covers.picked(row.first)) item("first") { Act(Glyph.back, "Use the original cover", close = false) {
+                // A downloaded song goes back to the picture that came with the download.
+                set(row.second?.let { File(app.filesDir, "downloads/${Downloads.name(s.ref)}.jpg").takeIf(File::isFile)?.let { f -> "file://${f.path}" } })
+            } }
+            if (before.isNotEmpty()) item("before") { Section("Chosen before", tight = true); LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { itemsIndexed(before, { _, it -> it }) { i, path -> Box(Modifier.press("Use picture ${i + 1} of ${before.size}", RoundedCornerShape(Bend.small)) { set(path) }.semantics { contentDescription = "Picture ${i + 1} of ${before.size}" }) { Cover(path, 84.dp) } } } }
+            item("find") { Entry(find, { find = it }, "Search for a cover") }
             val art = got?.filter { it.artwork.isNotEmpty() }?.distinctBy { it.artwork }
-            if (art == null) item("w") { Waiting(3) } else if (art.isEmpty()) item("n") { Empty("No pictures found", problem ?: "Try other words.") }
-            else items(art, { it.ref }) { c -> Line(c.album ?: c.name, c.by, { if (!busy) { busy = true; app.scope.launch { val path = Covers.fetch(app, c.art(500)); busy = false; if (path != null) set(path) else app.say("That picture didn’t load") } } }, name = "Use the cover of ${c.album ?: c.name}", cover = { Cover(c.art(150), Gap.cover) }) }
+            if (art == null) item("w") { Soon { Waiting(3) } } else if (art.isEmpty()) item("n") { Empty("No pictures found", problem ?: "Try other words.") }
+            else items(art.chunked(across), { it.first().ref }) { r -> Row(Modifier.arrives(this).padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp)) { for (c in r) Picture(c, busy == c.ref, Modifier.weight(1f)) {
+                if (busy == null) { busy = c.ref; app.scope.launch { val path = Covers.fetch(app, c.art(500)); busy = null; if (path != null) set(path) else app.say("That picture didn’t load. Try again.") } } }; repeat(across - r.size) { Spacer(Modifier.weight(1f)) } } }
         }
     }
 }
+@Composable private fun Picture(c: Song, busy: Boolean, modifier: Modifier, run: () -> Unit) = Column(modifier.press("Use the cover of ${c.album ?: c.name}", Bend.tile, run = run), Arrangement.spacedBy(4.dp)) {
+    BoxWithConstraints(contentAlignment = Alignment.Center) { Cover(c.art(500), maxWidth, corner = Bend.small, first = c.art(150)); if (busy) Box(Modifier.matchParentSize().background(Ink.ground.copy(alpha = .6f)), Alignment.Center) { Say("Getting it", type(12, FontWeight.SemiBold)) } }
+    Say(c.album ?: c.name, type(12, color = Ink.soft), Modifier.padding(bottom = 4.dp)) }
 
 /** Another language or recording of a song, to take its place everywhere. */
 @Composable fun Versions(s: Song) {
@@ -63,9 +81,9 @@ import java.io.File
         Entry(find, { find = it }, "Song, language or artist")
         LazyColumn(Modifier.weight(1f, false)) {
             val list = got?.filter { it.ref != s.ref }
-            if (list == null) item("w") { Waiting(3) } else if (list.isEmpty()) item("n") { Empty("Nothing found", problem ?: "Try other words.") }
+            if (list == null) item("w") { Soon { Waiting(3) } } else if (list.isEmpty()) item("n") { Empty("Nothing found", problem ?: "Try other words.") }
             else items(list, { it.ref }) { c -> Line(c.name, listOfNotNull(c.by, c.language?.replaceFirstChar(Char::uppercase), clock(c.duration)).joinToString(" · "), {
-                app.nav.show(Sheet.Ask("Use this version?", "${c.name} by ${c.by} replaces ${s.name} by ${s.by}.", "Replace") { val had = s.ref in lib.files; lib.replace(s, c); if (had) app.downloads.swap(s, c); app.say("Version replaced") })
+                val had = s.ref in lib.files; val undo = lib.replace(s, c); if (had) app.downloads.swap(s, c); app.nav.show(null); app.say("${c.name} by ${c.by} is in its place", Sight(art = c.art(150))) { undo(); if (had) app.downloads.unswap(s, c) }
             }, name = "Use ${c.name} by ${c.by}", cover = { Cover(c.art(150), Gap.cover) }) }
         }
     }

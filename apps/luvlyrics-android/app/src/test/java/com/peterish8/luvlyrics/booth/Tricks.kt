@@ -61,6 +61,8 @@ object Tricks {
             // Some songs are on the phone.
             "kept" -> app.scope.launch { songs(app).drop(5).take(v.toIntOrNull() ?: 6).forEach { app.db.songs().learn(listOf(it)); app.db.songs().file(it.ref, "file:///none/${it.ref}", 4_000_000, null) } }
             "offline" -> App::class.java.getDeclaredMethod("setOnline", Boolean::class.java).apply { isAccessible = true }.invoke(app, v != "1")
+            "cover" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.CoverPick(songs(app)[v.toIntOrNull() ?: 0]))
+            "version" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.Versions(songs(app)[v.toIntOrNull() ?: 0]))
             "menu" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.SongMenu(songs(app)[v.toIntOrNull() ?: 0]))
             "undo" -> app.say(v) { }
             "wheel" -> app.settings.wheel(v == "1")

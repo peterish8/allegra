@@ -219,7 +219,7 @@ fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); 
 /** Artwork, or a quiet disc while it loads or when there is none. */
 @Composable fun Cover(url: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = Bend.small, round: Boolean = false, glyph: Path = Glyph.disc, first: String = url) {
     val shape = if (round) CircleShape else RoundedCornerShape(corner)
-    Box(modifier.size(size).clip(shape).background(Ink.raised), Alignment.Center) {
+    Box(modifier.size(size).clip(shape).background(Color.White.copy(alpha = .07f)), Alignment.Center) {
         Icon(if (round) Glyph.person else glyph, size * .42f, Ink.faint.copy(alpha = .5f))
         // [first] is a copy that is already in memory, often a smaller one. It stands there until this one is ready.
         val context = LocalContext.current; if (url.isNotEmpty()) AsyncImage(remember(url, first) { ImageRequest.Builder(context).data(url).placeholderMemoryCacheKey(first).crossfade(200).build() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
@@ -227,11 +227,11 @@ fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); 
 }
 
 /** A list row: cover, two lines, something at the end. It grows with the listener's text size. */
-@Composable fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, name: String = title, dim: Boolean = false, shown: androidx.compose.ui.text.AnnotatedString? = null, shownUnder: androidx.compose.ui.text.AnnotatedString? = null, cover: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) =
+@Composable fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, name: String = title, dim: Boolean = false, shown: androidx.compose.ui.text.AnnotatedString? = null, shownUnder: androidx.compose.ui.text.AnnotatedString? = null, below: (@Composable () -> Unit)? = null, cover: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) =
     Row(modifier.defaultMinSize(minHeight = Gap.row).press(name, hold = hold, holdName = "More", give = .985f, run = onClick).padding(PaddingValues(start = Gap.gutter, end = 4.dp, top = 6.dp, bottom = 6.dp)), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         // Out of reach is a quieter picture and quieter words, never words too dark to read.
         if (dim) Box(Modifier.alpha(.4f)) { cover() } else cover()
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { val look = if (dim) Type.row.copy(color = Ink.soft) else if (on) Type.rowOn else Type.row; val two = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 2 else 1; if (shown != null) Say(shown, look, lines = two) else Say(title, look, lines = two); if (shownUnder != null) Say(shownUnder, Type.meta) else if (under.isNotEmpty()) Say(under, if (dim) type(13, color = Ink.faint) else Type.meta) }
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { val look = if (dim) Type.row.copy(color = Ink.soft) else if (on) Type.rowOn else Type.row; val two = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 2 else 1; if (shown != null) Say(shown, look, lines = two) else Say(title, look, lines = two); if (below != null) below() else if (shownUnder != null) Say(shownUnder, Type.meta) else if (under.isNotEmpty()) Say(under, if (dim) type(13, color = Ink.faint) else Type.meta) }
         end()
     }
 

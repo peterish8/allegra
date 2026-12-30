@@ -113,7 +113,7 @@ private fun nameOf(s: Sheet) = when (s) { is Sheet.SongMenu -> s.song.name; is S
             // The Tab key goes round inside.
             .focusProperties { onExit = { cancelFocusChange() } }.focusGroup().navigationBarsPadding()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .35f))) }
-            AnimatedContent(s, Modifier.weight(1f, false).nestedScroll(inner), { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = if (moves.calm) null else SizeTransform(false) { _, _ -> moves.open() }) }, Alignment.TopStart, "sheet", { it::class }) { now -> Column(Modifier.padding(bottom = 12.dp)) { Body(now) } }
+            AnimatedContent(s, Modifier.weight(1f, false).nestedScroll(inner), { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = if (moves.calm) null else SizeTransform(false) { _, _ -> moves.open() }) }, Alignment.TopStart, "sheet") { now -> Column(Modifier.padding(bottom = 12.dp)) { Body(now) } }
         }
     }
 }
