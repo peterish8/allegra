@@ -132,6 +132,7 @@ def died(): return sorted(set(re.findall(r'(?:FATAL EXCEPTION.*|ANR in ' + re.es
 
 def do(what):
     """One step. Returns when it happened, None if its target was not found, or 'out' if another app is in front."""
+    global turned
     k, _, v = what.partition(':'); at = now()
     if k in ('tap', 'hold', 'twice', 'drag'):
         name, _, by = v.partition('>') if k == 'drag' else (v, '', ''); n = find(name)
@@ -146,7 +147,7 @@ def do(what):
         n = find(v)
         if n is None or n == 'out': return n
     elif k == 'to':  # scrolls until it can be seen well above the menu
-        unit(); h = size[1]; was = None; saw = None; turned = False  # at the end of a page it cannot come higher, and that is fine
+        unit(); h = size[1]; was = None; saw = None; flipped = False  # at the end of a page it cannot come higher, and that is fine
         for i in range(30):
             ns = nodes(); n = pick(v, ns or [])
             if ns is None: return 'out'
@@ -154,8 +155,8 @@ def do(what):
             was = n and n.mid; now_here = [m.mid for m in ns if m.name]
             if n and n.mid[1] <= h * .12: touch([(540, 900, 0), (540, 1200, 260), (540, 1200, 330)])
             elif not n and now_here == saw:  # the foot of the page: it may stand further up than where this began
-                if turned: break
-                turned = True
+                if flipped: break
+                flipped = True
                 for _ in range(7): touch([(540, 700, 0), (540, 1900, 90)]); time.sleep(.25)
             else: touch([(540, 1500, 0), (540, 1500 - (260 if n else 900), 260), (540, 1500 - (260 if n else 900), 330)])
             saw = now_here; time.sleep(.45)
@@ -188,7 +189,6 @@ def do(what):
     elif k == 'kill': shell('am', 'force-stop', APP)
     elif k == 'die': shell('input', 'keyevent', '3'); time.sleep(1); shell('am', 'kill', APP)  # as Android does it when it needs the room
     elif k == 'rot':
-        global turned
         turned = v == '1'; shell('settings', 'put', 'system', 'accelerometer_rotation', '0'); shell('settings', 'put', 'system', 'user_rotation', v)
     elif k == 'size': screen(v)
     elif k == 'big': shell('settings', 'put', 'system', 'font_scale', v)

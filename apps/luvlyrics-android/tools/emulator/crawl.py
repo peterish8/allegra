@@ -55,7 +55,6 @@ def go(route, down):
     time.sleep(.7)  # a shelf that still slides would be missed
     for _ in range(down): phone.touch([(540, 1500, 0), (540, 800, 260), (540, 800, 330)]); time.sleep(.5)
     return True
-def here(sign): ns = nodes(3); return ns is not None and head(ns) == sign
 
 def crawl(page, route):
     if not go(route, 0): bad.append(f'{page}: could not get there'); print('CANNOT REACH', page, route, flush=True); return
@@ -87,12 +86,11 @@ def crawl(page, route):
                 if (after := picture(mine)) != before:
                     new = [a[0] for a in after - before if a[0]]; did = f'opened “{head(mine)[:40]}”' if head(mine) != head(ns) else 'changed: ' + ', '.join(new[:3])[:70] if new else 'changed'; break
             dead = died()
-            if dead or not shell('pidof', APP).strip(): why = re.findall(r'.*(?:has died|Killing \d+:' + re.escape(APP) + r'|lowmemorykiller|WIN DEATH).*', adb('logcat', '-d').decode('utf8', 'replace')); did = ('CRASHED ' + '; '.join(dead)[:160]) if dead else 'the app was gone: ' + ' / '.join(why[-3:])[-260:]; bad.append(f'{page} / {k}: {did}'); adb('logcat', '-c'); do('open:')
+            if dead or not shell('pidof', APP).strip() and not (time.sleep(1.5) or shell('pidof', APP).strip()): why = [re.sub(r'\s+', ' ', x) for x in re.findall(r'ApplicationExitInfo #0:(.*?)(?:ApplicationExitInfo #1|$)', shell('dumpsys', 'activity', 'exit-info', APP), re.S)]; did = ('CRASHED ' + '; '.join(dead)[:160]) if dead else 'the app was gone: ' + (why or ['no reason kept'])[0][:300]; bad.append(f'{page} / {k}: {did}'); adb('logcat', '-c'); do('open:')
             if did == 'NOTHING': bad.append(f'{page} / {k}: nothing seemed to happen')
             rows.append((page, k, did)); print(f'  {page:<18} {k[:44]:<45} {did}', flush=True)
             if did.startswith(('opened', 'left', 'CRASHED', 'the app')):
-                do('back:'); time.sleep(.7)
-                if not here(sign) and not go(route, down): break
+                do('back:'); time.sleep(.7)  # whether this led back is seen when the next one is looked for
         phone.touch([(540, 1500, 0), (540, 800, 260), (540, 800, 330)]); time.sleep(.5)
 
 def main(group):
