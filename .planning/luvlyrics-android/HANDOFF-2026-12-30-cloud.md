@@ -1,5 +1,7 @@
 # Handoff: LuvLyrics for Android in Kotlin, to a cloud agent
 
+> Replaced for the state of the work by `HANDOFF-2026-12-30-pc.md`. Sections 4, 8, 11 and 12 (decisions, facts, answers, rules) still hold.
+
 2026-12-30. All paths start at the repository root. Everything named here is on the branch `feat/luvlyrics-android`.
 K = `apps/luvlyrics-android`, P = `.planning/luvlyrics-android`, U = `K/app/src/main/java/com/peterish8/luvlyrics`.
 

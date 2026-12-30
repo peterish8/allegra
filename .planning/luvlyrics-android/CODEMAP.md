@@ -1,7 +1,7 @@
 # LuvLyrics for Android: where things live
 
 App: `apps/luvlyrics-android` (Kotlin, Compose, one module). Package root: `app/src/main/java/com/peterish8/luvlyrics`.
-No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the first time it is needed.
+No React Native, no Expo, no JavaScript. State of the work: `NEXT.md`. Open defects: `DEFECTS.md`. `App.kt` builds every part once, the first time it is needed.
 
 | Feature | Files | Who owns the state |
 |---|---|---|

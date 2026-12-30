@@ -1,5 +1,7 @@
 # Starter prompt for the cloud agent
 
+> Used on 30 December. To go on, use `STARTER-PROMPT-pc.md`.
+
 Copy everything below the line.
 
 ---
