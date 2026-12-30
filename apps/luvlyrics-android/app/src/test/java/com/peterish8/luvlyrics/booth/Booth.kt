@@ -98,6 +98,7 @@ class Booth {
             "text" -> if (reel == null) { rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(v); pass(1_200) } else for (c in v) { rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("$c"); pass(150) }
             "clear" -> { rule.onNode(hasSetTextAction()).performTextClearance(); pass(600) }
             "back" -> { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(rest) }
+            "link" -> { rule.runOnUiThread { app.share.open(v) }; pass(rest) }
             "wait" -> pass((v.toFloat() * 1000).toLong())
             "rot" -> { RuntimeEnvironment.setQualifiers(if (v == "1") "+land" else "+port"); pass(900) }
             "shot" -> if (reel == null) shot(v) else save(File(reel, "$v.png"), 1f)

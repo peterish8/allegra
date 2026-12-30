@@ -176,7 +176,7 @@ def do(what):
         for _ in range(3):
             if nodes(8) is not None: break
             shell('am', 'start', '-W', '-n', MAIN)
-    elif k == 'link': shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', "'" + v + "'", APP)
+    elif k == 'link': shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-n', MAIN, '-d', "'" + v + "'")
     elif k == 'kill': shell('am', 'force-stop', APP)
     elif k == 'die': shell('input', 'keyevent', '3'); time.sleep(1); shell('am', 'kill', APP)  # as Android does it when it needs the room
     elif k == 'rot': shell('settings', 'put', 'system', 'accelerometer_rotation', '0'); shell('settings', 'put', 'system', 'user_rotation', v)

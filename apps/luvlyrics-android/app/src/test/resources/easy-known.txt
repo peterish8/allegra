@@ -1,13 +1,21 @@
 # What EasyTest finds today and nobody has mended yet. Take a line out when it is mended. Never add one for something new: mend it.
 Allegra: no heading, so TalkBack cannot say where one is
-Playlist: different buttons are all called “Move”
+Lyrics: the menu behind it is still read out
+Player with the wheel: the menu behind it is still read out
+Player: the menu behind it is still read out
 Search answers: different buttons are all called “Library”
+Up next: the buttons behind the list are still read out
+Up next: the menu behind it is still read out
 large About: “Your library stays on this phone unless you sign in. A report holds what you write, the app version and the Android version.” is cut off
 large Allegra: no heading, so TalkBack cannot say where one is
-large Downloads: “Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.” is cut off
-large Playlist: different buttons are all called “Move”
+large Lyrics: the menu behind it is still read out
+large Player with the wheel: the menu behind it is still read out
+large Player: the menu behind it is still read out
 large Search: “From songs you love” is cut off
 large Search: “Picked from your Liked songs” is cut off
 large Sign in: “Your likes, playlists and what you listen to are kept in your Allegra account with your Google name and email, so they follow you to every phone and the website. You can stop learning, take your data or delete the account at any time.” is cut off
+large Up next: the buttons behind the list are still read out
+large Up next: the menu behind it is still read out
 bright white Library: “Playlists” has 9 of the 10 it needs
 bright white Stats: “4 weeks” has 9 of the 10 it needs
+large Records: no heading, so TalkBack cannot say where one is

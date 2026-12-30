@@ -172,6 +172,8 @@ const server = createServer(async (request, response) => {
     if (/^\/api\/songs\/[^/]+\/suggestions$/.test(path)) { const at = songs.findIndex((s) => s.id === path.split('/')[3]); return ok(response, songs.slice(at + 1, at + 13)); }
     if (path.startsWith('/api/radio/')) { const at = songs.findIndex((s) => s.id === path.slice(11)); return ok(response, { candidates: songs.slice(at + 1, at + 16).map((song, rank) => ({ song, source: 'similar', rank })), taste: null }); }
     if (path === '/api/lyrics') return ok(response, { source: 'mock', type: 'synced', matchScore: 100, matchReason: 'mock', lines: verses() });
+    if (path === '/api/lyrics/alternatives') return ok(response, [{ source: 'mock, by hand', type: 'synced', lines: verses().slice(3) }, { source: 'mock', type: 'plain', lines: VERSE.filter((t) => t !== '♪').reverse().map((text, lineOrder) => ({ timestamp: 0, text, lineOrder })) }]);
+    if (/^\/api\/shared\/[^/]+$/.test(path)) return ok(response, { name: 'Rain on the roof', ownerName: 'A friend', songs: songs.slice(20, 31) });
     if (path.startsWith('/api/stream/')) { const song = songs.find((s) => s.id === path.slice(12).replace(/^saavn:/, '')); return song ? await stream(request, response, song) : no(response, 404, 'We could not find that.'); }
     // Moving covers: MOCK_CANVAS is any short silent mp4. Every second song has one, so both kinds can be looked at.
     if (path === '/canvas.json') return void response.end(JSON.stringify({ items: process.env.MOCK_CANVAS ? songs.filter((_, i) => i % 2 === 0).map((s) => ({ song: s.title, artist: s.artist, url: '/canvas.mp4' })) : [] }));

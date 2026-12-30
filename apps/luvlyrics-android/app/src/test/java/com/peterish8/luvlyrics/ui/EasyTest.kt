@@ -114,6 +114,9 @@ abstract class Easy(private val large: Boolean, private val bright: Boolean = fa
     private fun look(page: String, top: Boolean) { val dp = rule.activity.resources.displayMetrics.density * app.settings.scale; fun bad(what: String) { found += "$page: $what" }
         val on = all(true); val touch = on.filter { touchable(it.n) }; val screen = on.first().box
         if (top && on.none { it.n.config.contains(SemanticsProperties.Heading) }) bad("no heading, so TalkBack cannot say where one is")
+        // What lies behind the open player or a sheet cannot be seen, so it may not be read out or pressed either.
+        if (app.nav.deck != Deck.Closed || app.nav.sheet != null && app.nav.sheet !in listOf(Sheet.Create)) touch.map(::name).filter { it in listOf("Stream", "Search", "Library", "More") }.let { if (it.size > 2) bad("the menu behind it is still read out") }
+        if (app.nav.deck == Deck.Queue && app.nav.sheet == null && touch.any { name(it) == "Sleep timer" }) bad("the buttons behind the list are still read out")
         for (t in touch) { val name = name(t)
             if (name.isEmpty()) bad("a button without a name at ${at(t.box, dp)}")
             // Something half scrolled away is allowed to be small.
