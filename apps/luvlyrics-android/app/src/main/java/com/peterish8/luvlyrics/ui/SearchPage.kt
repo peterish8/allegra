@@ -242,7 +242,7 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
             f.songs.drop(1).take(2).reversed().forEachIndexed { i, s -> val n = if (f.songs.size > 2) 1 - i else 0; Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = if (n == 1) -11f else 8f; translationX = (if (n == 1) -34 else 22).dp.toPx(); translationY = (if (n == 1) 6 else -10).dp.toPx() }) { Cover(s.art(500), 118.dp, corner = 18.dp) } }
             Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = -2f }) { Cover(f.songs.first().art(500), 128.dp, Modifier.leaves(lift, to), 10.dp) }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 3); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 2) }
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 3); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 4) }
     }
 }
 @Composable private fun Mood(name: String, art: String, modifier: Modifier, to: Place) { val lift = rememberLift(); Row(modifier.height(56.dp).press(name, CircleShape) { lift.open(to, art) }.background(androidx.compose.ui.graphics.Color.White.copy(alpha = .09f)).padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
