@@ -123,9 +123,13 @@ import kotlinx.coroutines.withContext
         AnimatedContent(found, Modifier.weight(1f), { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null) }, label = "scan") { code ->
             if (code != null) Result(code) { found = null; missed = null }
             else BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = LocalEdges.current.bottom)) { val wide = maxWidth > maxHeight
+                // The edge burns as the card to the records room does, while the page is in front of the listener.
+                val room = LocalLight.current; val alive = !moves.calm && app.nav.deck == Deck.Closed && app.nav.sheet == null && app.inFront
                 val pane: @Composable (Modifier) -> Unit = { m ->
                     Box(m.clip(RoundedCornerShape(Bend.sheet)).background(Ink.deep).rim(Bend.sheet), Alignment.Center) {
                         if (live) Finder({ camera = it; torch = false }, { broken = true }, ::read)
+                        // Over the picture from the camera, under the frame and the buttons.
+                        Box(Modifier.matchParentSize().ember(room, Bend.sheet, alive))
                         Aim(live, Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(horizontal = 24.dp))
                         if (lit != null) Pill(if (torch) "Torch off" else "Torch on", Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), main = torch) { torch = !torch; lit.cameraControl.enableTorch(torch) }
                     } }
