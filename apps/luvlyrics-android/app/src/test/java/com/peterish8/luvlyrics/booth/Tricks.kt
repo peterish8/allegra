@@ -65,6 +65,8 @@ object Tricks {
             "coming" -> app.scope.launch { val jobs = app.db.jobs(); songs(app).take(5).forEachIndexed { i, s -> app.db.songs().learn(listOf(s)); jobs.put(com.peterish8.luvlyrics.data.DownloadRow(s.ref, listOf("running", "running", "paused", "failed", "queued")[i], if (i < 3) 30L + 20 * i else 0, 100, if (i == 3) "This song can’t be downloaded right now" else null, i.toLong())) } }
             // Some songs are on the phone.
             "kept" -> app.scope.launch { songs(app).drop(5).take(v.toIntOrNull() ?: 6).forEach { app.db.songs().learn(listOf(it)); app.db.songs().file(it.ref, "file:///none/${it.ref}", 4_000_000, null) } }
+            // "net:offline=1" shapes the mock server's network. Only on a server of your own: the one on :9099 is shared.
+            "net" -> { check(":9099" !in com.peterish8.luvlyrics.BuildConfig.API_URL) { "the server on :9099 is shared" }; Thread { java.net.URL("${com.peterish8.luvlyrics.BuildConfig.API_URL}/__net?$v").readText() }.apply { start(); join(2_000) } }
             "offline" -> App::class.java.getDeclaredMethod("setOnline", Boolean::class.java).apply { isAccessible = true }.invoke(app, v != "1")
             "cover" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.CoverPick(songs(app)[v.toIntOrNull() ?: 0]))
             "version" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.Versions(songs(app)[v.toIntOrNull() ?: 0]))

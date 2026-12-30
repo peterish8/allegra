@@ -64,7 +64,7 @@ fun keepAll(app: App, songs: List<Song>) { val left = songs.filter { !it.onPhone
     val going = waiting.count { it.state == Download.State.Queued || it.state == Download.State.Running }
     val held = if (going == 0) null else if (!app.online) "Waiting for the network" else if (app.settings.wifiOnly && app.metered) "Waiting for Wi-Fi" else null
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = LocalEdges.current.bottom)) {
-        item("head") { Column { Head("Downloads"); Roll(listOfNotNull(countOf(kept.size, "song"), bytes?.takeIf { it > 0 }?.let(::sizeOf)).joinToString(" · "), Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp)) } }
+        item("head") { Column { Head("Downloads"); if (kept.isNotEmpty() || waiting.isNotEmpty()) Roll(listOfNotNull(countOf(kept.size, "song"), bytes?.takeIf { it > 0 }?.let(::sizeOf)).joinToString(" · "), Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp)) } }
         if (waiting.isNotEmpty()) { item("w", "head") { Column(Modifier.settles(this)) { Section("On the way", tight = true); Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 8.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Roll(held ?: if (going == 0) "Paused" else "${countOf(going, "song")} to go", Type.meta, Modifier.weight(1f)); if (waiting.size > 1) Pill(if (going > 0) "Pause all" else "Resume all", icon = if (going > 0) Glyph.pause else Glyph.play) { if (going > 0) app.downloads.pauseAll() else app.downloads.resumeAll() } } } }
             items(waiting, { "w:${it.ref}" }, { "coming" }) { d -> val s = about[d.ref] ?: Song(d.ref, "Song", "")

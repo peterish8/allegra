@@ -192,7 +192,7 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
             items(ownArtists, { "oa:${it.name}" }, { "artist" }) { a -> val face = a.image ?: app.discover.face(a.name).orEmpty(); Way(lit(a.name, q), a.name, listOfNotNull(if (a.follows) "Following" else "Artist", if (a.songs > 0) countOf(a.songs, "song") + " here" else null).joinToString(" · "), Place(Kind.Artist, a.name, a.name), face, here.arrives(this), keep) { m -> Cover(face, Gap.cover, m, round = true) } }
             items(ownAlbums, { "ol:${it.id ?: it.name}" }, { "album" }) { a -> val art = a.art(150); Way(lit(a.name, q), a.name, "Album · ${a.by}", a.id?.let { Place(Kind.Album, it, a.name) } ?: Place(Kind.Mix, "", a.name, a.songs), art, here.arrives(this), keep) { m -> Cover(art, Gap.cover, m) } }
             items(mine, { "m:${it.ref}" }, { "song" }) { x -> SongRow(x, here.arrives(this), seek = q) { play(x, listOf(x)) } }
-            if (all && (rest.isNotEmpty() || artists.isNotEmpty())) item("songs", "head") { Section(if (mine.isEmpty() && lists.isEmpty() && ownArtists.isEmpty() && ownAlbums.isEmpty()) "Best matches" else "Everywhere", tight = nothing) }
+            if (all && (rest.isNotEmpty() || artists.isNotEmpty())) item("songs", "head") { val alone = mine.isEmpty() && lists.isEmpty() && ownArtists.isEmpty() && ownAlbums.isEmpty(); Section(if (alone) "Best matches" else "Everywhere", tight = alone) }
             items(artists, { "a:$it" }, { "artist" }) { name -> val face = app.discover.face(name).orEmpty(); Way(lit(name, q), name, "Artist", Place(Kind.Artist, name, name), face, here.arrives(this), keep) { m -> Cover(face, Gap.cover, m, round = true) } }
             if (all || s.filter == Scope.Songs || mineOnly) items(rest, { "s:${it.ref}" }, { "song" }) { x -> SongRow(x, here.arrives(this), seek = q) { play(x, listOf(x)) } }
             if (s.filter == Scope.Songs && s.live == Live.Done && songs.size >= 20 && !ended) item("more") { Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) { Pill(if (paging) "Loading" else "More songs", enabled = !paging) { older() } } }
@@ -202,6 +202,7 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
                 s.live == Live.Asking -> Soon { Waiting() }
                 mineOnly -> Empty("Not in your library", "Nothing you saved matches “$q”.", "Search everywhere") { s.narrow(Scope.All) }
                 Words.letters(q) < SearchSession.MIN_LETTERS -> Say("One more letter, and answers come.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 12.dp), 2)
+                s.live == Live.Offline -> Empty("Nothing saved for “$q”", if (app.library.downloaded.isEmpty()) "Try again when you’re back online." else "What you downloaded still plays.", if (app.library.downloaded.isEmpty()) null else "Open downloads") { app.nav.push(Place(Kind.Downloads)) }
                 s.live == Live.Done -> Empty("Nothing for “$q”", "Check the spelling, or try the singer or the film.")
             } }
         }
