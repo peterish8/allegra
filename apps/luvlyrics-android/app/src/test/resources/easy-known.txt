@@ -4,7 +4,6 @@ Luvs: different buttons are all called “Remove from Liked songs”
 Playlist: different buttons are all called “Move”
 Search answers: different buttons are all called “Library”
 Side bar: no heading, so TalkBack cannot say where one is
-Up next: different buttons are all called “Move”
 large About: “Your library stays on this phone unless you sign in. A report holds what you write, the app version and the Android version.” is cut off
 large Allegra: no heading, so TalkBack cannot say where one is
 large Downloads: “Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.” is cut off
@@ -15,6 +14,5 @@ large Search: “From songs you love” is cut off
 large Search: “Picked from your Liked songs” is cut off
 large Side bar: no heading, so TalkBack cannot say where one is
 large Sign in: “Your likes, playlists and what you listen to are kept in your Allegra account with your Google name and email, so they follow you to every phone and the website. You can stop learning, take your data or delete the account at any time.” is cut off
-large Up next: different buttons are all called “Move”
 bright white Library: “Playlists” has 9 of the 10 it needs
 bright white Stats: “4 weeks” has 9 of the 10 it needs

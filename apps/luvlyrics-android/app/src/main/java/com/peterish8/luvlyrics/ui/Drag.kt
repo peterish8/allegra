@@ -1,5 +1,14 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlinx.coroutines.coroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.animation.core.Animatable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -39,3 +48,43 @@ fun Modifier.takes(key: String) = pointerInput(key) { awaitEachGesture { awaitFi
  * after the finger was lifted and stop the animation that finishes the gesture, half-way.
  */
 fun CoroutineScope.follow(move: suspend () -> Unit) { launch(start = CoroutineStart.UNDISPATCHED) { move() } }
+
+/**
+ * A row in the listener's hand. The list itself stands still: the row goes with the finger, the ones it passes step aside by its
+ * height, and only once it lies in its new place does the list really change, in the same frame, so nothing can be seen of it.
+ */
+@Stable class Haul(private val list: LazyListState) {
+    var held by mutableStateOf<Any?>(null); private set
+    /** Grows with every row that was put down. What a row had stepped aside is forgotten then. */
+    var laid by mutableIntStateOf(0); private set
+    /** The list changes under a row that is being put down, and must not animate it a second time. */
+    var still by mutableStateOf(false); private set
+    private var landing = false
+    val up = Animatable(0f); private var top by mutableFloatStateOf(0f); private var from by mutableIntStateOf(-1); private var to by mutableIntStateOf(-1); internal var tall by mutableIntStateOf(0); private set
+    private fun slot() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == held }
+
+    fun take(key: Any): Boolean { if (held != null) return false; held = key; val s = slot() ?: run { held = null; return false }; from = s.index; to = s.index; tall = s.size; top = s.offset.toFloat(); return true }
+    /** [may] says which places are allowed, by their number in the list. True when the row passed another one. */
+    fun by(dy: Float, may: IntRange): Boolean { if (landing) return false; top += dy; return look(may) }
+    private fun look(may: IntRange): Boolean { val was = to; to = HaulMath.place(top, tall, from, to, list.layoutInfo.visibleItemsInfo.map { HaulMath.Slot(it.index, it.offset, it.size) }).coerceIn(may); return to != was }
+    /** Near an edge the list moves under the row, faster the nearer it is. */
+    suspend fun roam(may: IntRange, passed: () -> Unit) { while (held != null && !landing) { withFrameNanos { }; val i = list.layoutInfo; val v = HaulMath.push(top, tall, i.viewportStartOffset, i.viewportEndOffset); if (v != 0f) { list.scroll { scrollBy(v) }; if (look(may)) passed() } } }
+    /** How far the row [key], number [i], is drawn from its own place. */
+    fun aside(i: Int, key: Any): Float = when { held == null || key == held -> 0f; i in from + 1..to -> -tall.toFloat(); i in to until from -> tall.toFloat(); else -> 0f }
+    fun offset(): Float = slot()?.let { top - it.offset } ?: 0f
+    /** Glides to its place and tells [put] where that is, as a number in the list. */
+    suspend fun drop(moves: Moves, put: (Int) -> Unit) { if (held == null || landing) return; landing = true; withFrameNanos { }
+        val vis = list.layoutInfo.visibleItemsInfo; val at = vis.firstOrNull { it.index == to }; val goal = if (at == null) top else if (to > from) at.offset + at.size - tall.toFloat() else at.offset.toFloat()
+        coroutineScope { launch { up.animateTo(0f, moves.settle()) }; val glide = Animatable(top); glide.animateTo(goal, moves.settle()) { top = value } }
+        // The rows on show stay where they are drawn. Left alone the list would follow the row it had on top, which may be this one.
+        still = true; if (to != from) { list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset); put(to) }; laid++; held = null; from = -1; to = -1; landing = false; repeat(2) { withFrameNanos { } }; still = false }
+    fun cancel() { held = null; from = -1; to = -1; laid++ }
+}
+
+object HaulMath {
+    class Slot(val index: Int, val top: Int, val size: Int)
+    /** Where a row that was number [from] would lie now that its top is at [top]: it takes a neighbour's place once it covers half of it. */
+    fun place(top: Float, tall: Int, from: Int, now: Int, rows: List<Slot>): Int { val foot = top + tall; val below = rows.lastOrNull { it.index > from && foot > it.top + it.size / 2f }?.index; val above = rows.firstOrNull { it.index < from && top < it.top + it.size / 2f }?.index; return below ?: above ?: if (rows.any { it.index == from }) from else now }
+    /** How fast the list should move, in pixels a frame. */
+    fun push(top: Float, tall: Int, start: Int, end: Int): Float { val zone = tall * .8f; val over = top + tall - (end - zone); val under = start + zone - top; return if (over > 0) (over / zone).coerceAtMost(1.6f) * tall * .10f else if (under > 0) -(under / zone).coerceAtMost(1.6f) * tall * .10f else 0f }
+}
