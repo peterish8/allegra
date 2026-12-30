@@ -88,7 +88,9 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, albumId = COALESCE(:albumId, albumId), artwork = CASE WHEN :artwork LIKE 'file:%' THEN artwork ELSE :artwork END, stream = :stream, duration = :duration, language = COALESCE(:language, language) WHERE ref = :ref")
     suspend fun describe(ref: String, title: String, artist: String, album: String?, albumId: String?, artwork: String, stream: String, duration: Int, language: String?)
     @Query("UPDATE songs SET title = :title, artist = :artist, album = :album WHERE ref = :ref") suspend fun rename(ref: String, title: String, artist: String, album: String?)
-    @Query("UPDATE songs SET saved = :saved, addedAt = CASE WHEN :saved AND addedAt = 0 THEN :at ELSE addedAt END, playlistOnly = CASE WHEN :saved THEN 0 ELSE playlistOnly END WHERE ref = :ref") suspend fun save(ref: String, saved: Boolean, at: Long)
+    @Query("UPDATE songs SET saved = :saved, addedAt = CASE WHEN :saved THEN :at ELSE addedAt END, playlistOnly = CASE WHEN :saved THEN 0 ELSE playlistOnly END WHERE ref = :ref") suspend fun save(ref: String, saved: Boolean, at: Long)
+    /** As [save], with the day it had before. */
+    @Query("UPDATE songs SET saved = :saved, addedAt = :at WHERE ref = :ref") suspend fun saved(ref: String, saved: Boolean, at: Long)
     @Query("UPDATE songs SET hidden = :hidden WHERE ref = :ref") suspend fun hide(ref: String, hidden: Boolean)
     @Query("UPDATE songs SET file = :file, bytes = :bytes, cover = COALESCE(:cover, cover) WHERE ref = :ref") suspend fun file(ref: String, file: String?, bytes: Long, cover: String?)
     @Query("UPDATE songs SET cover = :cover WHERE ref = :ref") suspend fun cover(ref: String, cover: String?)
@@ -127,6 +129,7 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     /** Every place in a playlist that is kept offline, as "playlist ref". */
     @Query("SELECT x.playlistId || ' ' || x.ref FROM playlist_songs x JOIN playlists p ON p.id = x.playlistId WHERE p.offline = 1") fun offline(): Flow<List<String>>
     @Upsert suspend fun put(row: PlaylistRow)
+    @Query("UPDATE playlists SET updatedAt = :at WHERE id = :id") suspend fun touch(id: String, at: Long)
     @Query("DELETE FROM playlists WHERE id = :id") suspend fun drop(id: String)
     @Query("DELETE FROM playlist_songs WHERE playlistId = :id") suspend fun empty(id: String)
     @Upsert suspend fun putSongs(rows: List<PlaylistSongRow>)
@@ -151,6 +154,7 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT * FROM plays WHERE owner = :owner AND startedAt >= :since ORDER BY startedAt DESC LIMIT :limit") suspend fun plays(owner: String, since: Long, limit: Int = 5000): List<PlayRow>
     @Query("SELECT s.* FROM songs s JOIN (SELECT ref, MAX(startedAt) AS latest FROM plays WHERE owner = :owner AND heardSec >= 5 GROUP BY ref) p ON p.ref = s.ref ORDER BY p.latest DESC LIMIT :limit") fun recent(owner: String, limit: Int): Flow<List<SongRow>>
     @Query("SELECT ref, COUNT(*) AS n, MAX(startedAt) AS latest FROM plays WHERE owner = :owner AND heardSec >= 30 GROUP BY ref ORDER BY n DESC LIMIT :limit") suspend fun most(owner: String, limit: Int): List<RefCount>
+    @Query("SELECT COUNT(*) FROM plays WHERE owner = :owner AND ref = :ref AND heardSec >= 30") suspend fun times(owner: String, ref: String): Int
     @Query("DELETE FROM plays WHERE owner = :owner") suspend fun forgetPlays(owner: String)
 
     @Query("SELECT * FROM searches WHERE owner = :owner ORDER BY at DESC LIMIT :limit") fun searches(owner: String, limit: Int = 30): Flow<List<SearchRow>>
