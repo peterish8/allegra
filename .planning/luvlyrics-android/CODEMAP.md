@@ -30,7 +30,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Music on the phone | `data/PhoneMusic.kt`, `ui/MorePages.kt` | MediaStore |
 | Sharing and links | `share/Links.kt`, `share/Share.kt`, `ui/ShareSheet.kt` | none |
 | Choices | `data/Settings.kt` | `Settings` |
-| Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/SettingsPages.kt` (shared controls, profile, privacy, backup) | page state; values in `Settings` |
+| Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/Controls.kt` (switch, slider, choice, `Way` and `Crest` = a row whose sign grows into its page, small player), `ui/SettingsPages.kt` (account, what it learns, backup) | page state; values in `Settings` |
 | Records room | `ui/RecordsPage.kt` (shelf, table, arm), `ui/Rack.kt` (`Rack` = shelf shapes, `Deckle` = needle maths, tested in `RackTest`), `ui/Ember.kt` (`RecordsCard` on Stream, `ember` edge light, `Mosaic`) | page state for the shelf; what plays and where is `play/Player.kt` |
 | Library shelves | `ui/LibraryPage.kt` (grid or list, swipe between shelves, `order()` = remembered sort) | `data/Library.kt`; grid or list in `data/Settings.kt` |
 | Listener's side bar, app mark | `ui/SideBar.kt` (`SideBar`, `Logo` opens updates) | `Nav.sheet == Sheet.Me` |

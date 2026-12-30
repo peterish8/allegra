@@ -45,15 +45,15 @@ class Flow {
         fun colors(t: Tones) = intArrayOf(ColorUtils.blendARGB(t.main, android.graphics.Color.BLACK, .55f), t.other, t.main, ColorUtils.blendARGB(t.light, t.main, .35f)).also { for (i in it.indices) it[i] = StageMath.calm(it[i]) } }
 }
 
-/** [Flow] on the screen. It eases up to its pace, down to a stop on pause, and across to the next song's colours. */
-@Composable fun FlowLight(tones: Tones, moving: Boolean, alpha: () -> Float, modifier: Modifier) {
+/** [Flow] on the screen. It eases up to its pace, down to a stop on pause, and across to the next song's colours in [turn] seconds. */
+@Composable fun FlowLight(tones: Tones, moving: Boolean, alpha: () -> Float, modifier: Modifier, turn: Float = 1.2f) {
     val calm = LocalMoves.current.calm; val flow = remember { Flow() }; val bitmap = remember { android.graphics.Bitmap.createBitmap(Flow.W, Flow.H, android.graphics.Bitmap.Config.ARGB_8888) }; val image = remember { bitmap.asImageBitmap() }
     var drawn by remember { mutableIntStateOf(0) }; val now = remember { IntArray(4) }; val clock = remember { floatArrayOf(0f, 0f) }; val first = remember { booleanArrayOf(true) }
     LaunchedEffect(tones, moving, calm) {
         val from = now.copyOf(); val to = Flow.colors(tones); var mix = if (first[0]) 1f else 0f; first[0] = false; var before = 0L; var painted = 0L
         while (true) {
             val ns = withFrameNanos { it }; val dt = if (before == 0L) 0f else min(.1f, (ns - before) / 1e9f); before = ns
-            val goal = if (moving && !calm) 1f else 0f; clock[1] += (goal - clock[1]) * min(1f, dt * 2.5f); if (goal == 0f && clock[1] < .01f) clock[1] = 0f; clock[0] += dt * clock[1] * 2f; mix = min(1f, mix + dt / 1.2f)
+            val goal = if (moving && !calm) 1f else 0f; clock[1] += (goal - clock[1]) * min(1f, dt * 2.5f); if (goal == 0f && clock[1] < .01f) clock[1] = 0f; clock[0] += dt * clock[1] * 2f; mix = min(1f, mix + dt / turn)
             // Fifteen times a second is already smooth for light this soft.
             if (ns - painted < 66_000_000L && painted != 0L) continue
             painted = ns; for (i in 0 until 4) now[i] = ColorUtils.blendARGB(from[i], to[i], mix); flow.fill(clock[0], now); bitmap.setPixels(flow.px, 0, Flow.W, 0, 0, Flow.W, Flow.H); drawn++

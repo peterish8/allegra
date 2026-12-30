@@ -87,6 +87,8 @@ import kotlin.math.min
  */
 object Ink {
     val ground = Color.Black; val deep = Color(0xFF090909); val card = Color(0xFF0E0E0E); val raised = Color(0xFF121212); val control = Color(0xFF1C1C1C); val pressed = Color(0xFF282828)
+    /** A pane that lets the light of the room through: the parts of Settings and what belongs together on its pages. */
+    val glass = Color.White.copy(alpha = .08f)
     val text = Color(0xFFF5F5F5); val soft = Color(0xFFA3A3A3); val faint = Color(0xFF858585); val danger = Color(0xFFFF6B61)
 }
 /** How round things are: a small cover, a card, and a sheet. Buttons and fields are pills. */
@@ -148,6 +150,7 @@ object Glyph {
     val share = p("M12 14.5V4M8 7.5 12 3.8l4 3.7M6 11.5v7.3h12v-7.3"); val trash = p("M5 7h14M9.5 7V4.8h5V7M7 7l.8 12.2h8.4L17 7"); val edit = p("M5 19l.8-3.6L15.6 5.6l2.8 2.8-9.8 9.8Z"); val hide = p("M4 4.5l16 15M9.7 6.4A8.6 8.6 0 0 1 12 6c4 0 7 3 8.4 6a13 13 0 0 1-2.6 3.6M6.7 8A13.4 13.4 0 0 0 3.6 12c1.4 3 4.4 6 8.4 6 1.2 0 2.3-.3 3.3-.7")
     val cup = p("M8 4.5h8v5.2a4 4 0 0 1-8 0ZM8 6H4.8c0 3 1.2 4.6 3.6 4.8M16 6h3.2c0 3-1.2 4.6-3.6 4.8M12 13.7v3.8M8.5 19.5h7")
     val devices = p("M4 6.5h11v8H4ZM2.8 17.5H12M16.5 9.5h4v9h-4Z"); val phone = p("M8 3.5h8v17H8ZM11 17.6h2"); val radio = p("M12 11v.01M8.6 14.4a4.8 4.8 0 0 1 0-6.8M15.4 14.4a4.8 4.8 0 0 0 0-6.8M6 17a8.5 8.5 0 0 1 0-12M18 17a8.5 8.5 0 0 0 0-12M12 13v6.5")
+    val lock = p("M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18v-6a1.5 1.5 0 0 1 1.5-1.5ZM8 10.5V8.2a4 4 0 0 1 8 0v2.3M12 14v2")
     val scan = p("M4.5 8.5v-4h4M15.5 4.5h4v4M19.5 15.5v4h-4M8.5 19.5h-4v-4M7.5 12h9"); val settings = p("M4.5 8h8M17 8h2.5M4.5 16H7M11.5 16h8M14.75 5.75a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 1 0 0-4.5M9.25 13.75a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 1 0 0-4.5")
     val offline = p("M4 4.5l16 15M8.5 16.5a5 5 0 0 1 5.4-1M5.4 13a9.4 9.4 0 0 1 4.6-2.3M14.6 10.9a9.4 9.4 0 0 1 4 2.1M12 19.5v.01"); val person = you; val disc = p("M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M12 10.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6"); val link = p("M10 14a3.6 3.6 0 0 0 5.2.2l2.6-2.6a3.6 3.6 0 0 0-5.1-5.1l-1 1M14 10a3.6 3.6 0 0 0-5.2-.2l-2.6 2.6a3.6 3.6 0 0 0 5.1 5.1l1-1")
 }
