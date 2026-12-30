@@ -14,7 +14,10 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -44,8 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -126,13 +126,28 @@ private fun DrawScope.print(p: Print?, q: FloatArray, side: Float, corner: Float
     }
 }
 
-/** A dark window of covers for a page. Touching the front one plays it and sends its cover to the player. */
+/**
+ * The light behind a row of covers: strongest in the middle and nothing left before any of the four edges, so no line shows
+ * where it begins. It is laid on with Lighten, which also takes away a shadow that fell on the bare page.
+ */
+internal fun DrawScope.coverGlow(c: Color) {
+    if (c.alpha <= 0f || size.minDimension <= 0f) return
+    fun at(a: Float) = c.copy(alpha = c.alpha * a)
+    withTransform({ scale(1f, size.height / size.width, center) }) {
+        drawRect(Brush.radialGradient(0f to at(.40f), .25f to at(.34f), .5f to at(.21f), .7f to at(.10f), .85f to at(.03f), 1f to at(0f), center = center, radius = size.width / 2), Offset(0f, center.y - size.width / 2), Size(size.width, size.width), blendMode = BlendMode.Lighten)
+    }
+}
+
+/** A window of covers for a page, with no box round it. Touching the front one plays it and sends its cover to the player. */
 @Composable fun FlowCard(songs: List<Song>, from: String, modifier: Modifier = Modifier) {
     val app = LocalApp.current; var kept by rememberSaveable(from) { mutableFloatStateOf(minOf(2, songs.size / 2).toFloat()) }; val leaf = remember(songs) { Leaf(Rack.held(kept, songs.size)) }; val spot = remember { Spot() }
     LaunchedEffect(leaf) { snapshotFlow { leaf.pos.value.roundToInt() }.collect { kept = it.toFloat() } }
     val front by remember(songs, leaf) { derivedStateOf { leaf.front(songs.size) } }; val light = Glow.light(songs.getOrNull(front)?.art(150)); val glow by animateColorAsState(light?.main ?: Color.Transparent, tween(420), label = "glow")
-    Box(modifier.fillMaxWidth().aspectRatio(1.72f).clip(RoundedCornerShape(34.dp)).background(Color.Black).drawBehind { val c = glow; drawRect(Brush.radialGradient(0f to c.copy(alpha = c.alpha * .34f), 1f to Color.Transparent, center = Offset(size.width / 2, 0f), radius = size.width * .55f)) }) {
+    // Taller than the covers need, so the light has room to die away above and below them.
+    Box(modifier.fillMaxWidth().aspectRatio(1.45f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent(); coverGlow(glow)
+        // The covers leaving at the sides thin out into the page, which is lit and not black.
+        val e = (44.dp.toPx() / size.width).coerceAtMost(.4f); drawRect(Brush.horizontalGradient(0f to Color.Transparent, e to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
         Flow(songs, leaf, Modifier.fillMaxSize(), name = from, hold = { app.nav.show(Sheet.SongMenu(it)) }, spot = spot) { i -> val s = songs[i]; if (app.player.song?.ref == s.ref) app.player.toggle() else { Flight.go(s.art(500), spot); app.player.play(songs, i, from) } }
-        val end = 44.dp; Box(Modifier.fillMaxSize().drawBehind { val e = end.toPx(); drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, endX = e), size = Size(e, size.height)); drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = size.width - e, endX = size.width), Offset(size.width - e, 0f), Size(e, size.height)) })
     }
 }
