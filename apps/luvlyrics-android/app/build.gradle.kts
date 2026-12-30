@@ -50,7 +50,7 @@ android {
         // The booth draws real pages on this computer: tools/booth.sh. Shaders, blur and shadows need the hardware renderer.
         it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         if (System.getenv("BOOTH") == null) it.exclude("**/booth/**")
-        System.getenv("BOOTH")?.let { steps -> it.inputs.property("booth", steps); it.outputs.upToDateWhen { false }; it.maxHeapSize = "2g"; it.testLogging.showStandardStreams = true }
+        System.getenv("BOOTH")?.let { steps -> it.inputs.property("booth", steps); it.outputs.upToDateWhen { false }; it.maxHeapSize = if (System.getenv("BOOTH_REEL") == null) "2g" else "1200m"; it.testLogging.showStandardStreams = true }
     } }
 }
 
