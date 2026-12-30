@@ -57,8 +57,12 @@ class Booth {
     /** Lets [ms] of the app's own time pass, frame by frame, while real work (network, files) gets real time to finish. */
     private fun pass(ms: Long, each: ((Int) -> Unit)? = null) { var at = 0L; var i = 0; while (at < ms) { rule.mainClock.advanceTimeByFrame(); at += 16; if (shots >= 0) { if (shots % every == 0) snap() else shots++ }; if (each != null) each(i++) else if (at % 32 == 0L) Thread.sleep(12); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) } }
 
+    private var tall = 0 to 0
+    /** A phone on its side is laid into the upright picture of the film, or it would be squeezed into it. */
+    private fun upright(b: Bitmap): Bitmap { if (tall.first == 0) tall = b.width to b.height; if (b.width == tall.first && b.height == tall.second) return b; val out = Bitmap.createBitmap(tall.first, tall.second, Bitmap.Config.ARGB_8888); val h = b.height * tall.first / b.width
+        android.graphics.Canvas(out).apply { drawColor(android.graphics.Color.BLACK); drawBitmap(b, null, android.graphics.Rect(0, (tall.second - h) / 2, tall.first, (tall.second + h) / 2), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }; b.recycle(); return out }
     /** The drawing memory of pictures is let go only when Java tidies up, which it would rarely do by itself. */
-    private fun snap() { if (shots % 120 == 0) System.gc(); val b = picture(); val to = File(reel, "%06d.jpg".format(shots / every)).also { shots++ }
+    private fun snap() { if (shots % 120 == 0) System.gc(); val b = upright(picture()); val to = File(reel, "%06d.jpg".format(shots / every)).also { shots++ }
         pens.execute { to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } }
     /** The steps of tools/emulator/walks.py, one a line: "what|seconds to keep after it|caption". Everything before "film" is not kept. */
     private fun round(v: String, each: (Int) -> Unit) { val n = v.split(",").map { it.toFloat() }; val frames = (n[5] / 16).toInt().coerceAtLeast(2); fun at(p: Float): Offset { val a = Math.toRadians((n[3] + (n[4] - n[3]) * p).toDouble()); return Offset(n[0] + n[2] * kotlin.math.cos(a).toFloat(), n[1] + n[2] * kotlin.math.sin(a).toFloat()) }
