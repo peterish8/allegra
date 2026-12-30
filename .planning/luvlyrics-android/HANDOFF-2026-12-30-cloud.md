@@ -150,7 +150,7 @@ Details, files and done-when lines are in `P/IMPLEMENTATION-PLAN.md`.
 | Is the click wheel on at first? | No. It is an option in Settings and in "Sound and player" |
 | Light theme? | No. Dark only |
 | Records inside Now Playing? | No. They stay in their own room |
-| Moving covers on at first? | Yes, off when the phone saves data or battery |
+| Moving covers on at first? | Yes. They should rest when the phone saves data or battery, which is not built yet (plan, Stage 7) |
 | A new idea and an easy task get in each other's way | The easy task wins |
 | Something needs the key, a phone or a sign-in | Write "needs owner" and go on |
 

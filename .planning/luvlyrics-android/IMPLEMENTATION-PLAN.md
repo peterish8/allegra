@@ -129,6 +129,7 @@ Leave the 12 "left out" rows alone unless the owner asks.
 | Scrolling, opening the player | no frame over 32 ms | `dumpsys gfxinfo … framestats` |
 
 - [ ] The first opening of the player after a cold start has one frame of 69 to 108 ms. Find it.
+- [ ] Moving covers rest while the phone saves battery or data (`data/Settings.kt` `canvas`, `play/Link.kt`). Today only the setting turns them off.
 - [ ] Networks: 50 M, 5 M, 750 k, 256 k, 128 k, 64 kbps, 30 s offline and back. The mock server shapes speed and delay, not real packet loss.
 - [ ] Ani, Anir, Aniru, Anirud, Anirudh, Anirudhh, then backspace, with late answers (`hold=`).
 - [ ] Android closes the app while playing, paused, searching, downloading. Nothing is lost.
