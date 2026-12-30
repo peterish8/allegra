@@ -5,9 +5,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -39,7 +45,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,7 +60,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.core.countOf
 import com.peterish8.luvlyrics.data.ImportFile
@@ -73,13 +77,14 @@ private enum class From(val arg: String, val title: String, val about: String, v
 
 /** Bringing music in: from the LuvLyrics that was here before, a pasted list, a file, or a connected Spotify. */
 @Composable fun ImportPage(p: Place, key: String) {
-    val app = LocalApp.current; val importer = app.importer; val spotify = app.spotify; val from = From.entries.firstOrNull { it.arg == p.arg }; val light = LocalLight.current
+    val app = LocalApp.current; val importer = app.importer; val spotify = app.spotify; val from = From.entries.firstOrNull { it.arg == p.arg }
     LaunchedEffect(app.account.owner) { importer.look(); spotify.look(); ListJob.look(app.account.owner) }
     // Coming back from Spotify's page, with or without its link, asks again where things stand.
     LaunchedEffect(from, app.account.owner, app.inFront) { if (from == From.Spotify && app.inFront && app.account.signedIn && !spotify.syncing) spotify.refresh() }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importer.open(uri) }
     val pick = { runCatching { take.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "text/*", "application/vnd.ms-excel", "application/octet-stream")) }.onFailure { app.say("This phone has no file picker") }; Unit }
-    CompositionLocalProvider(LocalTint provides (from?.tint ?: Part.Lists.tint)) { LazyColumn(Modifier.fillMaxSize().drawBehind { settingsGlow(light.now) }.imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
+    // Flat and dark. The only colour is the small sign of the way in; ticks, bars and numbers are white.
+    CompositionLocalProvider(LocalTint provides Ink.text) { LazyColumn(Modifier.fillMaxSize().imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         if (from == null) {
             item("head") { Crest(p.key, Glyph.library, Part.Lists.tint, "Bring your music in", "Whatever comes in is added to what is here. Nothing of yours is replaced.") }
             item("ways") { Ways(app) }
@@ -101,7 +106,7 @@ private enum class From(val arg: String, val title: String, val about: String, v
     Column(Modifier.padding(horizontal = Gap.gutter), Arrangement.spacedBy(10.dp)) { for (row in all.chunked(across)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { for ((f, under) in row) Tile(f, under, Modifier.weight(1f).fillMaxHeight()) } }
 }
 @Composable private fun Tile(f: From, under: String, modifier: Modifier) { val lift = rememberLift(); val to = Place(Kind.Import, f.arg)
-    Column(modifier.heightIn(min = 158.dp).press("${f.title}. $under", RoundedCornerShape(Bend.card), give = .97f) { lift.open(to) }.background(Ink.glass).drawBehind { drawRect(Brush.radialGradient(listOf(f.tint.copy(alpha = .20f), Color.Transparent), Offset(38.dp.toPx(), 38.dp.toPx()), size.maxDimension * .8f)) }.rim(Bend.card).padding(16.dp), Arrangement.SpaceBetween) {
+    Column(modifier.heightIn(min = 158.dp).press("${f.title}. $under", RoundedCornerShape(Bend.card), give = .97f) { lift.open(to) }.background(Ink.glass).rim(Bend.card).padding(16.dp), Arrangement.SpaceBetween) {
         Sign(f.icon, f.tint, 48.dp, Modifier.leaves(lift, to))
         Column(Modifier.padding(top = 18.dp)) { Say(f.title, type(16, FontWeight.SemiBold, line = 21f), lines = 2); Say(under, Type.meta, Modifier.padding(top = 2.dp), 4) } }
 }
@@ -127,15 +132,42 @@ private fun LazyListScope.brought(key: String, vararg what: Pair<Int, String>) =
         Counted(n); Say(countOf(n, w).substringAfter(' '), Type.meta, lines = 2) } } } }
 @Composable private fun Counted(n: Int) { val moves = LocalMoves.current; val k = remember { Animatable(0f) }; LaunchedEffect(n) { k.animateTo(n.toFloat(), moves.count()) }; Say("%,d".format(kotlin.math.round(k.value).toInt()), type(30, FontWeight.Bold, LocalTint.current, 36f)) }
 
-/** The covers of what was found last. Each new one is laid down on the others, and the oldest goes back into the dark. */
-@Composable internal fun Landing(arts: List<String>) { val moves = LocalMoves.current; val last = arts.filter { it.isNotEmpty() }.distinct().takeLast(6); val half = (minOf(last.size, 5) - 1) / 2f
-    Box(Modifier.fillMaxWidth().height(104.dp).clearAndSetSemantics { }, Alignment.Center) { for (a in last) key(a) { val place = last.indexOf(a) - (last.size - 1) + half; val at = animateFloatAsState(place, moves.settle(), label = "place"); val k = remember { Animatable(0f) }; LaunchedEffect(Unit) { k.animateTo(1f, moves.open()) }
-        Cover(a, 76.dp, Modifier.zIndex(last.indexOf(a).toFloat()).graphicsLayer { val e = k.value; translationX = at.value * 46.dp.toPx() + (1 - e) * 90.dp.toPx(); rotationZ = at.value * 4f + (1 - e) * 12f; translationY = at.value * at.value * 3.dp.toPx(); val s = .84f + .16f * e; scaleX = s; scaleY = s; alpha = e * (at.value + half + 1f).coerceIn(0f, 1f) }.background(Ink.raised, RoundedCornerShape(18.dp)), 18.dp) } }
-}
-/** How far a long job is. The light at its end shows that it is still going. */
+private const val ACROSS = 6
+/**
+ * The real covers of what was found, set down one after another in two rows. A new one takes the place of the oldest, so
+ * nothing else moves, and the places still empty are drawn as hair lines.
+ */
+@Composable internal fun Landing(arts: List<String>) { val moves = LocalMoves.current; val all = arts.filter { it.isNotEmpty() }.distinct(); val places = ACROSS * 2
+    Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(6.dp)) {
+        for (row in 0 until 2) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+            for (i in row * ACROSS until (row + 1) * ACROSS) BoxWithConstraints(Modifier.weight(1f).aspectRatio(1f).border(1.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(Bend.small))) {
+                // The last one that belongs in this place.
+                val art = if (i >= all.size) null else all[i + (all.size - 1 - i) / places * places]
+                if (art != null) key(art) { val k = remember { Animatable(if (moves.calm) 1f else 0f) }; LaunchedEffect(Unit) { k.animateTo(1f, moves.release()) }
+                    Cover(art, maxWidth, Modifier.graphicsLayer { val e = k.value; scaleX = 1.22f - .22f * e; scaleY = scaleX; alpha = e.coerceIn(0f, 1f) }.background(Ink.raised, RoundedCornerShape(Bend.small))) }
+            } } } }
+
+/** The way through an import in three steps: what is done is ticked, where it stands now is white. */
+@Composable private fun Steps(now: Int) { val names = listOf("Choose", "Match", "Done")
+    Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).clearAndSetSemantics { contentDescription = "Step ${now + 1} of 3: ${names[now]}" }.drawBehind { val y = 12.dp.toPx(); val third = size.width / 3; val gap = 22.dp.toPx()
+        for (i in 0..1) drawLine(Color.White.copy(alpha = if (i < now) .6f else .14f), Offset(third * (i + .5f) + gap, y), Offset(third * (i + 1.5f) - gap, y), 1.dp.toPx()) }) {
+        for ((i, name) in names.withIndex()) Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            val done = i < now || now == 2
+            Box(Modifier.size(24.dp).drawBehind { val r = size.minDimension / 2
+                if (done) { drawCircle(Color.White.copy(alpha = .14f)); val g = 16.dp.toPx(); glyph(Glyph.tick, Offset(r - g / 2, r - g / 2), g, width = 2.2f) }
+                else { drawCircle(Color.White.copy(alpha = if (i == now) .9f else .22f), r - 1.dp.toPx(), style = Stroke(1.5.dp.toPx())); if (i == now) drawCircle(Ink.text, 5.dp.toPx()) } })
+            Say(name, type(13, FontWeight.SemiBold, if (i == now) Ink.text else Ink.soft, align = TextAlign.Center))
+        } } }
+
+/** One honest number, large, with what it counts. */
+@OptIn(ExperimentalLayoutApi::class) @Composable private fun Tally(n: Int, words: String) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 4.dp).clearAndSetSemantics { contentDescription = "${"%,d".format(n)} $words" }, Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.Bottom) {
+        Say("%,d".format(n), type(56, FontWeight.Bold, line = 62f)); Say(words, type(17, color = Ink.soft), Modifier.padding(bottom = 10.dp), 2) } }
+
+/** How far a long job is. */
 @Composable internal fun Progress(done: Int, total: Int, said: String) { val tint = LocalTint.current; val at = animateFloatAsState(if (total > 0) done.toFloat() / total else 0f, LocalMoves.current.settle(), label = "progress")
     Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).height(20.dp).semantics { contentDescription = said; progressBarRangeInfo = ProgressBarRangeInfo(if (total > 0) done.toFloat() / total else 0f, 0f..1f) }.drawBehind { val h = 6.dp.toPx(); val y = size.height / 2; val x = (size.width * at.value.coerceIn(0f, 1f)).coerceAtLeast(h)
-        drawRoundRect(Color.White.copy(alpha = .12f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2)); drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = .5f), Color.Transparent), Offset(x, y), 22.dp.toPx()), 22.dp.toPx(), Offset(x, y)); drawRoundRect(tint, Offset(0f, y - h / 2), Size(x, h), CornerRadius(h / 2)) })
+        drawRoundRect(Color.White.copy(alpha = .12f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2)); drawRoundRect(tint, Offset(0f, y - h / 2), Size(x, h), CornerRadius(h / 2)) })
 }
 
 /* ---------- the old app ---------- */
@@ -153,6 +185,7 @@ private fun LazyListScope.oldFlow(app: App) {
 private fun LazyListScope.fileFlow(app: App, pick: () -> Unit) {
     val job = app.importer; val bundle = job.bundle
     job.problem?.let { item("problem") { Say(it, Type.row.copy(color = Ink.danger), Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, 6) } }
+    item("steps") { Steps(when (job.step) { Importer.Step.Choose, Importer.Step.Preview -> 0; Importer.Step.Matching, Importer.Step.Review -> 1; else -> 2 }) }
     when (job.step) {
         Importer.Step.Choose -> if (job.reading) item("reading") { Waiting(4, "Reading the file") } else actions("pick") { Pill(if (job.problem == null) "Choose a file" else "Choose another file", main = true, icon = Glyph.plus, onClick = pick) }
         Importer.Step.Preview -> if (bundle != null) {
@@ -167,9 +200,12 @@ private fun LazyListScope.fileFlow(app: App, pick: () -> Unit) {
             items(bundle.playlists, { "p:${it.identity}" }) { p -> Pick(p.name, countOf(p.tracks.size, "song"), p.identity in job.lists, glyph = Glyph.library) { job.toggleList(p.identity) } }
         }
         Importer.Step.Matching -> {
-            item("landing") { Landing(job.results.values.mapNotNull { it.song?.art(150) }) }
-            item("bar") { Progress(job.done, job.total, "Finding your songs") }
-            item("count") { Roll("${"%,d".format(job.done)} of ${"%,d".format(job.total)} looked up", Type.rowOn, Modifier.padding(horizontal = Gap.gutter)); Say("You can leave this page. It goes on.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), 3) }
+            item("matching") { Slab(Modifier.padding(top = 8.dp)) {
+                Tally(job.results.values.count { it.song != null }, "of ${"%,d".format(job.total)} found")
+                Progress(job.done, job.total, "Finding your songs")
+                Roll("${"%,d".format(job.done)} of ${"%,d".format(job.total)} looked up", Type.meta, Modifier.padding(horizontal = Gap.gutter))
+                Landing(job.results.values.mapNotNull { it.song?.art(150) }) } }
+            note("leave", "You can leave this page. It goes on.")
             actions("stop") { Pill("Stop") { job.stop() } }
         }
         Importer.Step.Review -> review(job)
@@ -218,6 +254,15 @@ private fun LazyListScope.missing(job: Importer) {
 
 /* ---------- a connected Spotify ---------- */
 
+/** The pictures of the playlists on their way. One that has come over is ticked, the one being read stands bright, the rest wait. */
+@OptIn(ExperimentalLayoutApi::class) @Composable private fun Pile(link: SpotifyLink) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        for (s in link.sources) { val state = link.runs[s.id]?.state ?: continue
+            Box(Modifier.size(56.dp), Alignment.BottomEnd) {
+                Cover(s.image.orEmpty(), 56.dp, Modifier.alpha(if (state == SpotifyLink.State.Waiting) .35f else 1f).then(if (state == SpotifyLink.State.Syncing) Modifier.border(1.dp, Color.White.copy(alpha = .8f), RoundedCornerShape(Bend.small)) else Modifier), glyph = if (s.liked) Glyph.heart else Glyph.library)
+                if (state == SpotifyLink.State.Done || state == SpotifyLink.State.Failed) Box(Modifier.padding(3.dp).size(20.dp).background(Ink.ground, CircleShape), Alignment.Center) { Icon(if (state == SpotifyLink.State.Done) Glyph.tick else Glyph.close, 14.dp) }
+            } } } }
+
 private fun LazyListScope.spotifyFlow(app: App) {
     val link = app.spotify; val status = link.status
     link.message?.let { note("message", it) }
@@ -231,8 +276,15 @@ private fun LazyListScope.spotifyFlow(app: App) {
         return
     }
     val chosen = link.sources.count { it.id in link.selected }
+    val runs = link.runs.values; val over = runs.count { it.state == SpotifyLink.State.Done || it.state == SpotifyLink.State.Failed }; val added = runs.sumOf { it.added }
+    val finished = !link.syncing && runs.isNotEmpty() && over == runs.size
+    item("steps") { Steps(if (link.syncing) 1 else if (finished) 2 else 0) }
     if (link.needsReconnect) actions("reconnect") { Pill("Reconnect Spotify", main = true, enabled = !link.busy && !link.syncing) { link.connect() } }
-    if (link.syncing) { val runs = link.runs.values; val over = runs.count { it.state == SpotifyLink.State.Done || it.state == SpotifyLink.State.Failed }; item("bar") { Progress(over, runs.size, "Bringing your playlists over"); Roll("${countOf(runs.sumOf { it.added }, "song")} added so far", Type.rowOn, Modifier.padding(horizontal = Gap.gutter)) } }
+    if (link.syncing || finished) item("bar") { Slab(Modifier.padding(top = 8.dp)) {
+        Tally(added, countOf(added, "song").substringAfter(' ') + if (link.syncing) " added so far" else " added")
+        if (link.syncing) Progress(over, runs.size, "Bringing your playlists over")
+        Say("$over of ${countOf(runs.size, "playlist")} done", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp))
+        Pile(link) } }
     actions("go") {
         if (link.syncing) Pill("Stop", icon = Glyph.pause) { link.pause() }
         else {
