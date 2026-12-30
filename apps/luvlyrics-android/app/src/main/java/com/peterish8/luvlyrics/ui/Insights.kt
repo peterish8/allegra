@@ -88,14 +88,14 @@ import kotlin.math.sin
 /* ---------- cards to leaf through ---------- */
 
 private class Insight(val label: String, val title: String, val under: String, val art: String, val says: String, val face: @Composable () -> Unit = {}, val run: (() -> Unit)?)
-private fun hour(h: Int) = when (h) { 0 -> "midnight"; 12 -> "noon"; in 1..11 -> "$h am"; else -> "${h - 12} pm" }
+internal fun hourWords(h: Int) = when (h) { 0 -> "midnight"; 12 -> "noon"; in 1..11 -> "$h am"; else -> "${h - 12} pm" }
 
 /** What stands out, one card at a time, with the next one looking round the corner. */
 @Composable fun Insights(s: Stats) { val app = LocalApp.current; val nav = app.nav; val moves = LocalMoves.current; val pic = if (LocalDensity.current.fontScale > 1.4f) 84.dp else 128.dp; val artist = s.artists.firstOrNull(); val face = artist?.let { app.discover.face(it.name) ?: it.song.art(500) }; val lift = rememberLift()
     val cards = remember(s, face) { listOfNotNull(
         s.songs.firstOrNull()?.let { t -> Insight("Top song", t.name, "${countOf(t.plays, "play")} · ${lengthWords(t.seconds)}", t.song.art(500), "Play ${t.name}") { app.player.play(t.song, "Your listening") } to @Composable { Cover(t.song.art(500), pic, corner = Bend.card, first = t.song.art(150)) } },
         artist?.let { a -> val to = Place(Kind.Artist, a.name, a.name); Insight("Top artist", a.name, "${countOf(a.plays, "play")} · ${lengthWords(a.seconds)}", face.orEmpty(), "Open ${a.name}") { lift.open(to, face.orEmpty()) } to @Composable { Cover(face.orEmpty(), pic, Modifier.leaves(lift, to), round = true) } },
-        s.persona?.let { p -> Insight("When you listen", p, "Mostly around ${hour(s.peak ?: 0)}", "", "", run = null) to @Composable { Clock(s.clock, pic) } },
+        s.persona?.let { p -> Insight("When you listen", p, "Mostly around ${hourWords(s.peak ?: 0)}", "", "", run = null) to @Composable { Clock(s.clock, pic) } },
         s.highlight?.let { (r, new) -> Insight(if (new) "New to you" else "On repeat", r.name, if (new) "You played it ${r.plays} times" else "You keep coming back to it", r.song.art(500), "Play ${r.name}") { app.player.play(r.song, "Your listening") } to @Composable { Cover(r.song.art(500), pic, corner = Bend.card, first = r.song.art(150)) } },
         s.best?.takeIf { s.daily.size > 1 && it.second >= 600 }?.let { (at, sec) -> val d = Date(at); Insight("Biggest day", lengthWords(sec), SimpleDateFormat("EEEE", Locale.getDefault()).format(d), "", "", run = null) to @Composable { Number(SimpleDateFormat("d", Locale.getDefault()).format(d), SimpleDateFormat("MMM", Locale.getDefault()).format(d), pic) } },
         s.newSongs.takeIf { it > 0 && it < s.songCount }?.let { n -> Insight("Discovered", countOf(n, "new song"), "From ${countOf(s.newArtists, "new artist")}".takeIf { s.newArtists > 0 } ?: "By artists you know", "", "", run = null) to @Composable { Number("$n", if (n == 1) "song" else "songs", pic) } },
