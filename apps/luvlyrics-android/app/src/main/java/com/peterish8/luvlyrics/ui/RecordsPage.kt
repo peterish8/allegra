@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -130,8 +131,10 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
     var art by remember { mutableStateOf<Art?>(null) }; LaunchedEffect(song.art(500), slot != null) { if (slot != null) art = Arts.load(context, song.art(500)) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val top = with(d) { (edges.top + 56.dp).toPx() }; val foot = with(d) { edges.bottom.toPx() }; val tall = (156 + 64 * (d.fontScale - 1).coerceIn(0f, 1.2f)).dp; val words = with(d) { tall.toPx() }; val floor = h - foot - words
-        val u = minOf(w, (floor - top) * .92f); val deck = remember(w, h, u, top) { Deckle(Offset(w / 2 - u * .20f, top + u * .56f), u) }; val eye = top + (floor - top) * .52f; val step = u * .175f; val half = u * .39f; val thick = u * .036f; val flat = Offset(w / 2, top + u * .5f)
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val top = with(d) { (edges.top + 56.dp).toPx() }; val foot = with(d) { edges.bottom.toPx() }; val tall = (156 + 64 * (d.fontScale - 1).coerceIn(0f, 1.2f)).dp; val words = with(d) { tall.toPx() }; val aside = w > h * 1.2f; val floor = h - foot - if (aside) 0f else words
+        // On its side the phone has no room under the shelf: the words stand to the left of it.
+        val mid = if (aside) w * .70f else w / 2
+        val u = minOf(w, (floor - top) * .92f); val deck = remember(w, h, u, top, mid) { Deckle(Offset(mid - u * .20f, top + u * .56f), u) }; val eye = top + (floor - top) * .52f; val step = u * .175f; val half = u * if (aside) .56f else .39f; val thick = u * .036f; val flat = Offset(mid, top + u * .5f)
         // The arm and the turning record are heavy: both follow what they should do instead of jumping to it. Nothing runs once they rest.
         LaunchedEffect(slot != null, turning, mine, lifted, finger != null, dropped, moves.calm, deck) {
             if (slot == null) { arm = 0f; return@LaunchedEffect }; var speed = if (turning) TURN else 0f; if (!turning) speed = spinning; var last = 0L
@@ -150,7 +153,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
             .pointerInput(songs, slot, deck) { detectTapGestures { at -> if (slot != null) { if (slip.value > .8f && (deck.onDisc(at) || deck.onArm(at, arm, 40.dp.toPx()))) touch() } else Rack.touched(at.y, eye, pos.value, step, thick, songs.size, REACH)?.let(::take) } }) {
             val o = out.value; val q = slip.value; val picked = slot
             if (o < .99f || picked == null) for (s in Rack.order(pos.value, REACH, songs.size)) { if (s == picked) continue; val off = s - pos.value; val y = eye + off * step + off * step * o * 1.6f; if (y < -u * .3f || y > h + u * .3f) continue
-                val fade = (1 - o * 2.2f) * (1 - ((abs(off) - 3.6f) / 2.4f).coerceIn(0f, 1f)); if (fade <= 0f) continue; sleeve(sleeves[Rack.index(s, songs.size)], Rack.face(y, eye, w / 2, half), y, w / 2, half, thick, fade, 1f, .10f + .10f * abs(off).coerceAtMost(4f) / 4) }
+                val fade = (1 - o * 2.2f) * (1 - ((abs(off) - 3.6f) / 2.4f).coerceIn(0f, 1f)); if (fade <= 0f) continue; sleeve(sleeves[Rack.index(s, songs.size)], Rack.face(y, eye, mid, half), y, mid, half, thick, fade, 1f, .10f + .10f * abs(off).coerceAtMost(4f) / 4) }
             // The dark ends of the shelf.
             if (o < 1f) { val a = 1 - o.coerceIn(0f, 1f); drawRect(Brush.verticalGradient(0f to Color.Black, .55f to Color.Black.copy(alpha = .92f), 1f to Color.Transparent, startY = 0f, endY = top + u * .10f), alpha = a, size = Size(w, top + u * .10f)); val low = floor - u * .16f; drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = low, endY = floor + 6.dp.toPx()), Offset(0f, low), Size(w, h - low), alpha = a) }
             if (picked == null) return@Canvas
@@ -158,13 +161,13 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
             room.now?.let { l -> val a = q.coerceIn(0f, 1f) * room.power; val r = deck.radius * 1.62f; drawCircle(Brush.radialGradient(.45f to l.main.copy(alpha = .34f * a), .72f to l.other.copy(alpha = .12f * a), 1f to Color.Transparent, center = deck.disc, radius = r), r, deck.disc) }
             val away = ((q - .06f) / .5f).coerceIn(0f, 1f); val go = ((q - .38f) / .62f).coerceIn(0f, 1.1f); val a = art
             if (q > .001f) { val at = Offset(flat.x + (deck.disc.x - flat.x) * go - swap.value * w * 1.1f, flat.y + (deck.disc.y - flat.y) * go); val r = half * .96f + (deck.radius - half * .96f) * go; vinyl(at, r, spin, a, (q * 5).coerceAtMost(1f)) }
-            if (away < 1f) { val y = eye + (picked - pos.value) * step; val k = o; val turned = if (moves.calm) 0f else -16f * sin(PI.toFloat() * k.coerceIn(0f, 1f)); val quad = Rack.mix(Rack.face(y, eye, w / 2, half), Rack.square(flat - Offset(away * away * w, 0f), half, turned), k); sleeve(sleeves[Rack.index(picked, songs.size)], quad, y, w / 2, half, thick, 1 - away * away * .5f, (1 - k * 3).coerceIn(0f, 1f), 0f) }
+            if (away < 1f) { val y = eye + (picked - pos.value) * step; val k = o; val turned = if (moves.calm) 0f else -16f * sin(PI.toFloat() * k.coerceIn(0f, 1f)); val quad = Rack.mix(Rack.face(y, eye, mid, half), Rack.square(flat - Offset(away * away * w, 0f), half, turned), k); sleeve(sleeves[Rack.index(picked, songs.size)], quad, y, mid, half, thick, 1 - away * away * .5f, (1 - k * 3).coerceIn(0f, 1f), 0f) }
             val show = ((q - .6f) / .35f).coerceIn(0f, 1f); if (show > 0f) needle(deck, arm, finger != null || arm < deck.first - 3f, show, (1 - show) * u * .2f)
         }
 
         Row(Modifier.fillMaxWidth().padding(top = edges.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.chevron, "Back") { if (slot != null) back() else nav.back() }; Say(if (p.title.isEmpty()) "Records" else p.title, type(16, FontWeight.SemiBold), Modifier.weight(1f)) }
         val shown = if (slot == null) songs[middle] else song
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(tall - 8.dp), Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (aside) .44f else 1f).padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(tall - 8.dp), Arrangement.spacedBy(2.dp)) {
             Roll(shown.name, type(30, FontWeight.Bold, line = 36f)); Roll(shown.by, type(22, color = Ink.soft, line = 28f))
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (slot == null) Pill("Take it out", main = true) { take(pos.value.roundToInt()) }
@@ -187,7 +190,7 @@ private fun DrawScope.sleeve(s: Sleeve?, q: FloatArray, y: Float, mid: Float, ha
         if (warp.setPolyToPoly(floatArrayOf(0f, 0f, bw, 0f, bw, bh, 0f, bh), 0, q, 0, 4)) drawIntoCanvas { pen.alpha = (alpha * 255).toInt(); it.nativeCanvas.drawBitmap(b, warp, pen) }
         if (shade > 0f) drawPath(Path().apply { moveTo(q[0], q[1]); lineTo(q[2], q[3]); lineTo(q[4], q[5]); lineTo(q[6], q[7]); close() }, Color.Black, alpha * shade * 2) }
     if (spine > 0f) { val at = Offset(mid - half, y - thick / 2); drawRoundRect(s.spine, at, Size(half * 2, thick), CornerRadius(3f), alpha = alpha * spine); drawRoundRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .28f), .12f to Color.Transparent, .5f to Color.White.copy(alpha = .16f), .88f to Color.Transparent, 1f to Color.Black.copy(alpha = .28f), startX = at.x, endX = at.x + half * 2), at, Size(half * 2, thick), CornerRadius(3f), alpha = alpha * spine)
-        drawText(s.words, topLeft = Offset(mid - s.words.size.width / 2f, y - s.words.size.height / 2f), alpha = alpha * spine) }
+        clipRect(at.x + thick, 0f, at.x + half * 2 - thick, size.height) { drawText(s.words, topLeft = Offset((mid - s.words.size.width / 2f).coerceAtLeast(at.x + thick * 1.4f), y - s.words.size.height / 2f), alpha = alpha * spine) } }
 }
 
 /** A record with the song's cover as its label. The light on it stays where it is while the record turns under it. */

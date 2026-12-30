@@ -54,11 +54,12 @@ import androidx.compose.ui.unit.dp
  * of its own reached from More; while it is open the bar keeps the place the listener came from.
  */
 @Composable fun Bar(foot: Dp) {
-    val app = LocalApp.current; val nav = app.nav; val more = nav.sheet == Sheet.Create; var tapped by remember { mutableLongStateOf(0L) }
+    val app = LocalApp.current; val nav = app.nav; val more = nav.sheet == Sheet.Create; var tapped by remember { mutableLongStateOf(0L) }; val song = app.player.song != null
     Column(Modifier.fillMaxSize(), Arrangement.Bottom) {
+        // Without a mini player the fade starts lower, so a button that stands over the menu stays bright.
         // The page sinks slowly behind the mini player and is gone where the menu's own signs begin, so no word of it stands behind a label.
-        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 96.dp).drawBehind { val menu = 96.dp.toPx(); fun at(y: Dp) = ((menu + y.toPx()) / size.height).coerceIn(0f, 1f)
-            drawRect(Brush.verticalGradient(0f to Color.Transparent, at((-64).dp) to Color.Black.copy(alpha = .14f), at((-32).dp) to Color.Black.copy(alpha = .42f), at((-10).dp) to Color.Black.copy(alpha = .80f), at(0.dp) to Color.Black.copy(alpha = .96f), at(9.dp) to Color.Black, 1f to Color.Black)) }, Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 96.dp).drawBehind { val menu = 96.dp.toPx(); fun at(y: Dp) = ((menu + y.toPx() * if (y < 0.dp && !song) .4f else 1f) / size.height).coerceIn(0f, 1f)
+            drawRect(Brush.verticalGradient((if (song) 0f else at((-96).dp)) to Color.Transparent, at((-64).dp) to Color.Black.copy(alpha = .14f), at((-32).dp) to Color.Black.copy(alpha = .42f), at((-10).dp) to Color.Black.copy(alpha = .80f), at(0.dp) to Color.Black.copy(alpha = .96f), at(9.dp) to Color.Black, 1f to Color.Black)) }, Alignment.BottomCenter) {
             Row(Modifier.padding(bottom = foot).widthIn(max = 520.dp).fillMaxWidth().height(Gap.nav).selectableGroup(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 for (t in Tab.bar) {
                     val on = nav.lit == t && !more

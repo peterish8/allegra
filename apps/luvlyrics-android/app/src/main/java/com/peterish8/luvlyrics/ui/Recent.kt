@@ -83,6 +83,9 @@ class RecentView(val at: Animatable<Float, androidx.compose.animation.core.Anima
         layout(c.maxWidth, (two[0].height + (two[1].height - two[0].height) * k).roundToInt()) { two[0].place((-k * c.maxWidth).roundToInt(), 0); if (k > 0f) two[1].place(((1 - k) * c.maxWidth).roundToInt(), 0) }
     }
 }
+/** The places of "Jump back in" while the library is still being read, so nothing below moves when it is there. */
+@Composable fun RecentPlaces() = Box(Modifier.fillMaxWidth().height(64.dp * if (LocalDensity.current.fontScale >= 1.3f) 6 else 3).padding(horizontal = 16.dp).drawBehind { val across = if (fontScale >= 1.3f) 1 else 2; val gap = 8.dp.toPx(); val w = (size.width - gap * (across - 1)) / across
+    for (i in 0 until 6) drawRoundRect(Color.White, Offset((i % across) * (w + gap), (i / across) * 64.dp.toPx() + 4.dp.toPx()), Size(w, 56.dp.toPx()), CornerRadius(16.dp.toPx()), alpha = .035f) })
 @Composable private fun Tiles(empty: String?, modifier: Modifier, tiles: List<@Composable (Modifier) -> Unit>) = Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
     if (empty != null) Say(empty, Type.meta, Modifier.padding(horizontal = 4.dp, vertical = 12.dp), 2)
     // One to a row once the listener's text is large, so a name keeps room to be read.
