@@ -132,7 +132,7 @@ internal fun Modifier.slides(name: String, now: Float, words: String, steps: Int
 /** A way to a page of its own. Its sign grows into that page's, see [Crest], and comes back to this row. */
 @Composable fun Way(text: String, under: String, icon: Path, to: Place, solid: Boolean = false, tint: Color = LocalTint.current) { val lift = rememberLift()
     Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = Gap.row).press(text, RoundedCornerShape(Bend.card), give = .985f) { lift.open(to) }.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Sign(icon, tint, 40.dp, Modifier.leaves(lift, to), solid); Column(Modifier.weight(1f)) { Say(text, Type.row, lines = 2); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 2) }; Icon(Glyph.forward, 16.dp, Ink.faint) }
+        Sign(icon, tint, 40.dp, Modifier.leaves(lift, to), solid); Column(Modifier.weight(1f)) { Say(text, Type.row, lines = 2); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 4) }; Icon(Glyph.forward, 16.dp, Ink.faint) }
 }
 /** The head of a page that a [Way] leads to: the same sign, larger, then what the page is for. */
 @Composable fun Crest(place: String, icon: Path, tint: Color, title: String, under: String, solid: Boolean = false) = Column {

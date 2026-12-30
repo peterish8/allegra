@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +51,7 @@ import com.peterish8.luvlyrics.update.Updates
         item("act") { Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             Emblem(96.dp, Modifier.padding(bottom = 18.dp))
             // The large line says what matters now: where things stand, or how much of it is here.
-            Roll(when (u.step) { Updates.Step.Checking -> "Looking for a newer one"; Updates.Step.Found -> "${latest?.version} is here"; Updates.Step.Loading -> if (app.online) "${(u.progress * 100).toInt()}%" else "Waiting for the network"; Updates.Step.Ready -> "Ready to install"; Updates.Step.Idle -> if (latest != null) "You have the newest" else "LuvLyrics" }, Type.page.copy(textAlign = centre), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Roll(when (u.step) { Updates.Step.Checking -> "Looking for a newer one"; Updates.Step.Found -> "${latest?.version} is here"; Updates.Step.Loading -> if (app.online) "${(u.progress * 100).toInt()}%" else "Waiting for the network"; Updates.Step.Ready -> "Ready to install"; Updates.Step.Idle -> if (latest != null) "You have the newest" else "LuvLyrics" }, Type.page.copy(textAlign = centre), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
             Say(when (u.step) { Updates.Step.Found -> "${sizeOf(latest?.size ?: 0)} to download. This phone has ${u.installed}."; Updates.Step.Loading -> "${latest?.version} is on its way. You can leave this page."; Updates.Step.Ready -> "Your music, settings and sign-in stay as they are."; else -> "Version ${u.installed}" }, type(15, color = Ink.soft, line = 22f, align = centre), lines = 4)
             if (u.step == Updates.Step.Loading) Progress((u.progress * 1000).toInt(), 1000, "Downloading")
             FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { when (u.step) {
