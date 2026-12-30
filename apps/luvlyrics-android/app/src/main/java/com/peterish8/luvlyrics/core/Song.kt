@@ -22,7 +22,7 @@ data class Song(
     /** The id Allegra's API takes: bare for Saavn, qualified for anyone else. */
     val apiId: String get() = ref.removePrefix("saavn:")
     val url: String get() = absolute(stream)
-    fun art(size: Int): String = absolute(artwork.replace(SIZE, if (size <= 150) "-150x150." else "-500x500."))
+    fun art(size: Int): String = if (".mzstatic.com/" in artwork) artwork.replace(STORE, if (size <= 150) "/200x200bb." else "/600x600bb.") else absolute(artwork.replace(SIZE, if (size <= 150) "-150x150." else "-500x500."))
 
     fun json(): JSONObject = JSONObject().put("ref", ref).put("title", title).put("artist", artist).putOpt("album", album).putOpt("albumId", albumId)
         .put("artwork", artwork).put("stream", stream).put("duration", duration).putOpt("language", language)
@@ -34,6 +34,8 @@ data class Song(
     companion object {
         private val FROM = Regex("""\s*[(\[]\s*from\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
         private val SIZE = Regex("""-(?:50|150|500)x(?:50|150|500)\.""")
+        /** Apple's image host names the size last. */
+        private val STORE = Regex("""/\d+x\d+bb\.""")
         private fun absolute(path: String) = if (path.startsWith("/api/") || path.startsWith("/art/")) BuildConfig.API_URL + path else path
 
         /** A row from the server. Only our own stream route is ever played. */
