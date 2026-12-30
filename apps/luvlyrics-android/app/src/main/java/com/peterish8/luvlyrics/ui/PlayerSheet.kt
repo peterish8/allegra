@@ -205,7 +205,7 @@ import kotlin.math.roundToInt
                 val turning by remember { derivedStateOf { round.value > .001f } }; val leafed by remember { derivedStateOf { leafing.up.value > .001f } }
                 if (turning) { val songs = remember(p.queue) { p.queue.map { it.song } }
                     if (leafed) { Box(Modifier.fillMaxWidth().height(with(d) { (h * .62f).toDp() }).graphicsLayer { alpha = leafing.up.value * .9f }.background(Brush.verticalGradient(0f to Color.Black, .72f to Color.Black, 1f to Color.Transparent))); Leaves(leafing, songs, p.index, Modifier.fillMaxWidth().padding(top = inset + 40.dp).height(with(d) { (h * .40f).toDp() })) }
-                    Wheel(leafing, songs, p.index, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = under + 6.dp).graphicsLayer { alpha = ((round.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - round.value) * 60.dp.toPx() }) }
+                    Wheel(leafing, songs, p.index, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = under + 6.dp), { round.value }) { b.play() - with(d) { h - (under + 6.dp + WheelTall / 2).toPx() } } }
                 val lined by remember { derivedStateOf { line.value > .001f } }
                 if (lined) UpNext(stage, Modifier.align(if (wide) Alignment.TopEnd else Alignment.TopCenter).fillMaxWidth(if (wide) .52f else 1f).fillMaxHeight().padding(top = with(d) { panelTop.toDp() }).graphicsLayer { translationY = (1 - line.value) * (h - panelTop) }, foot) { v -> run.launch { nav.deck(if (v) Deck.Player else Deck.Queue) } }
                 Halt(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).padding(horizontal = 20.dp).layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { x.place(0, -(b.tall - 32.dp.toPx()).roundToInt()) } }.graphicsLayer { translationY = b.up() - b.sink * bare.value })
@@ -229,6 +229,8 @@ import kotlin.math.roundToInt
     /** How far they rise for the queue, sink under the words, and rise for the wheel. */
     val lift get() = if (wide) 0f else (h - tall + playEnd - h * .5f + gap).coerceAtLeast(0f); val sink get() = tall - playEnd + more
     val raise get() = with(density) { (h - tall + playEnd - more - (h - (under + 6.dp + WheelTall + 16.dp).toPx())).coerceAtLeast(0f) }
+    /** Where the middle of the plain play button is, once the wheel is gone. */
+    fun play() = h - tall + playEnd - more * .4f - lift * line.value + sink * bare.value
     fun up() = -lift * line.value + sink * bare.value - raise * round.value
 }
 private typealias Turn = Animatable<Float, androidx.compose.animation.core.AnimationVector1D>
@@ -239,7 +241,7 @@ private typealias Turn = Animatable<Float, androidx.compose.animation.core.Anima
         .drawBehind { if (!b.wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + b.lift * b.line.value + b.raise * b.round.value), alpha = .28f * (1 - b.words.value)) }.padding(start = Over.side, end = Over.side, top = 40.dp, bottom = b.under + 14.dp)) {
         TitleRow(song, { if (b.wide) 0f else b.words.value }, Modifier.onPlaced { b.titleAt = it.positionInParent().y + top; b.titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - b.scrub.up.value.coerceIn(0f, 1f) }, loved)
         Seek(song, b.scrub, Modifier.padding(top = 15.dp), { room * if (b.wide) 0f else b.words.value })
-        Transport(Modifier.padding(top = 18.dp).onPlaced { b.playEnd = it.positionInParent().y + it.size.height + top }.graphicsLayer { alpha = (1 - b.bare.value) * (1 - b.round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
+        Transport(Modifier.padding(top = 18.dp).onPlaced { b.playEnd = it.positionInParent().y + it.size.height + top }.graphicsLayer { alpha = 1 - b.bare.value }.gone(wheeled), { (1 - b.round.value * 1.6f).coerceIn(0f, 1f) }, { if (b.round.value > LANDED) 0f else 1f })
         Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - b.bare.value) * (1 - b.line.value) * (1 - b.round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
     } }
 

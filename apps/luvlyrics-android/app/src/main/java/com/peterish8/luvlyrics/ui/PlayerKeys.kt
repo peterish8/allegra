@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,12 +90,13 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
 /** The heart gives a small beat when it is filled, and only then. */
 @Composable fun Heart(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Beat(on) { IconKey(Glyph.heart, if (on) "Remove from Liked songs" else "Add to Liked songs", modifier, fill = on, onClick = onClick) }
 
-@Composable internal fun Transport(modifier: Modifier) { val p = LocalApp.current.player
+@Composable internal fun Transport(modifier: Modifier, arrows: () -> Float = { 1f }, key: () -> Float = { 1f }) { val p = LocalApp.current.player
     Row(modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
-        Skip(Ion.back, "Previous song", -1) { p.back() }; Box(Modifier.weight(1f), Alignment.Center) { PlayKey(72.dp) }; Skip(Ion.next, "Next song", 1) { p.next() } } }
+        val side = Modifier.weight(1f).graphicsLayer { alpha = arrows() }
+        Skip(side, Ion.back, "Previous song", -1) { p.back() }; Box(Modifier.weight(1f).graphicsLayer { alpha = key() }, Alignment.Center) { PlayKey(72.dp) }; Skip(side, Ion.next, "Next song", 1) { p.next() } } }
 /** The arrows lean the way they send the song. */
-@Composable private fun RowScope.Skip(icon: Path, name: String, way: Int, run: () -> Unit) { val moves = LocalMoves.current; val x = remember { Animatable(0f) }; val go = rememberCoroutineScope()
-    Box(Modifier.weight(1f), Alignment.Center) { Box(Modifier.size(76.dp, 72.dp).semantics { contentDescription = name }.press(name, CircleShape, give = .92f) { run(); if (!moves.calm) go.launch { x.animateTo(way * 7f, moves.press()); x.animateTo(0f, moves.release()) } }, Alignment.Center) { Solid(icon, 42.dp, Color.White, Modifier.graphicsLayer { translationX = x.value.dp.toPx() }) } } }
+@Composable private fun Skip(modifier: Modifier, icon: Path, name: String, way: Int, run: () -> Unit) { val moves = LocalMoves.current; val x = remember { Animatable(0f) }; val go = rememberCoroutineScope()
+    Box(modifier, Alignment.Center) { Box(Modifier.size(76.dp, 72.dp).semantics { contentDescription = name }.press(name, CircleShape, give = .92f) { run(); if (!moves.calm) go.launch { x.animateTo(way * 7f, moves.press()); x.animateTo(0f, moves.release()) } }, Alignment.Center) { Solid(icon, 42.dp, Color.White, Modifier.graphicsLayer { translationX = x.value.dp.toPx() }) } } }
 
 /** What plays next on the left, the sound in the middle, the words on the right. */
 @Composable internal fun Foot(s: Song, modifier: Modifier) {

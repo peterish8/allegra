@@ -37,5 +37,9 @@ class Ring(val centre: Offset, val radius: Float) {
     companion object {
         /** A cover for every this many degrees, and how far a finger turns before it is a turn and not a press. */
         const val NOTCH = 26f; const val START = 7f
+        /** Slowly, every cover has its notch. A quick finger passes more of them; [speed] is in degrees a second. */
+        fun gain(speed: Float) = 1f + 2f * ((abs(speed) - 260f) / 700f).coerceIn(0f, 1f)
+        /** How many covers further a wheel rolls when it is let go at [speed]. */
+        fun throws(speed: Float) = if (abs(speed) < 200f) 0f else (speed * .16f / NOTCH).coerceIn(-6f, 6f)
     }
 }

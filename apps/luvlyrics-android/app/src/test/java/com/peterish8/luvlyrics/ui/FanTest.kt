@@ -21,4 +21,6 @@ class FanTest {
     @Test fun `each side of the wheel is its own key`() { assertEquals(Ring.Key.Up, w.key(Offset(100f, 20f))); assertEquals(Ring.Key.Next, w.key(Offset(180f, 100f))); assertEquals(Ring.Key.Down, w.key(Offset(100f, 180f))); assertEquals(Ring.Key.Back, w.key(Offset(20f, 100f))); assertEquals(Ring.Key.Middle, w.key(Offset(110f, 95f))); assertNull(w.key(Offset(195f, 195f))) }
     @Test fun `turning clockwise is forwards`() { assertEquals(90f, w.turned(Offset(100f, 20f), Offset(180f, 100f)), .01f); assertEquals(-90f, w.turned(Offset(180f, 100f), Offset(100f, 20f)), .01f) }
     @Test fun `crossing the left side does not spin the wheel back`() { assertTrue(abs(w.turned(Offset(20f, 104f), Offset(20f, 96f))) < 10f) }
+    @Test fun `a slow finger passes a cover for every notch and a quick one up to three`() { assertEquals(1f, Ring.gain(120f), 0f); assertEquals(1f, Ring.gain(-200f), 0f); assertEquals(3f, Ring.gain(-1500f), .001f); assertTrue(Ring.gain(600f) in 1.5f..2.5f) }
+    @Test fun `a wheel let go at rest stays and a thrown one rolls on, but not for ever`() { assertEquals(0f, Ring.throws(90f), 0f); assertTrue(Ring.throws(500f) > 1f); assertEquals(-6f, Ring.throws(-9000f), 0f) }
 }

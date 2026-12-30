@@ -59,6 +59,8 @@ class Booth {
     private fun snap() { val b = picture(); val to = File(reel, "%06d.jpg".format(shots / every)).also { shots++ }
         pens.execute { to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } }
     /** The steps of tools/emulator/walks.py, one a line: "what|seconds to keep after it|caption". Everything before "film" is not kept. */
+    private fun round(v: String, each: (Int) -> Unit) { val n = v.split(",").map { it.toFloat() }; val frames = (n[5] / 16).toInt().coerceAtLeast(2); fun at(p: Float): Offset { val a = Math.toRadians((n[3] + (n[4] - n[3]) * p).toDouble()); return Offset(n[0] + n[2] * kotlin.math.cos(a).toFloat(), n[1] + n[2] * kotlin.math.sin(a).toFloat()) }
+        root().performTouchInput { down(at(0f)) }; for (i in 1..frames) { root().performTouchInput { moveTo(at(i / frames.toFloat()), 16) }; pass(16); each(i) }; root().performTouchInput { up() } }
     private fun film(lines: List<String>): Int { var missed = 0; val marks = org.json.JSONArray(); rest = 0
         val from = lines.indexOf("film"); lines.forEachIndexed { i, line -> if (i == from) { shots = 0; return@forEachIndexed }; val (what, keep, words) = (line.split("|") + listOf("", "")).take(3); val at = sec
             val ok = try { act(what.substringBefore(':'), what.substringAfter(':', "")) } catch (e: Throwable) { println("STEP FAILED $what: ${e.message?.lineSequence()?.firstOrNull()}"); false }
@@ -90,6 +92,8 @@ class Booth {
             "xy" -> { val (x, y) = v.split(",").map { it.toFloat() * unit }; press(Offset(x, y), 48) }
             // swipe:x1,y1,x2,y2,ms   the last frame can be kept with "film" around it
             "swipe" -> { drag(v) { }; pass(rest) }
+            // turn:x,y,radius,from,to,ms   a finger that goes round, in degrees, 0 at the right
+            "turn" -> { round(v) { }; pass(900) }
             "text" -> if (reel == null) { rule.onNode(hasSetTextAction()).performTextInput(v); pass(1_200) } else for (c in v) { rule.onNode(hasSetTextAction()).performTextInput("$c"); pass(150) }
             "clear" -> { rule.onNode(hasSetTextAction()).performTextClearance(); pass(600) }
             "back" -> { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(rest) }
@@ -114,7 +118,7 @@ class Booth {
         for (i in 1..frames) { val p = i / frames.toFloat(); root().performTouchInput { moveTo(Offset(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p), 16) }; trace(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p); pass(16); each(i) }; root().performTouchInput { up() } }
     private fun film(name: String, frames: Int, every: Int, then: String) { val dir = File(out, name).apply { deleteRecursively(); mkdirs() }; var n = 0; fun keep(i: Int) { if (i % every == 0) save(File(dir, "%03d.png".format(n++)), .5f) }
         val k = then.substringBefore(':'); val v = then.substringAfter(':', "")
-        when (k) { "tap" -> { val at = find(v) ?: error("not found $v"); root().performTouchInput { down(at) }; pass(48); root().performTouchInput { up() } }; "xy" -> { val (x, y) = v.split(",").map { it.toFloat() }; root().performTouchInput { down(Offset(x, y)) }; pass(48); root().performTouchInput { up() } }; "back" -> rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; "swipe" -> drag(v, ::keep); "app" -> rule.runOnUiThread { Tricks.run(app, v) }; else -> { } }
+        when (k) { "tap" -> { val at = find(v) ?: error("not found $v"); root().performTouchInput { down(at) }; pass(48); root().performTouchInput { up() } }; "xy" -> { val (x, y) = v.split(",").map { it.toFloat() }; root().performTouchInput { down(Offset(x, y)) }; pass(48); root().performTouchInput { up() } }; "back" -> rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; "swipe" -> drag(v, ::keep); "turn" -> round(v, ::keep); "app" -> rule.runOnUiThread { Tricks.run(app, v) }; else -> { } }
         pass(frames * 16L, ::keep) }
 
     private fun root(): SemanticsNodeInteraction = rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { all -> all[all.fetchSemanticsNodes().lastIndex] }
