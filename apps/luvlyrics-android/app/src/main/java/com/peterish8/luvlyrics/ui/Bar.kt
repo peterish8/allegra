@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
                     Place(t.label, on, Modifier.weight(1f).semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f, hold = held?.let { p -> { nav.open(Tab.Library); nav.push(Place(Kind.Playlist, p.id, p.name)) } }, holdName = held?.let { "Open ${it.name}" }) {
                         val now = android.os.SystemClock.uptimeMillis(); val twice = now - tapped < 320; tapped = now
                         // Twice on Stream goes straight to searching.
-                        if (twice && t == Tab.Stream) { nav.open(Tab.Search); app.search.activate() } else if (nav.open(t)) app.toTop()
+                        if (twice && t == Tab.Stream) { nav.open(Tab.Search); app.search.summon() } else if (nav.open(t)) app.toTop()
                     }) { when (t) { Tab.Stream -> if (on) Ion.radio else Ion.radioLine; Tab.Search -> if (on) Ion.search else Ion.searchLine; else -> if (on) Ion.library else Ion.libraryLine } }
                 }
                 Box(Modifier.weight(1f).height(Gap.nav).semantics { contentDescription = if (more) "Close more" else "More" }.press(if (more) "Close more" else "More", give = .92f) { nav.show(if (more) null else Sheet.Create) }, Alignment.Center) {

@@ -1,6 +1,16 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import kotlinx.coroutines.delay
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -19,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,42 +85,56 @@ import kotlinx.coroutines.launch
 @Composable fun SearchPage(key: String) {
     val app = LocalApp.current; val s = app.search; val moves = LocalMoves.current; val edges = LocalEdges.current; val focus = LocalFocusManager.current
     val p = remember { Animatable(if (s.open) 1f else 0f) }
+    // Back closes the field first, unless something lies over this page.
+    BackHandler(s.open && app.nav.sheet == null && app.nav.deck == Deck.Closed && app.nav.stack.isEmpty()) { focus.clearFocus(); s.close() }
     LaunchedEffect(s.open) { p.animateTo(if (s.open) 1f else 0f, moves.open()); }
     // Files on the phone are read when the field is first used, if the listener has already let the app see them.
     LaunchedEffect(s.open) { if (s.open) s.phone = PhoneMusic(app).songs() }
-    // Discovery lies under the answers, so closing the field uncovers it exactly where it was.
+    // Discovery lies under the answers, so closing the field uncovers it exactly where it was. One goes before the other comes, so their words never cross.
     Box(Modifier.fillMaxSize()) {
-        if (p.value < 1f || !s.open) Box(Modifier.graphicsLayer { alpha = 1 - p.value.coerceIn(0f, 1f); translationY = -p.value * 28.dp.toPx() }) { DiscoverPage(key) }
-        if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = p.value.coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp)) {
+        if (p.value < 1f || !s.open) Box(Modifier.graphicsLayer { alpha = 1 - (p.value * 2.2f).coerceIn(0f, 1f); translationY = -p.value * 28.dp.toPx() }) { DiscoverPage(key) }
+        if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp)) {
             if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") }
         Field(s, { p.value }, Modifier.padding(top = edges.top)) { focus.clearFocus(); s.close() }
     }
 }
 
-/** The one search field. [open] runs from its place on the page (0) to its place while typing (1). */
+/**
+ * The one search field. [open] runs from its place on the page (0) to its place while typing (1). It is read while placing and
+ * drawing only, so the field moves without being built again. While an answer is on its way a light runs along its lower edge.
+ */
 @Composable private fun Field(s: SearchSession, open: () -> Float, modifier: Modifier, close: () -> Unit) {
-    val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val app = LocalApp.current
-    val k = open().coerceIn(0f, 1f); val prediction = s.prediction?.takeIf { s.field.selection.end == s.query.length }
+    val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val app = LocalApp.current; val at by rememberUpdatedState(open); val head by remember { derivedStateOf { at() < .6f } }; val leaving by remember { derivedStateOf { at() > .01f } }
+    val prediction = s.prediction?.takeIf { s.field.selection.end == s.query.length }
+    LaunchedEffect(s.summoned) { if (s.summoned) { ask.requestFocus(); s.summoned = false } }
     Box(modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { alpha = 1 - k * 1.6f; translationY = -k * 20.dp.toPx() }, verticalAlignment = Alignment.CenterVertically) { if (k < .6f) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) } }
-        Row(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, ((1 - k) * 66.dp.toPx() + 6.dp.toPx()).toInt()) }.fillMaxWidth().padding(start = Gap.gutter - 8.dp * k, end = Gap.gutter - 12.dp * k), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(56.dp - 6.dp * k).clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, k)) }.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Glyph.search, 21.dp, Ink.soft)
-                Box(Modifier.weight(1f).padding(horizontal = 12.dp), Alignment.CenterStart) {
-                    if (s.query.isEmpty()) Say("Songs, artists, albums", type(16, color = Ink.faint), Modifier.clearAndSetSemantics { })
-                    // The rest of the predicted search, after what is typed. The typed letters keep the listener's own spelling.
-                    else if (prediction != null) { val rest = rest(s.query, prediction); if (rest != null) androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString { withStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.Color.Transparent)) { append(s.query) }; withStyle(androidx.compose.ui.text.SpanStyle(color = Ink.faint)) { append(rest) } }, Modifier.clearAndSetSemantics { }, type(16), maxLines = 1) }
-                    BasicTextField(s.field, s::type, Modifier.fillMaxWidth().focusRequester(ask).onFocusChanged { if (it.isFocused) s.activate() }.semantics { contentDescription = "Search songs, artists and albums" }, textStyle = type(16), singleLine = true, cursorBrush = SolidColor(Ink.text),
-                        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { s.submit(); app.library.searched(s.query); focus.clearFocus() }))
-                }
-                if (prediction != null) IconKey(Glyph.run, "Search for $prediction") { s.run(prediction); app.library.searched(prediction); focus.clearFocus() }
-                if (s.query.isEmpty() && !s.open) IconKey(Glyph.scan, "Scan a code") { app.nav.push(Place(Kind.Scan)) }
-                if (s.query.isNotEmpty()) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
-                else if (app.settings.voiceButton) IconKey(Glyph.mic, "Ask Allegra") { focus.clearFocus(); app.nav.show(Sheet.Voice) }
+        if (head) Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { val k = at(); alpha = 1 - (k * 1.6f).coerceAtMost(1f); translationY = -k * 20.dp.toPx() }, verticalAlignment = Alignment.CenterVertically) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) }
+        val on = s.query.isEmpty()
+        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val left = (Gap.gutter - 8.dp * k).roundToPx(); val right = (Gap.gutter + 68.dp * k).roundToPx(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth - left - right, tall)); layout(c.maxWidth, tall) { p.place(left, ((1 - k) * 66.dp.toPx() + 6.dp.toPx()).toInt()) } }
+            .clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, at().coerceIn(0f, 1f))) }.asking(s.live == Live.Asking).rim(100.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyph.search, 21.dp, Ink.soft)
+            Box(Modifier.weight(1f).padding(horizontal = 12.dp), Alignment.CenterStart) {
+                if (on) Say("Songs, artists, albums", type(16, color = Ink.faint), Modifier.clearAndSetSemantics { })
+                // The rest of the predicted search, after what is typed. The typed letters keep the listener's own spelling.
+                else if (prediction != null) { val rest = rest(s.query, prediction); if (rest != null) androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString { withStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.Color.Transparent)) { append(s.query) }; withStyle(androidx.compose.ui.text.SpanStyle(color = Ink.faint)) { append(rest) } }, Modifier.clearAndSetSemantics { }, type(16), maxLines = 1) }
+                BasicTextField(s.field, s::type, Modifier.fillMaxWidth().focusRequester(ask).onFocusChanged { if (it.isFocused) s.activate() }.semantics { contentDescription = "Search songs, artists and albums" }, textStyle = type(16), singleLine = true, cursorBrush = SolidColor(Ink.text),
+                    keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { s.submit(); app.library.searched(s.query); focus.clearFocus() }))
             }
-            if (k > .01f) Box(Modifier.size(width = 76.dp * k, height = Gap.touch).graphicsLayer { alpha = k }.press("Leave search", run = close), Alignment.Center) { Say("Cancel", type(15, FontWeight.SemiBold)) }
+            if (prediction != null) IconKey(Glyph.run, "Search for $prediction") { s.run(prediction); app.library.searched(prediction); focus.clearFocus() }
+            if (on && !s.open) IconKey(Glyph.scan, "Scan a code") { app.nav.push(Place(Kind.Scan)) }
+            if (!on) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
+            else if (app.settings.voiceButton) IconKey(Glyph.mic, "Ask Allegra") { focus.clearFocus(); app.nav.show(Sheet.Voice) }
         }
+        if (leaving) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 4.dp).height(Gap.touch).graphicsLayer { val k = at(); alpha = k.coerceIn(0f, 1f); translationX = (1 - k) * 40.dp.toPx() }.press("Leave search", run = close).padding(horizontal = 10.dp), Alignment.Center) { Say("Cancel", type(15, FontWeight.SemiBold)) }
     }
+}
+/** The wait, on the field itself: a light in the colour of the song that plays runs along the lower edge. An answer that is quick never shows it. With less motion it stands still. */
+@Composable private fun Modifier.asking(on: Boolean): Modifier {
+    val calm = LocalMoves.current.calm; val c = Glow.light(LocalApp.current.player.song?.art(150))?.main ?: Ink.soft; val lit = remember { Animatable(0f) }; val run = remember { Animatable(0f) }
+    LaunchedEffect(on) { if (on) { delay(180); lit.animateTo(1f, spring(1f, 300f)) } else lit.animateTo(0f, spring(1f, 500f)) }
+    LaunchedEffect(on, calm) { if (on && !calm) { delay(180); while (true) { run.snapTo(0f); run.animateTo(1f, tween(1_300, easing = FastOutSlowInEasing)) } } }
+    return drawBehind { val k = lit.value; if (k <= .01f) return@drawBehind; val r = size.width * .34f; val x = if (calm) size.width / 2 else -r + run.value * (size.width + 2 * r)
+        withTransform({ scale(1f, .16f, androidx.compose.ui.geometry.Offset(x, size.height)) }) { drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0f to c.copy(alpha = .85f * k), .4f to c.copy(alpha = .30f * k), 1f to androidx.compose.ui.graphics.Color.Transparent, center = androidx.compose.ui.geometry.Offset(x, size.height), radius = r), r, androidx.compose.ui.geometry.Offset(x, size.height)) } }
 }
 /** The letters [whole] adds after [typed], or null when they do not line up letter for letter. */
 private fun rest(typed: String, whole: String): String? = if (whole.startsWith(typed, ignoreCase = true)) whole.substring(typed.length) else null
@@ -120,10 +145,10 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
     val go = { text: String -> s.run(text); app.library.searched(text); focus.clearFocus() }
     LazyColumn(contentPadding = PaddingValues(bottom = edges.bottom)) {
         if (past.isNotEmpty()) item("head", "head") { Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Title("Recent searches", Modifier.padding(vertical = 8.dp))
-            Box(Modifier.height(Gap.touch).press("Clear recent searches") { app.nav.show(Sheet.Ask("Clear recent searches?", "They’re removed from this phone. Your music and playlists stay.", "Clear") { app.library.forgetSearches() }) }.padding(horizontal = 12.dp), Alignment.Center) { Say("Clear", Type.meta) } } }
+            Box(Modifier.height(Gap.touch).press("Clear recent searches") { app.say("Recent searches cleared", app.library.forgetSearches()) }.padding(horizontal = 12.dp), Alignment.Center) { Say("Clear", Type.meta) } } }
         items(past.take(10), { "r:${it.key}" }, { "recent" }) { r -> Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).height(Gap.touch).press("Search for ${r.text}", give = .985f) { go(r.text) }.padding(start = Gap.gutter), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Icon(Glyph.clock, 19.dp, Ink.faint); Say(r.text, Type.row) }
-            IconKey(Glyph.close, "Remove ${r.text}", size = 16.dp, color = Ink.faint) { app.library.forgetSearch(r.key) } } }
+            IconKey(Glyph.close, "Remove ${r.text}", size = 16.dp, color = Ink.faint) { app.say("Removed ${r.text}", app.library.forgetSearch(r.key)) } } }
         val fresh = more.filter { m -> past.none { it.key == Words.key(m.text) } }.take(8)
         if (fresh.isNotEmpty()) item("maybe", "head") { Section("You might like") }
         items(fresh, { "s:${it.text}" }, { "maybe" }) { m -> Row(Modifier.fillMaxWidth().height(Gap.row).press("Search for ${m.text}", give = .985f) { go(m.text) }.padding(start = Gap.gutter, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -132,48 +157,57 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
     }
 }
 
-/** Answers. They sharpen as they arrive and never slide away from under a finger. */
+/** Answers. What the listener already has comes first, with the letter that finds it. What the catalog knows arrives under that, so nothing on screen is pushed away. */
 @Composable private fun Answers(s: SearchSession, key: String) {
-    val app = LocalApp.current; val edges = LocalEdges.current; val focus = LocalFocusManager.current; val list = app.nav.list(key); val nav = app.nav
+    val app = LocalApp.current; val edges = LocalEdges.current; val focus = LocalFocusManager.current; val list = app.nav.list(key); val nav = app.nav; val q = s.query.trim()
     FindAgain(list, key)
     LaunchedEffect(s) { snapshotFlow { s.query to s.filter }.drop(1).collect { list.scrollToItem(0) } }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
-    val keep = { app.library.searched(s.query) }
-    val songs = if (s.filter == Scope.Library) s.own else s.songs
-    val mine = if (s.filter == Scope.All) s.own.filter { o -> songs.take(3).none { it.ref == o.ref } }.take(3) else emptyList()
-    val artists = remember(songs, s.query) { artistsIn(songs, s.query) }
-    val play = { song: Song, from: List<Song> -> keep(); app.player.play(from, from.indexOf(song), "Search: ${s.query.trim()}") }
-    val lists = if (s.filter == Scope.Library) Words.of(s.query).let { q -> app.library.playlists.orEmpty().filter { Words.match(Words.of(it.name), q) } } else emptyList()
+    val keep = { app.library.searched(s.query) }; val all = s.filter == Scope.All; val mineOnly = s.filter == Scope.Library
+    val songs = if (mineOnly) s.own else s.songs
+    val lists = if (all) s.ownLists.take(2) else if (mineOnly) s.ownLists else emptyList(); val ownArtists = when (s.filter) { Scope.All -> s.ownArtists.take(1); Scope.Artists, Scope.Library -> s.ownArtists; else -> emptyList() }; val ownAlbums = when (s.filter) { Scope.All -> s.ownAlbums.filter { Words.key(it.name).startsWith(Words.key(q)) }.take(1); Scope.Albums, Scope.Library -> s.ownAlbums; else -> emptyList() }
+    val mine = if (all) s.own.take(4) else emptyList(); val had = mine.mapTo(HashSet()) { it.ref }; val rest = if (all) songs.filter { it.ref !in had } else songs
+    val artists = remember(songs, s.query, ownArtists) { if (mineOnly) emptyList() else artistsIn(songs, s.query).filter { a -> ownArtists.none { Words.key(it.name) == Words.key(a) } } }.let { if (all) it.take(1) else it }; val albums = s.albums.filter { a -> ownAlbums.none { it.id == a.id } }
+    val play = { song: Song, from: List<Song> -> keep(); app.player.play(from, from.indexOf(song), "Search: $q") }
     var page by remember(s.query) { mutableIntStateOf(0) }; var paging by remember(s.query) { mutableStateOf(false) }; var ended by remember(s.query) { mutableStateOf(false) }
     fun older() {
-        val q = s.query; paging = true
-        app.scope.launch { try { val rows = app.api.search(q, 30, page + 1); page++; val had = s.songs.size; s.more(q, rows); ended = rows.isEmpty() || s.songs.size == had } catch (e: ApiProblem) { app.say(e.text) } finally { paging = false } }
+        val asked = s.query; paging = true
+        app.scope.launch { try { val rows = app.api.search(asked, 30, page + 1); page++; val before = s.songs.size; s.more(asked, rows); ended = rows.isEmpty() || s.songs.size == before } catch (e: ApiProblem) { app.say(e.text) } finally { paging = false } }
     }
+    // A list keeps its first row in sight. Here the top is what counts: when an answer puts something better above, that is shown.
+    val was = remember { arrayOfNulls<Any>(1) }; val now = listOf(songs, s.own, s.live == Live.Offline || s.live == Live.Failed); SideEffect { if (was[0] != now) { if (was[0] != null && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0); was[0] = now } }
+    val nothing = when (s.filter) { Scope.Albums -> albums.isEmpty() && ownAlbums.isEmpty(); Scope.Artists -> artists.isEmpty() && ownArtists.isEmpty(); else -> songs.isEmpty() && s.own.isEmpty() && lists.isEmpty() && ownArtists.isEmpty() && ownAlbums.isEmpty() }
     Column {
-        LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) { items(Scope.entries) { Chip(it.label, s.filter == it) { s.narrow(it) } } }
-        LazyColumn(Modifier.fillMaxSize().pointerInput(s) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); s.touch(true); do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed }); s.touch(false) } }, list, PaddingValues(bottom = edges.bottom)) {
-            if (s.live == Live.Offline || s.live == Live.Failed) item("state", "state") { Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Icon(Glyph.offline, 18.dp, Ink.soft); Say(if (s.live == Live.Offline) (if (songs.isEmpty() && mine.isEmpty()) "You’re offline" else "You’re offline. These are saved answers.") else "Search isn’t answering right now", Type.meta, Modifier.weight(1f), 2)
+        val chips = androidx.compose.foundation.lazy.rememberLazyListState(); val calm = LocalMoves.current.calm; LaunchedEffect(s.filter) { chips.show(s.filter.ordinal, calm) }
+        LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp).selectableGroup()) { items(Scope.entries) { Chip(it.label, s.filter == it) { s.narrow(it) } } }
+        LazyColumn(Modifier.fillMaxSize().pointerInput(s) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); s.touch(true); do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed }); s.touch(false) } }, list, PaddingValues(top = 4.dp, bottom = edges.bottom)) {
+            val here = Modifier
+            if (s.live == Live.Offline || s.live == Live.Failed) item("state", "state") { Row(here.arrives(this).fillMaxWidth().padding(start = Gap.gutter, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Icon(Glyph.offline, 18.dp, Ink.soft); Say(if (s.live == Live.Offline) (if (nothing) "You’re offline" else if (songs.isEmpty()) "You’re offline. This is what you have here." else "You’re offline. These are saved answers.") else "Search isn’t answering right now", Type.meta, Modifier.weight(1f), 2)
                 Box(Modifier.height(Gap.touch).press("Try again") { s.retry() }.padding(horizontal = 12.dp), Alignment.Center) { Say("Try again", type(13, FontWeight.SemiBold)) } } }
-            if (s.filter == Scope.All || s.filter == Scope.Artists) items(if (s.filter == Scope.All) artists.take(1) else artists, { "a:$it" }, { "artist" }) { name -> val lift = rememberLift(); val to = Place(Kind.Artist, name, name); val face = app.discover.face(name).orEmpty(); Line(name, "Artist", { keep(); lift.open(to, face) }, cover = { Cover(face, Gap.cover, Modifier.leaves(lift, to), round = true) }) { Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
-            if (mine.isNotEmpty()) { item("mine", "head") { Section("In your library") }; items(mine, { "m:${it.ref}" }, { "song" }) { x -> SongRow(x) { play(x, mine) } } }
-            if (s.filter == Scope.All || s.filter == Scope.Songs || s.filter == Scope.Library) {
-                if (mine.isNotEmpty() && songs.isNotEmpty()) item("songs", "head") { Section("Songs") }
-                items(songs, { "s:${it.ref}" }, { "song" }) { x -> SongRow(x, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = null)) { play(x, listOf(x)) } }
-            }
-            items(lists, { "p:${it.id}" }, { "playlist" }) { x -> val lift = rememberLift(); val to = Place(Kind.Playlist, x.id, x.name); Line(x.name, countOf(x.songs, "song"), { keep(); lift.open(to, x.cover.orEmpty()) }, cover = { PlaylistCover(x.id, x.cover, Gap.cover, modifier = Modifier.leaves(lift, to)) }) { Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
+            if (all && (mine.isNotEmpty() || lists.isNotEmpty() || ownArtists.isNotEmpty() || ownAlbums.isNotEmpty())) item("mine", "head") { Section("In your library", tight = true) }
+            items(lists, { "p:${it.id}" }, { "playlist" }) { x -> val to = Place(Kind.Playlist, x.id, x.name); Way(lit(x.name, q), x.name, "Playlist · ${countOf(x.songs, "song")}", to, x.cover.orEmpty(), here.arrives(this), keep) { m -> PlaylistCover(x.id, x.cover, Gap.cover, modifier = m) } }
+            items(ownArtists, { "oa:${it.name}" }, { "artist" }) { a -> val face = a.image ?: app.discover.face(a.name).orEmpty(); Way(lit(a.name, q), a.name, listOfNotNull(if (a.follows) "Following" else "Artist", if (a.songs > 0) countOf(a.songs, "song") + " here" else null).joinToString(" · "), Place(Kind.Artist, a.name, a.name), face, here.arrives(this), keep) { m -> Cover(face, Gap.cover, m, round = true) } }
+            items(ownAlbums, { "ol:${it.id ?: it.name}" }, { "album" }) { a -> val art = a.art(150); Way(lit(a.name, q), a.name, "Album · ${a.by}", a.id?.let { Place(Kind.Album, it, a.name) } ?: Place(Kind.Mix, "", a.name, a.songs), art, here.arrives(this), keep) { m -> Cover(art, Gap.cover, m) } }
+            items(mine, { "m:${it.ref}" }, { "song" }) { x -> SongRow(x, here.arrives(this), seek = q) { play(x, listOf(x)) } }
+            if (all && (rest.isNotEmpty() || artists.isNotEmpty())) item("songs", "head") { Section(if (mine.isEmpty() && lists.isEmpty() && ownArtists.isEmpty() && ownAlbums.isEmpty()) "Best matches" else "Everywhere", tight = nothing) }
+            items(artists, { "a:$it" }, { "artist" }) { name -> val face = app.discover.face(name).orEmpty(); Way(lit(name, q), name, "Artist", Place(Kind.Artist, name, name), face, here.arrives(this), keep) { m -> Cover(face, Gap.cover, m, round = true) } }
+            if (all || s.filter == Scope.Songs || mineOnly) items(rest, { "s:${it.ref}" }, { "song" }) { x -> SongRow(x, here.arrives(this), seek = q) { play(x, listOf(x)) } }
             if (s.filter == Scope.Songs && s.live == Live.Done && songs.size >= 20 && !ended) item("more") { Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) { Pill(if (paging) "Loading" else "More songs", enabled = !paging) { older() } } }
-            if (s.filter == Scope.All && s.albums.isNotEmpty()) item("albums", "shelf") { Section("Albums", more = { s.narrow(Scope.Albums) }); AlbumShelf(s.albums) }
-            if (s.filter == Scope.Albums) items(s.albums, { "l:${it.id}" }, { "album" }) { a -> val lift = rememberLift(); val to = Place(Kind.Album, a.id, a.name); Line(a.name, listOfNotNull("Album", a.artist.ifBlank { null }, a.year).joinToString(" · "), { keep(); lift.open(to, a.artwork) }, cover = { Cover(a.artwork, Gap.cover, Modifier.leaves(lift, to)) }) { Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
-            val none = when (s.filter) { Scope.Albums -> s.albums.isEmpty(); Scope.Artists -> artists.isEmpty(); else -> songs.isEmpty() && mine.isEmpty() && lists.isEmpty() }
-            if (none) item("none") { when {
-                s.live == Live.Asking -> Waiting()
-                s.filter == Scope.Library -> Empty("Not in your library", "Nothing you saved matches “${s.query.trim()}”.", "Search everywhere") { s.narrow(Scope.All) }
-                s.live == Live.Done && Words.letters(s.query) >= SearchSession.MIN_LETTERS -> Empty("Nothing for “${s.query.trim()}”", "Check the spelling, or try the singer or the film.")
+            if (all && albums.isNotEmpty()) item("albums", "shelf") { Column(here.arrives(this)) { Section("Albums", more = { s.narrow(Scope.Albums) }); AlbumShelf(albums) } }
+            if (s.filter == Scope.Albums) items(albums, { "l:${it.id}" }, { "album" }) { a -> Way(lit(a.name, q), a.name, listOfNotNull("Album", a.artist.ifBlank { null }, a.year).joinToString(" · "), Place(Kind.Album, a.id, a.name), a.artwork, here.arrives(this), keep) { m -> Cover(a.artwork, Gap.cover, m) } }
+            if (nothing) item("none") { when {
+                s.live == Live.Asking -> Soon { Waiting() }
+                mineOnly -> Empty("Not in your library", "Nothing you saved matches “$q”.", "Search everywhere") { s.narrow(Scope.All) }
+                Words.letters(q) < SearchSession.MIN_LETTERS -> Say("One more letter, and answers come.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 12.dp), 2)
+                s.live == Live.Done -> Empty("Nothing for “$q”", "Check the spelling, or try the singer or the film.")
             } }
         }
     }
 }
+/** A row that opens a page: an artist, an album, a playlist. Its picture is the one that travels. */
+@Composable private fun Way(title: androidx.compose.ui.text.AnnotatedString, name: String, under: String, to: Place, art: String, modifier: Modifier, keep: () -> Unit, cover: @Composable (Modifier) -> Unit) { val lift = rememberLift()
+    Line(name, under, { keep(); lift.open(to, art) }, modifier, name = "$name, $under", shown = title, cover = { cover(Modifier.leaves(lift, to)) }) { Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
 
 /** Singers the answers agree on, closest to the typed name first. */
 private fun artistsIn(songs: List<Song>, query: String): List<String> {

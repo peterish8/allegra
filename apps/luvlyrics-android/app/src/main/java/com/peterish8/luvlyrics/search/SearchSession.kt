@@ -9,6 +9,12 @@ import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.Words
 import com.peterish8.luvlyrics.data.ApiProblem
+import com.peterish8.luvlyrics.data.Known
+import com.peterish8.luvlyrics.data.OwnAlbum
+import com.peterish8.luvlyrics.data.OwnArtist
+import com.peterish8.luvlyrics.data.Playlist
+import com.peterish8.luvlyrics.data.OwnShelves
+import com.peterish8.luvlyrics.data.fitting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -48,13 +54,18 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     var albums by mutableStateOf<List<Album>>(emptyList()); private set
     /** Matches on this phone, which need no network. */
     var own by mutableStateOf<List<Song>>(emptyList()); private set
+    /** The listener's own artists, albums and playlists that fit. They are there with the letter that found them. */
+    var ownArtists by mutableStateOf<List<OwnArtist>>(emptyList()); private set
+    var ownAlbums by mutableStateOf<List<OwnAlbum>>(emptyList()); private set
+    var ownLists by mutableStateOf<List<Playlist>>(emptyList()); private set
     var live by mutableStateOf(Live.Idle); private set
     var prediction by mutableStateOf<String?>(null); private set
     /** Set by the screen's owner: this listener's past searches, newest first, and their library. */
     var searched: List<String> = emptyList()
-    var library: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) own = mine(query) }
+    var library: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) mine(query) }
+    var shelves = OwnShelves(); set(v) { field = v; if (query.isNotBlank()) mine(query) }
     /** Music files on this phone that are not in the library. They are found here too. */
-    var phone: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) own = mine(query) }
+    var phone: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) mine(query) }
 
     val query: String get() = this.field.text
     val typing: Boolean get() = open && query.isNotBlank()
@@ -63,7 +74,7 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     private val seenAlbums = Typeahead<Album>(80) { "${it.name} ${it.artist}" }
     /** Queries whose full answer is in [seenSongs], not only the quick one. */
     private val whole = HashSet<String>()
-    private var index: List<Pair<Song, List<String>>>? = null
+    private var index: List<Known<Song>>? = null
     private var asking: Job? = null
     /** Grows with every change the listener makes; a restore or an answer from before it is ignored. */
     var turn = 0; private set
@@ -71,6 +82,9 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     private var waiting: (() -> Unit)? = null
 
     fun activate() { open = true }
+    /** Something else opened Search to type in it: the field takes the keyboard as soon as it is there. */
+    var summoned by mutableStateOf(false)
+    fun summon() { open = true; summoned = true }
 
     /** Everything the keyboard does comes through here. Moving the cursor is not a new search. */
     fun type(value: TextFieldValue) {
@@ -97,9 +111,9 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     private fun look(quiet: Boolean) {
         turn++; asking?.cancel(); waiting = null
         val q = query; val mineTurn = turn
-        if (q.isBlank()) { songs = emptyList(); albums = emptyList(); own = emptyList(); prediction = null; live = Live.Idle; return }
+        mine(q); if (q.isBlank()) { songs = emptyList(); albums = emptyList(); prediction = null; live = Live.Idle; return }
         val known = seenSongs.instant(q); val knownAlbums = seenAlbums.instant(q)
-        songs = known?.items.orEmpty(); albums = knownAlbums?.items.orEmpty(); own = mine(q); predict(q)
+        songs = known?.items.orEmpty(); albums = knownAlbums?.items.orEmpty(); predict(q)
         val key = Words.key(q)
         val fresh = known?.exact == true && key in whole && now() - known.at < FRESH_MS && (filter != Scope.Albums && filter != Scope.All || knownAlbums?.exact == true)
         if (fresh || filter == Scope.Library || Words.letters(q) < MIN_LETTERS) { live = Live.Done; return }
@@ -140,10 +154,10 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
 
     private fun predict(q: String) { prediction = Prediction.of(q, searched, songs.take(8).flatMap { listOf(it.leadArtist, it.name) }) }
 
-    private fun mine(q: String): List<Song> {
-        val all = index ?: (library + phone.filter { p -> library.none { it.ref == p.ref } }).map { it to Words.of("${it.title} ${it.artist} ${it.album.orEmpty()}") }.also { index = it }
-        val wanted = Words.of(q); if (wanted.isEmpty()) return emptyList()
-        return all.asSequence().filter { Words.match(it.second, wanted) }.map { it.first }.take(40).toList()
+    /** What the listener has that fits [q], best first. */
+    private fun mine(q: String) {
+        val all = index ?: (library + phone.filter { p -> library.none { it.ref == p.ref } }).map { Known(it, it.name, "${it.title} ${it.artist} ${it.album.orEmpty()}") }.also { index = it }
+        own = all.fitting(q).take(40); ownArtists = shelves.artists.fitting(q).take(12); ownAlbums = shelves.albums.fitting(q).take(12); ownLists = shelves.lists.fitting(q)
     }
 
     /* ---------- coming back ---------- */
@@ -153,7 +167,7 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
         if (turn != 0) return
         field = TextFieldValue(text, TextRange(from.coerceIn(0, text.length), to.coerceIn(0, text.length))); open = wasOpen; this.filter = filter
         if (text.isBlank()) return
-        songs = rows; this.albums = albums; own = mine(text)
+        songs = rows; this.albums = albums; mine(text)
         if (rows.isNotEmpty()) seenSongs.put(text, rows, at)
         if (albums.isNotEmpty()) seenAlbums.put(text, albums, at)
         live = Live.Done
@@ -161,7 +175,7 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     fun remember(answers: List<Triple<String, List<Song>, Long>>) { for ((q, rows, at) in answers) if (seenSongs.exact(q) == null) seenSongs.put(q, rows, at) }
     fun kept(n: Int = 24) = seenSongs.newest(n)
     /** Another listener, or none: nothing of the last one stays. */
-    fun forget() { turn++; asking?.cancel(); seenSongs.clear(); seenAlbums.clear(); whole.clear(); searched = emptyList(); library = emptyList(); close() }
+    fun forget() { turn++; asking?.cancel(); seenSongs.clear(); seenAlbums.clear(); whole.clear(); searched = emptyList(); library = emptyList(); shelves = OwnShelves(); close() }
 
     companion object {
         /** Short enough that every pause in typing is answered. */

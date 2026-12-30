@@ -63,4 +63,11 @@ class SearchSessionTest {
     @Test fun `another listener finds nothing of the last one`() = runTest {
         val s = session(Script()); s.library = listOf(song("mine")); s.type("Leo"); advanceTimeBy(2_000); s.forget(); s.type("mi"); assertTrue(s.songs.isEmpty()); assertTrue(s.own.isEmpty()); assertTrue(s.kept().isEmpty())
     }
+
+    @Test fun `what the listener keeps is there with the letter that finds it`() = runTest {
+        val source = Script(); val s = session(source); val list = com.peterish8.luvlyrics.data.Playlist("p", "Leo nights", null, null, 3, 600, false, 0)
+        s.library = listOf(song("Badass Leo"), song("Leo")); s.shelves = com.peterish8.luvlyrics.data.OwnShelves.of(listOf(Song("saavn:x", "x", "Leona", "Leo", "7")), emptyList(), listOf(list))
+        s.type("Leo"); assertEquals(listOf("Leo", "Badass Leo"), s.own.map { it.title }); assertEquals(listOf("Leona"), s.ownArtists.map { it.name }); assertEquals(listOf("Leo"), s.ownAlbums.map { it.name }); assertEquals(listOf(list), s.ownLists); assertTrue(source.asked.isEmpty())
+        s.type("Leo n"); assertEquals(listOf(list), s.ownLists); assertTrue(s.ownArtists.isEmpty()); s.clear(); assertTrue(s.own.isEmpty() && s.ownLists.isEmpty())
+    }
 }

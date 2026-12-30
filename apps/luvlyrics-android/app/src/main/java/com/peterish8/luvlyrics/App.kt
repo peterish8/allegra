@@ -31,6 +31,7 @@ import com.peterish8.luvlyrics.data.Join
 import com.peterish8.luvlyrics.data.Library
 import com.peterish8.luvlyrics.data.LibrarySync
 import com.peterish8.luvlyrics.data.Settings
+import com.peterish8.luvlyrics.data.OwnShelves
 import com.peterish8.luvlyrics.data.WordsStore
 import com.peterish8.luvlyrics.data.http
 import com.peterish8.luvlyrics.data.Importer
@@ -135,8 +136,8 @@ class App : Application(), SingletonImageLoader.Factory {
     /** Says that something is on its way, and how it went once it is over. */
     fun say(text: String, busy: com.peterish8.luvlyrics.ui.Busy) { note = Note(++notes, text, busy = busy) }
     fun unsay(id: Int) { if (note?.id == id) note = null }
-    /** The open tab was tapped again: its page goes to the top, and an open search closes. */
-    fun toTop() { if (nav.tab == Tab.Search && search.open) return search.close(); scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
+    /** The open tab was tapped again: its page goes to the top. On Search the field opens, ready to type, or closes. */
+    fun toTop() { if (nav.tab == Tab.Search) return if (search.open) search.close() else search.summon(); scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
     /** The clock animations started outside a page run on. The room sets it. */
     var uiClock: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
     /** True when this launch drew something from the last one. */
@@ -173,7 +174,10 @@ class App : Application(), SingletonImageLoader.Factory {
         scope.launch { snapshotFlow { settings.autoplay }.collect { autoplay.on = it; if (it) autoplay.fill() } }
         scope.launch { snapshotFlow { settings.learning }.collect { library.learning = it } }
         scope.launch { snapshotFlow { settings.wifiOnly }.drop(1).collect { downloads.rules() } }
-        scope.launch { snapshotFlow { library.searches to library.songs }.collect { (searches, songs) -> search.searched = searches.map { it.text }; search.library = songs.orEmpty() } }
+        scope.launch { snapshotFlow { library.searches }.collect { rows -> search.searched = rows.map { it.text } } }
+        // Everything the listener keeps can be found in Search without asking anyone.
+        scope.launch { snapshotFlow { Triple(library.songs.orEmpty() + library.liked.orEmpty() + library.downloaded, library.follows.map { it.name to it.image }, library.playlists.orEmpty()) }.collectLatest { (songs, follows, lists) ->
+            val all = songs.distinctBy { it.ref }.filter { s -> library.hidden.none { it.ref == s.ref } }; val shelves = withContext(Dispatchers.Default) { OwnShelves.of(all, follows, lists) }; search.library = all; search.shelves = shelves } }
         scope.launch {
             val answers = withContext(disk) { files.read(ANSWERS)?.takeIf { it.optString("owner") == account.owner }?.optJSONArray("answers").objects().map { Triple(it.optString("q"), Song.restoreList(it.optJSONArray("songs")), it.optLong("at")) } }
             search.remember(answers)

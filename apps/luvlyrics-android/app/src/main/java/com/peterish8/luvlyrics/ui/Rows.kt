@@ -6,6 +6,8 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,15 +50,16 @@ import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.data.Download
 import com.peterish8.luvlyrics.data.SyncPlan
+import com.peterish8.luvlyrics.data.hits
 import com.peterish8.luvlyrics.restore.Spot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** One song in any list. A tap plays it and stays here; a long press opens everything else. */
-@Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, end: (@Composable () -> Unit)? = null, play: () -> Unit) {
+@Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", end: (@Composable () -> Unit)? = null, play: () -> Unit) {
     val app = LocalApp.current; val now = app.player.song?.ref == s.ref; val lost = SyncPlan.isPlaceholder(s); val away = !app.online && !s.onPhone && s.ref !in app.library.files
     val menu = { app.nav.show(Sheet.SongMenu(s, playlist)) }; val spot = remember { Spot() }
-    Line(s.name, if (lost) "No longer in the catalog" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away,
+    Line(s.name, if (lost) "No longer in the catalog" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost) null else lit(under, seek),
         cover = {
             if (number != null && !now) Box(Modifier.size(28.dp), Alignment.Center) { Say("$number", Type.meta) }
             else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover, Modifier.spot(spot)); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(Bend.small)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
@@ -76,8 +79,8 @@ import kotlinx.coroutines.flow.first
 }
 
 /** A heading with an optional way to see the rest. */
-@Composable fun Section(text: String, modifier: Modifier = Modifier, more: (() -> Unit)? = null, moreName: String = "See all") =
-    Row(modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp, top = 20.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+@Composable fun Section(text: String, modifier: Modifier = Modifier, more: (() -> Unit)? = null, moreName: String = "See all", tight: Boolean = false) =
+    Row(modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp, top = if (tight) 2.dp else 20.dp, bottom = if (tight) 0.dp else 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Title(text, Modifier.weight(1f).padding(vertical = 10.dp)); if (more != null) IconKey(Glyph.forward, "$moreName, $text", color = Ink.soft, onClick = more) }
 
 /** A square card for a shelf. */
@@ -91,6 +94,21 @@ import kotlinx.coroutines.flow.first
 @Composable fun AlbumShelf(albums: List<Album>) { val app = LocalApp.current
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(albums, { it.id }) { a -> Card(a.name, listOfNotNull(a.year, a.artist.ifBlank { null }).joinToString(" · "), a.artwork, to = Place(Kind.Album, a.id, a.name)) } } }
+
+/** A name with the letters that were typed in full white and the rest a step quieter, so the eye finds the match. */
+@Composable fun lit(text: String, typed: String): androidx.compose.ui.text.AnnotatedString = remember(text, typed) { val at = hits(text, typed); if (at.isEmpty()) androidx.compose.ui.text.AnnotatedString(text) else androidx.compose.ui.text.buildAnnotatedString { append(text); addStyle(androidx.compose.ui.text.SpanStyle(color = Ink.soft), 0, text.length); for (r in at) addStyle(androidx.compose.ui.text.SpanStyle(color = Ink.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), r.first, r.last + 1) } }
+
+/** Brings a chosen chip fully into sight. */
+suspend fun LazyListState.show(i: Int, calm: Boolean) { val at = layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }; val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    val by = if (at == null) { scrollToItem(i); 0 } else if (at.offset < 0) at.offset else if (at.offset + at.size > end) at.offset + at.size - end else 0; if (by != 0) if (calm) scrollBy(by.toFloat()) else animateScrollBy(by.toFloat()) }
+
+/** A row that arrives comes out of the dark, and nothing around it slides. */
+@Composable fun Modifier.arrives(row: androidx.compose.foundation.lazy.LazyItemScope): Modifier { val moves = LocalMoves.current; return with(row) { animateItem(fadeInSpec = moves.fade(), placementSpec = null, fadeOutSpec = null) } }
+/** A row of the listener's own list: when one leaves, the others close the gap softly, and one that comes back finds it open. */
+@Composable fun Modifier.settles(row: androidx.compose.foundation.lazy.LazyItemScope): Modifier { val moves = LocalMoves.current; return with(row) { animateItem(fadeInSpec = moves.fade(), placementSpec = if (moves.calm) null else moves.settle(), fadeOutSpec = moves.fade()) } }
+
+/** Shows what is inside only if the wait is long enough to notice. A quick answer never flashes a placeholder. */
+@Composable fun Soon(after: Long = 260, inside: @Composable () -> Unit) { val k = remember { Animatable(0f) }; val moves = LocalMoves.current; LaunchedEffect(Unit) { delay(after); k.animateTo(1f, moves.fade()) }; Box(Modifier.graphicsLayer { alpha = k.value }) { inside() } }
 
 /** Rows that are on their way: the same shape as what comes, so nothing jumps when it does. */
 @Composable fun Waiting(rows: Int = 6) = Column { repeat(rows) { i ->
