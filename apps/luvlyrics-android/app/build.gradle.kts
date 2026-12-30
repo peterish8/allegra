@@ -47,6 +47,8 @@ android {
     lint { checkReleaseBuilds = false }
     testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all {
         it.maxParallelForks = 3
+        // What went wrong stands in the log itself: on GitHub the report is one more download away.
+        it.testLogging { events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
         // The booth draws real pages on this computer: tools/booth.sh. Shaders, blur and shadows need the hardware renderer.
         it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         if (System.getenv("BOOTH") == null) it.exclude("**/booth/**")
