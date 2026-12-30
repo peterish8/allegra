@@ -72,7 +72,7 @@ class Wash {
     fun ease(dt: Float): Boolean { if (!any) return false; val k = min(1f, dt * 4f); var moving = false; for (i in now.indices) { val d = goal[i] - now[i]; if (d > .5f || d < -.5f) { now[i] += d * k; moving = true } else now[i] = goal[i] }; if (moving) paint(); return moving }
     private fun paint() { for (i in 0 until W * H) { val j = i * 3; px[i] = (255 shl 24) or (now[j].toInt() shl 16) or (now[j + 1].toInt() shl 8) or now[j + 2].toInt() }; shown.setPixels(px, 0, W, 0, 0, W, H); drawn++ }
     fun forget() { any = false }
-    companion object { const val W = 16; const val H = 24; const val MOST = 150f }
+    companion object { const val W = 16; const val H = 24; const val MOST = 118f }
 }
 
 /** What the player shows of a moving cover: how much of it is up, and its light. */
@@ -105,7 +105,9 @@ class Moving { val up = Animatable(0f); val wash = Wash() }
     DisposableEffect(Unit) { onDispose { player?.release(); player = null } }
     val shown by remember { derivedStateOf { moving.up.value > 0f } }; if (want == null && !shown) return
     AndroidView({ c -> TextureView(c).also { it.isOpaque = false; view = it; it.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) (v.tag as? VideoSize)?.let { s -> fit(v as TextureView, s) } }; player?.setVideoTextureView(it) } }, modifier.graphicsLayer { this.alpha = moving.up.value * alpha(); compositingStrategy = CompositingStrategy.Offscreen; val c = corner(); if (c > .5f) { shape = androidx.compose.foundation.shape.RoundedCornerShape(c); clip = true } }
-        .drawWithContent { drawContent(); drawRect(melting(0f, this.size.height, melt()), blendMode = BlendMode.DstIn) }, onRelease = { v -> player?.clearVideoTextureView(v); view = null }) { v -> v.tag = size; fit(v, size) }
+        .drawWithContent { drawContent()
+            // Words lie on the lower part, whatever the picture is doing there.
+            drawRect(Brush.verticalGradient(.42f to Color.Transparent, .72f to Color.Black.copy(alpha = .46f), 1f to Color.Black.copy(alpha = .5f)), alpha = melt(), blendMode = BlendMode.SrcAtop); drawRect(melting(0f, this.size.height, melt()), blendMode = BlendMode.DstIn) }, onRelease = { v -> player?.clearVideoTextureView(v); view = null }) { v -> v.tag = size; fit(v, size) }
 }
 /** Fills the frame from the middle, like the still cover, whatever the video's shape. */
 private fun fit(v: TextureView, s: VideoSize) { v.post { if (s.width == 0 || v.width == 0) return@post; val w = v.width.toFloat(); val h = v.height.toFloat(); val r = s.width * s.pixelWidthHeightRatio / s.height; val box = w / h

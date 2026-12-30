@@ -64,7 +64,9 @@ class Tones(val deep: Int, val main: Int, val light: Int, val other: Int) {
 }
 
 /** A cover ready to be drawn anywhere in the player: sharp, as the blurred room around it, and as four colours. */
-class Art(val url: String, val image: ImageBitmap, val room: ImageBitmap, val tones: Tones, val haze: ImageBitmap? = null)
+class Art(val url: String, val image: ImageBitmap, val room: ImageBitmap, val tones: Tones, val haze: ImageBitmap? = null,
+    /** How much the top of the cover has to be deepened for the clock and the handle to be seen on it. Nothing on most covers. */ val crown: Float = 0f,
+    /** The same for its lower half, where the words lie. */ val foot: Float = 0f)
 
 object Arts {
     private val kept = android.util.LruCache<String, Art>(6)
@@ -78,13 +80,15 @@ object Arts {
         if (url.isEmpty()) return null; kept.get(url)?.let { return it }
         val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(1080).allowHardware(false).build()) as? SuccessResult ?: return null
         val m = context.resources.displayMetrics
-        return withContext(Dispatchers.Default) { val b = r.image.toBitmap(); Art(url, b.asImageBitmap(), room(b, m.widthPixels / m.density, m.heightPixels / m.density).asImageBitmap(), Tones.of(b), haze(b).asImageBitmap()) }.also { kept.put(url, it) }
+        return withContext(Dispatchers.Default) { val b = r.image.toBitmap(); Art(url, b.asImageBitmap(), room(b, m.widthPixels / m.density, m.heightPixels / m.density).asImageBitmap(), Tones.of(b), haze(b).asImageBitmap(), shade(b, 0f, .14f, .20f), shade(b, .5f, .5f, .15f)) }.also { kept.put(url, it) }
     }
 
     /** The lower part of the cover, softer and softer towards its foot, so a title can lie on it. The top of it is clear. */
     private fun haze(b: Bitmap): Bitmap { val w = 96; val h = (w * (1 - StageMath.HAZE) * b.height / b.width).roundToInt().coerceAtLeast(2); val y = (b.height * StageMath.HAZE).toInt(); val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, 0, y, b.width, (b.height - y).coerceAtLeast(1)), w, h, true)
         val px = IntArray(w * h); small.getPixels(px, 0, w, 0, 0, w, h); StageMath.blur(px, w, h, 6); for (i in px.indices) { val k = ((i / w) / (h * .55f)).coerceIn(0f, 1f); val a = (255 * k * k * (3 - 2 * k)).toInt(); px[i] = (a shl 24) or (px[i] and 0xFFFFFF) }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888) }
+    /** The brighter part of a strip of the cover, as the shade that brings it down to [to], where white can be read. A dark cover needs none. */
+    private fun shade(b: Bitmap, from: Float, tall: Float, to: Float): Float { val px = IntArray(96); Bitmap.createScaledBitmap(Bitmap.createBitmap(b, 0, (b.height * from).toInt(), b.width, (b.height * tall).toInt().coerceAtLeast(1)), 12, 8, true).getPixels(px, 0, 12, 0, 0, 12, 8); return StageMath.shade(px.map(StageMath::light).sortedDescending()[14], to) }
     /** The cover cropped to the screen, very small and very soft. Stretched over the screen it is all light and no picture. */
     private fun room(b: Bitmap, wide: Float, tall: Float): Bitmap {
         val w = StageMath.ROOM; val h = max(1, (tall * w / wide).roundToInt()); val c = StageMath.crop(b.width, b.height, w.toFloat(), h.toFloat())
@@ -105,10 +109,12 @@ object StageMath {
     /** The centre of a picture that fills [w] by [h] without stretching. */
     fun crop(iw: Int, ih: Int, w: Float, h: Float): Rect { val r = w / h; return if (iw.toFloat() / ih > r) { val cw = ih * r; Rect(Offset((iw - cw) / 2, 0f), Size(cw, ih.toFloat())) } else { val ch = iw / r; Rect(Offset(0f, (ih - ch) / 2), Size(iw.toFloat(), ch)) } }
 
-    /** The same colour, no brighter than white words can be read on (4.5 to 1). Darker colours are left alone. */
+    /** The same colour, no brighter than white words can be read on (4.5 to 1 and a little over, for second lines are not quite white). Darker colours are left alone. */
     fun calm(c: Int): Int { val l = light(c); if (l <= READ) return c; val k = (READ / l).toDouble().pow(1 / 2.2).toFloat(); return (255 shl 24) or ((c shr 16 and 255) * k).toInt().shl(16) or ((c shr 8 and 255) * k).toInt().shl(8) or ((c and 255) * k).toInt() }
     fun light(c: Int): Float { fun one(v: Int): Double { val x = v / 255.0; return if (x <= .04045) x / 12.92 else ((x + .055) / 1.055).pow(2.4) }; return (.2126 * one(c shr 16 and 255) + .7152 * one(c shr 8 and 255) + .0722 * one(c and 255)).toFloat() }
-    private const val READ = .17f
+    private const val READ = .15f
+    /** How much black over a light of [l] leaves [to] of it. Measured in light, drawn in the screen's own steps. */
+    fun shade(l: Float, to: Float) = if (l <= to) 0f else 1f - (to / l).toDouble().pow(1 / 2.2).toFloat()
 
     /** Three box passes, close to a true Gaussian. The edges repeat themselves, so nothing darkens toward them. */
     fun blur(px: IntArray, w: Int, h: Int, r: Int) { if (r < 1) return; val out = IntArray(px.size)
@@ -163,9 +169,10 @@ private fun DrawScope.shade(alpha: Float) = drawRect(Brush.verticalGradient(list
 
 /**
  * The one cover, in [at]. At [melt] 1 its lower edge dissolves into the room, at 0 it is a plain card, so the same picture can
- * be the mini player's square, the whole top of the screen and the thumbnail beside the title, and everything between.
+ * be the mini player's square, the whole top of the screen and the thumbnail beside the title, and everything between. [words] is how far
+ * down the title lies: from there on a bright cover is deepened until it can be read, and its hue stays.
  */
-fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float) {
+fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float, words: Float = Float.MAX_VALUE) {
     if (alpha <= 0f || at.width < 1f || at.height < 1f || at.right < 0 || at.left > size.width) return
     val c = StageMath.crop(a.image.width, a.image.height, at.width, at.height)
     fun picture(x: Float) = drawImage(a.image, IntOffset(c.left.roundToInt(), c.top.roundToInt()), IntSize(c.width.roundToInt(), c.height.roundToInt()), IntOffset(at.left.roundToInt(), at.top.roundToInt()), IntSize(at.width.roundToInt(), at.height.roundToInt()), x, filterQuality = FilterQuality.Medium)
@@ -175,6 +182,8 @@ fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float) 
     // The foot of the picture goes out of focus before it dissolves, so the title lies on colour and not on detail.
     a.haze?.let { z -> val kx = at.width / c.width; val ky = at.height / c.height; val top = a.image.height * StageMath.HAZE; clipRect(at.left, at.top, at.right, at.bottom) { drawImage(z, dstOffset = IntOffset((at.left - c.left * kx).roundToInt(), (at.top + (top - c.top) * ky).roundToInt()), dstSize = IntSize((a.image.width * kx).roundToInt(), ((a.image.height - top) * ky).roundToInt()), alpha = melt * alpha, filterQuality = FilterQuality.Medium) } }
     drawRect(Brush.verticalGradient(listOf(Color(0x0D000000), Color(0x40000000)), at.top, at.bottom), at.topLeft, at.size, alpha = melt, blendMode = BlendMode.SrcAtop)
+    if (a.foot > 0f && words < at.bottom) drawRect(Brush.verticalGradient(0f to Color.Transparent, .55f to Color.Black.copy(alpha = a.foot * .55f), 1f to Color.Black.copy(alpha = a.foot), startY = words - at.height * .34f, endY = words), at.topLeft, at.size, alpha = melt, blendMode = BlendMode.SrcAtop)
+    if (a.crown > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = a.crown), .5f to Color.Black.copy(alpha = a.crown * .55f), 1f to Color.Transparent, startY = at.top, endY = at.top + at.height * .2f), at.topLeft, Size(at.width, at.height * .2f), alpha = melt, blendMode = BlendMode.SrcAtop)
     drawRect(melting(at.top, at.bottom, melt), at.topLeft, at.size, blendMode = BlendMode.DstIn)
     drawIntoCanvas { it.restore() }
 }
