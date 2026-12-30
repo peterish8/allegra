@@ -123,7 +123,7 @@ import kotlinx.coroutines.launch
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { s.submit(); app.library.searched(s.query); focus.clearFocus() }))
             }
             if (prediction != null) IconKey(Glyph.run, "Search for $prediction") { s.run(prediction); app.library.searched(prediction); focus.clearFocus() }
-            if (on && !s.open) IconKey(Glyph.scan, "Scan a code") { app.nav.push(Place(Kind.Scan)) }
+            if (on && !s.open) IconKey(Glyph.scan, "Scan a code or a cover") { app.nav.push(Place(Kind.Scan)) }
             if (!on) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
             else if (app.settings.voiceButton) MicKey { focus.clearFocus() }
         }

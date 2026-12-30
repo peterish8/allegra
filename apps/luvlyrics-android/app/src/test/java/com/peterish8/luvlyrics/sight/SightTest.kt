@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.sight
 
+import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.Song
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -49,6 +50,16 @@ class SightTest {
     @Test fun `it is quick enough to feel instant`() { val traces = List(60) { Trace(cover(it)) }; val p = photo(cover(2), 20, 40, 150); repeat(2) { Eye(p).let { e -> traces.forEach(e::find) } }; val t = System.nanoTime(); Eye(p).let { e -> traces.forEach(e::find) }; val ms = (System.nanoTime() - t) / 1e6; println("SIGHT %.0f ms for 60 covers".format(ms)); assertTrue("$ms ms", ms < 900) }
 
     /* ---------- both together ---------- */
+    @Test fun `another artist's song of that name is never sure, the one that was read is`() {
+        val asks = listOf("Blinding Lights The Weeknd", "Blinding Lights"); fun g(s: Song, cover: Float) = Guess(s, Verdict.text(s, asks), hit(cover), Verdict.credited(s, asks))
+        val other = song("blinding lights", "The Ambient Home, lone girl"); val right = song("Blinding Lights", "The Weeknd")
+        assertFalse(Verdict.of(listOf(g(other, .62f))).sure); val a = Verdict.of(listOf(g(other, .62f), g(right, .35f))); assertEquals(right, a.songs[0].song); assertTrue(a.sure)
+    }
+    @Test fun `the sleeve of a record is its album, even when it was read badly`() {
+        val asks = listOf("ETWOOD MAC RUMOURS", "RUMOURS", "ETWOOD MAC"); fun g(s: Song, cover: Float, album: Boolean = false) = Guess(s, Verdict.text(s, asks), hit(cover), Verdict.credited(s, asks), if (album) Album("1", s.title, s.artist, "", "1977") else null)
+        val a = Verdict.of(listOf(g(song("Rumours", "Chinna, Manni Sandhu"), .3f), g(song("Rumours", "Fleetwood Mac"), .9f, true), g(song("Dreams", "Fleetwood Mac"), .9f)))
+        assertEquals("Fleetwood Mac", a.songs[0].song.artist); assertTrue(a.songs[0].album != null); assertTrue(a.sure)
+    }
     private fun hit(s: Float) = Hit(s, Frame(0f, 0f, 1f, 1f))
     @Test fun `words and cover together decide, and an album is not taken for one of its songs`() {
         val asks = listOf("Blinding Lights The Weeknd"); val right = song("Blinding Lights", "The Weeknd"); val cover = song("Blinding Lights", "Some Tribute Band")

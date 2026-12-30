@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.sight
 
+import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.Words
 import com.peterish8.luvlyrics.voice.Near
@@ -40,8 +41,11 @@ object Print {
     private class Name(val text: String, val at: Frame, val tall: Float)
 }
 
-/** A song that may be the one in the photo. [text] is how well its name was read and [cover] how alike its cover is, both 0 to 1. */
-class Guess(val song: Song, val text: Float, val hit: Hit?) { val cover get() = hit?.score ?: 0f }
+/**
+ * A song that may be the one in the photo. [text] is how well its name was read and [cover] how alike its cover is, both 0 to 1.
+ * [by] says that its artist was read too. The sleeve of a record is an [album] and not a song: then [song] only lends its name and cover.
+ */
+class Guess(val song: Song, val text: Float, val hit: Hit?, val by: Boolean = false, val album: Album? = null) { val cover get() = hit?.score ?: 0f }
 
 /** Weighs what was read against what was seen. */
 object Verdict {
@@ -49,12 +53,15 @@ object Verdict {
     const val SAME = .74f; const val CERTAIN = .86f
     class Answer(val songs: List<Guess>, val sure: Boolean)
 
-    /** How well [s] fits any of the [asks]. */
-    fun text(s: Song, asks: List<String>, latin: (String) -> String = { it }) = asks.maxOfOrNull { Near.fit(s, it, latin) } ?: 0f
-    fun worth(g: Guess) = g.text * .5f + (if (g.cover >= SAME) .3f + g.cover * .4f else g.cover * .22f)
+    /** Whether one of the people of [s] is named in the photo. */
+    fun credited(s: Song, asks: List<String>, latin: (String) -> String = { it }): Boolean { val read = asks.flatMap { Words.of(latin(it)) }.toSet()
+        return s.artist.split(", ", " & ").map { Words.of(latin(it)) }.any { name -> name.isNotEmpty() && name.all { w -> read.any { Near.alike(w, it) >= .82f } } } }
+    /** How well [s] fits any of the [asks]. Many songs share a title, so without its artist it is never quite the one. */
+    fun text(s: Song, asks: List<String>, latin: (String) -> String = { it }) = (asks.maxOfOrNull { Near.fit(s, it, latin) } ?: 0f) * if (credited(s, asks, latin)) 1f else .8f
+    fun worth(g: Guess) = g.text * .5f + (if (g.cover >= SAME) .3f + g.cover * .4f else g.cover * .22f) - if (g.album != null) .04f else 0f
     fun of(all: List<Guess>): Answer { val l = all.sortedByDescending(::worth); val a = l.firstOrNull() ?: return Answer(emptyList(), false); val next = l.getOrNull(1)
-        val named = a.text >= .62f && a.cover >= SAME; val seen = a.cover >= CERTAIN && a.text >= .45f; val read = a.text >= .9f && a.cover >= .5f
+        val named = a.text >= .62f && a.cover >= SAME; val seen = a.cover >= CERTAIN && a.text >= .45f; val read = a.by && a.text >= .9f
         // Every song of an album has its cover. If no title was read, it is the album that was found and not one song of it.
-        val album = next != null && a.cover >= SAME && abs(a.cover - next.cover) < .01f && a.text - next.text < .12f && a.song.name != next.song.name
-        return Answer(l.filterIndexed { i, g -> i == 0 || worth(g) > .28f }, (named || seen || read) && !album) }
+        val album = a.album == null && next != null && a.cover >= SAME && abs(a.cover - next.cover) < .01f && a.text - next.text < .12f && a.song.name != next.song.name
+        return Answer(l.filterIndexed { i, g -> g.cover >= SAME || g.text >= if (i == 0) .45f else .55f }, (named || seen || read) && !album) }
 }

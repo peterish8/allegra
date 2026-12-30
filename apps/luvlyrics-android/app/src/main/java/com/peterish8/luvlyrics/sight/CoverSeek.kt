@@ -17,6 +17,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.peterish8.luvlyrics.App
+import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.data.ApiProblem
 import com.peterish8.luvlyrics.voice.Latin
@@ -47,19 +48,21 @@ object CoverSeek {
     fun look(app: App, photo: Bitmap): Flow<Seen> = channelFlow {
         val eye = async { Eye(photo.scaled(200)) }; val lines = Print.useful(read(photo)); val asks = Print.asks(lines); val all = LinkedHashMap<String, Guess>(); val lock = Mutex()
         suspend fun tell(done: Boolean, offline: Boolean = false) = lock.withLock { send(Seen(lines, Verdict.of(all.values.toList()), done, offline)) }
-        suspend fun add(songs: List<Song>, near: Boolean) { val e = eye.await(); val new = weigh(app, e, songs, asks, near); lock.withLock { for (g in new) { val k = g.song.name.lowercase() + "|" + g.song.leadArtist.lowercase(); val was = all[k]; if (was == null || Verdict.worth(g) > Verdict.worth(was)) all[k] = g } } }
+        suspend fun add(songs: List<Song>, near: Boolean, albums: List<Album> = emptyList()) { val e = eye.await(); val new = weigh(app, e, songs, asks, near, albums); lock.withLock { for (g in new) { val k = (if (g.album != null) "album|" else "") + g.song.name.lowercase() + "|" + g.song.leadArtist.lowercase(); val was = all[k]; if (was == null || Verdict.worth(g) > Verdict.worth(was)) all[k] = g } } }
         tell(false)
         // The listener's own covers are here already, so a known song is there before the catalog answers, and without a network too.
         val own = launch { add(known(app), true); tell(false) }
-        var failed = 0; coroutineScope { for (q in asks) launch { try { val found = app.api.search(q, 8); add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } } }
+        var failed = 0; coroutineScope { for (q in asks) launch { try { val found = app.api.search(q, 8); add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } }
+            // The sleeve of a record names the album and none of its songs.
+            for (q in asks.take(3)) launch { try { val found = app.api.searchAlbums(q, 8); add(found.map { Song("album:${it.id}", it.name, it.artist, artwork = it.artwork) }, false, found); tell(false) } catch (_: ApiProblem) { } } }
         own.join(); tell(true, asks.isNotEmpty() && failed == asks.size)
     }.flowOn(Dispatchers.Default)
 
     private fun known(app: App): List<Song> = (app.library.recent.orEmpty() + app.library.liked.orEmpty() + app.library.songs.orEmpty() + app.discover.trending + app.discover.forYou).filter { it.artwork.isNotEmpty() }.distinctBy { it.art(150) }.take(160)
 
     /** Songs of the listener's own ([near]) count only when they were seen or read; what the catalog said to these words always does. */
-    private suspend fun weigh(app: App, eye: Eye, songs: List<Song>, asks: List<String>, near: Boolean): List<Guess> = coroutineScope {
-        songs.map { it to Verdict.text(it, asks, Latin::of) }.map { (s, t) -> async { val trace = trace(app, s.art(150), !near); Guess(s, t, trace?.let(eye::find)) } }.awaitAll().filter { !near || it.cover >= Verdict.SAME || it.text >= .8f } }
+    private suspend fun weigh(app: App, eye: Eye, songs: List<Song>, asks: List<String>, near: Boolean, albums: List<Album>): List<Guess> = coroutineScope {
+        songs.mapIndexed { i, s -> async { val trace = trace(app, s.art(150), !near); Guess(s, Verdict.text(s, asks, Latin::of), trace?.let(eye::find), Verdict.credited(s, asks, Latin::of), albums.getOrNull(i)) } }.awaitAll().filter { !near || it.cover >= Verdict.SAME || it.text >= .8f } }
 
     private suspend fun trace(app: App, url: String, fetch: Boolean): Trace? { if (url.isEmpty()) return null; traces.get(url)?.let { return it }
         val r = SingletonImageLoader.get(app).execute(ImageRequest.Builder(app).data(url).size(96).allowHardware(false).networkCachePolicy(if (fetch) CachePolicy.ENABLED else CachePolicy.DISABLED).build()) as? SuccessResult ?: return null

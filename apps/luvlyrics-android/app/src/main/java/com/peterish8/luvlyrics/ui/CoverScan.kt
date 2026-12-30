@@ -97,8 +97,9 @@ private fun Rect.part(f: Frame) = Rect(left + f.left * width, top + f.top * heig
     val app = LocalApp.current; val moves = LocalMoves.current; val view = LocalView.current; val image = remember(photo) { photo.asImageBitmap() }
     var seen by remember(photo) { mutableStateOf<Seen?>(null) }; LaunchedEffect(photo) { CoverSeek.look(app, photo).collect { seen = it } }
     val s = seen; val best = s?.answer?.songs?.firstOrNull(); val sure = s?.answer?.sure == true; var kept by remember(photo) { mutableStateOf<Guess?>(null) }
-    // The first sure answer stays: a later one must not swap the cover under a finger.
-    LaunchedEffect(sure) { if (sure && kept == null) { kept = best; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
+    // The first sure answer stays: a later one must not swap the cover under a finger. One that was only read waits until everything was asked.
+    val settled = sure && best != null && (s?.done == true || best.cover >= Verdict.SAME)
+    LaunchedEffect(settled) { if (settled && kept == null) { kept = best; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
     val got = kept; val over = got != null || s?.done == true; val light = Glow.light(got?.song?.art(150)); val glow by animateFloatAsState(if (light != null) 1f else 0f, moves.fade(), label = "glow")
     val sweep = remember(photo) { Animatable(0f) }; val lit = remember(photo) { Animatable(0f) }; val rise = remember(photo) { Animatable(0f) }
     LaunchedEffect(over, moves.calm) { if (!over && !moves.calm) while (true) { sweep.snapTo(0f); sweep.animateTo(1f, tween(1_500, easing = LinearEasing)) } else sweep.snapTo(0f) }
@@ -107,10 +108,10 @@ private fun Rect.part(f: Frame) = Rect(left + f.left * width, top + f.top * heig
     val quiet by animateFloatAsState(if (over) 1f else 0f, moves.open(), label = "quiet")
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = LocalEdges.current.bottom)) { val whole = maxHeight; val tall by animateDpAsState(if (got != null) minOf(whole * .46f, 320.dp) else if (over) whole * .28f else whole - 132.dp, moves.open(), label = "tall"); val side = minOf(232.dp, tall * .8f, maxWidth * .62f)
-        Box(Modifier.fillMaxSize().drawBehind { light?.let { l -> drawRect(Brush.radialGradient(listOf(l.main.copy(alpha = .42f * glow), Color.Transparent), Offset(size.width / 2, tall.toPx() * .55f), size.width * .95f)) } })
+        Box(Modifier.fillMaxSize().drawBehind { light?.let { l -> drawRect(Brush.radialGradient(listOf(l.main.copy(alpha = .42f * glow), Color.Transparent), Offset(size.width / 2, tall.toPx() * .55f), size.width * .95f), Offset(0f, -160.dp.toPx()), Size(size.width, size.height + 160.dp.toPx())) } })
         Column(Modifier.fillMaxSize().then(if (over) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter).height(tall)) { val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-                Box(Modifier.fillMaxSize().graphicsLayer { clip = true; shape = RoundedCornerShape(Bend.sheet); alpha = if (got != null) 1 - .86f * quiet else 1 - .5f * quiet }.background(Ink.deep).drawBehind {
+                Box(Modifier.fillMaxSize().graphicsLayer { clip = true; shape = RoundedCornerShape(Bend.sheet); alpha = if (got != null) 1 - quiet else 1 - .5f * quiet }.background(Ink.deep).drawBehind {
                     val r = fitted(photo.width, photo.height, size); drawImage(image, dstOffset = IntOffset(r.left.roundToInt(), r.top.roundToInt()), dstSize = IntSize(r.width.roundToInt(), r.height.roundToInt()))
                     if (!over) { drawRect(Color.Black, alpha = .22f); band(r, sweep.value, moves.calm) }
                     s?.lines?.forEachIndexed { i, l -> words(r.part(l.at), ((lit.value * 1.6f) - i.coerceAtMost(6) * .1f).coerceIn(0f, 1f)) }
@@ -123,18 +124,19 @@ private fun Rect.part(f: Frame) = Rect(left + f.left * width, top + f.top * heig
                 if (!over) { Say(if (s == null) "Reading the cover" else "Finding the song", Type.section.copy(textAlign = TextAlign.Center)); Say(s?.lines?.maxByOrNull { it.at.height }?.text?.let { "“$it”" } ?: "The photo stays on this phone.", Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 32.dp), 2) }
                 else AnimatedVisibility(true, enter = fadeIn()) { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                     val rest = s?.answer?.songs.orEmpty().filter { it.song.ref != got?.song?.ref }.take(if (got != null) 4 else 6)
-                    if (got != null) Won(got.song) else if (rest.isNotEmpty()) { Title("Is it one of these?", style = Type.page.copy(textAlign = TextAlign.Center)); Say("Touch the right one to play it.", Type.meta) }
+                    if (got != null) Won(got) else if (rest.isNotEmpty()) { Title("Is it one of these?", style = Type.page.copy(textAlign = TextAlign.Center)); Say("Touch the right one.", Type.meta) }
                     else if (s?.offline == true) { Title("No connection", style = Type.page.copy(textAlign = TextAlign.Center)); Say("The words were read. Connect to the internet to find the song.", Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 32.dp), 3) }
                     else { Title("I couldn’t find it", style = Type.page.copy(textAlign = TextAlign.Center)); Say(if (s?.lines.isNullOrEmpty()) "There were no words I could read. Try again closer and straight on, or type the name." else "I read “${s!!.lines.maxBy { it.at.height }.text}”, but no song goes with it.", Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 32.dp), 4) }
-                    if (rest.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 6.dp)) { if (got != null) Section("Or one of these"); for (g in rest) Line(g.song.name, g.song.by, { app.player.play(g.song, "Scanned"); app.nav.deck(Deck.Player) }, hold = { app.nav.show(Sheet.SongMenu(g.song)) }, cover = { Cover(g.song.art(150), Gap.cover) }) }
+                    if (rest.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 6.dp)) { if (got != null) Section("Or one of these"); for (g in rest) Line(g.song.name, if (g.album != null) "Album · ${g.song.artist}" else g.song.by, { if (g.album != null) app.nav.push(Place(Kind.Album, g.album.id, g.album.name)) else { app.player.play(g.song, "Scanned"); app.nav.deck(Deck.Player) } }, hold = if (g.album != null) null else ({ app.nav.show(Sheet.SongMenu(g.song)) }), cover = { Cover(g.song.art(150), Gap.cover) }) }
                     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) { Pill("Scan another", main = got == null && rest.isEmpty(), icon = Glyph.scan, onClick = again); if (got == null) Pill("Type the name", icon = Glyph.search, onClick = type) } } } }
         }
     }
 }
 
-@Composable private fun Won(s: Song) { val app = LocalApp.current; val saved = app.library.songs.orEmpty().any { it.ref == s.ref }
-    Column(Modifier.padding(horizontal = Gap.gutter).semantics(true) { liveRegion = LiveRegionMode.Assertive }, horizontalAlignment = Alignment.CenterHorizontally) { Title(s.name, style = Type.page.copy(textAlign = TextAlign.Center)); Say(s.by, Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(top = 2.dp), 2) }
-    Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, icon = Glyph.play) { app.player.play(s, "Scanned"); app.nav.deck(Deck.Player) }
+@Composable private fun Won(g: Guess) { val app = LocalApp.current; val s = g.song; val saved = app.library.songs.orEmpty().any { it.ref == s.ref }
+    Column(Modifier.padding(horizontal = Gap.gutter).semantics(true) { liveRegion = LiveRegionMode.Assertive }, horizontalAlignment = Alignment.CenterHorizontally) { Title(s.name, style = Type.page.copy(textAlign = TextAlign.Center)); Say(if (g.album != null) listOfNotNull("Album", s.artist.ifEmpty { null }, g.album.year).joinToString(" · ") else s.by, Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(top = 2.dp), 2) }
+    if (g.album != null) Pill("Open the album", Modifier.padding(top = 6.dp), main = true) { app.nav.push(Place(Kind.Album, g.album.id, g.album.name)) }
+    else Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, icon = Glyph.play) { app.player.play(s, "Scanned"); app.nav.deck(Deck.Player) }
         Pill(if (saved) "Saved" else "Save", icon = if (saved) Glyph.tick else Glyph.plus, enabled = !saved) { app.library.save(listOf(s)); app.say("Saved to Library") { app.library.save(listOf(s), false) } } } }
 
 /** The light that reads: a bright line with a long soft tail, from top to bottom. */
