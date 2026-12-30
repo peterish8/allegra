@@ -138,6 +138,8 @@ class App : Application(), SingletonImageLoader.Factory {
     fun say(text: String, undo: (() -> Unit)? = null) { note = Note(++notes, text, undo) }
     /** Says that something is on its way, and how it went once it is over. */
     fun say(text: String, busy: com.peterish8.luvlyrics.ui.Busy) { note = Note(++notes, text, busy = busy) }
+    /** With a picture of where something went, see [com.peterish8.luvlyrics.ui.Sight]. */
+    fun say(text: String, sight: com.peterish8.luvlyrics.ui.Sight, undo: (() -> Unit)? = null) { note = Note(++notes, text, undo, sight = sight) }
     fun unsay(id: Int) { if (note?.id == id) note = null }
     /** The open tab was tapped again: its page goes to the top. On Search the field opens, ready to type, or closes. */
     fun toTop() { if (nav.tab == Tab.Search) return if (search.open) search.close() else search.summon(); nav.again++; scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }

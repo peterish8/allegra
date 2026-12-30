@@ -67,7 +67,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A short message above the bar, with Undo when something was taken away. With [busy] it stays until that is over and then says how it went. */
-class Note(val id: Int, val text: String, val undo: (() -> Unit)? = null, val busy: Busy? = null)
+class Note(val id: Int, val text: String, val undo: (() -> Unit)? = null, val busy: Busy? = null, val sight: Sight? = null)
+/**
+ * The picture beside a message: the cover of the playlist [list], or the address [art]. With [from] (where something was
+ * touched) the cover [flies] from there into the message. A message about a playlist opens it when it is touched.
+ */
+class Sight(val list: String = "", val name: String = "", val art: String = "", val from: androidx.compose.ui.geometry.Rect? = null, val flies: String = "")
 class Busy(val on: () -> Boolean, val after: () -> After)
 class After(val text: String, val good: Boolean = true)
 
@@ -96,7 +101,7 @@ fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on) { b.layer.reco
         if (note == null) { if (shown != null) out.animateTo(1f, moves.open(), thrown); thrown = 0f; shown = null; behind.on = false; return@LaunchedEffect }
         // One that takes another's place nudges it, so the change is felt.
         suspend fun nudge() { if (!moves.calm) { pop.snapTo(.93f); pop.animateTo(1f, moves.release()) } }
-        val follows = shown != null; after = null; shown = note; behind.on = true
+        val follows = shown != null; after = null; shown = note; behind.on = true; note.sight?.let { if (it.from != null) Flight.fly(it.flies.ifEmpty { it.art }, it.from, Flight.note) }
         launch { out.animateTo(0f, moves.release()) }; if (follows) launch { nudge() }
         if (note.busy != null) { delay(700); snapshotFlow { note.busy.on() }.first { !it }; after = note.busy.after(); launch { nudge() }; delay(2_200) } else delay(if (note.undo != null) 6_000 else 3_500)
         snapshotFlow { held }.first { !it }; app.unsay(note.id)
@@ -107,9 +112,10 @@ fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on) { b.layer.reco
         Box(Modifier.onGloballyPositioned { home = it.positionInRoot() }) {
             Row(Modifier.graphicsLayer { val k = out.value; val s = pop.value * (1 - .14f * k.coerceIn(0f, 1f)); translationY = k * far; scaleX = s; scaleY = s; alpha = ((1 - k) * 1.8f).coerceIn(0f, 1f) }
                 .draggable(drag, Orientation.Vertical, enabled = note != null, onDragStarted = { held = true }, onDragStopped = { v -> held = false; if (v > 500 || (v > -500 && out.value > .28f)) { thrown = v / far; app.unsay(n.id) } else run.launch { out.animateTo(0f, moves.release(), v / far) } })
-                .frosted(behind, 26.dp) { home + Offset(0f, out.value * far) }.widthIn(max = 520.dp).heightIn(min = 52.dp).padding(start = 20.dp, end = if (n.undo != null) 6.dp else 20.dp)
+                .frosted(behind, 26.dp) { home + Offset(0f, out.value * far) }.widthIn(max = 520.dp).heightIn(min = 52.dp).then(n.sight?.takeIf { it.list.isNotEmpty() }?.let { Modifier.press("Open ${it.name}", RoundedCornerShape(26.dp), give = .985f) { app.unsay(n.id); app.nav.push(Place(Kind.Playlist, it.list, it.name)) } } ?: Modifier).padding(start = if (n.sight != null) 8.dp else 20.dp, end = if (n.undo != null) 6.dp else 20.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite; dismiss { app.unsay(n.id); true } }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 if (n.busy != null) Sign(after)
+                n.sight?.let { Box(Modifier.spot(Flight.note)) { if (it.list.isNotEmpty()) PlaylistCover(it.list, null, 38.dp) else Cover(it.art, 38.dp) } }
                 AnimatedContent(after?.text ?: n.text, Modifier.weight(1f, false), { (fadeIn(moves.fade()) + slideInVertically(moves.settle()) { it / 2 }).togetherWith(fadeOut(moves.fade()) + slideOutVertically(moves.settle()) { -it / 2 }).using(SizeTransform(false) { _, _ -> moves.settle() }) }, Alignment.CenterStart, "words") { Say(it, type(15, androidx.compose.ui.text.font.FontWeight.SemiBold, line = 20f), Modifier.padding(vertical = 14.dp), 3) }
                 if (n.undo != null) Box(Modifier.height(Gap.touch).press("Undo", RoundedCornerShape(24.dp)) { n.undo.invoke(); app.unsay(n.id) }.padding(horizontal = 16.dp), Alignment.Center) { Say("Undo", Type.action) }
             }
