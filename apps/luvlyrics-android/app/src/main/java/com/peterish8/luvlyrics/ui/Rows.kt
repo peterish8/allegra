@@ -112,7 +112,7 @@ import kotlinx.coroutines.flow.first
 /** A square card for a shelf. */
 @Composable fun Card(title: String, under: String, art: String, size: Dp = 148.dp, round: Boolean = false, glyph: Path = Glyph.disc, hold: (() -> Unit)? = null, to: Place? = null, onClick: () -> Unit = {}) { val lift = rememberLift(); val spot = remember { Spot() }
     Column(Modifier.width(size).press("$title${if (under.isEmpty()) "" else ", $under"}", Bend.tile, hold = hold, holdName = "More") { if (to != null) lift.open(to, art) else { Flight.go(art, spot); onClick() } }, Arrangement.spacedBy(2.dp), if (round) Alignment.CenterHorizontally else Alignment.Start) {
-        Cover(art, size, Modifier.spot(spot).leaves(lift, to), Bend.card, round, glyph); Spacer(Modifier.height(6.dp)); Say(title, Type.rowOn); if (under.isNotEmpty()) Say(under, Type.meta) } }
+        Cover(art, size, Modifier.spot(spot).leaves(lift, to), Bend.card, round, glyph); Spacer(Modifier.height(6.dp)); Say(title, Type.rowOn, lines = roomy()); if (under.isNotEmpty()) Say(under, Type.meta) } }
 
 @Composable fun SongShelf(songs: List<Song>, from: String, big: Boolean = true) { val app = LocalApp.current
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

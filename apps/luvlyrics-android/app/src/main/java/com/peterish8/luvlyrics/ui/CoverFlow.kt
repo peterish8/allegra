@@ -122,7 +122,7 @@ private fun DrawScope.print(p: Print?, q: FloatArray, side: Float, corner: Float
         if (spot != null) Box(Modifier.align(Alignment.Center).size(dp).spot(spot))
         // The words belong to the front cover, so they are gone while it is on its way.
         Column(Modifier.align(Alignment.Center).offset(y = dp / 2).width(dp).graphicsLayer { translationY = -size.height - 12.dp.toPx(); alpha = (1 - abs(leaf.pos.value - leaf.pos.value.roundToInt()) * 3.4f).coerceIn(0f, 1f) }.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Say(songs[front].name, type(17, FontWeight.Bold, align = TextAlign.Center)); Say(songs[front].by, type(13, color = Color.White.copy(alpha = .78f), align = TextAlign.Center)) }
+            Say(songs[front].name, type(17, FontWeight.Bold, align = TextAlign.Center), lines = roomy()); Say(songs[front].by, type(13, color = Color.White.copy(alpha = .78f), align = TextAlign.Center)) }
     }
 }
 

@@ -130,7 +130,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
     var art by remember { mutableStateOf<Art?>(null) }; LaunchedEffect(song.art(500), slot != null) { if (slot != null) art = Arts.load(context, song.art(500)) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val top = with(d) { (edges.top + 56.dp).toPx() }; val foot = with(d) { edges.bottom.toPx() }; val words = with(d) { 156.dp.toPx() }; val floor = h - foot - words
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val top = with(d) { (edges.top + 56.dp).toPx() }; val foot = with(d) { edges.bottom.toPx() }; val tall = (156 + 64 * (d.fontScale - 1).coerceIn(0f, 1.2f)).dp; val words = with(d) { tall.toPx() }; val floor = h - foot - words
         val u = minOf(w, (floor - top) * .92f); val deck = remember(w, h, u, top) { Deckle(Offset(w / 2 - u * .20f, top + u * .56f), u) }; val eye = top + (floor - top) * .52f; val step = u * .175f; val half = u * .39f; val thick = u * .036f; val flat = Offset(w / 2, top + u * .5f)
         // The arm and the turning record are heavy: both follow what they should do instead of jumping to it. Nothing runs once they rest.
         LaunchedEffect(slot != null, turning, mine, lifted, finger != null, dropped, moves.calm, deck) {
@@ -164,11 +164,11 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
 
         Row(Modifier.fillMaxWidth().padding(top = edges.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.chevron, "Back") { if (slot != null) back() else nav.back() }; Say(if (p.title.isEmpty()) "Records" else p.title, type(16, FontWeight.SemiBold), Modifier.weight(1f)) }
         val shown = if (slot == null) songs[middle] else song
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(148.dp), Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(tall - 8.dp), Arrangement.spacedBy(2.dp)) {
             Roll(shown.name, type(30, FontWeight.Bold, line = 36f)); Roll(shown.by, type(22, color = Ink.soft, line = 28f))
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (slot == null) Pill("Take it out", main = true) { take(pos.value.roundToInt()) }
-                else { Pill(if (turning) "Pause" else if (mine) "Play on" else "Put the needle down", main = true) { touch() }; Pill("Back on the shelf") { back() } } }
+                else { Pill(if (turning) "Pause" else if (mine) "Play on" else "Put the needle down", main = true) { touch() }; Pill("Put it back") { back() } } }
         }
     }
 }

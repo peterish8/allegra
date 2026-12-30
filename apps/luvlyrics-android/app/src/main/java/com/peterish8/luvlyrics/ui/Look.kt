@@ -1,5 +1,7 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import coil3.request.crossfade
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -128,6 +131,8 @@ object Type {
     val page = type(28, FontWeight.Bold); val section = type(18, FontWeight.SemiBold); val row = type(15); val rowOn = type(15, FontWeight.SemiBold)
     val meta = type(13, color = Ink.soft); val tiny = type(11, FontWeight.SemiBold); val action = type(15, FontWeight.SemiBold); val hero = type(34, FontWeight.Bold, line = 40f)
 }
+/** How many lines a name gets where one is enough at the usual size: with large text a second one, so it can still be read. */
+@Composable fun roomy() = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1
 /** Words. One line that is too long goes out softly at its end; more lines end in dots. */
 @Composable fun Say(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) { if (lines > 1) return BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
     val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.hasVisualOverflow }, TextOverflow.Clip, false, 1) }
@@ -191,7 +196,7 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
 /** One white button is the main action of a view. The rest are quiet. */
 @Composable fun Pill(text: String, modifier: Modifier = Modifier, main: Boolean = false, enabled: Boolean = true, icon: Path? = null, onClick: () -> Unit) =
     Row(modifier.defaultMinSize(minHeight = Gap.touch).alpha(if (enabled) 1f else .4f).press(text, CircleShape, enabled, run = onClick).background(if (main) Ink.text else Ink.control).then(if (main) Modifier else Modifier.rim(100.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { val c = if (main) Ink.ground else Ink.text; if (icon != null) Icon(icon, 18.dp, c, fill = icon === Glyph.play); Say(text, Type.action.copy(color = c)) }
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { val c = if (main) Ink.ground else Ink.text; if (icon != null) Icon(icon, 18.dp, c, fill = icon === Glyph.play); Say(text, Type.action.copy(color = c, textAlign = TextAlign.Center), lines = 2) }
 
 /** A filter. The chosen one is lit in the colour of the song that plays, or of its part in Settings, and lights the black around it. */
 @Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -206,8 +211,8 @@ fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); 
     if (k > 0f) { drawRoundRect(lerp(c, Color.Black, .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)); drawRoundRect(Brush.radialGradient(listOf(lerp(c, Color.Black, .30f), Color.Transparent), Offset(size.width / 2, size.height), size.width * .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)) }
     drawRoundRect(Brush.verticalGradient(listOf(lerp(Color.White, c, .35f * k).copy(alpha = .13f + .27f * k), lerp(Color.White, c, .35f * k).copy(alpha = .06f + .54f * k))), Offset(.5.dp.toPx(), .5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), r, style = Stroke(1.dp.toPx())) }
 
-/** Buttons that belong together, on one piece of dark glass. */
-@Composable fun Strip(modifier: Modifier = Modifier, inside: @Composable RowScope.() -> Unit) = Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = .07f)).rim(100.dp).padding(6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, inside)
+/** Buttons that belong together, on one piece of dark glass. With large text they take a second line, so none leaves the screen. */
+@OptIn(ExperimentalLayoutApi::class) @Composable fun Strip(modifier: Modifier = Modifier, inside: @Composable RowScope.() -> Unit) = FlowRow(modifier.clip(RoundedCornerShape(Bend.sheet)).background(Color.White.copy(alpha = .07f)).rim(Bend.sheet).padding(6.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) { inside() }
 
 /** Artwork, or a quiet disc while it loads or when there is none. */
 @Composable fun Cover(url: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = Bend.small, round: Boolean = false, glyph: Path = Glyph.disc, first: String = url) {

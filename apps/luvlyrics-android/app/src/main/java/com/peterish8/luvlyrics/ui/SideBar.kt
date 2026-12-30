@@ -87,7 +87,7 @@ import kotlinx.coroutines.launch
     val nav = app.nav; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
     Row(Modifier.fillMaxWidth().press(if (a.signedIn) "Your account" else "Sign in", RoundedCornerShape(Bend.card), give = .985f) { if (a.signedIn) nav.push(Place(Kind.Profile)) else { nav.show(null); app.signIn() } }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)), Alignment.Center) { if (first != null) Say(first, type(22, FontWeight.SemiBold)) else Icon(Glyph.person, 26.dp, Ink.soft) }
-        Column(Modifier.weight(1f)) { Say(if (a.signedIn) a.name ?: "Your account" else "Sign in", type(20, FontWeight.Bold)); Say(if (a.signedIn) "Your account and sync" else "Keep your likes and playlists everywhere", Type.meta, Modifier.padding(top = 2.dp), 2) } }
+        Column(Modifier.weight(1f)) { Say(if (a.signedIn) a.name ?: "Your account" else "Sign in", type(20, FontWeight.Bold)); Say(if (a.signedIn) "Your account and sync" else "Keep your likes and playlists everywhere", Type.meta, Modifier.padding(top = 2.dp), 4) } }
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).drawBehind { drawLine(Color.White.copy(alpha = .10f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) })
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Label("Listening")
@@ -104,7 +104,7 @@ import kotlinx.coroutines.launch
 }
 @Composable private fun Label(text: String) = Say(text, type(12, FontWeight.SemiBold, Ink.faint), Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp))
 @Composable private fun Way(icon: Path, title: String, under: String, solid: Boolean = false, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).press(title, RoundedCornerShape(Bend.card), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-    if (solid) Solid(icon, 22.dp) else Icon(icon, 22.dp); Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f)); Say(under, Type.meta, lines = 2) }; Icon(Glyph.forward, 14.dp, Ink.faint) }
+    if (solid) Solid(icon, 22.dp) else Icon(icon, 22.dp); Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f), lines = 2); Say(under, Type.meta, lines = 4) }; Icon(Glyph.forward, 14.dp, Ink.faint) }
 
 /** The app's own mark, top right on Stream. It opens the updates, and a dot says there is a newer LuvLyrics. */
 @Composable fun Logo(modifier: Modifier = Modifier) { val app = LocalApp.current

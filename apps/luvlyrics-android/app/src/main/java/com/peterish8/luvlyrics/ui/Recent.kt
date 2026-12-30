@@ -1,5 +1,9 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
@@ -57,11 +61,12 @@ import kotlin.math.roundToInt
 class RecentView(val at: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, private val keep: (Boolean) -> Unit) { val lists get() = at.targetValue >= .5f; fun keep(on: Boolean) = keep.invoke(on) }
 @Composable fun rememberRecentView(): RecentView { val saved = rememberSaveable { booleanArrayOf(false) }; val at = remember { Animatable(if (saved[0]) 1f else 0f) }; return remember { RecentView(at) { saved[0] = it } } }
 
-@Composable fun RecentSwitch(v: RecentView, modifier: Modifier = Modifier) { val moves = LocalMoves.current; val run = rememberCoroutineScope()
-    Row(modifier.width(168.dp).height(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).selectableGroup()
-        .drawBehind { val pad = 3.dp.toPx(); val w = (size.width - 2 * pad) / 2; drawRoundRect(Ink.text, Offset(pad + w * v.at.value, pad), Size(w, size.height - 2 * pad), CornerRadius(size.height / 2)) }.padding(3.dp)) {
-        for ((i, name) in listOf("Songs", "Playlists").withIndex()) Box(Modifier.weight(1f).fillMaxHeight().semantics { selected = v.lists == (i == 1) }.press("Recent ${name.lowercase()}", CircleShape, give = .96f, role = Role.RadioButton) { v.keep(i == 1); run.launch { v.at.animateTo(i.toFloat(), moves.open()) } }, Alignment.Center) {
-            BasicText(name, style = type(13, FontWeight.SemiBold, line = 19f), color = { lerp(Ink.ground, Ink.soft, abs(v.at.value - i).coerceIn(0f, 1f)) }) }
+/** The two words are as wide as they need to be, at any text size, and the white pill takes the width of the one it stands on. */
+@Composable fun RecentSwitch(v: RecentView, modifier: Modifier = Modifier) { val moves = LocalMoves.current; val run = rememberCoroutineScope(); val at = remember { mutableStateListOf(0f, 0f, 1f, 1f) }; val pad = with(LocalDensity.current) { 3.dp.toPx() }
+    Row(modifier.heightIn(min = 40.dp).height(IntrinsicSize.Min).clip(CircleShape).background(Color.White.copy(alpha = .08f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).selectableGroup()
+        .drawBehind { val k = v.at.value; val x = at[0] + (at[2] - at[0]) * k; val w = at[1] + (at[3] - at[1]) * k; drawRoundRect(Ink.text, Offset(pad + x, pad), Size(w, size.height - 2 * pad), CornerRadius(size.height / 2)) }.padding(3.dp)) {
+        for ((i, name) in listOf("Songs", "Playlists").withIndex()) Box(Modifier.fillMaxHeight().onPlaced { at[i * 2] = it.positionInParent().x - pad; at[i * 2 + 1] = it.size.width.toFloat() }.semantics { selected = v.lists == (i == 1) }.press("Recent ${name.lowercase()}", CircleShape, give = .96f, role = Role.RadioButton) { v.keep(i == 1); run.launch { v.at.animateTo(i.toFloat(), moves.open()) } }.padding(horizontal = 16.dp), Alignment.Center) {
+            BasicText(name, style = type(13, FontWeight.SemiBold, line = 19f), color = { lerp(Ink.ground, Ink.soft, abs(v.at.value - i).coerceIn(0f, 1f)) }, maxLines = 1) }
     } }
 
 /** Up to six of each, side by side on one track. A swipe moves the track and the switch together, and the shelf takes the height of what it shows. */

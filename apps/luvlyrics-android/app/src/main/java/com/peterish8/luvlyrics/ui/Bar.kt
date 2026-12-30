@@ -1,5 +1,8 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,7 +84,8 @@ import androidx.compose.ui.unit.dp
 @Composable private fun Place(label: String, on: Boolean, modifier: Modifier, icon: (Boolean) -> Path) = Column(modifier.height(Gap.nav), Arrangement.Center, Alignment.CenterHorizontally) {
     val moves = LocalMoves.current; val k = remember { Animatable(if (on) 1f else 0f) }; LaunchedEffect(on) { k.animateTo(if (on) 1f else 0f, moves.settle()) }; val shown = { k.value.coerceIn(0f, 1f) }
     Box(Modifier.size(56.dp, 28.dp), Alignment.Center) { Solid(icon(false), 24.dp, Ink.soft, Modifier.graphicsLayer { alpha = 1 - shown() }); Solid(icon(true), 24.dp, Ink.text, Modifier.graphicsLayer { alpha = shown(); val s = .7f + .3f * k.value; scaleX = s; scaleY = s }) }
-    Say(label, type(12, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Ink.text else Ink.soft, 16f), Modifier.padding(top = 2.dp)) }
+    // The menu's words grow with the listener's text up to a third more: past that four places no longer fit side by side.
+    val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.34f))) { Say(label, type(12, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Ink.text else Ink.soft, 16f), Modifier.padding(top = 2.dp)) } }
 
 /** What More opens: a card resting on the bar. The bar stays, and the mini player steps aside for it. */
 @Composable fun MoreCard(foot: Dp) {
