@@ -18,7 +18,7 @@ When a skill and `../DESIGN.md` disagree, DESIGN.md wins, because it holds what 
 | `gfx-art-direction` | Three to five visible criteria before drawing. Thumbnail test |
 | `gfx-lighting`, `gfx-materials`, `gfx-texturing`, `gfx-shaders`, `gfx-postprocessing` | Glow, rim light, melt, grain, the burning edge |
 | `gfx-animation`, `gfx-optimization`, `gfx-audit` | Movement and its cost |
-| `reanimate` | Matching a reference frame by frame. Its scripts drive a browser; on Android record with `apps/luvlyrics-android/tools/emulator/tour.py` and compare frames |
+| `reanimate` | Matching a reference frame by frame. Its scripts are left out: they only drive a browser, and one writes files under names chosen by the page it opens. On Android record with `apps/luvlyrics-android/tools/emulator/tour.py` and compare frames |
 | `motion-animate-ux-stack`, `charles-ux-animation` | Storyboard before code; timing; the 20 principles |
 | `unslop-ui` | Remove clutter, fix spacing and copy. The owner wants glow and frosted glass kept, so skip its rules against glow and springs |
 | `pinterest-video`, `saas-demo-video` | Studying a clip; filming the app calmly, one thing at a time |
