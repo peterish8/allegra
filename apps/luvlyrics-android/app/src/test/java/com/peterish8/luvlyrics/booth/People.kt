@@ -94,7 +94,7 @@ object People {
     private var cup = Kept("cup1", "Rainy nights", emptyList())
     private fun cupJson(c: Cup, k: Kept) = JSONObject().put("id", c.id).put("name", c.name).put("description", "").put("mode", "quick").put("status", c.state).put("revision", c.revision).put("songs", songs(c.entrants)).put("votes", JSONArray(k.picks.map { it.first })).put("totalBattles", c.total).put("rounds", c.rounds).put("participantCount", c.entrants.size)
         .putOpt("current", c.current?.let(::battle)).put("battles", JSONArray(c.battles.map(::battle))).put("podium", songs(c.podium))
-    private fun battle(b: com.peterish8.luvlyrics.social.Battle) = JSONObject().put("id", b.id).put("roundName", b.round).put("number", b.number).put("count", b.count).put("songs", songs(b.sides)).putOpt("winnerId", b.winner)
+    private fun battle(b: com.peterish8.luvlyrics.social.Battle) = JSONObject().put("id", b.id).put("roundName", b.round).put("number", b.number).put("count", b.count).put("songs", songs(b.sides)).putOpt("winnerId", b.winner?.removePrefix("saavn:"))
     private fun songs(all: List<Entrant>) = JSONArray(all.map { e -> JSONObject().put("id", e.song.ref.substringAfter(':')).put("source", "Saavn").put("title", e.song.title).put("artist", e.song.artist).put("artwork", e.song.artwork).put("duration", e.song.duration) })
 
     private fun reply(method: String, path: String, body: String): Pair<Int, Any>? = when {

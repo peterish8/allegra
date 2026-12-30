@@ -156,7 +156,7 @@ private fun LazyListScope.group(id: String, title: String, all: List<CupLine>) {
         if (!c.ready) item("tools") { FlowRow(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 14.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { val free = !busy && sent.isEmpty()
             if (c.votes > 0) Pill("Undo", enabled = free) { decided = false; act { cups.act(it, "undo") } }; if (c.votes > 0) Pill(if (tree) "Hide picks" else "All picks") { tree = !tree }
             if (c.votes == 0) Pill("Change the songs", enabled = free) { act { cups.act(it, "restart") } } else Pill("Start over", enabled = free) { nav.show(Sheet.Ask("Start this Cup over?", "Your picks in it are cleared.", "Start over") { decided = false; act { cups.act(it, "restart") } }) } } }
-        if (tree) items(c.battles.filter { it.winner != null }.reversed(), { "b:${it.id}" }) { x -> val won = x.sides.first { it.id == x.winner }; val lost = x.sides.first { it.id != x.winner }; Line(won.song.name, "${x.round} · beat ${lost.song.name}", { app.player.play(won.song, c.name) }, name = "Play ${won.song.name}", cover = { Cover(won.song.art(150), Gap.cover) }) }
+        if (tree) items(c.battles.filter { b -> b.sides.any { it.id == b.winner } }.reversed(), { "b:${it.id}" }) { x -> val won = x.sides.first { it.id == x.winner }; val lost = x.sides.first { it.id != x.winner }; Line(won.song.name, "${x.round} · beat ${lost.song.name}", { app.player.play(won.song, c.name) }, name = "Play ${won.song.name}", cover = { Cover(won.song.art(150), Gap.cover) }) }
     }
 }
 

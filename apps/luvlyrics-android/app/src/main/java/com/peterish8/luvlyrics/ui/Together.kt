@@ -103,7 +103,7 @@ private fun DrawScope.rings(c: Color, at: Offset, from: Float, to: Float, t: Flo
     LaunchedEffect(Unit) { meet.animateTo(1f, androidx.compose.animation.core.spring(.8f, 90f)) }; val l = light ?: Quiet; val n = people.size.coerceIn(1, 6)
     val tints = remember(l, n) { tints(l, n) }
     // How far from the middle each stands: nearly on top of each other at 100, only just touching at 0.
-    fun away(k: Float) = (1.02f - .0062f * (match ?: 0)).coerceAtLeast(.34f) * (1 + .5f * (1 - k))
+    fun away(k: Float) = (1.02f - .0062f * (match ?: 45)).coerceAtLeast(.34f) * (1 + .5f * (1 - k))
     fun place(i: Int) = stand(i, n)
     BoxWithConstraints(Modifier.fillMaxWidth().height(if (n > 2) 300.dp else 248.dp).drawBehind { val r = size.width * .30f; val k = meet.value; val m = Offset(size.width / 2, size.height / 2); for (i in 0 until n) { val p = place(i); lamp(tints[i], Offset(m.x + p.x * r * away(k), m.y + p.y * r * away(k) * .8f), r * 1.12f, .5f + .5f * k.coerceIn(0f, 1f)) }
         // Alike: their lights add up to white, and the number is dark on it. Not alike: the middle stays dark, and the number is light.

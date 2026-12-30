@@ -88,7 +88,7 @@ import kotlin.math.sin
 @Stable class Ear(private val app: App, val sound: LuvsPlayer) {
     private var was = false
     fun on(s: Song) = sound.playing && sound.song?.ref == s.ref
-    fun toggle(s: Song, next: Song?) { if (on(s)) return sound.pause(); if (app.player.playing) { was = true; app.player.pause() }; sound.show(s, next, true) { app.library.files[it.ref] }; sound.resume() }
+    fun toggle(s: Song, next: Song?) { if (on(s)) return sound.pause(); if (app.together) return app.say("You’re listening with others. You can hear songs here after you leave the room."); if (app.player.playing) { was = true; app.player.pause() }; sound.show(s, next, true) { app.library.files[it.ref] }; sound.resume() }
     fun quiet() { if (sound.playing) sound.pause() }
     fun leave() { sound.leave(); sound.rest(app.scope); if (was && !app.player.playing) app.player.toggle(); was = false }
     /** The queue was started from somewhere else: that is what they want to hear now. */
@@ -113,7 +113,7 @@ object Tree {
 @Composable fun CupTree(c: Cup, light: Glow.Light, modifier: Modifier = Modifier, tall: Dp = 108.dp) {
     val moves = LocalMoves.current; val n = c.entrants.size; val step = remember(c.id) { Animatable(1f) }; var seen by remember(c.id) { mutableStateOf(c.votes) }
     LaunchedEffect(c.votes) { if (c.votes > seen) { step.snapTo(0f); seen = c.votes; step.animateTo(1f, moves.open()) } else { seen = c.votes; step.snapTo(1f) } }
-    val lit = lerp(light.main, Color.White, .30f); val won = c.battles.filter { it.winner != null }; val last = won.maxByOrNull { c.battles.indexOf(it) }
+    val lit = lerp(light.main, Color.White, .30f); val won = c.battles.filter { b -> b.sides.any { it.id == b.winner } }; val last = won.maxByOrNull { c.battles.indexOf(it) }
     val out = remember(c.battles) { won.flatMap { b -> b.sides.filter { it.id != b.winner } }.mapTo(HashSet()) { it.id } }; val small = n <= 16
     BoxWithConstraints(modifier.fillMaxWidth().height(tall).clearAndSetSemantics { contentDescription = "${c.votes} of ${countOf(c.total, "battle")} picked" }.drawBehind {
         fun at(r: Int, i: Int) = Offset(Tree.x(n, r, i) * size.width, Tree.y(n, r) * size.height)
@@ -187,7 +187,7 @@ private val Above = 22.dp
         b.sides.forEachIndexed { i, e -> val way = if (i == 0) -1 else 1; val won = d.won == e.id
             Column(Modifier.align(Alignment.TopCenter).padding(top = Above).width(side).graphicsLayer {
                 val come = d.come.value; val k = d.go.value; val rest = way * (side.toPx() + 20.dp.toPx()) / 2; val hold = if (i == 0) d.left.value else d.right.value
-                translationX = rest; clip = false; cameraDistance = 14f; alpha = come.coerceIn(0f, 1f); scaleX = 1 - .03f * hold; scaleY = scaleX
+                translationX = rest; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; cameraDistance = 14f; alpha = come.coerceIn(0f, 1f); scaleX = 1 - .03f * hold; scaleY = scaleX
                 if (calm) { alpha = (come * (1 - k)).coerceIn(0f, 1f); return@graphicsLayer }
                 translationX += way * (1 - come) * wide.toPx() * .45f; rotationZ = way * (1 - come) * 14f
                 if (d.won != null) if (won) {

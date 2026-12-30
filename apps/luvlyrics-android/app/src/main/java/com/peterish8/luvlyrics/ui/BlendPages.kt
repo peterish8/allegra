@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -234,18 +236,19 @@ private fun firstLook(app: App, owner: String, d: BlendDetail): Boolean {
             } catch (e: ApiProblem) { failed = words(e) } finally { busy = false }
         }
     }
-    Column(Modifier.fillMaxSize().padding(bottom = LocalEdges.current.bottom)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalEdges.current.bottom)) {
         Head("Blend with a friend")
         if (invite == null) { if (loaded.problem == null) Waiting(2) else Empty("This invite didn’t open", loaded.problem, "Try again", run = loaded.again) }
-        else if (invite.full) Empty(BlendText.FULL, "${invite.inviter}’s Blend has no room for another person.")
         else {
-            Say("${invite.inviter} invited you to a playlist made from both your tastes.", type(18, androidx.compose.ui.text.font.FontWeight.SemiBold, align = TextAlign.Center), Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp), 5)
-            if (!app.account.signedIn) SignIn("Join the Blend", "Sign in to join. ${BlendText.SIGN_IN.substringAfter(". ")}")
-            else {
-                app.account.name?.let { Say("Joining as $it", centred, Modifier.fillMaxWidth().padding(bottom = 8.dp)) }
-                if (asking) Consent("Join the Blend", busy, failed, join) { asking = false; failed = null }
-                else Box(Modifier.fillMaxWidth(), Alignment.Center) { Pill("Join", main = true) { asking = true } }
-            }
+            // Their light is already there; the other one is waiting for the listener.
+            val short = { n: String -> n.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() } }
+            TasteLight(listOf((app.account.name?.let(short) ?: "You") to "You", short(invite.inviter) to invite.inviter), null, LocalLight.current.now)
+            if (invite.full) Empty(BlendText.FULL, "${invite.inviter}’s Blend has no room for another person. You can make one of your own.", "Your Blends", lit = true) { app.nav.push(Place(Kind.Blends)) }
+            else { Title("Blend with ${invite.inviter}?", Modifier.fillMaxWidth().padding(horizontal = 32.dp), Type.page.copy(textAlign = TextAlign.Center))
+                Say(if (app.account.signedIn) "One playlist made from both your tastes. It’s new every day." else "One playlist made from both your tastes. Sign in to join, so ${invite.inviter} knows it’s you.", centred, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 6.dp, bottom = 12.dp), 5)
+                if (!app.account.signedIn) { app.account.problem?.let { Say(it, centred.copy(color = Ink.danger), Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), 4) }; Box(Modifier.fillMaxWidth(), Alignment.Center) { Pill(if (app.account.busy) "Signing in" else "Sign in", main = true) { app.signIn() } } }
+                else if (asking) Consent("Join the Blend", busy, failed, join) { asking = false; failed = null }
+                else { Box(Modifier.fillMaxWidth(), Alignment.Center) { Pill("Join", main = true) { asking = true } }; app.account.name?.let { Say("You join as $it", centred, Modifier.fillMaxWidth().padding(top = 10.dp)) } } }
         }
     }
 }
