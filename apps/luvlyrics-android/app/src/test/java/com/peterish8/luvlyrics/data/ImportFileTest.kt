@@ -48,6 +48,23 @@ class ImportFileTest {
         assertTrue(refused("x.zip", zip("other.bin" to " ".repeat((30 shl 20) + 1))))
     }
 
+    @Test fun `a table is read however it was written down and whatever it is called`() {
+        val table = "Title,Artist\nமலரே,விஜய்\nCafé,Beyoncé\n"; val want = listOf(ImportFile.Track("மலரே", "விஜய்"), ImportFile.Track("Café", "Beyoncé"))
+        for ((how, data) in listOf("utf-8" to table.toByteArray(), "with a mark" to "\uFEFF$table".toByteArray(), "two bytes" to "\uFEFF$table".toByteArray(Charsets.UTF_16LE), "two bytes the other way" to "\uFEFF$table".toByteArray(Charsets.UTF_16BE), "two bytes, no mark" to table.toByteArray(Charsets.UTF_16LE)))
+            for (name in listOf("songs.csv", "songs.txt", "songs")) assertEquals("$how, $name", want, ImportFile.read(name, data).liked)
+        assertEquals("Café", ImportFile.read("old.csv", "Title;Artist\r\nCafé;Beyoncé\r\n".toByteArray(charset("windows-1252"))).liked.single().title)
+        assertEquals("A, b", ImportFile.read("tab.csv", "Name\tArtist\nA, b\tC".toByteArray()).liked.single().title)
+        val json = """{"tracks":[{"trackName":"a","artistName":"b"}]}""".toByteArray(); assertEquals(1, ImportFile.read("YourLibrary (1)", json).liked.size); assertEquals(1, ImportFile.read("YourLibrary.csv", zip("YourLibrary.json" to String(json))).liked.size)
+    }
+    @Test fun `a file made to break it is only refused`() {
+        for (deep in listOf("[".repeat(200_000), "{\"a\":".repeat(100_000), "{\"tracks\":" + "[".repeat(50_000) + "]".repeat(50_000) + "}")) { assertTrue(refused("x.json", deep.toByteArray())); assertTrue(refused("x.zip", zip("YourLibrary.json" to deep))) }
+        assertTrue(refused("many.zip", zip(*(0..260).map { "f$it.txt" to "x" }.toTypedArray())))
+        // Names that climb out of a folder are only names: nothing is ever written to a path.
+        assertEquals(1, ImportFile.read("x.zip", zip("../../../../data/YourLibrary.json" to """{"tracks":[{"trackName":"a","artistName":"b"}]}""")).liked.size)
+        for (junk in listOf(ByteArray(0), ByteArray(1), ByteArray(4_000), ByteArray(4_000) { (it * 31).toByte() }, byteArrayOf(0x50, 0x4b, 3, 4), byteArrayOf(-1, -2), "\"".repeat(9_999).toByteArray(), ",".repeat(9_999).toByteArray())) for (name in listOf("x.csv", "x.json", "x.zip", "x", "")) assertTrue(name + junk.size, refused(name, junk))
+        assertEquals("a cell without end is cut", 200, ImportFile.read("x.csv", ("Title,Artist\n" + "a".repeat(400_000) + ",b").toByteArray()).liked.single().title.length)
+    }
+
     @Test fun identityAndPlaylistIdsMatchTheWebsite() {
         assertEquals(ImportFile.key("Badass (From \"Leo\")", "Anirudh & B"), ImportFile.key("badass", "b, ANIRUDH"))
         assertFalse(ImportFile.key("Song (Live)", "A") == ImportFile.key("Song", "A"))

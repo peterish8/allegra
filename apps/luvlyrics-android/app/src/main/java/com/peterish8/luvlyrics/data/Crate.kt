@@ -28,14 +28,16 @@ class Crate(
         .put("lyrics", JSONArray().also { a -> lyrics.forEach { a.put(JSONObject().put("ref", it.ref).put("body", it.body).put("shiftMs", it.shiftMs).put("at", it.at)) } })
 
     companion object {
+        /** A file may be anybody's work: what it points at is the catalog, the web or the phone's own music, never a file inside this app. */
+        private fun outside(url: String) = url.startsWith("https://") || url.startsWith("/api/") || url.startsWith("content://media/")
         fun of(o: JSONObject): Crate {
             fun rows(k: String) = o.optJSONArray(k).objects()
-            return Crate(rows("songs").mapNotNull { x -> Song.restore(x)?.let { SongRow.of(it, x.optBoolean("saved"), at = x.optLong("addedAt")).copy(hidden = x.optBoolean("hidden")) } },
+            return Crate(rows("songs").mapNotNull { x -> Song.restore(x)?.let { s -> s.copy(stream = s.stream.takeIf(::outside).orEmpty(), artwork = s.artwork.takeIf(::outside).orEmpty()) }?.let { SongRow.of(it, x.optBoolean("saved"), at = x.optLong("addedAt")).copy(hidden = x.optBoolean("hidden")) } },
                 rows("likes").map { it.optString("ref") to it.optLong("at") }.filter { it.first.isNotEmpty() },
-                rows("playlists").map { p -> Listed(p.optString("id"), p.optString("name"), p.text("description"), p.text("cover"), p.optLong("createdAt"), p.optBoolean("offline"), p.optJSONArray("songs").let { a -> if (a == null) emptyList() else (0 until a.length()).map(a::optString) }) }.filter { it.id.isNotEmpty() },
+                rows("playlists").map { p -> Listed(p.optString("id"), p.optString("name"), p.text("description"), p.text("cover")?.takeIf(::outside), p.optLong("createdAt"), p.optBoolean("offline"), p.optJSONArray("songs").let { a -> if (a == null) emptyList() else (0 until a.length()).map(a::optString) }) }.filter { it.id.isNotEmpty() },
                 rows("plays").map { PlayRow(owner = "", ref = it.optString("ref"), startedAt = it.optLong("at"), heardSec = it.optDouble("heard", 0.0), positionSec = it.optDouble("position", 0.0), durationSec = it.optInt("duration"), exit = it.optString("exit", "ended"), origin = "backup") }.filter { it.ref.isNotEmpty() && it.startedAt > 0 },
                 rows("searches").map { SearchRow("", it.optString("key"), it.optString("text"), it.optLong("at"), it.optInt("count", 1)) }.filter { it.key.isNotEmpty() },
-                rows("follows").map { FollowRow("", it.optString("name"), it.text("image"), it.optLong("at")) }.filter { it.name.isNotEmpty() },
+                rows("follows").map { FollowRow("", it.optString("name"), it.text("image")?.takeIf(::outside), it.optLong("at")) }.filter { it.name.isNotEmpty() },
                 rows("lyrics").map { LyricsRow(it.optString("ref"), it.optString("body"), true, it.optInt("shiftMs"), at = it.optLong("at")) }.filter { it.ref.isNotEmpty() && it.body.isNotEmpty() })
         }
     }

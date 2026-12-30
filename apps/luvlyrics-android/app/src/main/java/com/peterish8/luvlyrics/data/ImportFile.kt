@@ -64,23 +64,39 @@ object ImportFile {
     fun read(name: String, data: ByteArray): Bundle {
         if (data.size > limit(name)) throw tooLarge()
         val lower = name.lowercase()
+        // What the file holds counts for more than its name, which a phone, a mail or a listener may have changed.
+        fun starts(vararg b: Int) = data.size >= b.size && b.indices.all { data[it] == b[it].toByte() }
+        val packed = starts(0x50, 0x4b, 3, 4); val words = if (packed) "" else text(data).trimStart()
         val bundle = try {
             when {
-                lower.endsWith(".csv") -> csv(String(data))
-                lower.endsWith(".zip") -> spotify(unzip(data).ifEmpty { throw Refused("There are no liked songs or playlists in that file") })
-                lower.endsWith(".json") -> {
-                    val json = parse(String(data))
+                packed || lower.endsWith(".zip") -> spotify(unzip(data).ifEmpty { throw Refused("There are no liked songs or playlists in that file") })
+                lower.endsWith(".json") || words.startsWith("{") || words.startsWith("[") -> {
+                    val json = parse(words)
                     spotify(listOf((if (wanted(name)) name else "YourLibrary.json") to json)).let { if (it.empty) spotify(listOf("Playlist1.json" to json)) else it }
                 }
-                else -> throw unreadable()
+                lower.endsWith(".csv") -> csv(words)
+                // A table under another name. Anything else has no title and artist at its top.
+                else -> csv(words).takeUnless { it.liked.isEmpty() } ?: throw unreadable()
             }
         } catch (e: Refused) { throw e } catch (e: Exception) { throw unreadable() }
         if (bundle.empty) throw Refused("There are no songs in that file")
         return bundle
     }
 
+    /** The words of a file in whatever way they were written down: with a mark in front as Windows does, in two bytes each, or in the old Western letters. */
+    fun text(data: ByteArray): String {
+        fun at(i: Int) = data.getOrElse(i) { 1 }.toInt() and 0xff
+        val twice = when { at(0) == 0xff && at(1) == 0xfe -> Charsets.UTF_16LE; at(0) == 0xfe && at(1) == 0xff -> Charsets.UTF_16BE; at(0) != 0 && at(1) == 0 && at(3) == 0 -> Charsets.UTF_16LE; at(0) == 0 && at(1) != 0 && at(2) == 0 -> Charsets.UTF_16BE; else -> null }
+        val s = if (twice != null) String(data, twice) else try { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString() } catch (_: java.nio.charset.CharacterCodingException) { String(data, charset("windows-1252")) }
+        return s.removePrefix("\uFEFF")
+    }
+    /** Brackets inside brackets: no real export has more than ten, and thousands would run the reader out of room. */
+    private fun deep(t: String): Boolean { var d = 0; var quoted = false; var i = 0
+        while (i < t.length) { when (val c = t[i]) { '\\' -> if (quoted) i++; '"' -> quoted = !quoted; '{', '[' -> if (!quoted && ++d > 40) return true; '}', ']' -> if (!quoted) d-- ; else -> Unit }; i++ }
+        return false
+    }
     private fun parse(text: String): Any {
-        val t = text.removePrefix("\uFEFF").trim(); if (!t.startsWith("{") && !t.startsWith("[")) throw unreadable()
+        val t = text.removePrefix("\uFEFF").trim(); if (!t.startsWith("{") && !t.startsWith("[") || deep(t)) throw unreadable()
         return JSONTokener(t).nextValue()
     }
     private fun wanted(name: String): Boolean { val base = name.replace('\\', '/').substringAfterLast('/').lowercase(); return base == "yourlibrary.json" || PLAYLIST_FILE.matches(base) }
@@ -99,7 +115,7 @@ object ImportFile {
                     size += n; total += n; if (total > EXPANDED || (keep != null && size > ENTRY)) throw tooLarge()
                     keep?.write(b, 0, n)
                 }
-                if (keep != null) found += entry.name to parse(String(keep.toByteArray()))
+                if (keep != null) found += entry.name to parse(text(keep.toByteArray()))
             }
         }
         return found
@@ -160,7 +176,7 @@ object ImportFile {
     /* ---------- CSV ---------- */
 
     private class Row(val cells: List<String>, val valid: Boolean)
-    private fun rows(text: String): List<Row> {
+    private fun rows(text: String, comma: Char): List<Row> {
         val rows = ArrayList<Row>(); var cells = ArrayList<String>(); val field = StringBuilder()
         var quoted = false; var afterQuote = false; var valid = true; var touched = false
         fun finishField() { cells.add(field.toString()); field.setLength(0); afterQuote = false }
@@ -173,7 +189,7 @@ object ImportFile {
             val c = text[i]
             if (quoted) {
                 if (c != '"') field.append(c) else if (text.getOrNull(i + 1) == '"') { field.append('"'); i++ } else { quoted = false; afterQuote = true }
-            } else if (c == ',') { finishField(); touched = true }
+            } else if (c == comma) { finishField(); touched = true }
             else if (c == '\r' || c == '\n') { finishRow(); if (c == '\r' && text.getOrNull(i + 1) == '\n') i++ }
             else if (c == '"') { if (field.isEmpty() && !afterQuote) { quoted = true; touched = true } else { valid = false; field.append(c) } }
             else { if (afterQuote && !c.isWhitespace()) valid = false; field.append(c); if (!c.isWhitespace()) touched = true }
@@ -187,7 +203,8 @@ object ImportFile {
     private fun header(s: String) = s.trim().lowercase().replace(SPACES, " ")
 
     fun csv(text: String): Bundle {
-        val rows = rows(text.removePrefix("\uFEFF")); val head = rows.firstOrNull()?.takeIf { it.valid }?.cells?.map(::header) ?: return Bundle("csv", skipped = 1)
+        // Spreadsheets of some countries, and a table copied out of one, part their cells otherwise.
+        val top = text.lineSequence().firstOrNull().orEmpty(); val rows = rows(text.removePrefix("\uFEFF"), listOf(',', ';', '\t').maxBy { c -> top.count { it == c } }); val head = rows.firstOrNull()?.takeIf { it.valid }?.cells?.map(::header) ?: return Bundle("csv", skipped = 1)
         fun column(vararg names: String) = head.indexOfFirst { it in names }
         val title = column("title", "track name", "name"); val artist = column("artist", "artist name(s)", "artists")
         val album = column("album", "album name"); val length = column("duration", "duration (ms)")

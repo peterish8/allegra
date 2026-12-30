@@ -39,7 +39,7 @@ object Seal {
         return GZIPInputStream(ByteArrayInputStream(small)).use { i -> val o = ByteArrayOutputStream(); val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > MOST) throw Wrong("This backup is too large") }; o.toByteArray() }
     }
     private fun key(password: CharArray, salt: ByteArray) = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password, salt, ROUNDS, 256)).encoded, "AES")
-    private const val MOST = 200 shl 20
+    private const val MOST = 64 shl 20; const val SEALED = 32 shl 20
 }
 
 /** Writes and reads the listener's whole library as one sealed file, in a place they choose. */
@@ -51,7 +51,9 @@ class Backup(private val context: Context, private val library: Library, private
     }
     /** Adds the backup to what is here. Nothing already on the phone is removed. */
     suspend fun load(from: Uri, password: String): Brought {
-        val o = withContext(Dispatchers.IO) { val b = (context.contentResolver.openInputStream(from) ?: throw IOException("That file can’t be opened")).use { it.readBytes() }; JSONObject(String(Seal.open(b, password.toCharArray()))) }
+        val o = withContext(Dispatchers.IO) { val b = (context.contentResolver.openInputStream(from) ?: throw IOException("That file can’t be opened")).use { ImportFile.bytes(it, Seal.SEALED) }; val plain = String(Seal.open(b, password.toCharArray()))
+            // Nested without end, it would run the reader out of room, and that is no ordinary error.
+            try { JSONObject(plain) } catch (_: StackOverflowError) { throw Seal.Wrong("This backup is damaged") } }
         if (o.optInt("v") > 1) throw Seal.Wrong("This backup is from a newer LuvLyrics. Update the app first.")
         val n = library.bring(Crate.of(o.optJSONObject("library") ?: throw Seal.Wrong("This backup is empty"))); o.optJSONObject("settings")?.let(settings::restore); o.optJSONObject("taste")?.let(taste::restore); return n
     }
