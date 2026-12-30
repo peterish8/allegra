@@ -102,6 +102,7 @@ object PlayerTools {
                 Step("Pitch", p.pitch) { p.changeTempo(p.speed, it) }
                 if (p.speed != 1f || p.pitch != 1f) Act(Glyph.repeat, "Normal speed and pitch", close = false) { p.changeTempo(1f, 1f) }
             }
+            Act(Glyph.devices, "Devices", "Play on another phone or computer", close = false) { close(); app.nav.show(Sheet.Devices) }
             Act(Glyph.devices, "Sound output", "Speaker, headphones or Bluetooth", close = false) { if (!outputs(context)) app.say("Choose the output from the phone’s volume panel") }
             if (p.outside?.away != true) Act(Glyph.settings, "Equalizer", "The phone’s own sound effects", close = false) {
                 val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, PlayService.audioSession).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)

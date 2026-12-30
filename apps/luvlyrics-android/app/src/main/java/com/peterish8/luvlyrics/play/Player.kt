@@ -292,6 +292,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
         if (outside != null && !direct) { val at = upcoming.indexOfFirst { it.id == id }; if (at >= 0) ask(Cue.Move(at, to - index - 1, upcoming[at].song.ref)); return }
         val at = list.indexOfFirst { it.id == id }; if (at >= 0) mirror(QueueMath.move(list, spot, at, to))
     }
+    /** Puts [songs] in place of everything that was going to play next. Returns the way back. */
+    fun lineUp(songs: List<Song>): () -> Unit { val back = clearUpcoming(); addToQueue(songs); return back }
     fun clearUpcoming(): () -> Unit {
         if (outside != null && !direct) { val was = upcoming.map { it.song }; ask(Cue.Clear); return { ask(Cue.Add(was)) } }
         val was = rest; mirror(QueueMath.Cut(list.take(spot + 1), spot)); return { mirror(QueueMath.Cut(list.take(spot + 1) + was, spot)) }

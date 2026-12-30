@@ -1,8 +1,14 @@
 package com.peterish8.luvlyrics.ui
 
 import android.Manifest
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,11 +20,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +37,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,178 +55,282 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import com.peterish8.luvlyrics.canvas.CanvasVideo
+import com.peterish8.luvlyrics.canvas.Moving
+import com.peterish8.luvlyrics.canvas.WashLight
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.clock
+import com.peterish8.luvlyrics.play.QualityChoice
 import com.peterish8.luvlyrics.play.Repeat
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** A new outline for every frame, so the layer knows it has changed. */
-private class Grown(of: Shape) : Shape by of
-private fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
+/** White at the strengths the player uses over a cover: text, a quiet icon, a glass button. */
+private val Quiet = Color.White.copy(alpha = .62f); private val Glass = Color.White.copy(alpha = .16f)
+private val Side = 28.dp; private val Thumb = 46.dp
 
 /**
- * The mini player and the full player are one object. At rest it is the strip above the bar; a tap or an upward pull grows the
- * same surface to the whole screen, and the same cover travels to its place. It can turn back at any point.
+ * The mini player and the full player are one object, and its cover is one picture. At rest it is the card above the bar. A tap
+ * or an upward pull grows the card to the whole screen while the cover opens into the top of it and melts into its own light;
+ * with the lyrics open the same cover shrinks to a thumbnail beside the title. Every one of these can turn back half-way.
  */
 @Composable fun PlayerSheet(foot: Dp) {
-    val app = LocalApp.current; val song = app.player.song ?: return
-    val nav = app.nav; val moves = LocalMoves.current; val run = rememberCoroutineScope(); val d = LocalDensity.current
-    val open = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }
+    val app = LocalApp.current; val had = remember { app.player.song != null }; val born = remember { Animatable(if (had) 1f else 0f) }; val song = app.player.song ?: return; val p = app.player; val set = app.settings
+    val nav = app.nav; val moves = LocalMoves.current; val run = rememberCoroutineScope(); val d = LocalDensity.current; val context = LocalContext.current; val view = LocalView.current
+    fun turn(ms: Int): AnimationSpec<Float> = if (moves.calm) snap() else tween(ms, easing = Morph)
+    val open = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }; val words = remember { Animatable(if (nav.deck == Deck.Lyrics) 1f else 0f) }; val line = remember { Animatable(if (nav.deck == Deck.Queue) 1f else 0f) }
+    val full = remember { Animatable(if (set.coverFull) 1f else 0f) }; val bare = remember { Animatable(0f) }
     LaunchedEffect(nav.deck != Deck.Closed) { open.animateTo(if (nav.deck == Deck.Closed) 0f else 1f, moves.open()) }
-    val grown by remember { derivedStateOf { open.value > .001f } }; val small by remember { derivedStateOf { open.value < .5f } }
-    val glow = Glow.of(song.art(150)) ?: Ink.control
+    LaunchedEffect(nav.deck) {
+        if (nav.deck != Deck.Lyrics) PlayerTools.fullLyrics = false
+        // Closing keeps what was open until it is out of sight, so nothing changes under the falling sheet.
+        if (nav.deck == Deck.Closed) { PlayerTools.open = false; PlayerTools.ambient = false; kotlinx.coroutines.delay(320); words.snapTo(0f); line.snapTo(0f); return@LaunchedEffect }
+        launch { words.animateTo(if (nav.deck == Deck.Lyrics) 1f else 0f, turn(520)) }; line.animateTo(if (nav.deck == Deck.Queue) 1f else 0f, moves.open())
+    }
+    val aside = remember { Animatable(0f) }; val put = nav.sheet == Sheet.Create && nav.deck == Deck.Closed; LaunchedEffect(put) { aside.animateTo(if (put) 1f else 0f, moves.settle()) }
+    // The first song brings the player up from the bar. One that was restored is simply there.
+    LaunchedEffect(Unit) { born.animateTo(1f, moves.open()) }
+    LaunchedEffect(set.coverFull) { full.animateTo(if (set.coverFull) 1f else 0f, moves.open()) }
+    LaunchedEffect(PlayerTools.fullLyrics) { bare.animateTo(if (PlayerTools.fullLyrics) 1f else 0f, turn(460)) }
+    val grown by remember { derivedStateOf { open.value > .001f } }; val small by remember { derivedStateOf { open.value < .5f } }; val settled by remember { derivedStateOf { open.value > .98f } }
+
+    val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
+    LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null; stage.show(a, moves.calm, by) }
+    // The covers next door are ready before a finger asks for them.
+    val before = if (p.outside == null) p.queue.getOrNull(p.index - 1)?.song else null; val after = p.upcoming.firstOrNull()?.song
+    LaunchedEffect(settled, before?.ref, after?.ref) { if (settled) { after?.let { Arts.load(context, it.art(500)) }; before?.let { Arts.load(context, it.art(500)) } } }
+    val video = set.canvas && set.quality != QualityChoice.Low && !moves.calm
+    LaunchedEffect(settled, song.ref, video, app.online) { if (settled && video && app.online && !song.onPhone) app.canvas.want(song) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val wide = maxWidth > 700.dp
-        val side = with(d) { 8.dp.toPx() }; val mini = with(d) { Gap.mini.toPx() }; val top0 = h - with(d) { (foot + Gap.nav).toPx() } - mini
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val wide = maxWidth > 700.dp; val low = maxHeight < 600.dp
+        val side = with(d) { 8.dp.toPx() }; val mini = with(d) { Gap.mini.toPx() }; val top0 = h - with(d) { (foot + Gap.nav + 8.dp).toPx() } - mini; val inset = LocalEdges.current.top
+        // The controls' own measurements, so the thumbnail lands on the title row and the queue opens just under the play button.
+        var tall by remember { mutableFloatStateOf(with(d) { 372.dp.toPx() }) }; var titleAt by remember { mutableFloatStateOf(with(d) { 40.dp.toPx() }) }; var titleTall by remember { mutableFloatStateOf(with(d) { 54.dp.toPx() }) }; var playEnd by remember { mutableFloatStateOf(with(d) { 270.dp.toPx() }) }
+        val panelTop = h * .5f; val lift = if (wide) 0f else (h - tall + playEnd - panelTop + with(d) { 14.dp.toPx() }).coerceAtLeast(0f); val sink = tall - playEnd + with(d) { 72.dp.toPx() + 18.dp.toPx() }
+        val spots = remember(w, h, wide, d, foot, inset) { Spots(w, h, d, wide, inset, foot, mini, side) }
+        fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card, spots.hero, full.value).translate(shift, 0f); val up = -lift * line.value + sink * bare.value
+            val dock = if (wide) stageAt else with(d) { Rect(Offset(Side.toPx(), h - tall + titleAt + (titleTall - Thumb.toPx()) / 2 + up), Size(Thumb.toPx(), Thumb.toPx())) }
+            return StageMath.mix(spots.mini, StageMath.mix(stageAt, dock, words.value), open.value.coerceIn(0f, 1f)) }
+        fun melt() = if (wide) 0f else full.value * (1 - words.value) * open.value.coerceIn(0f, 1f)
+        fun corner() = with(d) { lerp(6.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, full.value), 8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
+        fun seen() = ((open.value - .6f) / .4f).coerceIn(0f, 1f) * (1 - words.value) * (1 - .75f * line.value)
+
         val shape = remember(w, h, side, mini) { object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-            val k = open.value.coerceIn(0f, 1f); val r = with(density) { mix(12.dp.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(side * (1 - k), 0f, w - side * (1 - k), mix(mini, h, k)), CornerRadius(r))) } } }
+            val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(12.dp.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(side * (1 - k), 0f, w - side * (1 - k), lerp(mini, h, k)), CornerRadius(r))) } } }
         val drag = rememberDraggableState { by -> run.launch { open.snapTo((open.value - by / top0).coerceIn(0f, 1f)) } }
         // `size` in the layer is what the outline is made from, so reading `open` there redraws without laying anything out again.
-        Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k); this.shape = Grown(shape); clip = true }
+        Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k) + aside.value * 24.dp.toPx() + (1 - born.value) * 48.dp.toPx(); alpha = (1 - aside.value) * born.value.coerceIn(0f, 1f); this.shape = Grown(shape); clip = true }
             .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
-                // Already open: a flick up shows the words, and a flick down from them or the queue goes back to the cover.
-                if (nav.deck == Deck.Player && open.value > .98f && v < -800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Lyrics); return@draggable }
-                if ((nav.deck == Deck.Lyrics || nav.deck == Deck.Queue) && v > 800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Player); return@draggable }
+                // Already open: a flick up lines up what plays next.
+                if (nav.deck == Deck.Player && open.value > .98f && v < -800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Queue); return@draggable }
                 val to = if (v < -800) true else if (v > 800) false else open.value > if (nav.deck == Deck.Closed) .25f else .75f
                 // The spring starts at the speed the finger had.
                 launch { open.animateTo(if (to) 1f else 0f, moves.open(), -v / top0) }; if (to != (nav.deck != Deck.Closed)) nav.deck(if (to) Deck.Player else Deck.Closed)
             })
-            .drawBehind { val k = open.value.coerceIn(0f, 1f); drawRect(lerp(lerp(Ink.control, glow, .16f), Ink.ground, k)); if (k > 0f) drawRect(Brush.verticalGradient(0f to glow.copy(alpha = .42f * k), .62f to glow.copy(alpha = .06f * k), 1f to Color.Transparent)) }) {
-            if (grown) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f) }) { Full(song, wide) }
-            if (small) MiniRow(song, Modifier.padding(horizontal = 8.dp).graphicsLayer { alpha = (1 - open.value * 3.2f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) }
-            // The one cover, from the strip to the page.
-            val at = coverAt(w, h, d, LocalEdges.current.top, foot, wide); val s0 = with(d) { Gap.cover.toPx() }; val from = with(d) { 16.dp.toPx() }
-            Box(Modifier.graphicsLayer {
-                val k = open.value; val s = mix(s0, at.width, k) / at.width; transformOrigin = TransformOrigin(0f, 0f); scaleX = s; scaleY = s
-                translationX = mix(from, at.left, k); translationY = mix((mini - s0) / 2, at.top, k); alpha = if (nav.deck == Deck.Lyrics || nav.deck == Deck.Queue) 0f else 1f
-            // Only where the cover can be seen: hidden behind the words or the queue it must not take their touches.
-            }.size(with(d) { at.width.toDp() }).then(if (small || nav.deck != Deck.Player) Modifier else Modifier.pointerInput(song.ref) {
-                var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (x < -120) app.player.next() else if (x > 120) app.player.back() }) { _, by -> x += by }
-            }.pointerInput(song.ref) {
-                // Twice on the left goes back five seconds, twice on the right goes on.
-                detectTapGestures(onDoubleTap = { o -> app.player.seek((app.player.position() + if (o.x < size.width / 2) -5f else 5f).coerceIn(0f, app.player.length())) })
-            }).clearAndSetSemantics { }) { Cover(song.art(500), with(d) { at.width.toDp() }, corner = 12.dp) }
+            .drawBehind { drawRect(Ink.raised); room(stage, 1f); drawRect(Color.Black, alpha = .34f * (1 - open.value.coerceIn(0f, 1f))) }) {
+            if (grown) {
+                val lit by remember { derivedStateOf { words.value > 0f } }
+                if (lit) FlowLight((stage.now?.tones ?: Tones.plain), p.playing, { words.value * open.value.coerceIn(0f, 1f) }, Modifier.fillMaxSize())
+                if (!wide) WashLight(moving, { full.value * seen() }, Modifier.fillMaxSize().padding(top = with(d) { (spots.hero.height * .7f).toDp() }))
+            }
+            // The one cover, and while a finger moves it, the one beside it.
+            Box(Modifier.fillMaxSize().drawBehind {
+                val s = stage.shift.value; val at = put(s * (1 - words.value)); val m = melt(); val c = corner(); val still = 1f - moving.up.value * seen().coerceIn(0f, 1f); val dim = (1 - .75f * line.value * (1 - words.value)) * StageMath.swiped(if (m > 0) s else 0f, size.width) * still
+                val leaving = stage.last; val now = stage.now
+                if (now == null) { drawRoundRect(Ink.control, at.topLeft, at.size, CornerRadius(c), alpha = 1 - m); glyph(Glyph.disc, Offset(at.center.x - at.width * .2f, at.center.y - at.width * .2f), at.width * .4f, Ink.faint, .5f); return@drawBehind }
+                if (leaving != null && stage.cover.value < 1f) cover(leaving, at, c, m, dim * (1 - stage.cover.value * stage.cover.value))
+                cover(now, at, c, m, dim * if (leaving == null) 1f else stage.cover.value)
+                if (s != 0f) Arts[(if (s < 0) after else before)?.art(500)]?.let { cover(it, put(s + if (s < 0) size.width else -size.width), c, m, StageMath.swiped(size.width - kotlin.math.abs(s), size.width)) }
+            })
+            if (grown && !low) {
+                val clip = app.canvas.url.takeIf { video && app.canvas.of == song.ref && nav.deck != Deck.Closed && nav.deck != Deck.Lyrics }
+                CanvasVideo(clip, p.playing && settled, moving, { if (wide) 0f else full.value }, { corner() }, { seen() }, Modifier.layout { m, _ -> val at = StageMath.mix(spots.card, spots.hero, full.value); val x = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt())); layout(x.width, x.height) { x.placeWithLayer(at.left.roundToInt(), at.top.roundToInt()) { translationX = stage.shift.value } } })
+            }
+            if (nav.deck == Deck.Player && !small) Touch(song, stage, before, after, spots, Modifier.fillMaxWidth().height(with(d) { (h * .56f).toDp() }).padding(top = inset + 48.dp)) { carried = it }
+
+            if (grown) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
+                val reading by remember { derivedStateOf { words.value > .01f } }
+                if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (tall - 40.dp.toPx()) + sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
+                    .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
+                Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = -lift * line.value + sink * bare.value }
+                    .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)), alpha = .28f * (1 - words.value)) }.padding(start = Side, end = Side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
+                    TitleRow(song, { if (wide) 0f else words.value }, Modifier.onPlaced { titleAt = it.positionInParent().y + with(d) { 40.dp.toPx() }; titleTall = it.size.height.toFloat() })
+                    Seek(Modifier.padding(top = 15.dp))
+                    Transport(Modifier.padding(top = 18.dp).onPlaced { playEnd = it.positionInParent().y + it.size.height + with(d) { 40.dp.toPx() } }.graphicsLayer { alpha = 1 - bare.value })
+                    Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - bare.value) * (1 - line.value) })
+                }
+                val lined by remember { derivedStateOf { line.value > .001f } }
+                if (lined) UpNext(stage, Modifier.align(if (wide) Alignment.TopEnd else Alignment.TopCenter).fillMaxWidth(if (wide) .52f else 1f).fillMaxHeight().padding(top = with(d) { panelTop.toDp() }).graphicsLayer { translationY = (1 - line.value) * (h - panelTop) }, foot) { v -> run.launch { nav.deck(if (v) Deck.Player else Deck.Queue) } }
+                Top(Modifier.align(Alignment.TopCenter).padding(top = inset)) { nav.deck(Deck.Closed) }
+            }
+            if (small) MiniRow(song, Modifier.padding(horizontal = 8.dp).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) }
         }
-        LaunchedEffect(nav.deck) { if (nav.deck != Deck.Lyrics) PlayerTools.fullLyrics = false; if (nav.deck == Deck.Closed) { PlayerTools.open = false; PlayerTools.ambient = false } }
+        if (nav.deck == Deck.Closed) InFlight { spots.mini.translate(0f, top0) }
         PlayerExtras(song)
     }
 }
 
-/** Where the big cover sits. The page leaves exactly this space for it. */
-private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boolean): Rect = with(d) {
-    val y = (top + 60.dp).toPx(); val room = h - y - (foot + 330.dp).toPx()
-    val s = if (wide) minOf(w * .42f, h - y - (foot + 40.dp).toPx()) else minOf(w - 48.dp.toPx(), room.coerceAtLeast(120.dp.toPx())); val x = if (wide) w * .04f else (w - s) / 2
-    Rect(Offset(x, y), Size(s, s))
+/** Where the cover can be: the card's corner, the whole top of the screen, or a floating card. */
+private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot: Dp, miniTall: Float, side: Float) {
+    val mini: Rect; val hero: Rect; val card: Rect
+    init { with(d) {
+        val s = Gap.cover.toPx(); mini = Rect(Offset(side + 8.dp.toPx(), (miniTall - s) / 2), Size(s, s))
+        if (wide) { val c = minOf(w * .42f, h - (top + foot + 64.dp).toPx()); card = Rect(Offset(w * .04f, (h - c) / 2), Size(c, c)); hero = card }
+        else { val y = (top + 52.dp).toPx(); val c = minOf(w - 48.dp.toPx(), 342.dp.toPx(), h - y - 360.dp.toPx()).coerceAtLeast(120.dp.toPx()); card = Rect(Offset((w - c) / 2, y), Size(c, c)); hero = Rect(0f, 0f, w, h * StageMath.HERO) }
+    } }
 }
 
-@Composable private fun MiniRow(s: Song, modifier: Modifier, onOpen: () -> Unit) { val app = LocalApp.current; val p = app.player; val permit = LocalPermit.current
-    // A sideways swipe skips, as in the full player.
-    Box(modifier.fillMaxWidth().height(Gap.mini).pointerInput(s.ref) { var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (x < -120) p.next() else if (x > 120) p.back() }) { _, by -> x += by } }) {
-        Row(Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction("Next song") { p.next(); true }, CustomAccessibilityAction("Previous song") { p.back(); true }) }.press(hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More", name = "Open the player, ${s.name}, ${s.by}", shape = RoundedCornerShape(12.dp), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Say(s.name, Type.rowOn); Say(if (p.waiting) "Waiting for the network" else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by, Type.meta) }
-            IconKey(if (p.playing) Glyph.pause else Glyph.play, if (p.playing) "Pause" else "Play", fill = !p.playing) { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() }
-            IconKey(Glyph.skip, "Next song", fill = true) { p.next() }
+/** What fingers do on the big cover: sideways for the next song, once to frame it or let it fill, twice to jump five seconds. */
+@Composable private fun Touch(s: Song, stage: Stage, before: Song?, after: Song?, spots: Spots, modifier: Modifier, carry: (String) -> Unit) {
+    val app = LocalApp.current; val p = app.player; val run = rememberCoroutineScope(); val view = LocalView.current; var raw by remember { mutableFloatStateOf(0f) }; var wide by remember { mutableIntStateOf(1) }
+    var hop by remember { mutableStateOf<Pair<Int, Float>?>(null) }; val puff = remember { Animatable(0f) }; val most = with(LocalDensity.current) { 120.dp.toPx() }
+    LaunchedEffect(hop) { if (hop != null) { puff.snapTo(1f); puff.animateTo(0f, tween(520, easing = Standard)); hop = null } }
+    fun there(x: Float) = if (x < 0) after != null else before != null
+    val drag = rememberDraggableState { by -> raw += by; run.launch { stage.shift.snapTo(if (there(raw)) raw else StageMath.rubber(raw, most)) } }
+    Box(modifier.onSizeChanged { wide = it.width.coerceAtLeast(1) }.draggable(drag, Orientation.Horizontal, onDragStarted = { raw = stage.shift.value }, onDragStopped = { v ->
+        val go = there(raw) && StageMath.commits(raw, v, wide.toFloat())
+        if (!go) { if (!there(raw)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); stage.shift.animateTo(0f, spring(.95f, 320f), v); return@draggable }
+        val next = raw < 0; val art = Arts[(if (next) after else before)?.art(500)]; view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        stage.shift.animateTo(if (next) -wide.toFloat() else wide.toFloat(), spring(.95f, 320f, 1f), v)
+        carry((if (next) after else before)!!.art(500)); if (next) p.next() else p.to(p.index - 1)
+        // The cover that slid in is the one that plays now, in the same place.
+        if (art != null) run.launch { stage.show(art, false, true) } else stage.shift.snapTo(0f)
+    }).pointerInput(s.ref) { detectTapGestures(onDoubleTap = { o -> val on = o.x >= size.width / 2; p.seek((p.position() + if (on) 5f else -5f).coerceIn(0f, p.length())); hop = (if (on) 5 else -5) to o.x }, onTap = { app.settings.coverFull(!app.settings.coverFull) }) }.clearAndSetSemantics { }) {
+        hop?.let { (by, _) -> Box(Modifier.align(if (by > 0) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 36.dp).graphicsLayer { alpha = puff.value; scaleX = 1.1f - .1f * puff.value; scaleY = scaleX }.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = .35f)), Alignment.Center) { Say(if (by > 0) "+5" else "−5", type(17, FontWeight.Bold)) } }
+    }
+}
+
+/** The handle that closes the player, and what is special about this listening: another device, or other people. */
+@Composable private fun Top(modifier: Modifier, close: () -> Unit) { val app = LocalApp.current; val p = app.player; val nav = app.nav
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.width(96.dp).height(32.dp).press("Close the player", RoundedCornerShape(16.dp), run = close).padding(top = 6.dp), Alignment.TopCenter) { Box(Modifier.size(38.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .55f))) }
+        val away = p.outside?.takeIf { it.away }
+        if (app.together) Badge(if (app.room.on && app.room.people.size > 1) "Listening together · ${app.room.people.size}" else "Listening together") { nav.push(Place(Kind.LuvLink)) }
+        else if (away != null) Badge("Playing on ${away.name}") { nav.show(Sheet.Devices) }
+    } }
+@Composable private fun Badge(text: String, run: () -> Unit) = Box(Modifier.defaultMinSize(minHeight = 30.dp).press(text, CircleShape, run = run).background(Color.Black.copy(alpha = .35f)).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) { Say(text, type(13, FontWeight.SemiBold)) }
+
+/** A round glass button of 38, with a finger's worth of room around it. */
+@Composable private fun Round(name: String, state: String? = null, run: () -> Unit, icon: @Composable () -> Unit) = Box(Modifier.width(48.dp).height(48.dp).semantics { contentDescription = name; if (state != null) stateDescription = state }.press(name, CircleShape, give = .9f, run = run), Alignment.Center) { Box(Modifier.size(38.dp).clip(CircleShape).background(Glass), Alignment.Center) { icon() } }
+
+/** The song and what can be done with it. [aside] makes room at the start for the cover once it is a thumbnail. */
+@Composable private fun TitleRow(s: Song, aside: () -> Float, modifier: Modifier) {
+    val app = LocalApp.current; val nav = app.nav; val liked = app.library.isLiked(s); val calm = LocalMoves.current.calm
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
+        Column(Modifier.weight(1f)) {
+            val still = if (calm) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 5000, repeatDelayMillis = 5000, velocity = 24.dp)
+            Box(Modifier.heightIn(min = 30.dp).then(still), Alignment.CenterStart) { Title(s.name, style = type(24, FontWeight.Bold, Color.White, 30f)) }
+            Box(Modifier.heightIn(min = 24.dp).press("Go to ${s.leadArtist}", enabled = !s.onPhone && s.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }, Alignment.CenterStart) { Say(s.by, type(16, color = Color.White.copy(alpha = .86f), line = 22f)) }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp).height(2.dp).drawBehind { p.beat; val k = (p.position() / p.length().coerceAtLeast(1f)).coerceIn(0f, 1f); drawRect(Color.White.copy(alpha = .14f)); drawRect(Ink.text, size = Size(size.width * k, size.height)) })
+        Spacer(Modifier.width(6.dp))
+        if (nav.deck != Deck.Queue) Round(if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", run = { if (nav.deck != Deck.Lyrics) nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = !PlayerTools.fullLyrics }) { Solid(if (PlayerTools.fullLyrics) Ion.shrink else Ion.grow, 19.dp) }
+        if (!PlayerTools.fullLyrics) Round("More for ${s.name}", run = { nav.show(Sheet.SongMenu(s)) }) { Solid(Ion.more, 18.dp) }
+        Round(if (liked) "Remove from Liked songs" else "Add to Liked songs", run = { app.library.toggleLike(s) }) { Beat(liked) { Solid(if (liked) Ion.heart else Ion.heartLine, 20.dp) } }
     }
 }
 
-@Composable private fun Full(s: Song, wide: Boolean) {
-    val app = LocalApp.current; val nav = app.nav; val p = app.player; val d = LocalDensity.current; val edges = LocalEdges.current
-    Column(Modifier.fillMaxSize().padding(top = edges.top + 4.dp)) {
-        val full = nav.deck == Deck.Lyrics && PlayerTools.fullLyrics
-        if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconKey(Glyph.down, "Close the player") { nav.deck(Deck.Closed) }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Say(when (nav.deck) { Deck.Lyrics -> "Lyrics"; Deck.Queue -> "Up next"; else -> if (p.from.isEmpty()) "Now playing" else if (p.outside?.away == true) "Playing on" else "Playing from" }, Type.meta); if (nav.deck == Deck.Player && p.from.isNotEmpty()) Say(p.from, Type.rowOn) }
-            IconKey(Glyph.more, "More for ${s.name}") { nav.show(Sheet.SongMenu(s)) }
+/** Something small that jumps once when it becomes true, and only then. */
+@Composable private fun Beat(on: Boolean, content: @Composable () -> Unit) { val moves = LocalMoves.current; val s = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }
+    LaunchedEffect(on) { if (on && !was) { s.snapTo(.72f); s.animateTo(1f, moves.release()) }; was = on }; Box(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }) { content() } }
+
+@Composable private fun Transport(modifier: Modifier) { val p = LocalApp.current.player
+    Row(modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
+        Skip(Ion.back, "Previous song", -1) { p.back() }; Box(Modifier.weight(1f), Alignment.Center) { PlayKey(72.dp) }; Skip(Ion.next, "Next song", 1) { p.next() } } }
+/** The arrows lean the way they send the song. */
+@Composable private fun androidx.compose.foundation.layout.RowScope.Skip(icon: Path, name: String, way: Int, run: () -> Unit) { val moves = LocalMoves.current; val x = remember { Animatable(0f) }; val go = rememberCoroutineScope()
+    Box(Modifier.weight(1f), Alignment.Center) { Box(Modifier.size(76.dp, 72.dp).semantics { contentDescription = name }.press(name, RoundedCornerShape(36.dp), give = .92f) { run(); if (!moves.calm) go.launch { x.animateTo(way * 7f, moves.press()); x.animateTo(0f, moves.release()) } }, Alignment.Center) { Solid(icon, 42.dp, Color.White, Modifier.graphicsLayer { translationX = x.value.dp.toPx() }) } } }
+
+/** What plays next on the left, the sound in the middle, the words on the right. */
+@Composable private fun Foot(s: Song, modifier: Modifier) {
+    val app = LocalApp.current; val p = app.player; val nav = app.nav; val on = nav.deck == Deck.Lyrics; var taps by remember { mutableIntStateOf(0) }; var tapped by remember { mutableLongStateOf(0L) }
+    Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Quiet) }
+        Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .14f)).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            val far = app.connect.view.far
+            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().press(if (far) "Devices" else "Sound and player tools") { if (far) nav.show(Sheet.Devices) else PlayerTools.open = true }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Quiet) }
+            Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = .3f)))
+            val left = if (p.sleepLeft > 0) clock((p.sleepLeft / 1000).toInt()) else if (p.pauseAtEnd) "End" else null
+            Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { stateDescription = left?.let { "$it left" } ?: "Off" }.press("Sleep timer") { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Quiet); if (left != null) Say(left, type(13, FontWeight.SemiBold)) }
         }
-        when (nav.deck) {
-            Deck.Lyrics -> LyricsPage(s, Modifier.weight(1f))
-            Deck.Queue -> QueuePage(Modifier.weight(1f))
-            else -> Box(Modifier.weight(1f).fillMaxWidth()) {
-                // The strip of the page the cover does not use, whatever the screen's shape.
-                if (wide) Row(Modifier.fillMaxSize()) { Spacer(Modifier.weight(.48f)); Column(Modifier.weight(.52f).fillMaxSize().padding(end = 32.dp), Arrangement.Center) { Controls(s) } }
-                else Column(Modifier.fillMaxSize().padding(bottom = 8.dp), Arrangement.Bottom) { Controls(s) }
-            }
-        }
-        if (nav.deck != Deck.Player && nav.deck != Deck.Closed && !full) Compact()
-        Spacer(Modifier.height(with(d) { edges.bottom - Gap.nav - Gap.mini - 24.dp }))
+        Box(Modifier.size(48.dp).semantics { contentDescription = "Lyrics"; stateDescription = if (on) "On" else "Off" }.press(null, CircleShape, give = .86f, hold = { nav.show(Sheet.LyricsChoices(s)) }, holdName = "Choose other lyrics") {
+            val t = android.os.SystemClock.uptimeMillis(); taps = if (t - tapped < 320) taps + 1 else 1; tapped = t
+            // Three quick taps change how a line lights up: all at once, or word by word.
+            if (taps == 3) { app.settings.lyricsByWord(!app.settings.lyricsByWord); app.say(if (app.settings.lyricsByWord) "Lyrics light up word by word" else "Lyrics light up line by line"); nav.deck(Deck.Lyrics) } else nav.deck(if (on) Deck.Player else Deck.Lyrics)
+        }, Alignment.Center) { Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Color.White.copy(alpha = .9f) else Color.Transparent), Alignment.Center) { Solid(Ion.quote, 24.dp, if (on) Color(0xFF15151A) else Quiet) } }
     }
 }
-
-@Composable private fun Controls(s: Song) {
-    val app = LocalApp.current; val p = app.player; val nav = app.nav; val liked = app.library.isLiked(s)
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Title(s.name, style = type(24, androidx.compose.ui.text.font.FontWeight.Bold)); Box(Modifier.press("Go to ${s.leadArtist}", enabled = !s.onPhone) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }.padding(vertical = 4.dp)) { Say(s.by, type(15, color = Color.White.copy(alpha = .7f))) } }
-        Heart(liked) { app.library.toggleLike(s) }
-    }
-    Seek(Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        IconKey(Glyph.shuffle, "Shuffle", color = if (p.shuffle) Ink.text else Color.White.copy(alpha = .45f), state = if (p.shuffle) "On" else "Off") { p.changeShuffle(!p.shuffle) }
-        IconKey(Glyph.back, "Previous song", size = 30.dp, fill = true) { p.back() }
-        PlayKey(68.dp)
-        IconKey(Glyph.skip, "Next song", size = 30.dp, fill = true) { p.next() }
-        Box { IconKey(Glyph.repeat, "Repeat", color = if (p.repeat != Repeat.Off) Ink.text else Color.White.copy(alpha = .45f), state = when (p.repeat) { Repeat.Off -> "Off"; Repeat.All -> "All songs"; Repeat.One -> "This song" }) { p.cycleRepeat() }; if (p.repeat == Repeat.One) Say("1", Type.tiny, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp)) }
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
-        IconKey(Glyph.moon, "Sleep timer", state = if (p.sleepLeft > 0) "${clock((p.sleepLeft / 1000).toInt())} left" else if (p.pauseAtEnd) "At the end of this song" else "Off", color = if (p.sleepLeft > 0 || p.pauseAtEnd) Ink.text else Color.White.copy(alpha = .6f)) { nav.show(Sheet.Sleep) }
-        Pill("Lyrics", icon = Glyph.words) { nav.deck(Deck.Lyrics) }
-        IconKey(Glyph.devices, "Devices", state = app.connect.view.active?.name, color = if (app.connect.view.far) Ink.text else Color.White.copy(alpha = .6f)) { nav.show(Sheet.Devices) }
-        IconKey(Glyph.queue, "Up next", color = Color.White.copy(alpha = .8f)) { nav.deck(Deck.Queue) }
-        IconKey(Glyph.settings, "Sound and player tools", color = Color.White.copy(alpha = .6f)) { PlayerTools.open = true }
-    }
-}
-
-/** Play and seek for the lyrics and the queue, so neither page takes the controls away. */
-@Composable private fun Compact() { val p = LocalApp.current.player; Column { Seek(Modifier.padding(horizontal = 24.dp)); Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { IconKey(Glyph.back, "Previous song", size = 26.dp, fill = true) { p.back() }; PlayKey(56.dp); IconKey(Glyph.skip, "Next song", size = 26.dp, fill = true) { p.next() } } } }
 
 @Composable private fun PlayKey(size: Dp) { val p = LocalApp.current.player; val permit = LocalPermit.current
-    Box(Modifier.size(size).semantics { contentDescription = if (p.playing) "Pause" else "Play"; if (p.waiting) stateDescription = "Waiting for the network" }.press(null, CircleShape, give = .92f) { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() }.background(Ink.text), Alignment.Center) { if (p.waiting) Pulse() else Icon(if (p.playing) Glyph.pause else Glyph.play, size * .42f, Ink.ground, fill = !p.playing) } }
+    Box(Modifier.size(size).semantics { contentDescription = if (p.playing) "Pause" else "Play"; if (p.waiting) stateDescription = "Waiting for the network" }.press(null, CircleShape, give = .92f) { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() }.background(Glass), Alignment.Center) { if (p.waiting) Pulse() else Solid(if (p.playing) Ion.pause else Ion.play, size * .5f, Color.White) } }
 
 /** A quiet sign that sound is on its way. */
 @Composable private fun Pulse() { val calm = LocalMoves.current.calm; val k = remember { Animatable(.35f) }
-    LaunchedEffect(calm) { if (!calm) k.animateTo(1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(600), androidx.compose.animation.core.RepeatMode.Reverse)) }
-    Box(Modifier.size(14.dp).graphicsLayer { alpha = k.value }.clip(CircleShape).background(Ink.ground)) }
+    LaunchedEffect(calm) { if (!calm) k.animateTo(1f, androidx.compose.animation.core.infiniteRepeatable(tween(600), androidx.compose.animation.core.RepeatMode.Reverse)) }
+    Box(Modifier.size(14.dp).graphicsLayer { alpha = k.value }.clip(CircleShape).background(Color.White)) }
 
 /** The heart gives a small beat when it is filled, and only then. */
-@Composable fun Heart(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) { val moves = LocalMoves.current; val s = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }
-    LaunchedEffect(on) { if (on && !was) { s.snapTo(.72f); s.animateTo(1f, moves.release()) }; was = on }
-    IconKey(Glyph.heart, if (on) "Remove from Liked songs" else "Add to Liked songs", modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }, fill = on, onClick = onClick) }
+@Composable fun Heart(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Beat(on) { IconKey(Glyph.heart, if (on) "Remove from Liked songs" else "Add to Liked songs", modifier, fill = on, onClick = onClick) }
+
+/** The card above the bar: the same cover, the song, a way to keep it, and play. Its lower edge is the song's own time. */
+@Composable private fun MiniRow(s: Song, modifier: Modifier, onOpen: () -> Unit) { val app = LocalApp.current; val p = app.player; val permit = LocalPermit.current; val liked = app.library.isLiked(s)
+    // A sideways swipe skips, as in the full player.
+    Box(modifier.fillMaxWidth().height(Gap.mini).pointerInput(s.ref) { var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (x < -120) p.next() else if (x > 120) p.back() }) { _, by -> x += by } }) {
+        Row(Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction("Next song") { p.next(); true }, CustomAccessibilityAction("Previous song") { p.back(); true }) }.press(hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More", name = "Open the player, ${s.name}, ${s.by}", shape = RoundedCornerShape(12.dp), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Say(s.name, type(15, FontWeight.SemiBold, Color.White)); Say(if (p.waiting) "Waiting for the network" else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by, type(13, color = Color.White.copy(alpha = .72f))) }
+            if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
+            Key(if (liked) "Saved. Choose playlists" else "Add to Liked songs", { if (liked) app.nav.show(Sheet.SaveTo(listOf(s))) else { app.library.toggleLike(s); app.say("Added to Liked songs") { app.library.toggleLike(s) } } }) { Beat(liked) { Solid(if (liked) Ion.added else Ion.add, 24.dp) } }
+            Key(if (p.playing) "Pause" else "Play", { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() }) { Solid(if (p.playing) Ion.pause else Ion.play, 26.dp) }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).height(2.dp).drawBehind { p.beat; val k = (p.position() / p.length().coerceAtLeast(1f)).coerceIn(0f, 1f); drawRect(Color.White.copy(alpha = .18f)); drawRect(Color.White, size = Size(size.width * k, size.height)) })
+    }
+}
+@Composable private fun Key(name: String, run: () -> Unit, icon: @Composable () -> Unit) = Box(Modifier.size(Gap.touch).semantics { contentDescription = name }.press(name, CircleShape, give = .9f, run = run), Alignment.Center) { icon() }
 
 /** Drag or tap to move. The time follows the finger; the sound follows when it lifts. */
 @Composable private fun Seek(modifier: Modifier) {
-    val p = LocalApp.current.player; var held by remember { mutableFloatStateOf(-1f) }; val length = p.length().coerceAtLeast(1f)
+    val p = LocalApp.current.player; val moves = LocalMoves.current; var held by remember { mutableFloatStateOf(-1f) }; val length = p.length().coerceAtLeast(1f); val thick = remember { Animatable(1f) }
+    LaunchedEffect(held >= 0) { thick.animateTo(if (held >= 0) 1.6f else 1f, moves.settle()) }
     fun now(): Float { p.beat; return if (held >= 0) held * length else p.position() }
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = "Position"; val at = now(); stateDescription = "${clock(at.roundToInt())} of ${clock(length.roundToInt())}"; progressBarRangeInfo = ProgressBarRangeInfo(at.coerceIn(0f, length), 0f..length); customActions = listOf(CustomAccessibilityAction("Forward 10 seconds") { p.seek((now() + 10).coerceAtMost(length)); true }, CustomAccessibilityAction("Back 10 seconds") { p.seek((now() - 10).coerceAtLeast(0f)); true }); setProgress { p.seek(it.coerceIn(0f, length)); true } }
+        Box(Modifier.fillMaxWidth().height(28.dp).semantics { contentDescription = "Position"; val at = now(); stateDescription = "${clock(at.roundToInt())} of ${clock(length.roundToInt())}"; progressBarRangeInfo = ProgressBarRangeInfo(at.coerceIn(0f, length), 0f..length); customActions = listOf(CustomAccessibilityAction("Forward 10 seconds") { p.seek((now() + 10).coerceAtMost(length)); true }, CustomAccessibilityAction("Back 10 seconds") { p.seek((now() - 10).coerceAtLeast(0f)); true }); setProgress { p.seek(it.coerceIn(0f, length)); true } }
             .pointerInput(length) { detectTapGestures { p.seek(it.x / size.width * length) } }
             .pointerInput(length) { detectHorizontalDragGestures({ held = (it.x / size.width).coerceIn(0f, 1f) }, { if (held >= 0) p.seek(held * length); held = -1f }, { held = -1f }) { c, _ -> held = (c.position.x / size.width).coerceIn(0f, 1f) } }
             .drawBehind {
-                val t = 4.dp.toPx(); val y = size.height / 2; val k = (now() / length).coerceIn(0f, 1f); val b = (p.buffered() / length).coerceIn(0f, 1f); val r = CornerRadius(t / 2)
-                drawRoundRect(Color.White.copy(alpha = .16f), Offset(0f, y - t / 2), Size(size.width, t), r); drawRoundRect(Color.White.copy(alpha = .16f), Offset(0f, y - t / 2), Size(size.width * b, t), r); drawRoundRect(Ink.text, Offset(0f, y - t / 2), Size(size.width * k, t), r)
-                drawCircle(Ink.text, (if (held >= 0) 8.dp else 5.dp).toPx(), Offset(size.width * k, y))
+                val t = 10.dp.toPx() * thick.value; val y = (size.height - t) / 2; val k = (now() / length).coerceIn(0f, 1f); val b = (p.buffered() / length).coerceIn(0f, 1f); val r = CornerRadius(t / 2); val all = Path().apply { addRoundRect(RoundRect(Rect(Offset(0f, y), Size(size.width, t)), r)) }
+                drawPath(all, Color.White.copy(alpha = .22f)); drawContext.canvas.save(); drawContext.canvas.clipPath(all); drawRect(Color.White.copy(alpha = .10f), Offset(0f, y), Size(size.width * b, t)); drawRect(Color.White.copy(alpha = .78f), Offset(0f, y), Size(size.width * k, t)); drawContext.canvas.restore()
             })
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, Arrangement.SpaceBetween) { Say(clock(now().roundToInt()), Type.meta); Say(clock(length.roundToInt()), Type.meta) }
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp).clearAndSetSemantics { }, Arrangement.SpaceBetween) { val t = type(13, FontWeight.SemiBold, Color.White.copy(alpha = .72f)); Say(clock(now().roundToInt()), t); Say(clock(length.roundToInt()), t) }
     }
 }
+
+/** An outline that is made again whenever something it reads changes. */
+private class Grown(private val shape: Shape) : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = shape.createOutline(size, layoutDirection, density) }

@@ -37,6 +37,7 @@ import com.peterish8.luvlyrics.data.Importer
 import com.peterish8.luvlyrics.data.Made
 import com.peterish8.luvlyrics.data.OldApp
 import com.peterish8.luvlyrics.data.SpotifyLink
+import com.peterish8.luvlyrics.canvas.CanvasStore
 import com.peterish8.luvlyrics.echo.EchoRoom
 import com.peterish8.luvlyrics.echo.EchoSeat
 import com.peterish8.luvlyrics.echo.Role
@@ -113,6 +114,7 @@ class App : Application(), SingletonImageLoader.Factory {
     val downloads by lazy { Downloads(this, db, scope, settings) }
     val folder by lazy { Folder(this, settings) }
     val words by lazy { WordsStore(scope, api, db) }
+    val canvas by lazy { CanvasStore(scope) }
     val share by lazy { Share(this) }
     val updates by lazy { Updates(this) }
     val oldApp by lazy { OldApp(this, library, settings) }

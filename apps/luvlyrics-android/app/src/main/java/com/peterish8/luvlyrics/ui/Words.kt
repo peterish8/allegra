@@ -1,5 +1,21 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -70,44 +86,54 @@ import kotlinx.coroutines.launch
     }
     Box(modifier.fillMaxWidth()) {
         if (lyrics == null) { if (w.of == s.ref && w.done) Column(horizontalAlignment = Alignment.CenterHorizontally) { Empty("No lyrics yet", if (app.online) "Nobody has the words for this one. You can add them." else "You’re offline. Lyrics load when you’re back.", if (app.online) "Add lyrics" else null) { app.nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }; if (app.online) Pill("Try again") { w.want(s, true) } } else Box(Modifier.fillMaxSize(), Alignment.Center) { Say("Finding the words", Type.meta) }; return@Box }
-        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, .08f to Color.Black, .88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
-            val third = maxHeight / 3
-            LaunchedEffect(now, left, set.lyricsFollow) { if (!set.lyricsFollow || dragged || !lyrics.synced || now < 0 || System.currentTimeMillis() - left < 4_000) return@LaunchedEffect; if (calm) list.scrollToItem(now) else list.animateScrollToItem(now) }
-            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 24.dp, end = 24.dp, top = if (lyrics.synced) third else 24.dp, bottom = third * 2), verticalArrangement = Arrangement.spacedBy(set.lyricsSpacing.dp)) {
-                itemsIndexed(lyrics.lines) { i, l -> if (lyrics.synced) Box(Modifier.fillMaxWidth().press("Go to: ${l.text}", give = .99f) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) }.padding(vertical = 8.dp)) { SungLine(l, i == now, i < now) { p.position() + shift } } else BasicText(l.text, Modifier.padding(vertical = 6.dp), type(20, FontWeight.SemiBold, line = 28f)) }
+        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val edge = (56.dp.toPx() / size.height).coerceAtMost(.3f); drawRect(Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
+            val room = maxHeight; val anchor = if (PlayerTools.fullLyrics) .42f else .35f
+            LaunchedEffect(now, left, set.lyricsFollow, room, anchor) { if (!set.lyricsFollow || dragged || !lyrics.synced || now < 0 || System.currentTimeMillis() - left < 3_500) return@LaunchedEffect; follow(list, now, anchor, calm) }
+            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 28.dp, end = 28.dp, top = if (lyrics.synced) room * anchor else 24.dp, bottom = room * (1 - anchor))) {
+                itemsIndexed(lyrics.lines) { i, l -> val gap = 10.dp + set.lyricsSpacing.dp / 2
+                    if (lyrics.synced) Box(Modifier.fillMaxWidth().press("Go to: ${l.text}", give = .985f) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) }.padding(vertical = gap)) { SungLine(l, i - now, dragged || System.currentTimeMillis() - left < 3_500) { p.position() + shift } }
+                    else BasicText(l.text, Modifier.padding(vertical = 6.dp), type(20, FontWeight.SemiBold, line = 28f)) }
                 item { Row(Modifier.padding(top = 28.dp), Arrangement.spacedBy(8.dp)) { Pill("Other lyrics") { app.nav.show(Sheet.LyricsChoices(s)) }; Pill("Edit", icon = Glyph.edit) { app.nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) } }; if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", Type.meta, Modifier.padding(top = 12.dp)) }
             }
         }
-        IconKey(if (PlayerTools.fullLyrics) Glyph.close else Glyph.fill, if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", Modifier.align(Alignment.TopEnd).padding(end = 4.dp), color = Ink.soft) { PlayerTools.fullLyrics = !PlayerTools.fullLyrics }
         val away by remember(lyrics) { derivedStateOf { val at = now; lyrics.synced && at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at } } }
         if (away) Pill("Back to the line", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { left = 0; run.launch { if (calm) list.scrollToItem(now) else list.animateScrollToItem(now) } }
         else if (!lyrics.synced && set.plainScroll) Pill(if (still) "Scroll with the song" else "Stop scrolling", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { still = !still; left = 0 }
     }
 }
 
-/** One line. When its words are timed, white runs through them as they are sung; only this line draws every frame. */
-@Composable private fun SungLine(l: Lyric, on: Boolean, past: Boolean, time: () -> Float) {
-    val set = LocalApp.current.settings; val style = type(set.lyricSize, FontWeight.Bold, line = set.lyricSize * 1.3f, align = if (set.lyricsCentred) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start); val dim = Color.White.copy(alpha = if (past) .38f else .3f)
-    if (!on || l.sung.isEmpty() || !set.lyricsByWord) return BasicText(l.text, Modifier.fillMaxWidth(), style.copy(color = if (on) Ink.text else dim))
-    val p = LocalApp.current.player; var frame by remember { mutableLongStateOf(0L) }; var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
-    LaunchedEffect(p.playing) { if (p.playing) while (true) withFrameNanos { frame = it } }
-    Box { BasicText(l.text, Modifier.fillMaxWidth(), style.copy(color = dim))
-        BasicText(l.text, Modifier.fillMaxWidth().drawWithContent { frame; val t = laid ?: return@drawWithContent; val n = l.letters(time()).coerceIn(0f, l.text.length.toFloat()); val at = n.toInt()
-            for (row in 0 until t.lineCount) { val from = t.getLineStart(row); val to = t.getLineEnd(row); if (at < from) break
-                val x = if (at >= to) size.width else { val a = t.getHorizontalPosition(at, true); val b = if (at + 1 <= l.text.length) t.getHorizontalPosition(at + 1, true) else a; a + (if (b > a) b - a else 0f) * (n - at) }
-                clipRect(0f, t.getLineTop(row), x, t.getLineBottom(row)) { this@drawWithContent.drawContent() } } }, style.copy(color = Ink.text), onTextLayout = { laid = it }) }
+/** Glides until the line called [now] sits at [anchor] of the page. A line far away is brought near first, so nothing races past. */
+private suspend fun follow(list: LazyListState, now: Int, anchor: Float, calm: Boolean) {
+    fun off(): Float? = list.layoutInfo.run { visibleItemsInfo.firstOrNull { it.index == now }?.let { it.offset - viewportStartOffset + it.size / 2f - (viewportEndOffset - viewportStartOffset) * anchor } }
+    // The top padding is the anchor, so the row's own place is already nearly right.
+    if (off() == null || calm) list.scrollToItem(now); if (calm) { off()?.let { list.scrollBy(it) }; return }
+    // Critically damped with a time of .42 s: it starts at once and lands without a wobble.
+    off()?.let { list.animateScrollBy(it, spring(1f, 22.7f)) }
 }
 
-/** What comes next: the listener's own first, then what the radio adds. */
-@Composable fun QueuePage(modifier: Modifier) {
-    val app = LocalApp.current; val p = app.player; val next = p.upcoming
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
-        p.item?.let { i -> item("now") { Say("Playing", Type.meta, Modifier.padding(start = Gap.gutter, top = 8.dp, bottom = 4.dp)); SongRow(i.song) { p.toggle() } } }
-        if (next.isEmpty()) item("none") { Empty("Nothing lined up", "Add songs from their menu, or turn on autoplay and it keeps going.") }
-        else item("head") { Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 8.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(countOf(next.size, "song") + " next", Type.meta, Modifier.weight(1f)); IconKey(Glyph.shuffle, "Shuffle", color = if (p.shuffle) Ink.text else Ink.faint, state = if (p.shuffle) "On" else "Off") { p.changeShuffle(!p.shuffle) }; Box(Modifier.press("Clear the queue") { val back = p.clearUpcoming(); app.say("Queue cleared", back) }.padding(12.dp)) { Say("Clear", Type.meta) } } }
-        itemsIndexed(next, { _, x -> x.id }, { _, _ -> "song" }) { n, x -> Column(Modifier.animateItem()) {
-            if (x.auto && (n == 0 || !next[n - 1].auto)) Say("Autoplay", Type.meta, Modifier.padding(start = Gap.gutter, top = 14.dp, bottom = 4.dp))
-            SongRow(x.song, under = if (x.auto) app.autoplay.why[x.song.ref] ?: x.song.by else x.song.by, end = { Row(verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.close, "Remove ${x.song.name}", size = 16.dp, color = Ink.faint) { if (x.auto) app.autoplay.drop(x.song); p.remove(x.id)?.let { app.say("Removed ${x.song.name}", it) } }
-                Box(Modifier.reorder(x.id, { by -> val at = p.queue.indexOfFirst { it.id == x.id }; val to = at + by; if (at < 0 || to <= p.index || to > p.queue.lastIndex) false else { p.move(x.id, to); true } }, {}).padding(horizontal = 10.dp, vertical = 14.dp)) { Icon(Glyph.grip, 20.dp, Ink.faint) } } }) { p.to(p.queue.indexOfFirst { it.id == x.id }) } } }
-    }
+/** How bright a waiting line is: the last one still glows, the next one is ready, the rest step back. While reading, all are clear. */
+private fun rest(far: Int, reading: Boolean, sweeping: Boolean) = when { reading -> if (far == 0 && !sweeping) 1f else .62f; far == 0 -> if (sweeping) .45f else 1f; far == -1 -> .62f; far == -2 -> .46f; far < 0 -> .36f; far == 1 -> .42f; far == 2 -> .33f; else -> .27f }
+
+/** One line. When its words are timed, white runs through them as they are sung; only this line draws every frame. */
+@Composable private fun SungLine(l: Lyric, far: Int, reading: Boolean, time: () -> Float) {
+    val set = LocalApp.current.settings; val on = far == 0; val sweeping = on && l.sung.isNotEmpty() && set.lyricsByWord && !l.rest
+    val bright by animateFloatAsState(rest(far, reading, sweeping), if (LocalMoves.current.calm) snap() else tween(360, easing = Standard), label = "line")
+    if (l.rest) return Rest(on) { bright }
+    val style = type(set.lyricSize, FontWeight.Bold, Color.White, set.lyricSize * 1.22f, if (set.lyricsCentred) TextAlign.Center else TextAlign.Start)
+    if (!sweeping) return BasicText(l.text, Modifier.fillMaxWidth().graphicsLayer { alpha = bright }, style)
+    val p = LocalApp.current.player; var frame by remember { mutableLongStateOf(0L) }; var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+    LaunchedEffect(p.playing) { if (p.playing) while (true) withFrameNanos { frame = it } }
+    Box { BasicText(l.text, Modifier.fillMaxWidth().graphicsLayer { alpha = bright }, style)
+        BasicText(l.text, Modifier.fillMaxWidth().drawWithContent { frame; val t = laid ?: return@drawWithContent; val n = l.letters(time()).coerceIn(0f, l.text.length.toFloat()); val at = n.toInt()
+            for (row in 0 until t.lineCount) { val from = t.getLineStart(row); val to = t.getLineEnd(row); if (at < from) break
+                val start = t.getLineLeft(row); val x = if (at >= to) size.width else { val a = t.getHorizontalPosition(at, true); val b = if (at + 1 <= l.text.length) t.getHorizontalPosition(at + 1, true) else a; a + (if (b > a) b - a else 0f) * (n - at) }
+                // The edge of the light is soft: two fainter copies run a little ahead.
+                for ((ahead, a) in listOf(14f to .3f, 7f to .45f, 0f to 1f)) { val edge = if (x >= size.width || x <= start) x else x + ahead * density / 2; drawContext.canvas.saveLayer(Rect(0f, t.getLineTop(row), size.width, t.getLineBottom(row)), Paint().apply { alpha = a }); clipRect(0f, t.getLineTop(row), edge, t.getLineBottom(row)) { this@drawWithContent.drawContent() }; drawContext.canvas.restore() } } }, style, onTextLayout = { laid = it }) }
 }
+
+/** Nobody sings here: five bars that move with the music and rest without it. */
+@Composable private fun Rest(on: Boolean, bright: () -> Float) { val p = LocalApp.current.player; val moving = on && p.playing && !LocalMoves.current.calm; var ms by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(moving) { if (moving) { val from = withFrameNanos { it }; while (true) withFrameNanos { ms = (it - from) / 1_000_000 } } }
+    Box(Modifier.semantics { contentDescription = "Music" }.size(48.dp, 52.dp).drawBehind { for (i in 0 until 5) { val (low, high, time) = BARS[i]; val part = (ms % (time * 2)) / time.toFloat(); val up = if (part <= 1) part else 2 - part; val eased = (1 - kotlin.math.cos(Math.PI * up)).toFloat() / 2
+        val h = (if (moving) low + (high - low) * eased else 6f).dp.toPx(); drawRoundRect(Color.White, Offset(i * 9.dp.toPx(), (size.height - h) / 2), Size(4.dp.toPx(), h), CornerRadius(2.dp.toPx()), alpha = bright()) } }) }
+private val BARS = listOf(Triple(9f, 25f, 420L), Triple(14f, 39f, 360L), Triple(18f, 48f, 300L), Triple(14f, 39f, 380L), Triple(9f, 25f, 440L))
