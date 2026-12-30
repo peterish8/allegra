@@ -1,5 +1,18 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.text.BasicText
+import kotlinx.coroutines.delay
+import java.util.Calendar
+import com.peterish8.luvlyrics.social.CupLine
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,10 +84,17 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 
 /* ---------- Stream ---------- */
 
+/** A part of Stream, named in the app's own voice: one strong word and the rest quiet. */
+@Composable fun Chapter(strong: String, rest: String, top: androidx.compose.ui.unit.Dp = 34.dp, more: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp, top = top, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Say(buildAnnotatedString { append(strong); withStyle(SpanStyle(Ink.soft, fontWeight = FontWeight.Normal)) { append(" $rest") } }, type(24, FontWeight.Bold, line = 30f), Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() }, 2)
+    if (more != null) IconKey(Glyph.forward, "See all, $strong $rest", color = Ink.soft, onClick = more) }
+
+/** The songs of "Jump back in". A tap on one of them never moves it: the row under a finger stays where it is until the page is opened again. */
+@Composable private fun steady(now: List<Song>): List<Song> { val kept = remember { arrayOf(emptyList<Song>()) }; val here = kept[0].take(6).map { it.ref }; if (here.isEmpty() || !now.take(6).all { it.ref in here }) kept[0] = now; return kept[0] }
+
 @Composable fun StreamPage(key: String) {
-    val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView()
-    LaunchedEffect(app.online) { d.load() }; FindAgain(list, key)
-    val light = LocalLight.current
+    val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current
+    LaunchedEffect(app.online) { d.load() }; FindAgain(list, key); LaunchedEffect(app.account.signedIn, app.inFront, app.online) { if (app.inFront && app.online) d.lookAtCups(app.account.signedIn) }
     // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
@@ -84,20 +104,36 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && available.y > 0) got += available.y; return Offset.Zero }
         override suspend fun onPreFling(available: Velocity): Velocity { if (got > far) refresh(); got = 0f; return Velocity.Zero }
     } }
+    val moods = remember { Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) } }
+    // The mood that was touched lights up and stays lit while its page is open, so coming back shows where it came from.
+    var asked by rememberSaveable { mutableStateOf("") }; LaunchedEffect(Unit) { if (asked.isNotEmpty()) { delay(700); asked = "" } }
+    val songs = steady(remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } })
     LazyColumn(Modifier.fillMaxSize().nestedScroll(pull).semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }.drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head", "head") { Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 12.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); RecentSwitch(recent, Modifier.padding(start = 4.dp)); Box(Modifier.weight(1f)); Logo() } }
-        item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(Discover.MOODS, { it.first }) { (name, ask) -> Chip(name, false) { nav.push(Place(Kind.Mix, ask, name)) } } } }
-        item("recent", "recent") { Column { Section("Jump back in"); RecentShelf(recent, remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } }, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }
-        if (d.forYou.isNotEmpty()) item("for", "shelf") { Section("Made for you", more = { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }); if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }
+        item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(moods, { it.first }) { (name, ask) -> Chip(name, asked == name) { asked = name; nav.push(Place(Kind.Mix, ask, name)) } } } }
+        item("recent", "recent") { Column { Chapter("Jump", "back in", top = 14.dp); RecentShelf(recent, songs, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }
+        if (d.forYou.isNotEmpty()) item("for", "shelf") { Chapter("Made", "for you") { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }; if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }
         // The records room, lit by what is on.
-        (app.player.song ?: lib.recent.firstOrNull() ?: d.forYou.firstOrNull())?.let { s -> item("records", "records") { RecordsCard(s, app.player.playing, Modifier.padding(horizontal = Gap.gutter).padding(top = 28.dp)) { nav.push(Place(Kind.Records)) } } }
-        if (d.artists.isNotEmpty()) item("artists", "shelf") { Section("Artists for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
-        if (d.trending.isNotEmpty()) { item("trend", "head") { Section("Popular now", more = { nav.push(Place(Kind.Mix, "", "Popular now", d.trending)) }); if (d.trending.size >= 5) FlowCard(remember(d.trending) { d.trending.take(24) }, "Popular now", Modifier.padding(horizontal = Gap.gutter).padding(bottom = 8.dp)) }; itemsIndexed(d.trending.take(5), { _, s -> "t:${s.ref}" }, { _, _ -> "song" }) { i, s -> SongRow(s) { app.player.play(d.trending, i, "Popular now") } } }
-        d.cup?.let { (name, songs) -> item("cup", "shelf") { Section(name, more = { nav.push(Place(Kind.Mix, "", name, songs)) }); SongShelf(songs, name) } }
-        if (d.more.isNotEmpty()) item("more", "shelf") { Section("Something else"); SongShelf(d.more, "Something else") }
-        if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Waiting() }
+        (app.player.song ?: lib.recent.firstOrNull() ?: d.forYou.firstOrNull())?.let { s -> item("records", "records") { RecordsCard(s, app.player.playing, list, Modifier.padding(horizontal = Gap.gutter).padding(top = 40.dp)) { nav.push(Place(Kind.Records)) } } }
+        d.going?.let { c -> item("cup now", "cup now") { CupCard(c, Modifier.padding(horizontal = Gap.gutter).padding(top = 12.dp)) { nav.push(Place(Kind.WorldCup, c.id, c.name)) } } }
+        if (d.artists.isNotEmpty()) item("artists", "shelf") { Chapter("Artists", "for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
+        // The window holds up to a dozen. The rows under it are the ones after those, never the same songs again.
+        if (d.trending.isNotEmpty()) { val n = d.trending.size; val from = when { n < 5 -> 0; n < 10 -> n; else -> minOf(12, n - 5) }; val window = from > 0; item("trend", "head") { Chapter("Popular", "now") { nav.push(Place(Kind.Mix, "", "Popular now", d.trending)) }; if (window) FlowCard(remember(d.trending) { d.trending.take(from) }, "Popular now", Modifier.padding(horizontal = Gap.gutter).padding(bottom = 8.dp)) }
+            itemsIndexed(d.trending.drop(from).take(5), { _, s -> "t:${s.ref}" }, { _, _ -> "song" }) { i, s -> SongRow(s) { app.player.play(d.trending, from + i, "Popular now") } } }
+        d.cup?.let { (name, songs) -> item("cup", "shelf") { Chapter(name.substringBefore(' '), name.substringAfter(' ', "")) { nav.push(Place(Kind.Mix, "", name, songs)) }; SongShelf(songs, name) } }
+        if (d.more.isNotEmpty()) item("more", "shelf") { Chapter("Something", "else"); SongShelf(d.more, "Something else") }
+        // The end of the page has an answer for somebody who found nothing on the way down.
+        if (d.forYou.size >= 6) item("end", "end") { Column(Modifier.padding(start = Gap.gutter, end = Gap.gutter, top = 72.dp, bottom = 40.dp)) { Say("Can’t", type(44, FontWeight.Bold, line = 46f)); Say("decide?", type(44, line = 48f)); val from = remember { Spot() }
+            Pill("Play something for me", Modifier.padding(top = 20.dp).spot(from), icon = Glyph.shuffle) { val s = d.forYou.filter { it.ref != app.player.song?.ref }.random(); Flight.go(s.art(150), from); app.player.play(d.forYou, d.forYou.indexOf(s), "Made for you", shuffled = true) } } }
+        if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Waiting(what = "Getting today’s music") }
     }
 }
+
+/** A World Cup that is not over: how far it is, and the way back into it. */
+@Composable private fun CupCard(c: CupLine, modifier: Modifier, open: () -> Unit) { val part = if (c.battles > 0) c.votes / c.battles.toFloat() else 0f; val light = LocalLight.current
+    Row(modifier.fillMaxWidth().press("Carry on with ${c.name}, ${c.votes} of ${c.battles} picked", RoundedCornerShape(Bend.sheet), give = .98f, run = open).background(Ink.card).rim(Bend.sheet).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp).drawBehind { val w = 3.dp.toPx(); drawCircle(Color.White.copy(alpha = .12f), style = Stroke(w)); drawArc(light.main, -90f, 360f * part, false, style = Stroke(w, cap = StrokeCap.Round)) }, Alignment.Center) { Solid(Ion.trophy, 22.dp) }
+        Column(Modifier.weight(1f)) { Say(c.name, type(17, FontWeight.Bold, line = 22f)); Say(listOfNotNull(c.round, "${c.votes} of ${c.battles} picked").joinToString(" · "), Type.meta, lines = 2) }; Icon(Glyph.forward, 18.dp, Ink.soft) } }
 
 /** The playlist's own picture, or its first song's. */
 @Composable fun PlaylistCover(id: String, cover: String?, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp = Bend.small, modifier: Modifier = Modifier) { val app = LocalApp.current
@@ -109,28 +145,45 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val app = LocalApp.current; val lib = app.library
     when (p.kind) {
         Kind.Artist -> ArtistScreen(p, key)
-        Kind.Releases -> { val a = load("a:${p.arg}") { app.api.artist(p.arg) }; Column { Head(p.title); if (a.value != null) LazyColumn(contentPadding = PaddingValues(bottom = LocalEdges.current.bottom)) { items(a.value.albums, { it.id }) { AlbumLine(it) } } else Wait(a.problem, a.again) } }
+        Kind.Releases -> ReleasesScreen(p, key)
         Kind.Album -> { val a = load("l:${p.arg}") { app.api.album(p.arg) }; Songs(key, a.value?.name ?: p.title, a.value?.let { listOfNotNull(it.artist.ifBlank { null }, it.year).joinToString(" · ") }.orEmpty(), a.value?.artwork.orEmpty(), a.value?.songs, a.problem, a.again, numbered = true) }
         Kind.Playlist -> { val it by remember(p.arg) { lib.playlist(p.arg) }.collectAsState(null); val songs by remember(p.arg) { lib.songsOf(p.arg) }.collectAsState(null)
             Songs(key, it?.name ?: p.title, it?.description.orEmpty(), it?.cover ?: songs?.firstOrNull()?.art(500).orEmpty(), songs, playlist = p.arg, empty = "Pick songs from your library or search everywhere.", menu = { app.nav.show(Sheet.PlaylistMenu(p.arg)) }) }
         Kind.Liked -> Songs(key, "Liked songs", "", lib.liked?.firstOrNull()?.art(500).orEmpty(), lib.liked, empty = "Tap the heart on a song and it lands here.")
-        Kind.Mix, Kind.QuickPicks -> if (p.kind == Kind.QuickPicks) Songs(key, "Made for you", "Picked from what you play", app.discover.forYou.firstOrNull()?.art(500).orEmpty(), app.discover.forYou, extra = { saveMix(app, "Made for you", app.discover.forYou) })
+        Kind.Mix, Kind.QuickPicks -> if (p.kind == Kind.QuickPicks) Songs(key, "Made for you", "Picked from what you play", app.discover.forYou.firstOrNull()?.art(500).orEmpty(), app.discover.forYou, fresh = { app.discover.load(true); app.say("Looking for new ones", Busy({ app.discover.loading }) { app.discover.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) }, extra = { saveMix(app, "Made for you", app.discover.forYou) })
             else if (p.arg.isEmpty()) Songs(key, p.title, "", p.songs.firstOrNull()?.art(500).orEmpty(), p.songs, extra = { saveMix(app, p.title, p.songs) })
-            else { val a = load("m:${p.arg}") { app.api.search(p.arg, 40) }; Songs(key, p.title, "", a.value?.firstOrNull()?.art(500).orEmpty(), a.value, a.problem, a.again, empty = "No songs for this right now. Try another mood.", extra = { saveMix(app, p.title, a.value.orEmpty()) }) }
+            else MoodScreen(p, key)
         Kind.Records -> RecordsPage(p, key)
         Kind.Hidden -> Songs(key, "Hidden songs", "These stay out of your library", "", lib.hidden, empty = "Songs you hide are kept here, so you can bring them back.")
         else -> MorePages(p, key)
     }
 }
+/** A mood as a hand of cards. Asked again it looks further: the same feeling in the listener's other languages, and what was shown before goes to the end. */
+@Composable private fun MoodScreen(p: Place, key: String) { val app = LocalApp.current; var turn by rememberSaveable(key) { mutableIntStateOf(0) }; val seen = remember(key) { mutableStateOf<List<Song>?>(null) }
+    val a = load("m:${p.arg}:$turn") { val new = app.api.search(Discover.ask(p.arg, turn, app.settings.languages), 40); val old = seen.value.orEmpty().map { it.ref }.toSet(); val (known, fresh) = new.partition { it.ref in old }; if (turn > 0) app.say(if (fresh.isEmpty()) "Nothing new for this right now" else "${countOf(fresh.size, "new song")} for ${p.title.lowercase()}"); fresh + known }
+    LaunchedEffect(a.value) { a.value?.let { seen.value = it } }; val songs = a.value ?: seen.value
+    Songs(key, p.title, "", songs?.firstOrNull()?.art(500).orEmpty(), songs, a.problem, a.again, empty = "No songs for this right now. Try another mood.", fresh = { if (app.online) turn++ else app.say("You’re offline") }, extra = { saveMix(app, p.title, songs.orEmpty()) }) }
+/**
+ * Everything an artist released, newest first, with the years as the picture. There is no filter for albums and singles: the
+ * catalog's answer puts both in one list and does not say which is which.
+ */
+@Composable private fun ReleasesScreen(p: Place, key: String) { val app = LocalApp.current; val list = app.nav.list(key); val a = load("a:${p.arg}") { app.api.artist(p.arg) }; val light = LocalLight.current; val edges = LocalEdges.current; val calm = LocalMoves.current.calm; FindAgain(list, key)
+    val years = remember(a.value) { a.value?.albums.orEmpty().groupBy { it.year.orEmpty() }.toSortedMap(compareByDescending { it.toIntOrNull() ?: 0 }) }; val came = rememberArrival(key, a.value != null); val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; val across = if (LocalDensity.current.fontScale >= 1.6f && wide < 500) 1 else maxOf(2, wide / 200); val size = ((wide - 32 - 14 * (across - 1)) / across.toFloat()).dp
+    LazyColumn(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
+        item("head") { Column { Head(""); Column(Modifier.padding(horizontal = Gap.gutter).padding(bottom = 8.dp).semantics(mergeDescendants = true) { heading() }) { Say("Albums", type(44, FontWeight.Bold, line = 48f)); Say("by ${p.arg}", type(24, color = Ink.soft, line = 30f), lines = 2) } } }
+        if (a.value == null) item("wait") { Wait(a.problem, a.again) } else if (years.isEmpty()) item("none") { Empty("No albums here yet", "The catalog has songs by ${p.arg}, but no albums.") }
+        var row = 0
+        for ((year, all) in years) { item("y:$year") { BasicText(year.ifEmpty { "Earlier" }, style = type(if (year.isEmpty()) 28 else 60, line = 64f), color = { lerp(light.main, Color.White, .25f) }, modifier = Modifier.padding(start = Gap.gutter, top = 28.dp, bottom = 10.dp).semantics { heading() }) }
+            items(all.chunked(across), { "r:${it.first().id}" }) { r -> val at = remember { row++ }; Row(Modifier.arrives(came, at, calm).padding(horizontal = Gap.gutter).padding(bottom = 18.dp), Arrangement.spacedBy(14.dp)) { for (x in r) Card(x.name, x.artist, x.artwork, size, to = Place(Kind.Album, x.id, x.name)) } } }
+    } }
 /** A mix changes from day to day; this keeps today's as a playlist. */
 private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { if (songs.isNotEmpty()) item("keep") { Box(Modifier.fillMaxWidth().padding(Gap.gutter)) { Pill("Save as playlist", icon = Glyph.plus) {
     val name = "$title · ${SimpleDateFormat("d MMM", Locale.getDefault()).format(Date())}"; val id = app.library.create(name, songs); app.nav.push(Place(Kind.Playlist, id, name)); app.say("Saved to your playlists") } } } }
 @Composable private fun Wait(problem: String?, again: () -> Unit) { if (problem == null) Waiting() else Empty("This didn’t load", problem, "Try again", run = again) }
-@Composable private fun AlbumLine(a: Album) { val nav = LocalApp.current.nav; val lift = rememberLift(); val to = Place(Kind.Album, a.id, a.name); Line(a.name, listOfNotNull(a.year, a.artist.ifBlank { null }).joinToString(" · "), { lift.open(to, a.artwork) }, cover = { Cover(a.artwork, Gap.cover, Modifier.leaves(lift, to)) }) { Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
 
 /** A list of songs with a head: an album, a playlist, a mix. The cover's own light runs down behind it into the page. */
-@Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
-    val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key)
+@Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, fresh: (() -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
+    val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key); val came = rememberArrival(key, songs != null); val calm = LocalMoves.current.calm
     val (order, sortBy) = order(playlist ?: key, Order.Custom)
     val added by remember(playlist) { playlist?.let(app.library::addedIn) ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
     var finding by rememberSaveable(key) { mutableStateOf(false) }; var typed by rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -152,12 +205,13 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
                 val here = app.player.from == title && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (app.player.from == title && app.player.song != null) app.player.toggle() else app.player.play(shown, 0, title) }
                 IconKey(Glyph.shuffle, "Shuffle") { app.player.play(shown, shown.indices.random(), title, shuffled = true) }
                 DownloadAll(shown, playlist)
+                if (fresh != null) IconKey(Glyph.again, "Find other songs", onClick = fresh)
                 if (playlist != null) { IconKey(Glyph.plus, "Add songs") { app.nav.show(Sheet.AddSongs(playlist)) }; IconKey(Glyph.settings, "Sort, ${order.label}") { app.nav.show(Sheet.SortBy(Order.entries, order, sortBy)) } }
             } } }
         if (rows == null || shown == null) item("wait") { Wait(problem, again) } else if (shown.isEmpty()) item("none") { Empty("Nothing here yet", empty, if (playlist != null) "Add songs" else null) { playlist?.let { app.nav.show(Sheet.AddSongs(it)) } } }
         else if (rows.isEmpty()) item("nomatch") { Empty("Not in this list", "Nothing here matches “${typed.text.trim()}”.") }
         else itemsIndexed(rows, { _, s -> s.ref }, { _, _ -> "song" }) { i, s ->
-            SongRow(s, if (moving?.second == s.ref) Modifier else Modifier.animateItem(), playlist = playlist, number = if (numbered) i + 1 else null, end = if (!drag) null else ({ Grip(s, shown, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist!!, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, shown.indexOf(s), title) }) }
+            SongRow(s, (if (moving?.second == s.ref) Modifier else Modifier.animateItem()).arrives(came, i, calm), playlist = playlist, number = if (numbered) i + 1 else null, end = if (!drag) null else ({ Grip(s, shown, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist!!, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, shown.indexOf(s), title) }) }
         extra()
     }
     HeroBar(title, pic.isNotEmpty() || liked, list) {

@@ -3,12 +3,6 @@ package com.peterish8.luvlyrics.ui
 import coil3.request.crossfade
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -45,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -143,9 +136,6 @@ object Type {
 /** Only a line that is too long pays for its own layer. */
 private fun Modifier.softEnd(long: androidx.compose.runtime.State<Boolean>) = graphicsLayer { compositingStrategy = if (long.value) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent { drawContent()
     if (long.value) { val w = minOf(28.dp.toPx(), size.width * .4f); drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), blendMode = BlendMode.DstIn) } }
-/** Words that change in place, such as the song that is on: the new ones roll in from below while the old ones leave. They never snap. */
-@Composable fun Roll(text: String, style: TextStyle, modifier: Modifier = Modifier) { val moves = LocalMoves.current
-    AnimatedContent(text, modifier.clipToBounds(), { if (moves.calm) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null) else ContentTransform(fadeIn(moves.fade()) + slideInVertically(moves.open()) { it * 3 / 5 }, fadeOut(moves.fade()) + slideOutVertically(moves.open()) { -it * 3 / 5 }, sizeTransform = null) }, label = "roll") { Say(it, style) } }
 @Composable fun Title(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.section) = Say(text, style, modifier.semantics { heading() }, 2)
 
 /** Stroked glyphs on a 24 grid, one family everywhere. */

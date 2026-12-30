@@ -78,9 +78,19 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
         trending = Song.restoreList(o.optJSONArray("trending")); offered = Song.restoreList(o.optJSONArray("forYou")); more = Song.restoreList(o.optJSONArray("more")); at = o.optLong("at"); said = o.optString("languages").split(",").filter { it.isNotEmpty() }
         artists = o.optJSONObject("faces")?.let { f -> f.keys().asSequence().map { Face(it, f.optString(it).ifEmpty { null }) }.toList() }.orEmpty(); artists.forEach { f -> f.image?.let { faces[Words.key(f.name)] = it } }
     }
+    /** A World Cup this listener is in the middle of, so Stream can offer to go on. Asked for only by somebody who is signed in. */
+    var going by mutableStateOf<com.peterish8.luvlyrics.social.CupLine?>(null); private set
+    fun lookAtCups(signedIn: Boolean) { if (!signedIn) { going = null; return }; scope.launch { try { going = WorldCups(api).list().filter { it.state == "playing" }.maxByOrNull { it.updatedAt } } catch (_: ApiProblem) { } } }
+
     companion object {
         private const val FILE = "discover.json"; private const val HOUR = 3_600_000L; private const val DAY = 86_400_000L
         /** A name and what it asks the catalog for. */
         val MOODS = listOf("Calm" to "calm soothing songs", "Drive" to "road trip songs", "Party" to "party hits", "Focus" to "lofi focus", "Heartbreak" to "sad love songs", "Romance" to "romantic hits", "Workout" to "workout songs", "Devotional" to "devotional songs", "Tamil" to "tamil hits", "Hindi" to "hindi hits", "Malayalam" to "malayalam hits", "Telugu" to "telugu hits", "Punjabi" to "punjabi hits", "English" to "english pop hits")
+        /** What a mood asks the catalog the [turn]th time: first as it is, then in each language the listener has, then for newer and older songs. */
+        fun ask(mood: String, turn: Int, languages: List<String>): String { val more = languages.map { it.lowercase() }.filter { it !in mood }.ifEmpty { listOf("hindi", "tamil", "english") } + listOf("new", "classic"); return if (turn == 0) mood else "$mood ${more[(turn - 1) % more.size]}" }
+        private val Asleep = "Sleep" to "sleep lullaby soft songs"
+        /** The moods, with the ones that suit [hour] in front. The others keep their places, so nobody has to look for one. */
+        fun moods(hour: Int, weekend: Boolean): List<Pair<String, String>> { val first = when (hour) { in 5..10 -> listOf("Devotional", "Calm", "Focus"); in 11..16 -> listOf("Focus", "Drive", "Calm"); in 17..20 -> if (weekend) listOf("Party", "Drive", "Romance") else listOf("Drive", "Romance", "Workout"); else -> listOf("Calm", "Sleep", "Heartbreak") }
+            val all = MOODS + Asleep; return first.mapNotNull { n -> all.firstOrNull { it.first == n } } + MOODS.filter { it.first !in first } }
     }
 }

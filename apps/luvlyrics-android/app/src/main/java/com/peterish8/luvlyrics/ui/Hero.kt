@@ -1,5 +1,8 @@
 package com.peterish8.luvlyrics.ui
 
+import coil3.request.crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -78,20 +81,23 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false, hand: List<Song>? = null, play: (Song) -> Unit = {}) {
     val cards = if (art.isEmpty()) null else hand; val light = if (cards == null) null else Glow.light(art)
+    val lit by animateFloatAsState(if (light != null) 1f else 0f, tween(500), label = "lit")
     val tall = heroHeight(art.isNotEmpty() || liked); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
     val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; val dark = remember { shade(*Melt) }; val top = remember { shade(0f to .5f, .28f to 0f) }
-    Box(Modifier.fillMaxWidth().height(tall).clipToBounds(), Alignment.BottomCenter) {
+    // A hand of covers never has words on it, so there the head grows with a long title. A single picture takes them on its dark end.
+    val fan = tall * .47f; val clear = if (cards == null) 0.dp else LocalEdges.current.top + 52.dp + fan * 1.14f
+    Box(Modifier.fillMaxWidth().then(if (cards != null) Modifier.heightIn(min = tall) else Modifier.height(tall)).clipToBounds(), Alignment.BottomCenter) {
         // Many pictures: a hand of them in the light of the first, which stands behind and not over.
-        if (cards != null) Box(Modifier.fillMaxSize().drawBehind { light?.let { l -> val k = melt?.value ?: 1f; pool(lerp(Color.Black, l.main, .8f), Offset(size.width * .5f, size.height * .42f), size.width * .78f, size.height * .56f, 0f to .52f * k, .5f to .20f * k, 1f to 0f) } }.graphicsLayer { translationY = list.past(far) * .35f }) {
-            Hand(page, art, first, cards, tall * .47f, { (list.past(far) / far * 1.5f).coerceIn(0f, 1f) }, Modifier.align(BiasAlignment(0f, -.06f)), play) }
+        if (cards != null) Box(Modifier.matchParentSize().drawBehind { light?.let { l -> val k = (melt?.value ?: 1f) * lit; pool(lerp(Color.Black, l.main, .8f), Offset(size.width * .5f, size.height * .42f), size.width * .78f, size.height * .56f, 0f to .52f * k, .5f to .20f * k, 1f to 0f) } }.graphicsLayer { translationY = list.past(far) * .35f }) {
+            Hand(page, art, first, cards, fan, { (list.past(far) / far * 1.5f).coerceIn(0f, 1f) }, Modifier.align(Alignment.TopCenter).padding(top = clear - fan * 1.14f), play) }
         else Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds().drawWithContent {
             if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
             drawContent(); val k = melt?.value ?: 1f; drawRect(top, alpha = k); if (!liked) drawRect(dark, alpha = k) }) {
-            if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).crossfade(260).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else if (liked) Icon(glyph, 44.dp, Color.White, Modifier.align(Alignment.Center), fill = true)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            Say(title, Type.page.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
+        Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
     }
 }
 

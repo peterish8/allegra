@@ -1,5 +1,12 @@
 package com.peterish8.luvlyrics.ui
 
+import coil3.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.animation.Crossfade
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -48,32 +55,36 @@ import java.util.Calendar
 
 /** Light that burns in from the edges of a card, in the cover's own colours: nearly white at the rim, then its colour, then its second one. */
 private const val EMBER = """
-uniform float2 size; uniform float r; uniform float t; uniform float3 near; uniform float3 far;
+uniform float2 size; uniform float r; uniform float t; uniform float b; uniform float3 near; uniform float3 far;
 half4 main(float2 p) {
   float2 c = p - size * .5; float2 q = abs(c) - size * .5 + r; float d = -(min(max(q.x, q.y), 0.) + length(max(q, 0.)) - r);
   float a = atan(c.y, c.x); float wave = sin(a * 3. + t * .8) * .5 + sin(a * 5. - t * 1.1) * .3 + sin(a * 2. + t * .37) * .4;
-  float w = min(size.x, size.y) * (.080 + .028 * wave); float e = exp(-max(d, 0.) / w); float hot = exp(-max(d, 0.) / (w * .26));
-  float3 col = mix(far, near, smoothstep(.12, .7, e)); col = mix(col, min(near * 1.25 + .28, float3(1.)), hot * .85); float al = clamp(e * 1.12, 0., 1.);
+  float w = min(size.x, size.y) * (.080 + .028 * wave) * (.55 + .45 * b); float e = exp(-max(d, 0.) / w); float hot = exp(-max(d, 0.) / (w * .26));
+  float3 col = mix(far, near, smoothstep(.12, .7, e)); col = mix(col, min(near * 1.25 + .28, float3(1.)), hot * .85); float al = clamp(e * 1.12, 0., 1.) * min(b, 1.1);
   return half4(half3(col * al), half(al));
 }"""
 @RequiresApi(33) private class Ember { val shader = RuntimeShader(EMBER); val brush = ShaderBrush(shader) }
-@RequiresApi(33) private fun DrawScope.burn(e: Ember, l: Glow.Light, corner: Float, t: Float) { val s = e.shader; s.setFloatUniform("size", size.width, size.height); s.setFloatUniform("r", corner); s.setFloatUniform("t", t); s.setFloatUniform("near", l.main.red, l.main.green, l.main.blue); s.setFloatUniform("far", l.other.red, l.other.green, l.other.blue); drawRect(e.brush) }
+@RequiresApi(33) private fun DrawScope.burn(e: Ember, l: Glow.Light, corner: Float, t: Float, b: Float) { val s = e.shader; s.setFloatUniform("b", b); s.setFloatUniform("size", size.width, size.height); s.setFloatUniform("r", corner); s.setFloatUniform("t", t); s.setFloatUniform("near", l.main.red, l.main.green, l.main.blue); s.setFloatUniform("far", l.other.red, l.other.green, l.other.blue); drawRect(e.brush) }
 
 /** It moves only while music plays, and rests with the song. Phones without shaders get the same edge standing still. */
-@Composable fun Modifier.ember(light: Glow.Light?, corner: Dp, alive: Boolean): Modifier {
-    if (light == null) return this; val new = Build.VERSION.SDK_INT >= 33; val e = remember { if (new) Ember() else null }; var t by remember { mutableFloatStateOf(0f) }
+@Composable fun Modifier.ember(room: RoomLight, corner: Dp, alive: Boolean): Modifier {
+    val new = Build.VERSION.SDK_INT >= 33; val e = remember { if (new) Ember() else null }; var t by remember { mutableFloatStateOf(0f) }
     if (alive && new) LaunchedEffect(Unit) { var last = 0L; while (true) withFrameNanos { if (last != 0L) t += ((it - last) / 1e9f).coerceAtMost(.05f); last = it } }
-    return drawWithContent { drawContent(); val c = corner.toPx(); if (e != null && Build.VERSION.SDK_INT >= 33) burn(e, light, c, t) else for (i in 0..5) { val w = (4 + i * 9).dp.toPx(); drawRoundRect(lerp(light.main, light.other, i / 5f), cornerRadius = CornerRadius(c), style = Stroke(w), alpha = .34f - i * .05f) } }
+    return drawWithContent { drawContent(); val light = room.now ?: return@drawWithContent; val b = room.breath; val c = corner.toPx(); if (e != null && Build.VERSION.SDK_INT >= 33) burn(e, light, c, t, b) else for (i in 0..5) { val w = (4 + i * 9).dp.toPx(); drawRoundRect(lerp(light.main, light.other, i / 5f), cornerRadius = CornerRadius(c), style = Stroke(w), alpha = (.34f - i * .05f) * b) } }
 }
 
-/** The door to the records room: what is on, or was on last, glowing at its edges. */
-@Composable fun RecordsCard(song: Song, playing: Boolean, modifier: Modifier = Modifier, open: () -> Unit) { val light = Glow.light(song.art(150)); val corner = 34.dp
+/** The door to the records room: what is on, or was on last, as light behind words. Its edge burns in the room's own colours and it moves a little slower than the page, so it lies deeper. */
+@Composable fun RecordsCard(song: Song, playing: Boolean, list: LazyListState, modifier: Modifier = Modifier, open: () -> Unit) { val app = LocalApp.current; val room = LocalLight.current; val moves = LocalMoves.current; val corner = 34.dp; val context = LocalContext.current
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    Box(modifier.fillMaxWidth().aspectRatio(1.06f).press("Open your records", RoundedCornerShape(corner), give = .975f, run = open).background(Color.Black)) {
-        Box(Modifier.fillMaxSize().ember(light, corner, playing && !LocalMoves.current.calm)) { AsyncImage(song.art(500), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .40f)
-            Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .45f), .5f to Color.Black.copy(alpha = .10f), 1f to Color.Black.copy(alpha = .5f))) }) }
-        Column(Modifier.padding(start = 30.dp, top = 34.dp, end = 30.dp)) { Say(when (hour) { in 5..11 -> "This morning"; in 12..16 -> "This afternoon"; in 17..20 -> "This evening"; else -> "Tonight" }, type(13, FontWeight.SemiBold)); Say("Put on", type(44, FontWeight.Bold, line = 46f), Modifier.padding(top = 10.dp)); Say("a record", type(44, line = 48f)) }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).clip(CircleShape).background(Color.Black.copy(alpha = .34f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape).padding(horizontal = 26.dp, vertical = 14.dp)) { Say("Open the shelf", type(15, FontWeight.SemiBold)) }
+    Box(modifier.fillMaxWidth().heightIn(min = 340.dp).press("Open your records", RoundedCornerShape(corner), give = .975f, run = open).background(Color.Black)) {
+        Box(Modifier.matchParentSize().ember(room, corner, playing && !moves.calm && app.nav.deck == Deck.Closed && app.inFront)) {
+            Box(Modifier.fillMaxSize().graphicsLayer { val at = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "records" }; val h = list.layoutInfo.viewportSize.height; if (!moves.calm && at != null && h > 0) translationY = -((at.offset + at.size / 2f) / h - .5f).coerceIn(-1f, 1f) * 26.dp.toPx(); scaleX = 1.16f; scaleY = 1.16f }) {
+                // Decoded very small and stretched: soft on every phone, with nothing to blur while it moves.
+                Crossfade(song.art(500), animationSpec = moves.fade(), label = "record") { url -> AsyncImage(remember(url) { ImageRequest.Builder(context).data(url).size(28).memoryCacheKey("soft:$url").build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .50f, filterQuality = FilterQuality.High) } }
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .42f), .5f to Color.Black.copy(alpha = .16f), 1f to Color.Black.copy(alpha = .5f))) }) }
+        Column(Modifier.fillMaxWidth().heightIn(min = 340.dp).padding(start = 30.dp, top = 34.dp, end = 30.dp, bottom = 30.dp), Arrangement.SpaceBetween) {
+            Column { Say(when (hour) { in 5..11 -> "This morning"; in 12..16 -> "This afternoon"; in 17..20 -> "This evening"; else -> "Tonight" }, type(13, FontWeight.SemiBold)); Say("Put on", type(44, FontWeight.Bold, line = 46f), Modifier.padding(top = 10.dp)); Say("a record", type(44, line = 48f)) }
+            Box(Modifier.padding(top = 28.dp).align(Alignment.CenterHorizontally).clip(CircleShape).background(Color.Black.copy(alpha = .34f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape).padding(horizontal = 26.dp, vertical = 14.dp)) { Say("Open the shelf", type(15, FontWeight.SemiBold)) } }
     }
 }
 

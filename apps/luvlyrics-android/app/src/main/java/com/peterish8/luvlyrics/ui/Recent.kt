@@ -1,5 +1,7 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -67,7 +69,7 @@ class RecentView(val at: Animatable<Float, androidx.compose.animation.core.Anima
     val app = LocalApp.current; val moves = LocalMoves.current; val run = rememberCoroutineScope(); val wide = remember { floatArrayOf(1f) }
     val drag = rememberDraggableState { by -> run.follow { v.at.snapTo((v.at.value - by / wide[0]).coerceIn(0f, 1f)) } }
     Layout({
-        Tiles(if (songs.isEmpty()) "Songs you play will show up here." else null, Modifier.graphicsLayer { alpha = 1 - v.at.value }, songs.take(6).map { s -> { m -> val spot = remember { Spot() }; Tile(s.name, m, app.player.song?.ref == s.ref, { app.nav.show(Sheet.SongMenu(s)) }, { Flight.go(s.art(150), spot); app.player.play(songs, songs.indexOf(s), "Recently played") }) { Cover(s.art(150), 48.dp, Modifier.spot(spot)) } } })
+        Tiles(if (songs.isEmpty()) "Songs you play will show up here." else null, Modifier.graphicsLayer { alpha = 1 - v.at.value }, songs.take(6).map { s -> { m -> val spot = remember { Spot() }; Tile(s.name, m, app.player.song?.ref == s.ref, { app.nav.show(Sheet.SongMenu(s)) }, { if (app.player.song?.ref == s.ref) app.player.toggle() else { Flight.go(s.art(150), spot); app.player.play(songs, songs.indexOf(s), "Recently played") } }) { Cover(s.art(150), 48.dp, Modifier.spot(spot)) } } })
         val own = (if (liked > 0) listOf(null) else emptyList()) + lists.sortedByDescending { it.updatedAt }.take(if (liked > 0) 5 else 6)
         Tiles(if (own.isEmpty()) "Playlists you make or change will show up here." else null, Modifier.graphicsLayer { alpha = v.at.value }, own.map { l -> { m -> val lift = rememberLift(); val to = if (l == null) Place(Kind.Liked) else Place(Kind.Playlist, l.id, l.name)
             Tile(l?.name ?: "Liked songs", m, false, l?.let { { app.nav.show(Sheet.PlaylistMenu(it.id)) } }, { lift.open(to, l?.cover.orEmpty()) }, l?.let { if (it.songs == 0) "Empty" else countOf(it.songs, "song") } ?: countOf(liked, "song")) { if (l == null) LikedCover(48.dp, Modifier.leaves(lift, to)) else PlaylistCover(l.id, l.cover, 48.dp, modifier = Modifier.leaves(lift, to)) } } })
@@ -82,5 +84,6 @@ class RecentView(val at: Animatable<Float, androidx.compose.animation.core.Anima
     val across = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2
     for (row in tiles.chunked(across)) Row { for (t in row) t(Modifier.weight(1f).padding(4.dp)); repeat(across - row.size) { Box(Modifier.weight(1f)) } } }
 @Composable private fun Tile(title: String, modifier: Modifier, on: Boolean, hold: (() -> Unit)?, run: () -> Unit, under: String = "", cover: @Composable () -> Unit) =
-    Row(modifier.heightIn(min = 56.dp).press(if (under.isEmpty()) "Play $title" else "$title, $under", RoundedCornerShape(16.dp), hold = hold, holdName = "More", run = run).background(if (on) Color.White.copy(alpha = .10f) else Color.White.copy(alpha = .05f)).padding(4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        cover(); Column(Modifier.weight(1f).padding(end = 4.dp)) { BasicText(title, style = type(13, FontWeight.SemiBold, line = 17f), maxLines = if (under.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis); if (under.isNotEmpty()) Say(under, type(12, color = Ink.soft, line = 16f)) } }
+    Row(modifier.heightIn(min = 56.dp).press(if (under.isEmpty()) "${if (on && LocalApp.current.player.playing) "Pause" else "Play"} $title" else "$title, $under", RoundedCornerShape(16.dp), hold = hold, holdName = "More", run = run).background(if (on) Color.White.copy(alpha = .10f) else Color.White.copy(alpha = .05f)).padding(4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(contentAlignment = Alignment.Center) { cover(); val k by animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "on"); if (k > 0f) { Box(Modifier.matchParentSize().graphicsLayer { alpha = k }.clip(RoundedCornerShape(Bend.small)).background(Color.Black.copy(alpha = .55f)), Alignment.Center) { val p = LocalApp.current.player; Bars(p.playing && !p.waiting) } } }
+        Column(Modifier.weight(1f).padding(end = 4.dp)) { BasicText(title, style = type(13, FontWeight.SemiBold, line = 17f), maxLines = if (under.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis); if (under.isNotEmpty()) Say(under, type(12, color = Ink.soft, line = 16f)) } }
