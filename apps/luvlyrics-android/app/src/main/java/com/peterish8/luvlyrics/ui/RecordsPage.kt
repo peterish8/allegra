@@ -131,7 +131,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
     var art by remember { mutableStateOf<Art?>(null) }; LaunchedEffect(song.art(500), slot != null) { if (slot != null) art = Arts.load(context, song.art(500)) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val top = with(d) { (edges.top + 56.dp).toPx() }; val foot = with(d) { edges.bottom.toPx() }; val tall = (156 + 64 * (d.fontScale - 1).coerceIn(0f, 1.2f)).dp; val words = with(d) { tall.toPx() }; val aside = w > h * 1.2f; val floor = h - foot - if (aside) 0f else words
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val top = with(d) { (edges.top + 56.dp).toPx() }; val foot = with(d) { edges.bottom.toPx() }; val tall = (182 + 84 * (d.fontScale - 1).coerceIn(0f, 1.2f)).dp; val words = with(d) { tall.toPx() }; val aside = w > h * 1.2f; val floor = h - foot - if (aside) 0f else words
         // On its side the phone has no room under the shelf: the words stand to the left of it.
         val mid = if (aside) w * .70f else w / 2
         val u = minOf(w, (floor - top) * .92f); val deck = remember(w, h, u, top, mid) { Deckle(Offset(mid - u * .20f, top + u * .56f), u) }; val eye = top + (floor - top) * .52f; val step = u * .175f; val half = u * if (aside) .56f else .39f; val thick = u * .036f; val flat = Offset(mid, top + u * .5f)
@@ -167,11 +167,12 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
 
         Row(Modifier.fillMaxWidth().padding(top = edges.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.chevron, "Back") { if (slot != null) back() else nav.back() }; Title(if (p.title.isEmpty()) "Records" else p.title, Modifier.weight(1f), type(16, FontWeight.SemiBold)) }
         val shown = if (slot == null) songs[middle] else song
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (aside) .44f else 1f).padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(tall - 8.dp), Arrangement.spacedBy(2.dp)) {
-            Roll(shown.name, type(30, FontWeight.Bold, line = 36f)); Roll(shown.by, type(22, color = Ink.soft, line = 28f))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (aside) .44f else 1f).padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom + 10.dp).height(tall - 18.dp), Arrangement.spacedBy(2.dp)) {
+            // A name of two lines takes its room from the words, never from the button under them.
+            Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(2.dp)) { Roll(shown.name, type(30, FontWeight.Bold, line = 36f)); Roll(shown.by, type(22, color = Ink.soft, line = 28f)) }
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (slot == null) Pill("Take it out", main = true) { take(pos.value.roundToInt()) }
-                else { Pill(if (turning) "Pause" else if (mine) "Play on" else "Put the needle down", main = true) { touch() }; Pill("Put it back") { back() } } }
+                else { Pill(if (turning) "Pause" else if (mine) "Play on" else if (d.fontScale > 1.4f) "Play" else "Put the needle down", main = true) { touch() }; Pill("Put it back", Modifier.weight(1f, fill = false)) { back() } } }
         }
     }
 }
