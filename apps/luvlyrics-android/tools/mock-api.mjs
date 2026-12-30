@@ -102,8 +102,8 @@ const VERSE = ['Streetlights hum along the river', 'I kept your letter in my coa
 function verses() {
   const out = []; let at = 2;
   for (let i = 0; i < 56; i += 1) {
-    const text = VERSE[i % VERSE.length]; const long = text === '♪' ? 5 : 3.4; const parts = text.split(' '); const each = (long - 0.5) / parts.length;
-    out.push({ timestamp: at, text, lineOrder: i, ...(text !== '♪' && { words: parts.map((t, k) => ({ text: t, start: at + k * each, end: at + (k + 1) * each })) }) }); at += long;
+    const text = VERSE[i % VERSE.length]; const long = text === '♪' ? 5 : 3.4; const parts = text.split(' '); const last = i % 4 === 3 ? 1.6 : 0; const each = (long - 0.5 - last) / (parts.length - (last ? 1 : 0)); const end = at + long - 0.5; // every fourth line ends on a long held word
+    out.push({ timestamp: at, text, lineOrder: i, ...(text !== '♪' && { words: parts.map((t, k) => ({ text: t, start: at + k * each, end: k === parts.length - 1 ? end : at + (k + 1) * each })) }) }); at += long;
   }
   return out;
 }
