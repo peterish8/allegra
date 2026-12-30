@@ -25,6 +25,16 @@ object Tricks {
             "one" -> app.player.changeRepeat(com.peterish8.luvlyrics.play.Repeat.One)
             // A light to the mini player from "x,y" on the screen, as a heart sends it.
             "ray" -> { val (x, y) = v.split(",").map { it.toFloat() }; Flight.light(androidx.compose.ui.geometry.Offset(x, y)) }
+            // One flat colour over the whole cover and a title that fits nowhere: "bright:white", "bright:ffee00".
+            "bright" -> { val c = mapOf("white" to "ffffff", "yellow" to "ffe600", "lime" to "b6ff1a", "black" to "000000")[v] ?: v; val file = java.io.File(app.filesDir, "flat-$v.svg")
+                file.writeText("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect width="500" height="500" fill="#$c"/></svg>""")
+                val all = songs(app); app.player.play(listOf(all[1].copy(title = "Everything We Never Said on the Last Train Home", artist = "The Very Long Name Orchestra of the Northern Coast", artwork = "file://${file.path}")) + all.drop(2).take(12), 0, "Made for you")
+                // Sound runs far too fast here, so the song is held at one second.
+                app.player.pause(); app.player.seek(47f) }
+            // A song the server does not have, alone in the queue.
+            "dead" -> { app.settings.autoplay(false); app.autoplay.on = false; app.player.play(songs(app)[1].copy(ref = "saavn:nowhere", stream = "/api/stream/nowhere")) }
+            "seek" -> app.player.seek(v.toFloat())
+            "next" -> app.player.next()
             "deck" -> app.nav.deck(Deck.valueOf(v))
             "go" -> app.nav.push(Place(Kind.valueOf(v.substringBefore('=')), v.substringAfter('=', ""), v.substringAfter('=', "")))
             // What stands in a page's place when it broke. The breaking itself is tried in ui/TroubleTest.kt.
