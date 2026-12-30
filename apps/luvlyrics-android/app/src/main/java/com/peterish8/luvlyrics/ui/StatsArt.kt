@@ -154,7 +154,7 @@ private fun Modifier.spoken(words: String, chosen: String, later: String, earlie
 @Composable fun Horizon(hours: List<StatsMath.Bucket>, colours: List<Color>, key: String, words: String) {
     val values = hours.map { it.seconds }; val heights = remember(values) { StatsMath.shape(values) }; val peak = values.indices.maxByOrNull { values[it] } ?: 0
     var chosen by rememberSaveable(key) { mutableIntStateOf(-1) }; val at = if (chosen in 0..23) chosen else peak
-    val b = hours[at]; val title = "${hourWords(at).replaceFirstChar { it.uppercase() }} · ${if (b.seconds <= 0) "no music" else heard(b.seconds)}"; val under = b.song?.takeIf { b.seconds > 0 }?.let { "Mostly ${it.name}" } ?: "Nothing at this hour yet"
+    val b = hours[at]; val title = "${hourWords(at).replaceFirstChar { it.uppercase() }} · ${long(b.seconds)}"; val under = b.song?.takeIf { b.seconds > 0 }?.let { "Mostly ${it.name}" } ?: "Nothing at this hour yet"
     val grow = drawnIn("horizon-$key")
     Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).spoken("When you listen. $words", "$title. $under", "Later hour", "Earlier hour", 24, at) { chosen = it }) {
         Reading(title, under, b.song?.art(150).orEmpty())
@@ -174,8 +174,8 @@ private fun Modifier.spoken(words: String, chosen: String, later: String, earlie
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) { Say("Midnight", Type.meta); Say("Noon", Type.meta); Say("11 pm", Type.meta) }
     }
 }
-/** "Less than a minute" rather than "0 min" for an hour that did have music. */
-private fun heard(seconds: Double) = if (seconds < 60) "under a minute" else com.peterish8.luvlyrics.core.lengthWords(seconds)
+/** How long, in words that stay true for a few seconds of music and for none: never "0 min" where something did play. */
+internal fun long(seconds: Double) = if (seconds <= 0) "no music" else if (seconds < 60) "under a minute" else com.peterish8.luvlyrics.core.lengthWords(seconds)
 private fun DrawScope.top(k: Float, grow: Float) = size.height - 2.dp.toPx() - (size.height - 20.dp.toPx()) * k * grow
 /** A rolling line through the middle of each hour. It never dips under the ground or over a real value. */
 private fun DrawScope.hill(k: FloatArray, grow: Float) = Path().apply { val step = size.width / k.size
@@ -184,8 +184,8 @@ private fun DrawScope.hill(k: FloatArray, grow: Float) = Path().apply { val step
     lineTo(size.width, top(k[k.size - 1], grow)) }
 
 /** Soft pillars of light, one for each of [values], each in its own colour. [titles] and [unders] are the reading for each. */
-@Composable fun Pillars(values: List<Double>, colours: List<Color>, titles: List<String>, unders: List<String>, arts: List<String>, marks: List<String>, key: String, words: String, later: String, earlier: String, start: Int = -1) {
-    val n = values.size; val heights = remember(values) { StatsMath.shape(values) }; val peak = start.takeIf { it >= 0 } ?: values.indices.maxByOrNull { values[it] } ?: 0
+@Composable fun Pillars(values: List<Double>, colours: List<Color>, titles: List<String>, unders: List<String>, arts: List<String>, marks: List<String>, key: String, words: String, later: String, earlier: String) {
+    val n = values.size; val heights = remember(values) { StatsMath.shape(values) }; val peak = values.indices.maxByOrNull { values[it] } ?: 0
     var chosen by rememberSaveable(key) { mutableIntStateOf(-1) }; val at = if (chosen in 0 until n) chosen else peak
     val grow = drawnIn("pillars-$key")
     Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).spoken(words, "${titles[at]}. ${unders[at]}", later, earlier, n, at) { chosen = it }) {

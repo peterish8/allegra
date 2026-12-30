@@ -111,8 +111,7 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
 /** What belongs together, on one pane of dark glass that lets the light of the part through. */
 @Composable private fun Pane(modifier: Modifier = Modifier, inside: @Composable () -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).clip(RoundedCornerShape(Bend.card)).background(Ink.glass).rim(Bend.card).padding(vertical = 6.dp)) { inside() }
 
-/** How long, and what mostly, in words that stay true for a few seconds of music and for none. */
-private fun long(seconds: Double) = if (seconds <= 0) "no music" else if (seconds < 60) "under a minute" else lengthWords(seconds)
+/** The song of a day, or words for a quiet one. */
 private fun mostly(b: StatsMath.Bucket, none: String) = b.song?.takeIf { b.seconds > 0 }?.let { "Mostly ${it.name}" } ?: none
 /** Every day of the time as a pillar in the colour of its most played song. */
 @Composable private fun Days(s: Stats, by: StatsMath.Buckets, light: Glow.Light) {
