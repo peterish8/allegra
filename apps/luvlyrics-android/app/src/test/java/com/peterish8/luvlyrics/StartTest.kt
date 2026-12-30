@@ -41,16 +41,16 @@ class StartTest {
     @After fun close() { sound.destroy(); Rescue.stay = null }
 
     @Test fun `the first picture needs no player's service, no room, no widget and no WorkManager`() {
-        val c = Robolectric.buildActivity(MainActivity::class.java).create(); var at: Set<String>? = null
+        val c = Robolectric.buildActivity(MainActivity::class.java).create(); var at: Set<String>? = null; var jobs = false
         // Said by the room itself, once it has been drawn, and just before the rest of the app starts.
-        c.get().fullyDrawnReporter.addOnReportDrawnListener { at = made(); assertFalse(app.started) }
+        c.get().fullyDrawnReporter.addOnReportDrawnListener { jobs = WorkManager.isInitialized(); at = made(); assertFalse(app.started) }
         c.start().postCreate(null).resume().visible()
         val paper = Canvas(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)); var left = 60
         while (at == null && left-- > 0) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS); c.get().window.decorView.draw(paper) }
         // Nothing else has a reason to exist yet. A new name here is a part the first screen has started to pay for.
         val asked = setOf("files", "snapshots", "settings", "account", "api", "db", "library", "player", "taste", "discover", "cups", "http")
         assertEquals("made before the first picture without a need", emptySet<String>(), at!! - asked)
-        assertFalse("WorkManager waits for a job", WorkManager.isInitialized())
+        assertFalse("WorkManager waits for a job", jobs)
 
         // The queue the old app left is taken up once this app knows that it has none of its own: paused, at its second.
         fun pass() = repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS); c.get().window.decorView.draw(paper) }
