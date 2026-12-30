@@ -1,12 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
-import kotlinx.coroutines.flow.drop
-import android.view.HapticFeedbackConstants
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.lerp
@@ -53,16 +47,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Velocity
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.data.Discover
 import com.peterish8.luvlyrics.data.Order
@@ -108,13 +98,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
     // The page comes along with less and less, and the room's light comes down with it. Past the mark it is caught: a tick, and the words say so.
-    val pulled = remember { Animatable(0f) }; val run = rememberCoroutineScope(); val view = LocalView.current; val moves = LocalMoves.current; val caught by remember(far) { derivedStateOf { pulled.value > far * .62f } }
-    LaunchedEffect(Unit) { snapshotFlow { caught }.drop(1).collect { if (it) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
-    val pull = remember(d, far) { object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { val at = pulled.value; if (available.y >= 0 || at <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero; val by = available.y.coerceAtLeast(-at); run.follow { pulled.snapTo(at + by) }; return Offset(0f, by) }
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source != NestedScrollSource.UserInput || available.y <= 0) return Offset.Zero; val at = pulled.value; run.follow { pulled.snapTo(at + available.y * .55f / (1 + at / far)) }; return Offset(0f, available.y) }
-        override suspend fun onPreFling(available: Velocity): Velocity { if (pulled.value <= 0f) return Velocity.Zero; if (caught) refresh(); pulled.animateTo(0f, moves.release()); return available }
-    } }
+    val pull = rememberPull(list, far, refresh); val pulled = pull.by; val caught = pull.caught
     val moods = remember { Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) } }
     // The mood that was touched lights up and stays lit while its page is open, so coming back shows where it came from.
     var asked by rememberSaveable { mutableStateOf("") }; LaunchedEffect(Unit) { if (asked.isNotEmpty()) { delay(700); asked = "" } }
