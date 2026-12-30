@@ -59,6 +59,8 @@ All values live in `ui/Look.kt`. Do not write a colour, corner or movement anywh
 | Room light (`headerGlow`, `settingsGlow`) | Top of pages | Fades as you scroll |
 | Light from below (`dawn`) | Listening stats | Only there, so it stays special |
 | Burning edge (`ember`, a runtime shader) | the frame of the Scan page | Android 13 and newer; older phones get a still light. It rests when off screen |
+| Band of light and lit words (`CoverLook`) | Scanning a cover | Runs only while it looks. Then the cover rises from where it was found, and its colour is the only light |
+| Sleeves in space (`SleevePick`) | Album and playlist pickers | One sleeve opens at a time. The names beside it stay readable |
 | Soft melt (`Art.haze`) | Under the title in Now Playing | The cover dissolves into the page. No hard edge anywhere |
 | Moving wash (`WashLight`, `ui/Flow.kt`) | Behind lyrics and player | Slow. Stops when paused, off screen or with less motion |
 | Frosted glass (`frosted`, `Strip`) | Messages, button strips, notes over pictures | Clear, never a dark veil. Not on every surface |
