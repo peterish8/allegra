@@ -156,12 +156,20 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     when (tab) { Tab.Stream -> StreamPage(key); Tab.Search -> SearchPage(key); Tab.Luvs -> LuvsPage(); Tab.Library -> LibraryPage(key) }
 }
 
-/** The page as a card lying on the player: its lower corners round off and its edge stays on the player's while that pushes it up. */
+/**
+ * The page as a card lying on the player: its lower corners round off and its edge stays on the player's while that pushes it up.
+ * Down again it is a page like any other, with no layer of its own: one that stayed behind with its clip taken off kept the page
+ * black on a phone until something else drew it anew.
+ */
 @Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, still: Boolean): Modifier {
-    val card = remember(foot) { object : androidx.compose.ui.graphics.Shape { override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
-        val k = (rise.value * 9).coerceIn(0f, 1f); val edge = size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(36.dp.toPx() * k)
-        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height + (edge - 10.dp.toPx() - size.height) * k), bottomRight = r, bottomLeft = r)) } } }
-    return if (still) this else graphicsLayer { val k = rise.value; if (k > .001f) { translationY = -(size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx()) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true } }
+    val card = remember(foot) { Pushed(foot) { rise.value } }; val up by remember { androidx.compose.runtime.derivedStateOf { rise.value > .001f } }
+    return if (still || !up) this else graphicsLayer { val k = rise.value; translationY = -card.way(size, this) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true }
+}
+/** All four corners are the same and the upper two lie above the screen: every Android cuts that shape by itself, without a path. */
+internal class Pushed(private val foot: Dp, private val rise: () -> Float) : androidx.compose.ui.graphics.Shape {
+    fun way(size: androidx.compose.ui.geometry.Size, d: androidx.compose.ui.unit.Density) = with(d) { size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx() }
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline { val k = (rise() * 9).coerceIn(0f, 1f); val r = with(density) { 36.dp.toPx() } * k
+        return androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, -r, size.width, size.height + (way(size, density) - with(density) { 10.dp.toPx() } - size.height) * k, androidx.compose.ui.geometry.CornerRadius(r))) }
 }
 
 /** Pages that open with their own picture under the clock. */
