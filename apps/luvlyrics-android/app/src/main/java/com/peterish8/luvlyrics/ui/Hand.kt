@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -46,3 +47,10 @@ import kotlin.math.abs
             .then(if (songs.isEmpty()) Modifier else Modifier.press("Play", RoundedCornerShape(corner)) { play(songs.first()) })) { Cover(art, side, Modifier.lands(page), corner, first = first) }
     }
 }
+
+/** Where the cards of a hand will lie, in hair lines, while nobody knows yet which they are. */
+@Composable fun HandPlaces(side: Dp, modifier: Modifier) { val room = LocalLight.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }
+    LaunchedEffect(calm) { if (!calm) t.animateTo(1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_500, easing = androidx.compose.animation.core.LinearEasing))) }
+    Box(modifier.fillMaxWidth().height(side).drawBehind { val px = side.toPx(); val c = androidx.compose.ui.graphics.lerp(room.main, Color.White, .35f); val r = androidx.compose.ui.geometry.CornerRadius(px * .13f); val line = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()); val lit = if (calm) .3f else kotlin.math.sin(t.value * Math.PI.toFloat()).let { it * it }
+        for (off in listOf(-2, 2, -1, 1, 0)) { val far = abs(off); val z = 1 - .075f * far; val at = androidx.compose.ui.geometry.Offset((size.width - px) / 2, 0f); val whole = androidx.compose.ui.geometry.Size(px, px)
+            withTransform({ translate(off * px * .285f, far * far * px * .032f); rotate(off * 9.5f, at + androidx.compose.ui.geometry.Offset(px / 2, px / 2)); scale(z, z, at + androidx.compose.ui.geometry.Offset(px / 2, px / 2)) }) { drawRoundRect(Color.Black, at, whole, r); drawRoundRect(c, at, whole, r, line, alpha = (.10f + .22f * lit) / (1 + far * .8f)) } } }) }

@@ -129,7 +129,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         // The end of the page has an answer for somebody who found nothing on the way down.
         if (d.forYou.size >= 6) item("end", "end") { Column(Modifier.padding(start = Gap.gutter, end = Gap.gutter, top = 72.dp, bottom = 40.dp)) { Say("Can’t", type(44, FontWeight.Bold, line = 46f)); Say("decide?", type(44, line = 48f)); val from = remember { Spot() }
             Pill("Play something for me", Modifier.padding(top = 20.dp).spot(from), icon = Glyph.shuffle) { val s = d.forYou.filter { it.ref != app.player.song?.ref }.random(); Flight.go(s.art(150), from); app.player.play(d.forYou, d.forYou.indexOf(s), "Made for you", shuffled = true) } } }
-        if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Waiting(what = "Getting today’s music") }
+        if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Column { Chapter("Made", "for you"); MosaicPlaces("Getting today’s music") } }
     }
 }
 
@@ -206,8 +206,10 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
         item("head", "head") { Column {
             Hero(page, pic, from.ifEmpty { pic }, title, listOf(under, if (shown.isNullOrEmpty()) "" else lengthOf(shown.size, shown.sumOf { it.duration })), list, if (liked) Glyph.heart else Glyph.disc, liked,
                 // An album is one picture. A playlist or a mix is many, so it opens as a hand of its covers.
-                hand = if (liked || numbered) null else shown.orEmpty(), play = { s -> shown?.let { app.player.play(it, it.indexOf(s).coerceAtLeast(0), title) } })
+                hand = if (liked || numbered) null else shown.orEmpty(), waiting = shown == null && problem == null && !liked, play = { s -> shown?.let { app.player.play(it, it.indexOf(s).coerceAtLeast(0), title) } })
             if (finding) Entry(typed, { typed = it }, "Find in this list", true)
+            // The buttons keep their place too. They wake up with the songs.
+            if (shown == null && problem == null && playlist == null) Strip(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)) { Pill("Play", main = true, enabled = false, icon = Glyph.play) { }; IconKey(Glyph.shuffle, "Shuffle", enabled = false) { }; IconKey(Glyph.download, "Download", enabled = false) { }; if (fresh != null) IconKey(Glyph.again, "Find other songs", enabled = false) { } }
             if (!shown.isNullOrEmpty()) Strip(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)) {
                 val here = app.player.from == title && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (app.player.from == title && app.player.song != null) app.player.toggle() else app.player.play(shown, 0, title) }
                 IconKey(Glyph.shuffle, "Shuffle") { app.player.play(shown, shown.indices.random(), title, shuffled = true) }
@@ -243,7 +245,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     val light = LocalLight.current; Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head") { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Hero(p.key, face, app.nav.lifted[p.key]?.art?.ifEmpty { null } ?: face, p.title.ifEmpty { p.arg }, listOf(it?.followers?.let { n -> "${compact(n)} followers" }.orEmpty()), list, Glyph.person)
+            Hero(p.key, face, app.nav.lifted[p.key]?.art?.ifEmpty { null } ?: face, p.title.ifEmpty { p.arg }, listOf(it?.followers?.let { n -> "${compact(n)} followers" }.orEmpty()), list, Glyph.person, waiting = it == null && a.problem == null)
             Strip(Modifier.padding(vertical = 10.dp)) { Pill("Play", main = true, enabled = !it?.songs.isNullOrEmpty(), icon = Glyph.play) { app.player.play(it!!.songs, 0, p.arg) }; Pill(if (follows) "Following" else "Follow", icon = if (follows) Glyph.tick else Glyph.plus) { app.library.toggleFollow(p.arg, face.ifEmpty { null }) }
                 val top = it?.songs.orEmpty()
                 IconKey(Glyph.shuffle, "Shuffle ${p.arg}", enabled = top.isNotEmpty()) { app.player.play(top, top.indices.random(), p.arg, shuffled = true) }

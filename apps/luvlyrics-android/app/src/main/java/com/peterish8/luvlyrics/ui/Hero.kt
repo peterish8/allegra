@@ -79,17 +79,18 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
  * the dark end. The picture is the one that was touched to come here: it grows into this place, and only then does the black rise.
  */
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false, hand: List<Song>? = null, play: (Song) -> Unit = {}) {
-    val cards = if (art.isEmpty()) null else hand; val light = if (cards == null) null else Glow.light(art)
+@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false, hand: List<Song>? = null, waiting: Boolean = false, play: (Song) -> Unit = {}) {
+    val cards = if (art.isEmpty() && !waiting) null else hand; val light = if (cards == null || art.isEmpty()) null else Glow.light(art)
     val lit by animateFloatAsState(if (light != null) 1f else 0f, tween(500), label = "lit")
-    val tall = heroHeight(art.isNotEmpty() || liked); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
+    val tall = heroHeight(art.isNotEmpty() || liked || waiting); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
     val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; val dark = remember { shade(*Melt) }; val top = remember { shade(0f to .5f, .28f to 0f) }
     // A hand of covers never has words on it, so there the head grows with a long title. A single picture takes them on its dark end.
     val fan = tall * .52f; val clear = if (cards == null) 0.dp else LocalEdges.current.top + 52.dp + fan * 1.14f
     Box(Modifier.fillMaxWidth().then(if (cards != null) Modifier.heightIn(min = tall) else Modifier.height(tall)).clipToBounds(), Alignment.BottomCenter) {
         // Many pictures: a hand of them in the light of the first, which stands behind and not over.
         if (cards != null) Box(Modifier.matchParentSize().drawBehind { light?.let { l -> val k = (melt?.value ?: 1f) * lit; pool(lerp(Color.Black, l.main, .8f), Offset(size.width * .5f, size.height * .42f), size.width * .78f, size.height * .56f, 0f to .52f * k, .5f to .20f * k, 1f to 0f) } }.graphicsLayer { translationY = list.past(far) * .35f }) {
-            Hand(page, art, first, cards, fan, { (list.past(far) / far * 1.5f).coerceIn(0f, 1f) }, Modifier.align(Alignment.TopCenter).padding(top = clear - fan * 1.14f), play) }
+            // Until the first song is known the hand is only its places, so the title is where it will stay.
+            if (art.isEmpty()) HandPlaces(fan, Modifier.align(Alignment.TopCenter).padding(top = clear - fan * 1.14f)) else Hand(page, art, first, cards, fan, { (list.past(far) / far * 1.5f).coerceIn(0f, 1f) }, Modifier.align(Alignment.TopCenter).padding(top = clear - fan * 1.14f), play) }
         else Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds().drawWithContent {
             if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
             drawContent(); val k = melt?.value ?: 1f; drawRect(top, alpha = k); if (!liked) drawRect(dark, alpha = k) }) {
@@ -97,7 +98,7 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
             else if (liked) Icon(glyph, 44.dp, Color.White, Modifier.align(Alignment.Center), fill = true)
         }
         Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
+            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in if (waiting && lines.all { it.isEmpty() }) listOf(" ") else lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
     }
 }
 

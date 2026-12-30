@@ -1,5 +1,16 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import coil3.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,7 +81,7 @@ half4 main(float2 p) {
 @Composable fun Modifier.ember(room: RoomLight, corner: Dp, alive: Boolean): Modifier {
     val new = Build.VERSION.SDK_INT >= 33; val e = remember { if (new) Ember() else null }; var t by remember { mutableFloatStateOf(0f) }
     if (alive && new) LaunchedEffect(Unit) { var last = 0L; while (true) withFrameNanos { if (last != 0L) t += ((it - last) / 1e9f).coerceAtMost(.05f); last = it } }
-    return drawWithContent { drawContent(); val light = room.now ?: return@drawWithContent; val b = room.breath; val c = corner.toPx(); if (e != null && Build.VERSION.SDK_INT >= 33) burn(e, light, c, t, b) else for (i in 0..5) { val w = (4 + i * 9).dp.toPx(); drawRoundRect(lerp(light.main, light.other, i / 5f), cornerRadius = CornerRadius(c), style = Stroke(w), alpha = (.34f - i * .05f) * b) } }
+    return drawWithContent { drawContent(); val light = room.now ?: RoomLight.Plain; val b = room.breath; val c = corner.toPx(); if (e != null && Build.VERSION.SDK_INT >= 33) burn(e, light, c, t, b) else for (i in 0..5) { val w = (4 + i * 9).dp.toPx(); drawRoundRect(lerp(light.main, light.other, i / 5f), cornerRadius = CornerRadius(c), style = Stroke(w), alpha = (.34f - i * .05f) * b) } }
 }
 
 /** The door to the records room: what is on, or was on last, as light behind words. Its edge burns in the room's own colours and it moves a little slower than the page, so it lies deeper. */
@@ -96,6 +107,14 @@ private val Under = Brush.verticalGradient(.38f to Color.Transparent, .62f to Co
     LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(gap)) { val groups = songs.chunked(3).filter { it.size == 3 }
         items(groups.flatMapIndexed { i, g -> if (i % 2 == 0) listOf(g.take(1), g.drop(1)) else listOf(g.take(2), g.drop(2)) }, { it.first().ref }) { g -> if (g.size == 1) Tile(g[0], big, songs, from) else Column(verticalArrangement = Arrangement.spacedBy(gap)) { for (s in g) Tile(s, small, songs, from) } } }
 }
+/** The places of the mosaic while today's songs are on their way: hair lines, with the room's light going over them from left to right. */
+@Composable fun MosaicPlaces(what: String) { val wide = LocalConfiguration.current.screenWidthDp.coerceAtMost(520).dp; val big = wide * .56f; val gap = 10.dp; val room = LocalLight.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }; val said = remember { Animatable(0f) }
+    LaunchedEffect(calm) { if (!calm) t.animateTo(1f, infiniteRepeatable(tween(1_700, easing = LinearEasing))) }; LaunchedEffect(Unit) { delay(1_200); said.animateTo(1f, tween(400)) }
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        Box(Modifier.fillMaxWidth().height(big).drawBehind { val b = big.toPx(); val g = gap.toPx(); val s = (b - g) / 2; val c = lerp(room.main, Color.White, .35f); val at = size.width * (t.value * 1.8f - .4f); var x = Gap.gutter.toPx()
+            fun place(o: Offset, side: Float, r: Float) { val near = if (calm) .4f else (1 - kotlin.math.abs(at - (o.x + side / 2)) / (size.width * .4f)).coerceIn(0f, 1f); drawRoundRect(c, o, Size(side, side), CornerRadius(r), Stroke(1.dp.toPx()), .09f + .32f * near * near) }
+            for (i in 0..3) if (i % 2 == 0) { place(Offset(x, 0f), b, 30.dp.toPx()); x += b + g } else { place(Offset(x, 0f), s, 22.dp.toPx()); place(Offset(x, s + g), s, 22.dp.toPx()); x += s + g } })
+        Say(what, Type.meta, Modifier.padding(start = Gap.gutter, top = 14.dp).graphicsLayer { alpha = said.value }) } }
 @Composable private fun Tile(s: Song, size: Dp, songs: List<Song>, from: String) { val app = LocalApp.current; val spot = remember { Spot() }; val large = size > 160.dp; val corner = if (large) 30.dp else 22.dp
     Box(Modifier.size(size).press("${s.name}, ${s.by}", RoundedCornerShape(corner), hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More") { Flight.go(s.art(500), spot); app.player.play(songs, songs.indexOf(s), from) }) {
         Cover(s.art(500), size, Modifier.spot(spot), corner); Box(Modifier.fillMaxSize().drawBehind { drawRect(Under) })
