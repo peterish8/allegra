@@ -12,12 +12,12 @@ import android.os.Process
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
@@ -97,9 +97,10 @@ class PlayService : MediaSessionService() {
 
     private fun effects(action: String) { if (audioSession > 0) sendBroadcast(Intent(action).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSession).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)) }
 
-    /** A dropped connection is waited out rather than given up on: a tunnel is not the end of the song. */
+    /** A dropped connection is waited out rather than given up on: a tunnel is not the end of the song. An answer that says no is one. */
     private object Patient : DefaultLoadErrorHandlingPolicy(8) {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            (info.exception as? HttpDataSource.InvalidResponseCodeException)?.let { if (it.responseCode in 400..499 && it.responseCode != 408 && it.responseCode != 429) return C.TIME_UNSET }
             val base = super.getRetryDelayMsFor(info); return if (base == C.TIME_UNSET) base else minOf(1_000L * info.errorCount, 5_000L)
         }
     }
@@ -158,6 +159,5 @@ class PlayService : MediaSessionService() {
         /** Empties the streaming cache. Downloads are elsewhere and stay. */
         fun clearCache(context: Context) { val c = cache(context); c.keys.toList().forEach { c.removeResource(it) } }
         fun cacheBytes(context: Context): Long = cache(context).cacheSpace
-        fun isNetwork(e: PlaybackException) = e.errorCode in 2000..2002 || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
     }
 }

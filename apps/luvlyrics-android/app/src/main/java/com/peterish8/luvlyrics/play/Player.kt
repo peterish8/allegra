@@ -101,6 +101,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     var pauseAtEnd by mutableStateOf(false); private set
     /** A short sentence for the listener, shown once. */
     var say by mutableStateOf<String?>(null)
+    /** Why the song on this phone is silent although it should not be. Play tries it again. */
+    var trouble by mutableStateOf<Trouble?>(null); private set
 
     /* Set once by the app. */
     /** The file for a song that is on this phone. */
@@ -128,6 +130,9 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     private var original: List<String> = emptyList()
     private var lost = 0
     private var stuck = false
+    private val mend = Mend()
+    /** The song is being loaded again. For a moment nothing is loaded at all, and the button must not blink. */
+    private var reviving = false
     private var sleepJob: Job? = null
     private val disk = Dispatchers.IO.limitedParallelism(1)
     /** Until the player answers, the place it was left at. */
@@ -185,34 +190,47 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
             later.toList().also { later.clear() }.forEach { it(m) }
             sync(m); if (current != null) onTurn(current?.song)
             var tick = 0
-            while (true) { delay(250); if (m.isPlaying) { beat++; hear(m); if (++tick % 20 == 0) persist() } }
+            while (true) { delay(250); if (m.isPlaying) { beat++; hear(m); mend.sound(SystemClock.elapsedRealtime()); if (++tick % 20 == 0) persist() } else if (m.playWhenReady && laying == null && (stuck || m.playbackState == P.STATE_BUFFERING)) nurse(m) }
         }
     }
 
+    /** Sound is wanted and is not there: load it again, fetch it afresh, or say so. */
+    private fun nurse(m: MediaController) { when (mend.wait(SystemClock.elapsedRealtime(), m.bufferedPosition, stuck, online())) {
+        Mend.Act.None -> Unit
+        Mend.Act.Reload -> { reviving = true; if (!stuck) m.stop(); stuck = false; m.prepare() }
+        // What was kept of the song may itself be the trouble, and a lighter version has a better chance.
+        Mend.Act.Afresh -> { reviving = true; stuck = false; Link.stalled(); PlayService.reload?.invoke() ?: m.prepare() }
+        Mend.Act.Tell -> { stuck = false; m.pause(); trouble = Trouble.Slow; sync(m) }
+    } }
+    private fun calm() { mend.fresh(); trouble = null; reviving = false }
+
     private inner class Listener(private val m: MediaController) : P.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { lost = 0; stuck = false }; sync(m) }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { lost = 0; stuck = false; trouble = null }; sync(m) }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (!playWhenReady) { hear(m); ear.leave(Exit.Paused) }; sync(m); persist() }
-        override fun onPlaybackStateChanged(state: Int) { if (state == P.STATE_READY) laying?.complete(true); if (state == P.STATE_ENDED) { ear.leave(Exit.Ended); pauseAtEnd = false; onEnd() }; sync(m) }
+        override fun onPlaybackStateChanged(state: Int) { if (state == P.STATE_READY) { laying?.complete(true); reviving = false }; if (state == P.STATE_ENDED) { ear.leave(Exit.Ended); pauseAtEnd = false; onEnd() }; sync(m) }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (reason == P.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
-            ear.leave(Exit.Ended)
+            ear.leave(Exit.Ended); calm()
             if (reason == P.MEDIA_ITEM_TRANSITION_REASON_AUTO && pauseAtEnd) { pauseAtEnd = false; m.pause() }
             if (m.currentMediaItemIndex != spot) { spot = m.currentMediaItemIndex; onTurn(current?.song) }
             if (reason == P.MEDIA_ITEM_TRANSITION_REASON_AUTO) current?.song?.let { if (!can(it)) skipUnplayable(m) }
             if (rest.size < 5) onNeed()
             sync(m); persist()
         }
-        override fun onPlayerError(error: PlaybackException) {
+        override fun onPlayerError(error: PlaybackException) { reviving = false
             // Whoever asked for this song is told; it is theirs to decide what comes instead.
             laying?.let { it.complete(false); m.pause(); sync(m); return }
-            if (PlayService.isNetwork(error) || !online()) { stuck = true; sync(m); return }
+            val why = Trouble.of(error.errorCode, error.cause?.message); if (why == null || (!online() && current?.song?.onPhone != true)) { stuck = true; sync(m); return }
             ear.leave(Exit.Lost); val name = current?.song?.name.orEmpty()
-            if (++lost <= 3 && m.hasNextMediaItem()) { say = "$name wouldn’t play, so here’s the next one"; m.seekToNextMediaItem(); m.prepare(); m.play() } else { m.pause(); say = "$name won’t play right now"; sync(m) }
+            if (++lost <= 3 && m.hasNextMediaItem()) { say = "$name wouldn’t play, so here’s the next one"; m.seekToNextMediaItem(); m.prepare(); m.play() } else { m.pause(); trouble = why; sync(m) }
         }
     }
 
     /** The network is back: carry on from the same second, if sound was still wanted. */
-    fun reconnected() { val m = c ?: return; if (stuck && m.playWhenReady) { stuck = false; m.prepare() } }
+    fun reconnected() { val m = c ?: return
+        if (stuck && m.playWhenReady) { stuck = false; m.prepare() } else if (trouble == Trouble.Slow && !m.playWhenReady && mend.again(SystemClock.elapsedRealtime())) { calm(); m.prepare(); m.play(); sync(m) } }
+    /** The listener asks for the same song again. What was kept of it is thrown away first: it may be what does not play. */
+    fun retry() { if (current == null) return; calm(); reviving = true; lost = 0; stuck = false; on = true; held = true; with { m -> if (current?.song?.onPhone != true) PlayService.reload?.invoke(); m.prepare(); m.play(); sync(m) } }
 
     /* ---------- playing ---------- */
 
@@ -222,7 +240,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
         val start = at.coerceIn(0, songs.lastIndex); if (!direct) onPick()
         if (!direct) { val cue = Cue.Start(songs[start], if (shuffled) (songs - songs[start]).shuffled() else songs.drop(start + 1)); if (route(cue, from) || ask(cue)) return }
         val items = songs.map(::fresh); val same = !shuffled && songs[start].ref == current?.song?.ref && on
-        source = from; mixed = false; original = items.map { it.id }; pauseAtEnd = false
+        source = from; mixed = false; original = items.map { it.id }; pauseAtEnd = false; if (!same) calm()
         // The screen answers now; the service follows.
         if (!same) ear.leave(Exit.Switched)
         list = items; spot = start; on = true; held = !same; restoredSec = 0f
@@ -245,7 +263,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     fun toggle() {
         if (!direct) outside?.let { return it.send(if (it.now.playing) Cue.Pause else Cue.Play) }
         if (current == null) return
-        val go = !on; on = go
+        val go = !on; if (go && trouble != null) return retry(); mend.fresh(); on = go
         with { m ->
             if (go) { if (m.playbackState == P.STATE_ENDED) m.seekTo(0, 0); m.prepare(); m.play() } else m.pause()
             sync(m)
@@ -271,7 +289,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     }
     private fun turn(i: Int) {
         if (i !in list.indices) return
-        c?.let { hear(it) }; ear.leave(Exit.Skipped); spot = i; restoredSec = 0f; on = true
+        c?.let { hear(it) }; ear.leave(Exit.Skipped); calm(); spot = i; restoredSec = 0f; on = true
         with { m -> m.seekTo(i, 0); m.prepare(); m.play(); sync(m); persist() }
         onTurn(current?.song); if (rest.size < 5) onNeed()
     }
@@ -333,7 +351,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
 
     /** Another listener, or none: the sound stops and the queue is gone. */
     fun forget() {
-        cancelSleep(); ear.forget(); list = emptyList(); spot = 0; on = false; held = false; source = ""; original = emptyList(); mixed = false
+        cancelSleep(); calm(); ear.forget(); list = emptyList(); spot = 0; on = false; held = false; source = ""; original = emptyList(); mixed = false
         c?.run { stop(); clearMediaItems() }; onTurn(null); scope.launch(disk) { files.drop(FILE) }
     }
 
@@ -362,8 +380,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     }
 
     private fun sync(m: MediaController) {
-        on = m.playWhenReady && m.playbackState != P.STATE_ENDED && (m.playbackState != P.STATE_IDLE || stuck)
-        held = on && (m.playbackState == P.STATE_BUFFERING || stuck); beat++
+        on = m.playWhenReady && m.playbackState != P.STATE_ENDED && (m.playbackState != P.STATE_IDLE || stuck || reviving)
+        held = on && (m.playbackState == P.STATE_BUFFERING || stuck || reviving); beat++
     }
     private fun hear(m: MediaController) { val i = current ?: return; if (m.playWhenReady) ear.hear(i.id, i.song, source, m.currentPosition / 1000.0, SystemClock.elapsedRealtime(), System.currentTimeMillis()) }
 
