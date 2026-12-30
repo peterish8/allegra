@@ -51,6 +51,7 @@ object People {
             // A cup on this phone, after so many picks. The first of each pair wins, then the second.
             "cup" -> { val n = v.substringBefore(',').toInt(); val size = v.substringAfter(',', "8").toInt(); var c = Kept("home:booth$n-$size", "What I played", (0..3).flatMap { t -> Bracket.fit(all).map { s -> if (t == 0) s else s.copy(ref = "${s.ref}x$t") } }.take(size)); repeat(n) { i -> c.cup().current?.let { b -> c = c.copy(picks = c.picks + (b.id to b.sides[i % 2].id)) } }
                 val was = app.cups; app.scope.launch { was.open(); val put = was.javaClass.getDeclaredMethod("put", Kept::class.java); put.isAccessible = true; put.invoke(was, c); app.nav.push(Place(Kind.WorldCup, c.id, c.name)) } }
+            "match" -> match = v.toInt()
             "link" -> link(app, v)
             "echo" -> echo(app, v)
             "devices" -> devices(app, v)
@@ -61,6 +62,8 @@ object People {
         }
         return true
     }
+
+    private var match = 82
 
     /* ---------- state that only the server can set ---------- */
 
@@ -94,7 +97,7 @@ object People {
         path.endsWith("/invite") -> 200 to JSONObject().put("url", "https://example.org/blend/join/abc")
         path.startsWith("/api/blend-invites/") -> 200 to if (path.endsWith("/accept")) line("b1", "Maya and Dev", maya, dev) else JSONObject().put("inviterName", "Dev Patel").put("full", path.contains("full"))
         path.startsWith("/api/blends/") -> { val id = path.substringAfterLast('/'); val who = when (id) { "b0" -> listOf(maya); "b3" -> listOf(maya, dev, lin); else -> listOf(maya, dev) }; val ids = who.map { it.getString("userId") }
-            200 to line(id, when (id) { "b0" -> "Our Blend"; "b3" -> "Three of us"; else -> "Maya and Dev" }, *who.toTypedArray()).put("pairs", if (who.size < 2) JSONArray() else JSONArray().put(JSONObject().put("match", 82).put("confidence", if (id == "b1") "high" else "low"))).put("state", if (who.size < 2) "waiting" else "ready").put("stale", false)
+            200 to line(id, when (id) { "b0" -> "Our Blend"; "b3" -> "Three of us"; else -> "Maya and Dev" }, *who.toTypedArray()).put("pairs", if (who.size < 2) JSONArray() else JSONArray().put(JSONObject().put("match", match).put("confidence", if (id == "b1") "high" else "low"))).put("state", if (who.size < 2) "waiting" else "ready").put("stale", false)
                 .put("change", JSONObject().put("kind", "up").put("points", 6).put("artist", songs[3].leadArtist)).put("tracks", if (who.size < 2) JSONArray() else JSONArray(songs.drop(2).take(24).mapIndexed { i, s -> JSONObject().put("song", s.snapshot().put("artwork", s.artwork)).put("for", JSONArray(if (i % 4 == 0) ids else listOf(ids[i % ids.size]))).put("kind", if (i % 7 == 6) "discovery" else if (i % 4 == 0) "shared" else "pick") })) }
         path == "/api/world-cup" -> { if (cup.songs.isEmpty()) cup = cup.copy(songs = songs.drop(5).take(16)); 200 to JSONArray().put(JSONObject().put("id", "cup1").put("name", "Rainy nights").put("mode", "quick").put("status", cup.cup().state).put("participantCount", 16).put("rounds", 4).put("votes", cup.picks.size).put("totalBattles", 16).put("currentRound", cup.cup().current?.round).put("updatedAt", now)) }
         path == "/api/world-cup/quick" -> { val o = JSONObject(body); cup = Kept("cup1", "Surprise Cup", songs.take(o.getInt("size")), started = false); 200 to cupJson(cup.cup(), cup) }

@@ -109,19 +109,3 @@ val WheelTall = 292.dp
 @Composable fun Leaves(l: Leafing, songs: List<Song>, at: Int, modifier: Modifier) { val p = LocalApp.current.player
     Box(modifier.graphicsLayer { alpha = l.up.value; val s = .94f + .06f * l.up.value; scaleX = s; scaleY = s }) {
         Flow(songs, l.leaf, Modifier.fillMaxSize(), share = .60f, name = "Up next") { i -> if (i != at) p.to(i); l.end() } } }
-
-/** A stage for pages that need an account first: what the page is for, shown with light instead of words. */
-@Composable fun Lit(modifier: Modifier = Modifier, draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Glow.Light, Float) -> Unit) { val app = LocalApp.current; val calm = LocalMoves.current.calm; val room = LocalLight.current; val plain = Glow.Light(Color(0xFF8C8C8C), Color(0xFF606060)); val t = remember { Animatable(0f) }
-    LaunchedEffect(calm, app.inFront) { if (!calm && app.inFront) while (true) t.animateTo(t.value + 1f, androidx.compose.animation.core.tween(6_000, easing = androidx.compose.animation.core.LinearEasing)) }
-    Box(modifier.fillMaxWidth().height(300.dp).drawBehind { draw(room.now ?: plain, t.value) }) }
-private fun wave(t: Float, by: Float = 0f) = sin((t + by) * 2 * Math.PI.toFloat())
-
-/** Two lights that drift into each other: two people's taste. */
-@Composable fun BlendLight() = Lit { l, t -> val r = size.width * .34f; val gap = size.width * (.17f + .045f * wave(t)); val y = size.height * .52f
-    for ((c, x) in listOf(l.main to size.width / 2 - gap, l.other to size.width / 2 + gap)) { val at = Offset(x, y); drawCircle(Brush.radialGradient(0f to c, .45f to c.copy(alpha = .75f), 1f to Color.Transparent, center = at, radius = r), r, at, blendMode = androidx.compose.ui.graphics.BlendMode.Plus) }
-    val m = Offset(size.width / 2, y); drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = .85f), .35f to Color.White.copy(alpha = .28f), 1f to Color.Transparent, center = m, radius = r * .5f), r * .5f, m, blendMode = androidx.compose.ui.graphics.BlendMode.Plus) }
-/** Two places that send the same ring at the same moment. */
-@Composable fun TogetherLight() = Lit { l, t -> val y = size.height * .52f; val far = size.width * .24f
-    for (side in listOf(-1f, 1f)) { val at = Offset(size.width / 2 + side * far, y); val c = if (side < 0) l.main else l.other
-        for (i in 0..2) { val k = ((t * 2 + i / 3f) % 1f + 1f) % 1f; drawCircle(c, size.width * (.05f + .24f * k), at, alpha = (1 - k) * .8f, style = Stroke((3.5f - 2.5f * k).dp.toPx())) }
-        val r = size.width * .16f; drawCircle(Brush.radialGradient(0f to Color.White, .22f to c, 1f to Color.Transparent, center = at, radius = r), r, at) } }

@@ -33,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -63,11 +65,11 @@ private val centred get() = Type.meta.copy(textAlign = TextAlign.Center)
 
 /** Asked before making or joining a Blend. "Not now" changes nothing. */
 @Composable private fun Consent(yes: String, busy: Boolean, problem: String?, confirm: () -> Unit, cancel: () -> Unit) =
-    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.raised).padding(20.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(Bend.card)).background(Ink.card).rim(Bend.card).padding(20.dp), Arrangement.spacedBy(10.dp)) {
         Title(BlendText.CONSENT_TITLE); Say(BlendText.CONSENT, Type.meta, lines = 12)
         Pill(if (busy) "One moment" else yes, Modifier.fillMaxWidth(), true, !busy, onClick = confirm)
         Pill("Not now", Modifier.fillMaxWidth(), onClick = cancel)
-        if (problem != null) Say(problem, Type.meta.copy(color = Ink.danger), lines = 4)
+        if (problem != null) Say(problem, Type.meta.copy(color = Ink.danger), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 4)
     }
 
 private fun words(e: ApiProblem) = if (e.offline) "Connect to the internet and try again." else e.text
@@ -100,10 +102,9 @@ private fun words(e: ApiProblem) = if (e.offline) "Connect to the internet and t
         else {
             item("new") {
                 if (asking) Consent("Make the Blend", busy, failed, create) { asking = false; failed = null }
-                else Box(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp)) { Pill("Create a Blend", main = true, icon = Glyph.plus) { asking = true } }
+                else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { if (all.isNullOrEmpty()) { BlendLight(); Title("Blend your taste with a friend", Modifier.padding(horizontal = 32.dp), Type.page.copy(textAlign = TextAlign.Center)); Say("One playlist from both of you. It’s new every day.", centred, Modifier.padding(start = 32.dp, end = 32.dp, top = 6.dp, bottom = 8.dp), 3) }; Pill("Create a Blend", Modifier.padding(vertical = 8.dp), true, app.online, Glyph.plus) { asking = true }; if (!app.online) Say("You’re offline. Making one needs a connection.", centred, lines = 2) }
             }
             if (all == null) item("wait") { if (loaded.problem == null) Waiting(3) else Empty("This didn’t load", loaded.problem, "Try again", run = loaded.again) }
-            else if (all.isEmpty()) item("none") { Empty("No Blends yet", "A Blend mixes your taste with a friend’s into one playlist that refreshes every day.") }
             else items(all, { it.id }) { b ->
                 Line(b.name, if (b.count < 2) "Waiting for a friend" else if (b.today) "Updated today" else "Opens fresh today", { app.nav.push(Place(Kind.Blend, b.id, b.name)) }, cover = { Discs(b.members.take(3)) }) {
                     Icon(Glyph.forward, 18.dp, Ink.faint, Modifier.padding(end = 14.dp)) }
@@ -137,39 +138,36 @@ internal suspend fun invite(app: App, blends: Blends, id: String) {
         }
     }
     val d = detail?.takeUnless { gone }
-    var story by remember(owner, p.arg) { mutableStateOf(false) }
+    var story by remember(owner, p.arg) { mutableStateOf(false) }; var seen by rememberSaveable(p.arg) { mutableStateOf(false) }; LaunchedEffect(d != null) { if (d != null) { delay(1_500); seen = true } }
     Box(Modifier.fillMaxSize()) {
         val tracks = remember(d, filter) { d?.tracks?.filter { t -> filter?.let { it in t.of } ?: true }.orEmpty() }
         val songs = remember(tracks) { tracks.map { it.song } }
         LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
             item("head") { Head(d?.name ?: p.title.ifEmpty { "Blend" }) { if (signedIn) IconKey(Glyph.repeat, "Refresh Blend") { turn++ } } }
             if (!signedIn) item("out") { SignIn("Blend", "Sign in to see this Blend.") }
-            else if (d == null) item("wait") { if (problem == null) Waiting() else Empty(if (gone) "No Blend here" else "This didn’t load", problem.orEmpty(), if (gone) null else "Try again") { turn++ } }
+            else if (d == null) item("wait") { if (problem == null) Waiting() else Empty(if (gone) "No Blend here" else "This didn’t load", problem.orEmpty(), if (gone) "See your Blends" else "Try again") { if (!gone) turn++ else if (app.nav.stack.any { it.kind == Kind.Blends }) app.nav.back() else app.nav.push(Place(Kind.Blends)) } }
             else {
                 item("top") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                        Discs(d.members, 56.dp)
-                        Say(d.members.joinToString(", ") { if (it.isYou) "You" else it.name }, centred, lines = 3)
-                        d.match?.let { m ->
-                            val what = if (d.members.size > 2) "group match" else "taste match"
-                            Column(Modifier.semantics(true) { contentDescription = "$m percent $what" }, horizontalAlignment = Alignment.CenterHorizontally) { Say("$m%", Type.hero); Say(what, Type.meta) }
-                        }
-                        Say(listOfNotNull(if (d.members.size < 2) "Waiting for your friend" else null, if (d.lowConfidence) BlendText.LOW else null,
-                            if (d.ready) countOf(d.tracks.size, "song") else null, if (!d.stale && d.summary.today) "Updated today" else null).joinToString(" · "), centred, lines = 3)
-                        if (d.ready) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                        // Alone in it, the picture of what it will be; together, how far the two lights reach into each other.
+                        if (d.members.size < 2) BlendLight() else TasteLight(d.members.map { it.initials to if (it.isYou) "You" else it.name }, d.match, Glow.light(songs.firstOrNull()?.art(150)), again = seen)
+                        Title(if (d.members.size < 2) "Waiting for your friend" else d.members.sortedByDescending { it.isYou }.map { if (it.isYou) "You" else it.name }.let { if (it.size == 2) it.joinToString(" and ") else it.dropLast(1).joinToString(", ") + " and " + it.last() }, Modifier.padding(horizontal = Gap.gutter), Type.page.copy(textAlign = TextAlign.Center))
+                        Say(if (d.members.size < 2) "Send the link. The first songs arrive when they join." else listOfNotNull(d.match?.let { if (d.members.size > 2) "$it% group match" else "$it% taste match" }, if (d.lowConfidence) BlendText.LOW else null,
+                            if (d.ready) countOf(d.tracks.size, "song") else null, if (!d.stale && d.summary.today) "Updated today" else null).joinToString(" · "), centred, Modifier.padding(horizontal = 32.dp), 3)
+                        if (d.ready) Strip(Modifier.padding(vertical = 4.dp)) {
                             Pill("Play", main = true, enabled = songs.isNotEmpty(), icon = Glyph.play) { app.player.play(songs, 0, d.name) }
-                            Pill("Shuffle", enabled = songs.isNotEmpty(), icon = Glyph.shuffle) { app.player.play(songs, songs.indices.random(), d.name, shuffled = true) }
-                        }
-                        if (d.ready && d.tracks.isNotEmpty()) Pill("Watch the story", icon = Glyph.play) { story = true }
-                        Pill("Invite a friend", main = !d.ready, icon = Glyph.share) { app.scope.launch { invite(app, blends, d.id) } }
-                        d.change?.let { Say(BlendText.change(it, d.tracks), centred, lines = 3) }
+                            IconKey(Glyph.shuffle, "Shuffle", enabled = songs.isNotEmpty()) { app.player.play(songs, songs.indices.random(), d.name, shuffled = true) }
+                            IconKey(Glyph.share, "Invite a friend") { app.scope.launch { invite(app, blends, d.id) } }
+                        } else Pill("Invite a friend", main = true, icon = Glyph.share) { app.scope.launch { invite(app, blends, d.id) } }
+                        d.change?.let { Say(BlendText.change(it, d.tracks), centred, Modifier.padding(horizontal = 32.dp), 3) }
+                        if (d.ready && d.tracks.isNotEmpty()) Pill("Watch the story") { story = true }
                         if (problem != null) Say("Couldn’t refresh just now. $problem", centred, lines = 3)
                         else if (d.stale && d.members.size >= 2) Say("Your Blend is waiting to refresh.", centred, lines = 2)
                         for (m in d.members) if (!m.learning) Say(if (m.isYou) "Your picks come from likes and playlists." else "${m.name}'s picks come from likes and playlists.", centred, lines = 3)
                     }
                 }
-                if (!d.enough) item("few") { Empty("Still filling up", BlendText.NOT_ENOUGH) }
-                else {
+                if (d.members.size >= 2 && !d.enough) item("few") { Empty("Still filling up", BlendText.NOT_ENOUGH) }
+                else if (d.members.size >= 2) {
                     item("who") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                         item { Chip("Everyone", filter == null) { filter = null } }
                         items(d.members, { it.id }) { m -> Chip(if (m.isYou) "You" else m.name, filter == m.id) { filter = m.id } } } }
@@ -209,19 +207,13 @@ private fun firstLook(app: App, owner: String, d: BlendDetail): Boolean {
     }
     Column(Modifier.fillMaxSize().background(Ink.ground).pointerInput(Unit) { detectTapGestures { done() } }
         .semantics(true) { contentDescription = "${d.name}. Skip to the songs"; onClick("Skip") { done(); true } }
-        .padding(horizontal = 32.dp).padding(bottom = LocalEdges.current.bottom), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
-            d.members.forEachIndexed { i, m ->
-                // Each comes in from their own side.
-                Box(Modifier.graphicsLayer { alpha = faces.value.coerceIn(0f, 1f); translationX = (1 - faces.value) * (i - (d.members.size - 1) / 2f) * 120.dp.toPx() }) { Disc(m, 72.dp) }
-            }
-        }
-        Column(Modifier.graphicsLayer { alpha = figure.value.coerceIn(0f, 1f); val s = .9f + .1f * figure.value; scaleX = s; scaleY = s }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            d.match?.let { Say("$it%", Type.hero); Say(if (d.members.size > 2) "group match" else "taste match", Type.meta) }
-            Title(d.name, style = Type.section.copy(textAlign = TextAlign.Center))
+        .padding(bottom = LocalEdges.current.bottom), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Box(Modifier.graphicsLayer { alpha = faces.value.coerceIn(0f, 1f) }) { TasteLight(d.members.map { it.initials to if (it.isYou) "You" else it.name }, d.match, Glow.light(d.tracks.firstOrNull()?.song?.art(150))) }
+        Column(Modifier.padding(horizontal = 32.dp).graphicsLayer { alpha = figure.value.coerceIn(0f, 1f); translationY = (1 - figure.value) * 16.dp.toPx() }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            Title(d.name, style = Type.hero.copy(textAlign = TextAlign.Center)); if (d.match != null) Say(if (d.members.size > 2) "group match" else "taste match", Type.row.copy(color = Ink.soft))
         }
         Row(Modifier.graphicsLayer { alpha = songs.value.coerceIn(0f, 1f); translationY = (1 - songs.value) * 24.dp.toPx() }, Arrangement.spacedBy(8.dp)) {
-            for (t in d.tracks.take(3)) Cover(t.song.art(150), 72.dp, corner = 10.dp)
+            for (t in d.tracks.take(3)) Cover(t.song.art(500), 84.dp, corner = Bend.small, first = t.song.art(150))
         }
         Say("Tap to skip", Type.meta)
     }

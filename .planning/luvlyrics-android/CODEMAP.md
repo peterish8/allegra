@@ -38,7 +38,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Cover head of album, artist, playlist; page light | `ui/Hero.kt` (`Hero`, `HeroBar`, `headerGlow`, `settingsGlow`), `ui/Hand.kt` (a playlist or mix opens as a fanned hand of its covers) | `Nav.list(key)`; whether a hand has opened is page state |
 | Cover carousel | `ui/CoverFlow.kt` (`Flow`, `FlowCard` = Popular now on Stream), `ui/Fan.kt` (its shapes, tested in `FanTest`) | `Leaf.pos` = which cover is in front |
 | Click wheel and the player on its side | `ui/Wheel.kt` (`Wheel`, `Leaves`, `Leafing`), `ui/Fan.kt` (`Ring` = where a finger is and how far it turned), `ui/PlayerSheet.kt` (`Sideways`, `round`) | on or off: `data/Settings.kt` `wheel`; queue and play: `play/Player.kt` |
-| Lit sign-in pages | `ui/Wheel.kt` (`BlendLight`, `TogetherLight`), `ui/CupArena.kt` (`CupPreview`) | none, drawn from the playing song's colours |
+| Pictures of pages about more than one person | `ui/Together.kt` (`BlendLight` and `TogetherLight` before signing in, `TasteLight` = a match as two lights, `RoomStage` = people round the song, `Notice`), `ui/CupArena.kt` (`CupPreview`) | none, drawn from the room's light and the listener's own covers |
 | Listening numbers | `ui/StatsPages.kt`, `ui/Figures.kt` (large numbers, light from below) | `core/Stats.kt` |
 | Colours, corners, pills, edges | `ui/Look.kt` (`Ink`, `Bend`, `rim`, `Chip` with `halo` and `lamp`, `Strip`) | one place for the whole app |
 | Luvs | `luvs/LuvsFeed.kt`, `luvs/LuvsPlayer.kt`, `luvs/Vault.kt`, `ui/LuvsPage.kt`, `ui/LuvsVault.kt` | `LuvsFeed`, `Vault` (`files/luvs-vault.json`) |

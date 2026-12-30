@@ -3,7 +3,6 @@ package com.peterish8.luvlyrics.ui
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,13 +37,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -96,10 +95,13 @@ private enum class Slide { Together, Match, Change, Shared, Top, End }
         // A window of its own starts from the phone's sizes; keep the listener's.
         CompositionLocalProvider(LocalDensity provides density) {
             val run = rememberCoroutineScope(); val pull = remember { Animatable(0f) }
-            val art = when (slides[at]) { Slide.Shared -> shared?.song; Slide.Together, Slide.Change -> songs.getOrNull(1) ?: songs.firstOrNull(); else -> songs.firstOrNull() }?.art(150)
-            val glow = Glow.of(art) ?: Ink.control
+            val art = songs.firstOrNull()?.art(150)
+            val glow = Glow.light(art) ?: Glow.Light(Color(0xFF8C8C8C), Color(0xFF606060))
+            // The same lights through the whole story: apart, then into each other, then down to the foot where they light the songs.
+            val apart = remember { Animatable(1f) }; val low = remember { Animatable(0f) }; val slow = remember { androidx.compose.animation.core.spring<Float>(1f, 60f) }
+            LaunchedEffect(at) { val s = slides[at]; launch { apart.animateTo(if (s == Slide.Together) 1f else if (s == Slide.Match) (100 - (d.match ?: 0)) / 130f else .25f, if (moves.calm) moves.fade() else slow) }; low.animateTo(if (s == Slide.Together || s == Slide.Match) 0f else 1f, if (moves.calm) moves.fade() else slow) }
             Box(Modifier.fillMaxSize().graphicsLayer { val k = (pull.value / size.height).coerceIn(0f, 1f); if (moves.calm) alpha = 1 - k else translationY = pull.value }
-                .background(Ink.ground).drawBehind { drawRect(Brush.verticalGradient(0f to glow.copy(alpha = .5f), .75f to glow.copy(alpha = .08f), 1f to Color.Transparent)) }
+                .background(Ink.ground).drawBehind { tasteField(glow, d.members.size, apart.value, low.value) }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(onDragStart = { pulling = true },
                         onDragEnd = { pulling = false; if (pull.value > 120.dp.toPx()) onClose() else run.launch { pull.animateTo(0f, moves.settle()) } },
@@ -127,13 +129,14 @@ private enum class Slide { Together, Match, Change, Shared, Top, End }
                                 val match = d.match ?: 0; val count = remember { Animatable(if (moves.calm) 1f else 0f) }
                                 LaunchedEffect(Unit) { count.animateTo(1f, moves.open()) }
                                 Words(if (d.members.size > 2) "Group match" else "Taste match")
-                                Say("${(match * count.value.coerceIn(0f, 1f)).roundToInt()}%", type(96, FontWeight.Bold), Modifier.semantics { contentDescription = "$match percent" })
+                                Say("${(match * count.value.coerceIn(0f, 1f)).roundToInt()}%", type(112, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), Modifier.semantics { contentDescription = "$match percent" })
                                 if (d.lowConfidence) Words(BlendText.LOW)
                             }
-                            Slide.Change -> d.change?.let { Words("Since last time"); Big(BlendText.change(it, d.tracks)) }
+                            Slide.Change -> d.change?.let { val said = BlendText.change(it, d.tracks)
+                                Words("Since last time"); Say("${if (it.up) "+" else "−"}${it.points}", type(112, FontWeight.Bold), Modifier.clearAndSetSemantics { }); Say(said.substringAfter(": ").replaceFirstChar(Char::uppercase), type(22, FontWeight.SemiBold, line = 30f, align = TextAlign.Center), Modifier.semantics { contentDescription = said }, 5) }
                             Slide.Shared -> shared?.let { t ->
                                 Words("A song you share")
-                                Cover(t.song.art(500), 240.dp, corner = 16.dp)
+                                Cover(t.song.art(500), 240.dp, corner = Bend.sheet, first = t.song.art(150))
                                 Big(t.song.name); Words(t.song.by); Words("From ${BlendText.from(t, d.members)}")
                                 Pill("Play this song", main = true, icon = Glyph.play) { play(songs.indexOfFirst { it.ref == t.song.ref }.coerceAtLeast(0)) }
                             }
@@ -172,12 +175,12 @@ private enum class Slide { Together, Match, Change, Shared, Top, End }
     }
 }
 
-@Composable private fun Words(text: String) = Say(text, Type.row.copy(color = Ink.soft, textAlign = TextAlign.Center), lines = 4)
-@Composable private fun Big(text: String) = Title(text, style = type(28, FontWeight.Bold, align = TextAlign.Center))
+@Composable private fun Words(text: String) = Say(text, Type.row.copy(color = Color.White.copy(alpha = .78f), textAlign = TextAlign.Center), lines = 4)
+@Composable private fun Big(text: String) = Title(text, style = type(30, FontWeight.Bold, align = TextAlign.Center))
 /** Initials on discs, overlapping. Never a photo. */
-@Composable private fun Faces(members: List<Member>) = Row(horizontalArrangement = Arrangement.spacedBy((-16).dp)) {
+@Composable private fun Faces(members: List<Member>) = Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
     val size = if (members.size > 2) 64.dp else 104.dp
-    for (m in members) Box(Modifier.size(size).clip(CircleShape).background(Ink.control).border(2.dp, Ink.ground, CircleShape).semantics(true) { contentDescription = m.name }, Alignment.Center) {
+    for (m in members) Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = .42f)).rim(100.dp).semantics(true) { contentDescription = m.name }, Alignment.Center) {
         Say(m.initials, type(if (members.size > 2) 22 else 34, FontWeight.Bold))
     }
 }
