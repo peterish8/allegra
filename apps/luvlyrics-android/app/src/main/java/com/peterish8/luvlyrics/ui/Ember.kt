@@ -81,7 +81,7 @@ half4 main(float2 p) {
 @Composable fun Modifier.ember(room: RoomLight, corner: Dp, alive: Boolean): Modifier {
     val new = Build.VERSION.SDK_INT >= 33; val e = remember { if (new) Ember() else null }; var t by remember { mutableFloatStateOf(0f) }
     if (alive && new) LaunchedEffect(Unit) { var last = 0L; while (true) withFrameNanos { if (last != 0L) t += ((it - last) / 1e9f).coerceAtMost(.05f); last = it } }
-    return drawWithContent { drawContent(); val light = room.now ?: RoomLight.Plain; val b = room.breath; val c = corner.toPx(); if (e != null && Build.VERSION.SDK_INT >= 33) burn(e, light, c, t, b) else for (i in 0..5) { val w = (4 + i * 9).dp.toPx(); drawRoundRect(lerp(light.main, light.other, i / 5f), cornerRadius = CornerRadius(c), style = Stroke(w), alpha = (.34f - i * .05f) * b) } }
+    return drawWithContent { drawContent(); val light = room.now ?: RoomLight.Plain; val b = room.breath; val c = corner.toPx(); if (e != null && Build.VERSION.SDK_INT >= 33) drawRoundRect(lerp(light.main, Color.White, .3f), cornerRadius = CornerRadius(c), style = Stroke(3.dp.toPx()), alpha = .5f * b.coerceAtMost(1.1f)); if (e != null && Build.VERSION.SDK_INT >= 33) burn(e, light, c, t, b) else for (i in 19 downTo 0) { val far = i / 19f; val w = (3 + far * far * 62).dp.toPx(); drawRoundRect(lerp(lerp(light.main, Color.White, .55f * (1 - far) * (1 - far)), light.other, far * .5f), cornerRadius = CornerRadius(c), style = Stroke(w), alpha = (.045f + .30f * (1 - far) * (1 - far)) * b.coerceAtMost(1.1f)) } }
 }
 
 /** The door to the records room: what is on, or was on last, as light behind words. Its edge burns in the room's own colours and it moves a little slower than the page, so it lies deeper. */
@@ -100,7 +100,7 @@ half4 main(float2 p) {
 }
 
 /** The dark foot of a picture that carries white words. Deep enough for a white cover: 4.5 to 1 from where the words begin. */
-private val Under = Brush.verticalGradient(.38f to Color.Transparent, .62f to Color.Black.copy(alpha = .56f), 1f to Color.Black.copy(alpha = .84f))
+private val Under = Brush.verticalGradient(.22f to Color.Transparent, .40f to Color.Black.copy(alpha = .10f), .54f to Color.Black.copy(alpha = .32f), .68f to Color.Black.copy(alpha = .58f), .84f to Color.Black.copy(alpha = .76f), 1f to Color.Black.copy(alpha = .86f))
 
 /** Songs as pictures: one large beside two small, then the other way round. */
 @Composable fun Mosaic(songs: List<Song>, from: String) { val wide = LocalConfiguration.current.screenWidthDp.coerceAtMost(520).dp; val big = wide * .56f; val gap = 10.dp; val small = (big - gap) / 2

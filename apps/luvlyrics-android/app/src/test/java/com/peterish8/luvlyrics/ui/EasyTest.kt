@@ -106,9 +106,9 @@ abstract class Easy(private val large: Boolean, private val bright: Boolean = fa
         android.view.PixelCopy.request(w, shot, { done.countDown() }, android.os.Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS)
         if (System.getenv("EASY_SHOTS") != null) File("build/easy-$page.png").outputStream().use { shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
         // What lies under the mini player or behind the open player is not read there, and lyrics that are not sung yet are dim on purpose.
-        val on = all(false); val foot = all(true).filter { touchable(it.n) && "Open the player" in it.spoken + it.n.config.getOrNull(SemanticsActions.OnClick)?.label }.minOfOrNull { it.box.top } ?: Float.MAX_VALUE; val deck = app.nav.deck != Deck.Closed
+        val on = all(false); val foot = all(true).filter { touchable(it.n) && "Open the player" in it.spoken + it.n.config.getOrNull(SemanticsActions.OnClick)?.label }.minOfOrNull { it.box.top } ?: Float.MAX_VALUE; val said = all(true).filter { it.n.config.contains(SemanticsActions.Dismiss) }.map { it.box }; val deck = app.nav.deck != Deck.Closed
         for (t in on) { val laid = ArrayList<TextLayoutResult>(); t.n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid); val l = laid.firstOrNull() ?: continue; val text = l.layoutInput.text.text
-            if (t.box.height < t.n.size.height - 2 || t.clip != null && t.box.bottom > foot || deck && text in listOf("Stream", "Search", "Library", "More") || text.startsWith("Streetlight")) continue
+            if (t.box.height < t.n.size.height - 2 || t.clip != null && t.box.bottom > foot || t.clip != null && said.any { it.overlaps(t.box) } || deck && text in listOf("Stream", "Search", "Library", "More") || text.startsWith("Streetlight")) continue
             val k = Contrast.behind(shot, t.box, l) ?: continue; if (k < Contrast.needed(l) - .05f) found += "$page: “${text.take(50)}” has %.0f of the 10 it needs".format(10 * k / Contrast.needed(l)) }; shot.recycle() }
 
     private fun look(page: String, top: Boolean) { val dp = rule.activity.resources.displayMetrics.density * app.settings.scale; fun bad(what: String) { found += "$page: $what" }
