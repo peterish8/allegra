@@ -44,7 +44,7 @@ def now():
     """The phone's own clock in nanoseconds, the one its films are stamped with."""
     a = ask('clock'); return int(a[0]) if a else int(float((shell('cat', '/proc/uptime').split() or [time.monotonic()])[0]) * 1e9)
 
-size = None
+size = None; turned = False
 def unit():
     """Places in the walks are for a screen 1080 wide. This makes them fit the one that is here."""
     global size
@@ -57,7 +57,9 @@ class Seen:
     @property
     def name(s): return s.desc or s.text or s.does
     @property
-    def mid(s): return (s.box[0] + s.box[2]) // 2, (s.box[1] + s.box[3]) // 2
+    def mid(s):
+        """The middle of the part that is on the screen."""
+        w, h = (max(size), max(size)) if size and turned else size or (9999, 9999); a, b, c, d = s.box; return (max(a, 0) + min(c, w)) // 2, (max(b, 0) + min(d, h)) // 2
 def screen(v):
     """'800x1280@320' makes this phone a tablet, 'reset' brings it back."""
     global size
@@ -185,7 +187,9 @@ def do(what):
     elif k == 'link': shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-n', MAIN, '-d', "'" + v + "'")
     elif k == 'kill': shell('am', 'force-stop', APP)
     elif k == 'die': shell('input', 'keyevent', '3'); time.sleep(1); shell('am', 'kill', APP)  # as Android does it when it needs the room
-    elif k == 'rot': shell('settings', 'put', 'system', 'accelerometer_rotation', '0'); shell('settings', 'put', 'system', 'user_rotation', v)
+    elif k == 'rot':
+        global turned
+        turned = v == '1'; shell('settings', 'put', 'system', 'accelerometer_rotation', '0'); shell('settings', 'put', 'system', 'user_rotation', v)
     elif k == 'size': screen(v)
     elif k == 'big': shell('settings', 'put', 'system', 'font_scale', v)
     elif k == 'still': shell('settings', 'put', 'global', 'animator_duration_scale', '0' if v == '1' else '1')

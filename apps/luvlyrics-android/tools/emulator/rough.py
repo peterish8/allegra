@@ -22,10 +22,10 @@ def player():
 def rough():
     fenced(); do('kill:'); do('open:'); time.sleep(6); adb('logcat', '-c')
     # Killed in the middle of things. It has to come back with the song, silent, on its page.
-    steps('tap:^Stream', f'tap:{S}', 'wait:6'); was = player(); do('kill:'); time.sleep(1); do('open:'); time.sleep(4); ns = nodes() or []; tell('Killed while playing', any(S in n.name for n in ns) and player()[0] != 3, f'state before {was[0]}, after {player()[0]}, shows {head(ns)}')
+    steps('tap:^Stream', f'tap:{S}', 'wait:18'); was = player(); do('kill:'); time.sleep(1); do('open:'); time.sleep(4); ns = nodes() or []; tell('Killed while playing', any(S in n.name for n in ns) and player()[0] != 3, f'state before {was[0]}, after {player()[0]}, shows {head(ns)}')
     steps('tap:^Play'); seen = []
     for _ in range(12): time.sleep(1); seen.append(player())
-    back = seen[-1]; tell('Play after that goes on from there', back[0] == 3 and back[1] > 2000, f'was at {was[1]} ms, then ' + ' '.join(f'{a}:{b}' for a, b, _ in seen[:6])); steps('tap:^Pause', 'wait:1'); do('kill:'); do('open:'); time.sleep(3); tell('Killed while paused', any(S in n.name for n in nodes() or []))
+    back = seen[-1]; tell('Play after that goes on from there', back[0] == 3 and back[1] > 9000, f'was at {was[1]} ms, then ' + ' '.join(f'{a}:{b}' for a, b, _ in seen[:6])); steps('tap:^Pause', 'wait:1'); do('kill:'); do('open:'); time.sleep(3); tell('Killed while paused', any(S in n.name for n in nodes() or []))
     steps('tap:Search', 'tap:^Search songs, artists and albums', 'wait:1', 'text:pap', 'wait:1.5'); do('die:'); do('open:'); time.sleep(3); ns = nodes() or []; tell('Closed by Android while searching', any(n.text == 'pap' for n in ns), 'the words are ' + ('still there' if any(n.text == 'pap' for n in ns) else 'gone, page: ' + head(ns)))
     steps('maybe:Cancel', 'tap:^Stream', 'tap:^Stream'); net('kbps=600'); steps(f'hold:{S}', 'wait:1', 'to:^Download', 'tap:^Download', 'wait:3'); do('kill:'); net('kbps=0'); do('open:'); time.sleep(12); steps('tap:You and settings', 'wait:.6', 'tap:Downloads', 'wait:2'); ns = nodes() or []; tell('Killed while downloading', any(S in n.name for n in ns), ' | '.join(phone.names(ns))[:150]); do('back:')
     # Turned on every page.
