@@ -74,6 +74,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val SEEN = 4
+/** The most of the height a front cover takes. */
+internal const val TALL = .88f
 
 /** Which cover is in front. A finger, a click wheel or the queue can move it, one at a time. */
 @Stable class Leaf(start: Float) { val pos = Animatable(start)
@@ -97,23 +99,24 @@ private fun DrawScope.print(p: Print?, q: FloatArray, side: Float, corner: Float
 
 /**
  * Covers you can leaf through. Dragging turns them past, touching one at the side brings it to the front, and touching the
- * front one is [pick]. The front cover is [share] of the width, or as much as the height allows.
+ * front one is [pick]. The front cover is [share] of the width, or as much as the height allows. With [any], touching a cover at
+ * the side chooses it at once, by its place in the row. The cover in the place [gone] is not drawn: it is somewhere else.
  */
-@Composable fun Flow(songs: List<Song>, leaf: Leaf, modifier: Modifier = Modifier, share: Float = .5f, name: String, hold: (Song) -> Unit = {}, spot: Spot? = null, pick: (Int) -> Unit) {
+@Composable fun Flow(songs: List<Song>, leaf: Leaf, modifier: Modifier = Modifier, share: Float = .5f, name: String, hold: (Song) -> Unit = {}, spot: Spot? = null, gone: () -> Int? = { null }, any: ((Int) -> Unit)? = null, act: String = "Play", pick: (Int) -> Unit) {
     if (songs.isEmpty()) return; val context = LocalContext.current; val moves = LocalMoves.current; val view = LocalView.current; val run = rememberCoroutineScope(); val d = LocalDensity.current; val n = songs.size
     val prints = remember(songs) { mutableStateMapOf<Int, Print>() }; val front by remember(songs, leaf) { derivedStateOf { leaf.front(n) } }
     LaunchedEffect(songs, leaf) { snapshotFlow { leaf.pos.value.roundToInt() }.collectLatest { at -> val near = Rack.order(at.toFloat(), SEEN + 1, n).reversed().map { Rack.index(it, n) }.distinct()
         prints.keys.filter { it !in near }.forEach(prints::remove); for (i in near) if (i !in prints) Arts.small(context, songs[i].art(500))?.let { prints[i] = Print(it) } } }
     LaunchedEffect(songs, leaf) { var was = leaf.pos.value.roundToInt(); snapshotFlow { leaf.pos.value.roundToInt() }.collect { if (it != was) { was = it; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } } }
     BoxWithConstraints(modifier) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val side = minOf(w * share, h * .88f); val at = Offset(w / 2, h / 2); val corner = with(d) { (if (side > 200.dp.toPx()) 18 else 14).dp.toPx() }; val step = side * .42f
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val side = minOf(w * share, h * TALL); val at = Offset(w / 2, h / 2); val corner = with(d) { (if (side > 200.dp.toPx()) 18 else 14).dp.toPx() }; val step = side * .42f
         val pull = rememberDraggableState { by -> run.follow { leaf.by(-by / step, n) } }
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "$name: ${songs[front].name}, ${songs[front].by}. ${front + 1} of $n"; onClick("Play") { pick(front); true }
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "$name: ${songs[front].name}, ${songs[front].by}. ${front + 1} of $n"; onClick(act) { pick(front); true }
             customActions = listOf(CustomAccessibilityAction("Next cover") { run.launch { leaf.to(Rack.held(leaf.pos.value.roundToInt() + 1f, n).roundToInt(), moves) }; true }, CustomAccessibilityAction("Previous cover") { run.launch { leaf.to(Rack.held(leaf.pos.value.roundToInt() - 1f, n).roundToInt(), moves) }; true }) }
             .draggable(pull, Orientation.Horizontal, onDragStopped = { v -> val to = Rack.held(exponentialDecay<Float>(1.5f).calculateTargetValue(leaf.pos.value, -v / step), n).roundToInt(); launch { leaf.to(to, moves, -v / step) } })
-            .pointerInput(songs, leaf, side) { detectTapGestures(onLongPress = { hold(songs[leaf.front(n)]) }) { p -> Fan.touched(p, leaf.pos.value, at, side, n, SEEN)?.let { s -> if (s == leaf.pos.value.roundToInt()) pick(Rack.index(s, n)) else run.launch { leaf.to(s, moves) } } } }) {
-            val pos = leaf.pos.value
-            for (s in Rack.order(pos, SEEN, n)) { val off = s - pos; val q = Fan.quad(off, at, side); if (q[2] < 0 || q[0] > w) continue; val lift = 1 - abs(off).coerceAtMost(1f)
+            .pointerInput(songs, leaf, side) { detectTapGestures(onLongPress = { hold(songs[leaf.front(n)]) }) { p -> Fan.touched(p, leaf.pos.value, at, side, n, SEEN)?.let { s -> if (any != null) any(s) else if (s == leaf.pos.value.roundToInt()) pick(Rack.index(s, n)) else run.launch { leaf.to(s, moves) } } } }) {
+            val pos = leaf.pos.value; val without = gone()
+            for (s in Rack.order(pos, SEEN, n)) { if (s == without) continue; val off = s - pos; val q = Fan.quad(off, at, side); if (q[2] < 0 || q[0] > w) continue; val lift = 1 - abs(off).coerceAtMost(1f)
                 // The front cover throws its shadow on the ones it stands before.
                 if (lift > 0f) { val r = side * .16f; drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = q[0] - r, endX = q[0]), Offset(q[0] - r, at.y - side / 2), Size(r, side), alpha = .6f * lift); drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = q[2], endX = q[2] + r), Offset(q[2], at.y - side / 2), Size(r, side), alpha = .6f * lift) }
                 print(prints[Rack.index(s, n)], q, side, corner, Fan.shade(off), ((SEEN + .5f - abs(off)) * 1.4f).coerceIn(0f, 1f)) }
@@ -121,7 +124,7 @@ private fun DrawScope.print(p: Print?, q: FloatArray, side: Float, corner: Float
         val dp = with(d) { side.toDp() }
         if (spot != null) Box(Modifier.align(Alignment.Center).size(dp).spot(spot))
         // The words belong to the front cover, so they are gone while it is on its way.
-        Column(Modifier.align(Alignment.Center).offset(y = dp / 2).width(dp).graphicsLayer { translationY = -size.height - 12.dp.toPx(); alpha = (1 - abs(leaf.pos.value - leaf.pos.value.roundToInt()) * 3.4f).coerceIn(0f, 1f) }.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.Center).offset(y = dp / 2).width(dp).graphicsLayer { translationY = -size.height - 12.dp.toPx(); alpha = if (gone() != null) 0f else (1 - abs(leaf.pos.value - leaf.pos.value.roundToInt()) * 3.4f).coerceIn(0f, 1f) }.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Say(songs[front].name, type(17, FontWeight.Bold, align = TextAlign.Center), lines = roomy()); Say(songs[front].by, type(13, color = Color.White.copy(alpha = .78f), align = TextAlign.Center)) }
     }
 }

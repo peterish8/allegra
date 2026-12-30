@@ -66,9 +66,9 @@ import kotlin.math.sin
 
 /** Choosing the next song with the wheel: the covers of the queue come up while it turns, and go again when nothing is chosen. */
 @Stable class Leafing { val leaf = Leaf(0f); val up = Animatable(0f); var on by mutableStateOf(false); internal set; internal var moved by mutableIntStateOf(0)
-    /** The covers leave because one of them was chosen: it comes closer instead of stepping back. */
-    internal var chosen by mutableStateOf(false)
-    fun touch() { on = true; chosen = false; moved++ } ; fun end(chosen: Boolean = false) { if (on) this.chosen = chosen; on = false } }
+    /** The place of the cover that was chosen. It has left the row for the player (see [Landing]), so the row goes without it. */
+    internal var gone by mutableStateOf<Int?>(null)
+    fun touch() { on = true; gone = null; moved++ } ; fun end(gone: Int? = null) { if (on) this.gone = gone; on = false } }
 
 val WheelTall = 292.dp
 /** Below this the ring lies on the plain play button, which takes its place. */
@@ -78,9 +78,9 @@ const val LANDED = .012f
  * The click wheel. Its four sides are what plays next, forwards, the words and back; the middle plays and pauses. A finger that
  * goes round it leafs through the queue, faster the faster it goes, and then the middle turns white and plays the cover in front.
  * [here] is how much of it there is. When the queue or the words open it closes round its middle, and lands [away] from its own
- * centre as the plain play button that they have.
+ * centre as the plain play button that they have. [choose] gets the place in the row of a cover that shall play.
  */
-@Composable fun Wheel(l: Leafing, songs: List<Song>, at: Int, modifier: Modifier = Modifier, here: () -> Float = { 1f }, away: () -> Float = { 0f }) {
+@Composable fun Wheel(l: Leafing, songs: List<Song>, at: Int, choose: (Int) -> Unit, modifier: Modifier = Modifier, here: () -> Float = { 1f }, away: () -> Float = { 0f }) {
     val app = LocalApp.current; val p = app.player; val nav = app.nav; val moves = LocalMoves.current; val permit = LocalPermit.current; val run = rememberCoroutineScope(); val view = LocalView.current; val d = LocalDensity.current
     var down by remember { mutableStateOf<Ring.Key?>(null) }; var finger by remember { mutableStateOf<Offset?>(null) }; val n = songs.size
     LaunchedEffect(l.on) { l.up.animateTo(if (l.on) 1f else 0f, moves.open()) }
@@ -91,7 +91,7 @@ const val LANDED = .012f
     val count by androidx.compose.runtime.rememberUpdatedState(n)
     fun act(k: Ring.Key) { when (k) {
         Ring.Key.Up -> { l.end(); nav.deck(Deck.Queue) }; Ring.Key.Down -> { l.end(); nav.deck(Deck.Lyrics) }; Ring.Key.Next -> { l.end(); p.next() }; Ring.Key.Back -> { l.end(); p.back() }
-        Ring.Key.Middle -> { val i = l.leaf.front(n); if (l.on && i != at) { p.to(i); l.end(true) } else { l.end(); if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() } } } }
+        Ring.Key.Middle -> { if (l.on && l.leaf.front(n) != at) choose(l.leaf.pos.value.roundToInt()) else { l.end(); if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() } } } }
     val press by androidx.compose.runtime.rememberUpdatedState(::act)
     BoxWithConstraints(modifier.fillMaxWidth().height(WheelTall)) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val ring = remember(w, h) { Ring(Offset(w / 2, h / 2), h / 2 - with(d) { 16.dp.toPx() }) }; val key = with(d) { 36.dp.toPx() } / ring.radius
@@ -136,8 +136,12 @@ const val LANDED = .012f
 private val OK = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
 @Composable private fun Corner(icon: Path, name: String, modifier: Modifier, on: Boolean = false, run: () -> Unit) = Box(modifier.padding(6.dp).size(48.dp).semantics { contentDescription = name; if (on) stateDescription = "On" }.press(name, CircleShape, give = .88f, run = run), Alignment.Center) { Solid(icon, 21.dp, Color.White.copy(alpha = if (on) 1f else .78f)) }
 
-/** The covers of the queue over the big cover, for as long as the wheel turns. */
-@Composable fun Leaves(l: Leafing, songs: List<Song>, at: Int, modifier: Modifier) { val p = LocalApp.current.player
-    Box(modifier.graphicsLayer { val k = l.up.value; alpha = k; val s = if (l.chosen) 1f + .5f * (1 - k) else .94f + .06f * k; scaleX = s; scaleY = s }) {
-        Flow(songs, l.leaf, Modifier.fillMaxSize(), share = .60f, name = "Up next") { i -> if (i != at) p.to(i); l.end(i != at) } } }
+/** How wide the front cover of the row is, and the place of any cover of it, when the row lies in [box]. */
+private const val LEAF = .60f
+fun leafAt(slot: Int, pos: Float, box: androidx.compose.ui.geometry.Rect): androidx.compose.ui.geometry.Rect { val side = minOf(box.width * LEAF, box.height * TALL); val q = Fan.quad(slot - pos, box.center, side); return androidx.compose.ui.geometry.Rect(q[0], minOf(q[1], q[3]), q[2], maxOf(q[5], q[7])) }
+
+/** The covers of the queue over the big cover, for as long as the wheel turns. Touching any of them plays it. */
+@Composable fun Leaves(l: Leafing, songs: List<Song>, at: Int, modifier: Modifier, choose: (Int) -> Unit) =
+    Box(modifier.graphicsLayer { val k = l.up.value; alpha = if (l.gone != null) k * k else k; val s = if (l.gone != null) 1f + .10f * (1 - k) else .94f + .06f * k; scaleX = s; scaleY = s }) {
+        Flow(songs, l.leaf, Modifier.fillMaxSize(), share = LEAF, name = "Up next", gone = { l.gone }, any = choose) { choose(l.leaf.pos.value.roundToInt()) } }
 

@@ -72,6 +72,8 @@ object Arts {
     private val kept = android.util.LruCache<String, Art>(6)
     operator fun get(url: String?): Art? = url?.let { kept.get(it) }
     private val shelf = android.util.LruCache<String, Art>(20)
+    /** The picture in any size, if it is here already. */
+    fun near(url: String): Art? = kept.get(url) ?: shelf.get(url)
     /** Small enough to keep a shelf of them: the picture and its colours, with no room around it. */
     suspend fun small(context: Context, url: String): Art? { shelf.get(url)?.let { return it }
         val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(420).allowHardware(false).build()) as? SuccessResult ?: return null
