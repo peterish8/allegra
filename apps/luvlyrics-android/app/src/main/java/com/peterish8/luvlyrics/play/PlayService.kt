@@ -86,6 +86,9 @@ class PlayService : MediaSessionService() {
             item.localConfiguration?.customCacheKey?.let { ref -> chosen.remove(ref); listOf(320, 160, 128, 64).forEach { runCatching { cache(this).removeResource(key(ref, it)) } } }
             player.seekTo(at); player.prepare()
         } }
+        // Android 12 and later may refuse a start from the background. A tap on the widget, the notification or earphones is allowed; anything
+        // else would be sound that Android cuts off without a word, so it pauses instead and every button says so.
+        setListener(object : Listener { override fun onForegroundServiceStartNotAllowedException() = player.pause() })
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_note) })
         session = MediaSession.Builder(this, player).setCallback(Access(packageName))
             .setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_PLAYER), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()

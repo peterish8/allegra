@@ -12,16 +12,20 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.core.graphics.ColorUtils
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -34,6 +38,7 @@ import com.peterish8.luvlyrics.core.countOf
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.text
 import com.peterish8.luvlyrics.data.Playlist
+import com.peterish8.luvlyrics.ui.Tones
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -107,11 +112,11 @@ object WidgetSync {
     private const val PREFS = "widget"
     private const val COVER = "widget-cover.png"
     private const val EDGE = 256
-    private var started = false
+    private var started: App? = null
     private val turn = Mutex()
 
     fun start(app: App) {
-        if (started) return; started = true
+        if (started === app) return; started = app
         announceWrites()
         app.scope.launch { snapshotFlow { see(app) }.distinctUntilChanged().collectLatest { keep(app, it) } }
     }
@@ -152,50 +157,82 @@ object WidgetSync {
         val art = read(app).art; val cover = cover(app, art)
         // Read again: the song may have changed, or been cleared, while its cover loaded.
         val shown = read(app)
-        for (id in ids) manager.updateAppWidget(id, sized(app, shown, cover.takeIf { shown.art == art }, manager.getAppWidgetOptions(id)))
+        val here = cover.takeIf { shown.art == art }; val tones = here?.let { c -> withContext(Dispatchers.Default) { Tones.of(c) } }
+        for (id in ids) manager.updateAppWidget(id, sized(app, shown, here, tones, manager.getAppWidgetOptions(id)))
     }
 
-    private fun sized(app: App, s: Shown, cover: Bitmap?, options: Bundle): RemoteViews {
-        fun strip() = views(app, R.layout.widget_strip, s, cover, 0)
-        fun card(rows: Int) = views(app, R.layout.widget_card, s, cover, rows)
-        if (Build.VERSION.SDK_INT >= 31) return RemoteViews(mapOf(SizeF(180f, 50f) to strip(), SizeF(220f, 120f) to card(0), SizeF(220f, 180f) to card(1), SizeF(220f, 230f) to card(2)))
+    private fun sized(app: App, s: Shown, cover: Bitmap?, tones: Tones?, options: Bundle): RemoteViews {
+        fun face(w: Int, h: Int) = views(app, w, h, s, cover, tones)
+        // From Android 12 on the launcher picks among these by itself, also while the widget is being resized.
+        if (Build.VERSION.SDK_INT >= 31) return RemoteViews(FACES.associate { (w, h) -> SizeF(w.toFloat(), h.toFloat()) to face(w, h) })
         // Older phones say one size: in portrait, the narrowest width and the tallest height.
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-        return when { height in 1 until 120 -> strip(); height >= 230 -> card(2); height >= 180 -> card(1); else -> card(0) }
+        val w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH); val h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return if (w <= 0 || h <= 0) face(250, 120) else face(w, h)
     }
+    /** What fits: a line, a square, or a card with none, two or four playlists. */
+    internal enum class Face(val layout: Int, val rows: Int = 0) { Strip(R.layout.widget_strip), Square(R.layout.widget_square), Card(R.layout.widget_card), Card2(R.layout.widget_card, 1), Card4(R.layout.widget_card, 2) }
+    internal fun face(w: Int, h: Int) = if (h < 115) Face.Strip else if (w < 220) (if (h >= 156) Face.Square else Face.Strip) else if (h >= 236) Face.Card4 else if (h >= 184) Face.Card2 else Face.Card
+    private val FACES = listOf(110 to 50, 160 to 50, 220 to 50, 110 to 156, 136 to 156, 220 to 115, 220 to 184, 220 to 236)
+    /** One widget as it is drawn at [w] by [h] dp, for the booth and the tests. */
+    internal suspend fun sample(app: App, w: Int, h: Int): RemoteViews { val s = read(app); val c = cover(app, s.art); return views(app, w, h, s, c, c?.let(Tones::of)) }
 
-    private fun views(app: App, layout: Int, s: Shown, cover: Bitmap?, rows: Int): RemoteViews {
-        val v = RemoteViews(app.packageName, layout); val song = s.ref.isNotEmpty(); val card = layout == R.layout.widget_card
+    private fun views(app: App, w: Int, h: Int, s: Shown, cover: Bitmap?, tones: Tones?): RemoteViews {
+        val face = face(w, h); val v = RemoteViews(app.packageName, face.layout); val song = s.ref.isNotEmpty(); val narrow = w < (if (face == Face.Strip) 220 else 136)
         val open = open(app, song)
-        v.setOnClickPendingIntent(android.R.id.background, open)
+        v.setOnClickPendingIntent(android.R.id.background, open); v.setContentDescription(android.R.id.background, if (song) "${s.title}, ${s.artist}. Open the player" else "Nothing playing. Open LuvLyrics")
         if (cover != null) v.setImageViewBitmap(R.id.widget_cover, cover) else v.setImageViewResource(R.id.widget_cover, R.drawable.ic_note)
-        v.setTextViewText(R.id.widget_title, if (song) s.title else "Nothing playing")
-        v.setTextViewText(R.id.widget_artist, if (song) s.artist else "Tap to open LuvLyrics")
+        if (tones != null && song) v.setImageViewBitmap(R.id.widget_light, light(app, tones, w, h)) else v.setImageViewResource(R.id.widget_light, android.R.color.transparent)
+        v.setTextViewText(R.id.widget_title, if (song) s.title else app.getString(R.string.widget_quiet))
+        v.setTextViewText(R.id.widget_artist, if (song) s.artist else app.getString(R.string.widget_open))
+        // On the light the second line needs more than the app's grey to stay readable.
+        v.setTextColor(R.id.widget_artist, if (tones != null && song) 0xFFCFCFCF.toInt() else 0xFFA3A3A3.toInt())
+        // Words grow with the phone's text size as far as a widget of fixed height has room for.
+        val big = app.resources.configuration.fontScale; val k = big.coerceAtMost(1.35f)
+        v.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15 * k); v.setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12 * k)
+        // In two narrow cells there is room for the cover and the one button that matters.
+        if (face == Face.Strip) v.setViewVisibility(R.id.widget_words, if (w < 160) View.GONE else View.VISIBLE)
+        // Large words: the title stays whole and the artist makes room for it.
+        v.setViewVisibility(R.id.widget_artist, if (song && k > 1.2f && (face == Face.Strip || face == Face.Square)) View.GONE else View.VISIBLE)
         val show = if (song) View.VISIBLE else View.GONE
-        v.setViewVisibility(R.id.widget_play, show); v.setViewVisibility(R.id.widget_next, show)
+        v.setViewVisibility(R.id.widget_play, show); v.setViewVisibility(R.id.widget_next, if (narrow) View.GONE else show)
         v.setImageViewResource(R.id.widget_play, if (s.playing) R.drawable.widget_ic_pause else R.drawable.widget_ic_play)
         v.setContentDescription(R.id.widget_play, if (s.playing) "Pause" else "Play")
         v.setOnClickPendingIntent(R.id.widget_play, tell(app, SongWidget.PLAY))
         v.setOnClickPendingIntent(R.id.widget_next, tell(app, SongWidget.NEXT))
-        if (!card) return v
+        if (face == Face.Strip) return v
         v.setViewVisibility(R.id.widget_transport, show); v.setViewVisibility(R.id.widget_like, show)
         v.setImageViewResource(R.id.widget_like, if (s.liked) R.drawable.widget_ic_liked else R.drawable.widget_ic_heart)
-        v.setContentDescription(R.id.widget_like, if (s.liked) "Unlike" else "Like")
+        v.setContentDescription(R.id.widget_like, if (s.liked) "Unlike ${s.title}" else "Like ${s.title}")
         v.setOnClickPendingIntent(R.id.widget_like, tell(app, SongWidget.LIKE))
+        if (face == Face.Square) return v
         v.setOnClickPendingIntent(R.id.widget_back, tell(app, SongWidget.BACK))
-        v.setViewVisibility(R.id.widget_pins_top, if (rows >= 1 && s.pins.isNotEmpty()) View.VISIBLE else View.GONE)
-        v.setViewVisibility(R.id.widget_pins_bottom, if (rows >= 2 && s.pins.size > 2) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.widget_pins_top, if (face.rows >= 1 && s.pins.isNotEmpty()) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.widget_pins_bottom, if (face.rows >= 2 && s.pins.size > 2) View.VISIBLE else View.GONE)
         listOf(R.id.widget_pin_0, R.id.widget_pin_1, R.id.widget_pin_2, R.id.widget_pin_3).forEachIndexed { i, id ->
             val pin = s.pins.getOrNull(i)
             v.setViewVisibility(id, if (pin == null) View.INVISIBLE else View.VISIBLE)
             if (pin != null) {
                 v.setTextViewText(id, pin.name)
-                v.setContentDescription(id, if (pin.songs == 0) "${pin.name}, no songs yet" else "Play ${pin.name}, ${countOf(pin.songs, "song")}")
+                v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, 13 * k); v.setInt(id, "setMaxLines", if (k > 1.1f) 1 else 2)
+                v.setContentDescription(id, if (pin.songs == 0) "${pin.name}, no songs yet. Open LuvLyrics" else "Play ${pin.name}, ${countOf(pin.songs, "song")}")
                 // An empty playlist has nothing to play, so its tile opens the app instead.
                 v.setOnClickPendingIntent(id, if (pin.songs == 0) open else tell(app, SongWidget.PIN, pin.id))
             }
         }
         return v
+    }
+
+    /**
+     * What the cover throws on the card around it: its colour behind the picture and a breath of its second one in the far corner.
+     * One dot for each dp is plenty for light this soft; the corners are cut into it for launchers that cannot do that themselves.
+     */
+    private fun light(app: App, t: Tones, w: Int, h: Int): Bitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val canvas = Canvas(b); val r = app.resources.getDimension(R.dimen.widget_inner) / app.resources.displayMetrics.density
+        fun pool(x: Float, y: Float, far: Float, c: Int, a: Float) = canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(x, y, far, intArrayOf(ColorUtils.setAlphaComponent(c, (255 * a).toInt()), ColorUtils.setAlphaComponent(c, (255 * a * .42f).toInt()), ColorUtils.setAlphaComponent(c, 0)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP) })
+        // A yellow or lime cover shines brighter than words can bear, so its light is deepened first.
+        val main = ColorUtils.calculateLuminance(t.main).let { if (it > .28) ColorUtils.blendARGB(t.main, android.graphics.Color.BLACK, ((it - .28) * 1.1).toFloat().coerceAtMost(.6f)) else t.main }
+        pool(34f, 30f, maxOf(w * .72f, h * .9f), main, .60f); pool(w.toFloat(), h.toFloat(), w * .55f, t.other, .34f); return b
     }
 
     private fun open(app: App, song: Boolean): PendingIntent {
@@ -222,7 +259,7 @@ object WidgetSync {
     private fun rounded(from: Bitmap): Bitmap {
         val side = minOf(from.width, from.height); val edge = minOf(side, EDGE)
         val out = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888); val canvas = Canvas(out); val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawRoundRect(0f, 0f, edge.toFloat(), edge.toFloat(), edge * .14f, edge * .14f, paint)
+        canvas.drawRoundRect(0f, 0f, edge.toFloat(), edge.toFloat(), edge * .26f, edge * .26f, paint)
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         val left = (from.width - side) / 2; val top = (from.height - side) / 2
         canvas.drawBitmap(from, android.graphics.Rect(left, top, left + side, top + side), android.graphics.Rect(0, 0, edge, edge), paint)

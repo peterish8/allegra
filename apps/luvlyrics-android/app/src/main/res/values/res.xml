@@ -7,4 +7,10 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <dimen name="widget_corner">28dp</dimen>
+    <dimen name="widget_inner">23dp</dimen>
+    <dimen name="widget_rim">5dp</dimen>
+    <string name="widget_quiet">Nothing playing</string>
+    <string name="widget_open">Tap to open LuvLyrics</string>
+    <string name="widget_about">The song that is on, its buttons, and up to four of your playlists</string>
 </resources>

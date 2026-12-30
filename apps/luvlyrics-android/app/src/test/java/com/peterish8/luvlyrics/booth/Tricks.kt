@@ -55,6 +55,11 @@ object Tricks {
             // This computer says it has a camera, so the page asks for it.
             "eye" -> org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY, true)
             "back" -> app.nav.back()
+            // The home screen widget in every size, on a wallpaper of two greys, beside the booth's own pictures.
+            "widget" -> app.scope.launch { for ((w, h) in listOf(110 to 50, 180 to 56, 300 to 56, 150 to 160, 200 to 170, 280 to 120, 330 to 190, 330 to 250)) { val d = app.resources.displayMetrics.density; val pw = (w * d).toInt(); val ph = (h * d).toInt(); val pad = (8 * d).toInt()
+                val face = com.peterish8.luvlyrics.widget.WidgetSync.sample(app, w, h).apply(app, android.widget.FrameLayout(app)); face.measure(android.view.View.MeasureSpec.makeMeasureSpec(pw, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(ph, android.view.View.MeasureSpec.EXACTLY)); face.layout(0, 0, pw, ph)
+                val b = android.graphics.Bitmap.createBitmap(pw + 2 * pad, ph + 2 * pad, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.drawColor(0xFF6B7078.toInt()); c.translate(pad.toFloat(), pad.toFloat()); face.draw(c); java.io.File(System.getenv("BOOTH_OUT"), "$v-${w}x$h.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
+            "pins" -> app.settings.pinned(app.library.playlists.orEmpty().take(4).map { it.id })
             "say" -> app.say(v)
             // Downloads in every state, as rows of the table: nothing is fetched here.
             "coming" -> app.scope.launch { val jobs = app.db.jobs(); songs(app).take(5).forEachIndexed { i, s -> app.db.songs().learn(listOf(s)); jobs.put(com.peterish8.luvlyrics.data.DownloadRow(s.ref, listOf("running", "running", "paused", "failed", "queued")[i], if (i < 3) 30L + 20 * i else 0, 100, if (i == 3) "This song can’t be downloaded right now" else null, i.toLong())) } }
