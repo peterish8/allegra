@@ -64,7 +64,6 @@ large Song menu: no heading, so TalkBack cannot say where one is
 large Song menu: “Remove from Library” is cut off
 large Song menu: “Remove from Liked songs” is cut off
 large Song menu: “Remove from this playlist” is cut off
-large Stats: “New to you, and you played it 10 times” is cut off
 large Stream: “Playlists” is higher than its box
 large Up next: different buttons are all called “Move”
 large Up next: “Made for you” is cut off
@@ -73,5 +72,4 @@ large Updates: “LuvLyrics 2.0.0-dev is installed” is cut off
 large What plays next: different buttons are all called “Move”
 large What plays next: “Made for you” is cut off
 large What plays next: “Playing from” is cut off
-large World Cup: “To play a Cup on the website and your other phones too” is cut off
 large Privacy: “Favourites” is cut off

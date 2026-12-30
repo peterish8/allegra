@@ -267,7 +267,7 @@ Prefixes: `c/` = `src/components/`, `s/` = `src/screens/`.
 | LIB-43 | Settings destructive confirmations (two) | `s/SettingsScreen.tsx:455,475` | Settings | data cleared (exact target unknown) | local | none | written: Sheet.Ask confirms, existing |
 | LIB-44 | Stats: range chips, share, open artist/song, see all, past weeks | `s/ListeningStatsScreen.tsx:81-120`, `c/stats/RankedRows.tsx:29-49`, `c/stats/StatsParts.tsx:120-226`, `c/stats/PastWeeks.tsx:27` | listen_log | share image | offline; read error with retry | `services/stats/listeningStats.test.ts` | written: ui/StatsPages.kt, existing |
 | LIB-45 | Stats: keep counting switch, clear stats | `s/ListeningStatsScreen.tsx:133-134` | settings, listen_log | log cleared | local | `services/stats/statsWiring.test.ts` | written: ui/StatsPages.kt, existing |
-| LIB-46 | Stats top and insights: share card, swipe cards, play | `s/StatsTopScreen.tsx:55-92`, `s/StatsInsightsScreen.tsx:54-73`, `c/stats/InsightPager.tsx` | screens | share image | retry on read error | `services/stats/statsPages.test.ts` | partly written: share card and play exist; no swipeable insight cards |
+| LIB-46 | Stats top and insights: share card, swipe cards, play | `s/StatsTopScreen.tsx:55-92`, `s/StatsInsightsScreen.tsx:54-73`, `c/stats/InsightPager.tsx` | screens | share image | retry on read error | `services/stats/statsPages.test.ts` | written: ui/Insights.kt: cards to leaf through (top song, top artist, when, new finds, biggest day), one sentence of the week (core/Week.kt), share card with covers and light |
 
 ### 5.4 Playback and lyrics
 

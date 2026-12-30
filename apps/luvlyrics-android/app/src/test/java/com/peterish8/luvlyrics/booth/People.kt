@@ -57,6 +57,7 @@ object People {
             "devices" -> devices(app, v)
             // A week with one song every evening.
             "week" -> { val s = all[4]; val day = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 20); set(java.util.Calendar.MINUTE, 5); set(java.util.Calendar.SECOND, 0) }.timeInMillis; for (d in 1..6) for (t in 0..1) app.library.heard(Listen(s, day - d * 86_400_000L + t * 300_000L, s.duration.toDouble(), s.duration.toDouble(), Exit.Ended, "Liked songs")) }
+            "card" -> java.io.File(app.cacheDir, "share/listening.png").copyTo(java.io.File(System.getenv("BOOTH_OUT"), "card.png"), true)
             "years" -> for (i in 0 until 900) { val s = all[(i * i + i * 3) % minOf(all.size, 40)]; app.library.heard(Listen(s, now - i * 9 * 3_600_000L, 7_200.0 * 3, 7_200.0 * 3, Exit.Ended, "Made for you")) }
             else -> return false
         }

@@ -16,9 +16,10 @@ data class Ranked(val name: String, val song: Song, val seconds: Double, val pla
 class Stats(val span: Span, val from: Long, val to: Long, val seconds: Double, val plays: Int, val songs: List<Ranked>, val artists: List<Ranked>, val songCount: Int, val artistCount: Int, val change: Double?, val ranked: Boolean,
     val daily: List<Pair<Long, Double>>, val average: Double, val clock: DoubleArray, val weekdays: DoubleArray, val streak: Int, val longest: Int, val finished: Double, val skipped: Double, val newSongs: Int, val newArtists: Int, val best: Pair<Long, Double>?, val highlight: Pair<Ranked, Boolean>?, val weeks: List<Pair<Long, Double>>) {
     val empty get() = seconds < 1
-    val persona: String? get() { if (clock.sum() <= 0) return null
-        // Per hour of its window, or the longest window would always win.
-        return listOf("Early bird" to (5..9).toList(), "Daytime listener" to (10..16).toList(), "Evening listener" to (17..21).toList(), "Night owl" to listOf(22, 23, 0, 1, 2, 3, 4)).maxBy { (_, h) -> h.sumOf { clock[it] } / h.size }.first }
+    /** Which part of the day they are, and the loudest hour of it. Per hour of its window, or the longest window would always win. */
+    private val kind: Pair<String, Int>? get() = if (clock.sum() <= 0) null else listOf("Early bird" to (5..9).toList(), "Daytime listener" to (10..16).toList(), "Evening listener" to (17..21).toList(), "Night owl" to listOf(22, 23, 0, 1, 2, 3, 4)).maxBy { (_, h) -> h.sumOf { clock[it] } / h.size }.let { (n, h) -> n to h.maxBy { clock[it] } }
+    val persona: String? get() = kind?.first
+    val peak: Int? get() = kind?.second
 
     companion object {
         private const val DAY = 86_400_000L; private const val PLAY = 30.0
@@ -68,4 +69,5 @@ class Stats(val span: Span, val from: Long, val to: Long, val seconds: Double, v
         }
     }
 }
-fun lengthWords(seconds: Double): String { val m = (seconds / 60).toInt(); return if (m < 60) "$m min" else "%,d h %d min".format(m / 60, m % 60) }
+/** "48 min", "3 h", "2 h 34 min". After a hundred hours minutes stop mattering. */
+fun lengthWords(seconds: Double): String { val m = (seconds / 60).toInt(); return if (m < 60) "$m min" else if (m % 60 == 0 || m >= 6_000) "%,d h".format(m / 60) else "${m / 60} h ${m % 60} min" }

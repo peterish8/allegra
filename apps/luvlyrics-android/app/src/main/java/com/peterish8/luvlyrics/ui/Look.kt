@@ -118,6 +118,8 @@ class Moves(val calm: Boolean) {
     fun <T> open(): FiniteAnimationSpec<T> = of(400f, 1f)
     /** Small things settling: a chip, a heart, a row. */
     fun <T> settle(): FiniteAnimationSpec<T> = of(700f, .86f)
+    /** A number counting up to what it is: slow enough to be seen, gone in under a second. */
+    fun <T> count(): FiniteAnimationSpec<T> = of(34f, 1f)
     /** Fades stay with reduced motion. */
     fun <T> fade(): FiniteAnimationSpec<T> = spring(Spring.DampingRatioNoBouncy, 900f)
 }
