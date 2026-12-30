@@ -25,13 +25,13 @@ import java.io.File
 class Share(private val app: App) {
     class Shared(val code: String, val name: String, val by: String, val cover: String?, val songs: List<Song>)
 
-    fun song(s: Song) = app.nav.show(Sheet.Share(s.name, s.by, Links.song(s), s.ref.takeIf { it.startsWith("saavn:") }))
+    fun song(s: Song) = app.nav.show(Sheet.Share(s.name, s.by, Links.song(s), s.ref.takeIf { it.startsWith("saavn:") }, s.art(500)))
     /** A link when the account holds the playlist, and the list of names when it does not. */
     fun playlist(p: Playlist, songs: List<Song>) {
         if (!app.account.signedIn) return text(p.name, listing(p.name, songs))
         app.scope.launch {
             try { app.sync.sync(); val o = app.api.ask("/api/libraries/${app.api.seg(p.id)}/share", body = JSONObject(), own = true) as? JSONObject
-                val code = o?.text("code"); if (code == null) text(p.name, listing(p.name, songs)) else app.nav.show(Sheet.Share(p.name, "Anyone with the link can open this playlist", Links.playlist(code), "list:$code")) }
+                val code = o?.text("code"); if (code == null) text(p.name, listing(p.name, songs)) else app.nav.show(Sheet.Share(p.name, "Anyone with the link can open this playlist", Links.playlist(code), "list:$code", p.cover?.ifEmpty { null } ?: songs.firstOrNull()?.art(500).orEmpty())) }
             catch (e: ApiProblem) { if (e.offline) app.say("You’re offline. Try again when you’re back.") else text(p.name, listing(p.name, songs)) }
         }
     }
