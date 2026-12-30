@@ -96,7 +96,10 @@ class Booth {
             "turn" -> if (',' in v) { round(v) { }; pass(rest) } else { val to = v.toInt(); val u = unit; val step = if (to > 0) 6 else -6; fun at(a: Int) = Offset(540 * u + 235 * u * kotlin.math.cos(Math.toRadians(a - 60.0)).toFloat(), 1937 * u + 235 * u * kotlin.math.sin(Math.toRadians(a - 60.0)).toFloat())
                 land(at(0).x, at(0).y); root().performTouchInput { down(at(0)) }; for (a in 0..to step step) { root().performTouchInput { moveTo(at(a), 16) }; trace(at(a).x, at(a).y); pass(32) }; root().performTouchInput { up() }; pass(rest) }
             "del" -> { rule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString(typed().dropLast(v.toInt()))) }; pass(rest) }
-            "look", "open", "kill", "home", "net", "air", "big", "still", "size", "crash", "say" -> { }
+            "look", "open", "kill", "home", "crash", "say" -> { }
+            "still" -> { rule.runOnUiThread { app.settings.lessMotion(v == "1") }; pass(rest) }
+            // Set for the whole reel by tools/reel.sh, before the app starts.
+            "big", "size" -> { }
             "xy" -> { val (x, y) = v.split(",").map { it.toFloat() * unit }; press(Offset(x, y), 48) }
             // swipe:x1,y1,x2,y2,ms,hold   hold is how long the finger rests first   the last frame can be kept with "film" around it
             "swipe" -> { drag(v) { }; pass(rest) }
