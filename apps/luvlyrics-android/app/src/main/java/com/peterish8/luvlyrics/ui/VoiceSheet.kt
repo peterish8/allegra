@@ -68,7 +68,7 @@ import com.peterish8.luvlyrics.voice.Allegra
     LaunchedEffect(up) { if (up) start() else if (a.state != Allegra.State.Idle) a.stop() }
     fun type() { val q = a.ask; app.nav.show(null); app.nav.open(Tab.Search); if (q.isEmpty()) app.search.summon() else app.search.run(q) }
     val card = a.card
-    AnimatedContent(card, Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); a.stay() } }, { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = if (moves.calm) null else SizeTransform(false) { _, _ -> moves.open() }) }, Alignment.TopCenter, "voice") { c ->
+    AnimatedContent(card, Modifier.fillMaxWidth().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); a.stay() } }, { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = if (moves.calm) null else SizeTransform(false) { _, _ -> moves.open() }) }, Alignment.TopCenter, "voice") { c ->
         if (c != null) Found(c, a.words, ::start) else Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             val on = a.state == Allegra.State.Listening
             Box(Modifier.size(196.dp, 176.dp).heard(a), Alignment.Center) {
@@ -76,7 +76,7 @@ import com.peterish8.luvlyrics.voice.Allegra
             }
             val over = a.state == Allegra.State.Done || a.state == Allegra.State.Trouble
             val shut = refused && !over
-            val line = when { shut -> "LuvLyrics isn’t allowed to use the microphone"; over -> a.reply; a.words.isNotEmpty() -> a.words; a.state == Allegra.State.Working -> "One moment"; else -> "What do you want to hear?" }
+            val line = when { shut -> "LuvLyrics isn’t allowed to use the microphone"; over -> a.reply; a.words.isNotEmpty() -> a.words; a.state == Allegra.State.Working -> "One moment"; a.asked -> "Which song? Say its name"; else -> "What do you want to hear?" }
             Box(Modifier.heightIn(min = 64.dp).semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) { Say(line, type(20, FontWeight.SemiBold, if (!over && !shut && a.words.isEmpty()) Ink.soft else Ink.text, 28f, TextAlign.Center), lines = 4) }
             if (shut) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Open settings") { app.openSettings() }; Pill("Type instead") { type() } }
             else if (a.state == Allegra.State.Trouble) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (a.able) Pill("Try again", main = true, icon = Glyph.mic) { start() }; Pill(if (a.ask.isEmpty()) "Type instead" else "Search for it") { type() } }
@@ -92,7 +92,8 @@ import com.peterish8.luvlyrics.voice.Allegra
 /** What she found: the song large, what can be done with it, and the next best in case it is another one. */
 @Composable private fun Found(c: Allegra.Card, said: String, again: () -> Unit) { val app = LocalApp.current; val a = app.allegra; val s = c.picks.first(); val now = app.player.song?.ref == s.ref; val spot = remember { Spot() }
     val away = { app.nav.show(null) }; fun play(x: Song, from: Spot) { Flight.go(x.art(150), from); app.player.play(x, "Allegra"); away() }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // As wide as the sheet whatever was found: a single song has nothing else that would hold it in the middle.
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Say("“$said”", Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 24.dp), 2)
         Cover(s.art(500), 148.dp, Modifier.padding(top = 14.dp).spot(spot), Bend.card, first = s.art(150))
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Say(s.name, type(20, FontWeight.Bold, align = TextAlign.Center), Modifier.semantics { heading() }, 2); Say(s.by, Type.meta)

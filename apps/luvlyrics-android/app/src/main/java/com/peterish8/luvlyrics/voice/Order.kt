@@ -15,6 +15,10 @@ sealed interface Order {
     /** [query] is an artist or a kind of music named along with the mood, or empty. */
     data class Feel(val mood: Mood, val language: String?, val query: String = "") : Order
     data class Open(val place: String) : Order
+    /** "I want this song", and no song was named. */
+    data object Which : Order
+    /** "Play some music": any will do. */
+    data object Any : Order
     data object Nothing : Order
 }
 
@@ -54,16 +58,37 @@ object Ears {
         "நான்", "எனக்கு", "ரொம்ப", "கொஞ்சம்", "இருக்கு", "இருக்கேன்", "பாட்டு", "பாடல்", "போடு", "ஒரு", "ஏதாவது", "मैं", "मुझे", "बहुत", "कुछ", "कोई", "गाना", "गाने", "हूं", "हूँ", "है", "हो", "वाला", "वाले", "के", "लिए", "बजाओ", "चलाओ", "लगाओ", "सुनाओ")
 
     fun hear(said: String): Order {
-        val t = Words.key(said).trim('.', '!', '?', ' ').replace(NAME, "").trim(); if (t.isEmpty()) return Order.Nothing
+        val t = plainly(said); if (t.isEmpty()) return Order.Nothing
         val plain = t.replace(Regex("$POLITE$"), "").trim().replace(Regex("^(?:please|can you|could you) "), "").ifEmpty { t }
         FIXED.firstOrNull { it.first.matches(plain) }?.let { return it.second }
         SLEEP.find(plain)?.let { m -> (m.groupValues[1].ifEmpty { m.groupValues[2] }).toIntOrNull()?.takeIf { it in 1..300 }?.let { return Order.Sleep(it) } }
         OPEN.firstOrNull { it.second.matches(plain) }?.let { return Order.Open(it.first) }
         fun of(l: List<Regex>) = l.firstNotNullOfOrNull { it.find(plain)?.groupValues?.get(1)?.trim()?.ifEmpty { null } }
-        of(QUEUE)?.let { return Order.Queue(it) }; of(DOWNLOAD)?.let { return Order.Download(it) }; of(FIND)?.let { return Order.Find(it) }
+        of(QUEUE)?.let { return Order.Queue(title(it)) }; of(DOWNLOAD)?.let { return Order.Download(title(it)) }
+        val named = Named.of(plain); val request = WANT.containsMatchIn(plain) || SONG.containsMatchIn(plain)
+        // All of it is talk, so there is no name to look for.
+        if (request && named.isEmpty()) { feel(plain, false)?.let { return it }; return if (ANY.containsMatchIn(plain)) Order.Any else Order.Which }
+        // "The song called …" says itself that a title comes, whatever mood the title holds.
+        if (named.isNotEmpty() && CALLED.containsMatchIn(plain)) return Order.Play(named)
+        of(FIND)?.let { return Order.Find(it) }
         val asked = of(PLAY); feel(asked ?: plain, asked != null)?.let { return it }
-        return if (asked != null) Order.Play(clean(asked)) else Order.Play(clean(plain))
+        // Where the words before or after the name are known, only the rest is looked at.
+        return Order.Play(clean(if (asked != null) Named.of(asked).ifEmpty { asked } else if (request && named.isNotEmpty()) named else plain))
     }
+    /** What was said without the marks between the words and without her name. */
+    private fun plainly(said: String) = Words.key(said).replace(NAME, "").replace(MARKS, " ").trim('.', ' ')
+    private val MARKS = Regex("[,;:!?]+ *| {2,}")
+    private fun title(q: String) = Named.of(q).ifEmpty { clean(q) }
+    /** Other readings of the same words, for when the first finds nothing: a title may itself sound like a request. */
+    fun readings(said: String): List<String> { val t = plainly(said); val asked = PLAY.firstNotNullOfOrNull { it.find(t)?.groupValues?.get(1)?.trim()?.ifEmpty { null } }
+        // The model may take a word it has never met for talk. Talk everybody knows, taken off both ends, leaves such a word in.
+        val bare = t.split(' ').dropWhile { it in TALK }.dropLastWhile { it in TALK }.joinToString(" ")
+        return listOfNotNull((hear(said) as? Order.Play)?.query, bare.ifEmpty { null }, asked?.let(::clean), t.ifEmpty { null }).distinct() }
+    private val TALK by lazy { FILL + setOf("this", "that", "called", "named", "can", "could", "you", "hear", "listen", "wanna", "give", "get", "find", "venum", "antha", "andha", "indha", "chahiye", "sunna", "வேணும்", "இந்த", "அந்த", "चाहिए") }
+    private val WANT = Regex("(?:^| )(?:play|put|want|wanna|need|give|get|find|search|hear|listen|looking|let|like to|love to|podu|podunga|venum|kekanum|ketkanum|thedu|bajao|chalao|lagao|sunao|sunna|chahiye|dhoondo|dhundo|போடு|வேணும்|கேக்கணும்|கேட்கணும்|बजाओ|चलाओ|लगाओ|सुनाओ|सुनना|चाहिए)(?: |$)")
+    private val SONG = Regex("(?:^| )(?:song|songs|track|music|paattu|pattu|paatu|gaana|gana|பாட்டு|गाना)(?: |$)")
+    private val ANY = Regex("(?:^| )(?:some|something|any|anything|a|music|kuch|koi|ek|oru|ஒரு|ஏதாவது|एक|कोई|कुछ)(?: |$)")
+    private val CALLED = Regex("(?:^| )(?:(?:this|that|the|a|one|antha|andha|indha|wo|woh) (?:one )?(?:song|track|paattu|pattu|gaana|gana)|called|named|titled|song name|nu oru|naam ka)(?: |$)")
 
     /** A mood, when the words are about a mood and not a title that happens to hold one: "party songs" is, "Sad Eyes" by itself is not. */
     private fun feel(t: String, asked: Boolean): Order.Feel? {
