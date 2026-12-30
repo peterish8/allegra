@@ -1,7 +1,14 @@
 package com.peterish8.luvlyrics.ui
 
+import coil3.request.crossfade
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -30,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -37,11 +45,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -121,10 +133,19 @@ fun type(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Ink.t
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight, fontFamily = Geist, lineHeight = line.sp, letterSpacing = (if (size >= 24) -.02f * size else 0f).sp, textAlign = align)
 object Type {
     val page = type(28, FontWeight.Bold); val section = type(18, FontWeight.SemiBold); val row = type(15); val rowOn = type(15, FontWeight.SemiBold)
-    val meta = type(13, color = Ink.soft); val tiny = type(11, FontWeight.SemiBold); val action = type(15, FontWeight.SemiBold); val hero = type(34, FontWeight.Bold)
+    val meta = type(13, color = Ink.soft); val tiny = type(11, FontWeight.SemiBold); val action = type(15, FontWeight.SemiBold); val hero = type(34, FontWeight.Bold, line = 40f)
 }
-@Composable fun Say(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) = BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
-@Composable fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) = BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+/** Words. One line that is too long goes out softly at its end; more lines end in dots. */
+@Composable fun Say(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) { if (lines > 1) return BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.hasVisualOverflow }, TextOverflow.Clip, false, 1) }
+@Composable fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) { if (lines > 1) return BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.hasVisualOverflow }, TextOverflow.Clip, false, 1) }
+/** Only a line that is too long pays for its own layer. */
+private fun Modifier.softEnd(long: androidx.compose.runtime.State<Boolean>) = graphicsLayer { compositingStrategy = if (long.value) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent { drawContent()
+    if (long.value) { val w = minOf(28.dp.toPx(), size.width * .4f); drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), blendMode = BlendMode.DstIn) } }
+/** Words that change in place, such as the song that is on: the new ones roll in from below while the old ones leave. They never snap. */
+@Composable fun Roll(text: String, style: TextStyle, modifier: Modifier = Modifier) { val moves = LocalMoves.current
+    AnimatedContent(text, modifier.clipToBounds(), { if (moves.calm) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null) else ContentTransform(fadeIn(moves.fade()) + slideInVertically(moves.open()) { it * 3 / 5 }, fadeOut(moves.fade()) + slideOutVertically(moves.open()) { -it * 3 / 5 }, sizeTransform = null) }, label = "roll") { Say(it, style) } }
 @Composable fun Title(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.section) = Say(text, style, modifier.semantics { heading() }, 2)
 
 /** Stroked glyphs on a 24 grid, one family everywhere. */
@@ -144,6 +165,8 @@ object Glyph {
     val heart = p("M12 19.5s-7.5-4.4-7.5-10A4.1 4.1 0 0 1 12 7a4.1 4.1 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10Z")
     val download = p("M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"); val grip = p("M5 9h14M5 15h14"); val moon = p("M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z")
     val shuffle = p("M4 7h3.5l8 10H20M4 17h3.5l2.4-3M13.2 10l2.3-3H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"); val repeat = p("M7 5.5 4.5 8 7 10.5M4.5 8H17a2.5 2.5 0 0 1 2.5 2.5v1M17 18.5 19.5 16 17 13.5M19.5 16H7a2.5 2.5 0 0 1-2.5-2.5v-1")
+    /** Ask again: round once and on. */
+    val again = p("M19 12a7 7 0 1 1-2.2-5.1M19.4 4.2v4h-4")
     val clock = p("M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M12 8v4.3l2.8 1.7"); val mic = p("M12 4a2.6 2.6 0 0 0-2.6 2.6v4.8a2.6 2.6 0 0 0 5.2 0V6.6A2.6 2.6 0 0 0 12 4ZM6.5 11.2a5.5 5.5 0 0 0 11 0M12 16.8V20")
     /** Runs the predicted search: up and to the right, away from the text. */
     val run = p("M7.5 16.5 16.5 7.5M9 7.5h7.5V15"); val fill = p("M16.5 16.5 7.5 7.5M15 7.5H7.5V15")
@@ -202,7 +225,7 @@ fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); 
     Box(modifier.size(size).clip(shape).background(Ink.raised), Alignment.Center) {
         Icon(if (round) Glyph.person else glyph, size * .42f, Ink.faint.copy(alpha = .5f))
         // [first] is a copy that is already in memory, often a smaller one. It stands there until this one is ready.
-        val context = LocalContext.current; if (url.isNotEmpty()) AsyncImage(remember(url, first) { ImageRequest.Builder(context).data(url).placeholderMemoryCacheKey(first).build() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        val context = LocalContext.current; if (url.isNotEmpty()) AsyncImage(remember(url, first) { ImageRequest.Builder(context).data(url).placeholderMemoryCacheKey(first).crossfade(200).build() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
