@@ -402,8 +402,13 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     private fun hear(m: MediaController) { val i = current ?: return; if (m.playWhenReady) ear.hear(i.id, i.song, source, m.currentPosition / 1000.0, SystemClock.elapsedRealtime(), System.currentTimeMillis()) }
 
     private fun fresh(s: Song) = Item(UUID.randomUUID().toString().take(8), s)
-    private fun media(i: Item): MediaItem {
-        val s = i.song; val file = local(s)
+    /** A song that has a new name or a new picture shows it wherever it stands in the queue. The sound goes on: only what is told about it changes. */
+    fun renew(s: Song) { if (list.none { it.song.ref == s.ref }) return; val at = list.indices.filter { list[it].song.ref == s.ref }; list = list.map { if (it.song.ref == s.ref) it.copy(song = it.song.copy(title = s.title, artist = s.artist, album = s.album, artwork = s.artwork)) else it }
+        with { m -> if (m.mediaItemCount == list.size) for (k in at) m.replaceMediaItem(k, media(list[k], uris[list[k].id])); persist(); uris.keys.retainAll(list.map { it.id }.toSet()) } }
+    /** Where the sound of each place comes from, as it was handed over. */
+    private val uris = HashMap<String, String>()
+    private fun media(i: Item, uri: String? = null): MediaItem {
+        val s = i.song; val file = if (uri != null) uri.takeIf { it != s.url } else local(s); uris[i.id] = file ?: s.url
         return MediaItem.Builder().setMediaId(i.id).apply { if (file != null) setUri(Uri.parse(file)) else { setUri(s.url); if (!s.onPhone) setCustomCacheKey(s.ref) } }
             .setMediaMetadata(MediaMetadata.Builder().setTitle(s.name).setArtist(s.artist).setAlbumTitle(s.album).setArtworkUri(Uri.parse(s.art(500))).setExtras(Bundle().apply { putString("song", s.json().toString()); putBoolean("auto", i.auto) }).build()).build()
     }

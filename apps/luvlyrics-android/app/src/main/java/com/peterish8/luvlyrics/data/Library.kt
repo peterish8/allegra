@@ -113,9 +113,12 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     fun hide(s: Song, on: Boolean) = write { db.songs().learn(listOf(s)); db.songs().hide(s.ref, on) }
     /** The listener's own names for a song. The catalog never writes over them. */
     fun rename(s: Song, title: String, artist: String, album: String?): () -> Unit { var was: SongRow? = null; var named = false; val key = "named:${s.ref}"
-        write { db.songs().learn(listOf(s)); was = db.songs().one(s.ref); named = db.jobs().meta(key) != null; db.songs().rename(s.ref, title.trim().ifEmpty { s.title }, artist.trim(), album?.trim()?.ifEmpty { null }); db.jobs().setMeta(MetaRow(key, "1")) }
-        return { write { was?.let { db.songs().rename(it.ref, it.title, it.artist, it.album) }; if (!named) db.jobs().dropMeta(key) } } }
-    fun cover(s: Song, uri: String?): () -> Unit { var was: String? = null; write { db.songs().learn(listOf(s)); was = db.songs().one(s.ref)?.cover; db.songs().cover(s.ref, uri) }; return { write { db.songs().cover(s.ref, was) } } }
+        write { db.songs().learn(listOf(s)); was = db.songs().one(s.ref); named = db.jobs().meta(key) != null; db.songs().rename(s.ref, title.trim().ifEmpty { s.title }, artist.trim(), album?.trim()?.ifEmpty { null }); db.jobs().setMeta(MetaRow(key, "1")); tellNew(s.ref) }
+        return { write { was?.let { db.songs().rename(it.ref, it.title, it.artist, it.album) }; if (!named) db.jobs().dropMeta(key); tellNew(s.ref) } } }
+    fun cover(s: Song, uri: String?): () -> Unit { var was: String? = null; write { db.songs().learn(listOf(s)); was = db.songs().one(s.ref)?.cover; db.songs().cover(s.ref, uri); tellNew(s.ref) }; return { write { db.songs().cover(s.ref, was); tellNew(s.ref) } } }
+    /** Told when a song has a new name or picture, so the one that plays shows it too. */
+    var onNew: (Song) -> Unit = {}
+    private suspend fun tellNew(ref: String) { db.songs().one(ref)?.song()?.let { s -> scope.launch { onNew(s) } } }
     /** How often this listener has really heard a song, counted as in the stats. */
     suspend fun timesPlayed(s: Song): Int = db.history().times(owner, s.ref)
     /** Songs deleted since the app started, so a page that read the phone's files knows to read them again. */
