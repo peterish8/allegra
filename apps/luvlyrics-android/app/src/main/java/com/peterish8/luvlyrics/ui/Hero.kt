@@ -1,5 +1,8 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import coil3.request.crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,7 +69,8 @@ fun DrawScope.settingsGlow(light: Glow.Light?) { val l = light ?: Neutral
     pool(l.main, Offset(size.width * .3f, 0f), size.width * .95f, size.height * .42f, 0f to .42f, .45f to .14f, 1f to 0f); pool(l.other, Offset(size.width * .96f, size.height * .06f), size.width * .6f, size.height * .28f, 0f to .22f, 1f to 0f)
     drawRect(Brush.verticalGradient(.18f to Color.Transparent, .5f to Color.Black)) }
 
-private val Melt = arrayOf(0f to 0f, .45f to 0f, .55f to .08f, .65f to .22f, .75f to .42f, .85f to .65f, .93f to .85f, .98f to .96f, 1f to 1f)
+/** The dark a picture goes down into. It begins above the words and is deep where they start ([from], as a part of the height), so they can be read on a white cover, however many lines there are. */
+private fun melt(from: Float) = shade(0f to 0f, (from - .26f).coerceAtLeast(.02f) to 0f, (from - .12f).coerceAtLeast(.04f) to .22f, (from - .02f).coerceAtLeast(.06f) to .56f, (from + (1 - from) * .4f) to .78f, (from + (1 - from) * .75f) to .94f, 1f to 1f)
 private fun shade(vararg stops: Pair<Float, Float>) = Brush.verticalGradient(*stops.map { (y, a) -> y to Color.Black.copy(alpha = a) }.toTypedArray())
 /** Liked songs have no cover of their own: deep green, lit from the top left, going down into black. */
 private val Liked = arrayOf(0f to Color(0xFF2F8058), .28f to Color(0xFF1C5C3D), .58f to Color(0xFF0F3424), .82f to Color(0xFF07170F), 1f to Color.Black)
@@ -83,7 +87,7 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
     val cards = if (art.isEmpty() && !waiting) null else hand; val light = if (cards == null || art.isEmpty()) null else Glow.light(art)
     val lit by animateFloatAsState(if (light != null) 1f else 0f, tween(500), label = "lit")
     val tall = heroHeight(art.isNotEmpty() || liked || waiting); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
-    val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; val dark = remember { shade(*Melt) }; val top = remember { shade(0f to .5f, .28f to 0f) }
+    val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; var words by remember { mutableIntStateOf(0) }; val dark = remember(words, far) { melt(if (words == 0) .72f else (1 - words / far).coerceIn(.3f, .8f)) }; val top = remember { shade(0f to .5f, .28f to 0f) }
     // A hand of covers never has words on it, so there the head grows with a long title. A single picture takes them on its dark end.
     val fan = tall * .52f; val clear = if (cards == null) 0.dp else LocalEdges.current.top + 52.dp + fan * 1.14f
     Box(Modifier.fillMaxWidth().then(if (cards != null) Modifier.heightIn(min = tall) else Modifier.height(tall)).clipToBounds(), Alignment.BottomCenter) {
@@ -97,7 +101,7 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
             if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).crossfade(260).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else if (liked) Icon(glyph, 44.dp, Color.White, Modifier.align(Alignment.Center), fill = true)
         }
-        Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { if (cards == null) words = it.height }.padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in if (waiting && lines.all { it.isEmpty() }) listOf(" ") else lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
     }
 }
