@@ -125,10 +125,3 @@ private fun wave(t: Float, by: Float = 0f) = sin((t + by) * 2 * Math.PI.toFloat(
     for (side in listOf(-1f, 1f)) { val at = Offset(size.width / 2 + side * far, y); val c = if (side < 0) l.main else l.other
         for (i in 0..2) { val k = ((t * 2 + i / 3f) % 1f + 1f) % 1f; drawCircle(c, size.width * (.05f + .24f * k), at, alpha = (1 - k) * .8f, style = Stroke((3.5f - 2.5f * k).dp.toPx())) }
         val r = size.width * .16f; drawCircle(Brush.radialGradient(0f to Color.White, .22f to c, 1f to Color.Transparent, center = at, radius = r), r, at) } }
-/** Two songs of your own that lean into each other: only one of them stays. */
-@Composable fun CupLight() { val app = LocalApp.current; val two = (app.library.recent + app.discover.forYou + app.discover.trending).filter { it.art(500).isNotEmpty() }.distinctBy { it.art(500) }.take(2); val size = 148.dp
-    if (two.size < 2) return; val calm = LocalMoves.current.calm; val meet = remember { Animatable(if (calm) 1f else 0f) }; LaunchedEffect(Unit) { meet.animateTo(1f, androidx.compose.animation.core.spring(.62f, 160f)) }
-    Lit { l, _ -> for ((c, x) in listOf(l.main to .24f, l.other to .76f)) { val at = Offset(this.size.width * x, this.size.height * .55f); val r = this.size.width * .46f; drawCircle(Brush.radialGradient(0f to c.copy(alpha = .5f), 1f to Color.Transparent, center = at, radius = r), r, at) } }
-    Box(Modifier.fillMaxWidth().layout { m, c -> val x = m.measure(c); layout(x.width, 0) { x.place(0, -(300.dp.toPx() - (300.dp.toPx() - x.height) / 2).roundToInt()) } }, Alignment.Center) {
-        two.forEachIndexed { i, s -> val way = if (i == 0) -1 else 1; Cover(s.art(500), size, Modifier.graphicsLayer { translationX = way * (size.toPx() * .47f + (1 - meet.value) * size.toPx() * 1.6f); rotationZ = way * -7f * meet.value }, 22.dp) }
-        Box(Modifier.graphicsLayer { val k = ((meet.value - .7f) / .3f).coerceIn(0f, 1.1f); scaleX = k; scaleY = k }.size(48.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Say("or", type(16, androidx.compose.ui.text.font.FontWeight.Bold, Color.Black)) } } }

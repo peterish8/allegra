@@ -20,17 +20,26 @@ data class Cup(val id: String, val name: String, val about: String, val quick: B
 /** What a new Cup is made from. [pool] is one of [WorldCups.POOLS]. */
 data class CupPlan(val size: Int = 8, val pool: String = "surprise", val playlist: String? = null, val artist: String = "", val language: String = "")
 
-/** The Music World Cup: songs meet two at a time until one is left. The server keeps every Cup, so it goes on from the website too. */
-class WorldCups(private val api: Api) {
-    suspend fun list(archived: Boolean = false, before: Long? = null): List<CupLine> = (api.ask(ROOT, mapOf("archived" to if (archived) "1" else "0", "before" to before?.toString()), own = true) as? org.json.JSONArray).objects().map(::line)
-    suspend fun get(id: String): Cup = cup(api.ask("$ROOT/${api.seg(id)}", own = true))
-    suspend fun make(p: CupPlan): Cup = cup(api.ask("$ROOT/quick", body = JSONObject().put("size", p.size).put("pool", p.pool).putOpt("playlistId", p.playlist?.takeIf { p.pool == "playlist" }).putOpt("artist", p.artist.trim().ifEmpty { null }).putOpt("language", p.language.trim().ifEmpty { null }), own = true))
+/** Where a Cup is kept and played: the account ([WorldCups]) or only this phone ([HomeCups]). */
+interface CupRoom {
+    suspend fun get(id: String): Cup
     /** "start", "undo", "restart" or "reshuffle". */
-    suspend fun act(c: Cup, what: String): Cup = send(c, JSONObject().put("action", what))
-    suspend fun vote(c: Cup, battle: Battle, winner: Entrant): Cup = send(c, JSONObject().put("action", "vote").put("battleId", battle.id).put("winnerId", winner.id))
-    suspend fun replace(c: Cup, out: Entrant, into: Song): Cup = send(c, JSONObject().put("action", "replace").put("songId", out.id).put("replacementId", into.apiId))
+    suspend fun act(c: Cup, what: String): Cup
+    suspend fun vote(c: Cup, battle: Battle, winner: Entrant): Cup
+    suspend fun replace(c: Cup, out: Entrant, into: Song): Cup
     /** Saves the best [size] songs, or all of them when null, and returns the playlist's name. */
-    suspend fun save(c: Cup, size: Int?): String = (api.ask("$ROOT/${api.seg(c.id)}/playlist", body = JSONObject().put("size", size ?: "all"), own = true) as? JSONObject)?.optString("name").orEmpty()
+    suspend fun save(c: Cup, size: Int?): String
+}
+
+/** The Music World Cup: songs meet two at a time until one is left. The server keeps every Cup, so it goes on from the website too. */
+class WorldCups(private val api: Api) : CupRoom {
+    suspend fun list(archived: Boolean = false, before: Long? = null): List<CupLine> = (api.ask(ROOT, mapOf("archived" to if (archived) "1" else "0", "before" to before?.toString()), own = true) as? org.json.JSONArray).objects().map(::line)
+    override suspend fun get(id: String): Cup = cup(api.ask("$ROOT/${api.seg(id)}", own = true))
+    suspend fun make(p: CupPlan): Cup = cup(api.ask("$ROOT/quick", body = JSONObject().put("size", p.size).put("pool", p.pool).putOpt("playlistId", p.playlist?.takeIf { p.pool == "playlist" }).putOpt("artist", p.artist.trim().ifEmpty { null }).putOpt("language", p.language.trim().ifEmpty { null }), own = true))
+    override suspend fun act(c: Cup, what: String): Cup = send(c, JSONObject().put("action", what))
+    override suspend fun vote(c: Cup, battle: Battle, winner: Entrant): Cup = send(c, JSONObject().put("action", "vote").put("battleId", battle.id).put("winnerId", winner.id))
+    override suspend fun replace(c: Cup, out: Entrant, into: Song): Cup = send(c, JSONObject().put("action", "replace").put("songId", out.id).put("replacementId", into.apiId))
+    override suspend fun save(c: Cup, size: Int?): String = (api.ask("$ROOT/${api.seg(c.id)}/playlist", body = JSONObject().put("size", size ?: "all"), own = true) as? JSONObject)?.optString("name").orEmpty()
     /** Songs the votes point to, once there are enough of them. */
     suspend fun mix(): Pair<String, List<Song>>? = (api.ask("$ROOT/mix", own = true) as? JSONObject)?.let { it.optString("title") to Song.list(it.optJSONArray("songs")) }?.takeIf { it.second.isNotEmpty() }
 

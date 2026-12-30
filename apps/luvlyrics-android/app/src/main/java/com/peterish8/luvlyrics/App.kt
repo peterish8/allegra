@@ -104,6 +104,8 @@ class App : Application(), SingletonImageLoader.Factory {
     val taste by lazy { TasteStore(scope, api, library, settings) }
     val autoplay by lazy { Autoplay(scope, api, player, taste, settings) }
     val allegra by lazy { Allegra(this) }
+    /** Music World Cups played on this phone, without an account. */
+    val cups by lazy { com.peterish8.luvlyrics.social.HomeCups(scope, files, { library.owner }, { name, songs -> library.create(name, songs) }) }
     val backup by lazy { Backup(this, library, settings, taste) }
     val search by lazy {
         SearchSession(scope, object : SearchSource {
@@ -231,7 +233,7 @@ class App : Application(), SingletonImageLoader.Factory {
         val who = account.owner
         // A deleted account has nowhere to send the last changes.
         if (told) sync.sync(); room.stop(); connect.stop(); live.close(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
-        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json"); files.drop("luvs-vault.json") }
+        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json"); files.drop("luvs-vault.json") }; cups.forget()
         brainz.disconnect(); if (echo.role != Role.None) echo.leave(); joining = null
         account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who); WidgetSync.clear(this)
     }
