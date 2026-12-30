@@ -73,6 +73,8 @@ async function send(response, status, headers, body) {
   response.end();
 }
 const json = (response, status, value) => send(response, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, Buffer.from(JSON.stringify(value).replaceAll('"/art/', `"http://${host}/art/`)));
+/** For the tests themselves, at full speed whatever the line is said to be. */
+const tell = (response, value) => { response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff' }); response.end(JSON.stringify(value)); };
 const ok = (response, data) => json(response, 200, { success: true, data });
 const no = (response, status, error) => json(response, status, { success: false, data: null, error });
 
@@ -137,9 +139,9 @@ const server = createServer(async (request, response) => {
     if (q.has('hold')) { const [text, ms] = q.get('hold').split(':'); if (Number(ms)) net.hold.set(fold(text), Number(ms)); else net.hold.clear(); }
     for (const key of ['kbps', 'rtt', 'loss']) if (q.has(key)) net[key] = Number(q.get(key));
     if (q.has('offline')) net.offline = q.get('offline') === '1';
-    response.writeHead(200, { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' }); response.end(JSON.stringify({ ...net, hold: [...net.hold] })); return;
+    return tell(response, { ...net, hold: [...net.hold] });
   }
-  if (path === '/__log') { response.end(JSON.stringify(log)); log = []; return; }
+  if (path === '/__log') { const said = log; log = []; return tell(response, said); }
   if (net.offline) { request.socket.destroy(); return; }
   log.push({ at: Date.now(), path, q: q.get('q') ?? undefined, range: request.headers.range });
   try {
