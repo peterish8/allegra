@@ -86,6 +86,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -291,7 +293,7 @@ private fun between(x: Float, of: (Int) -> Color): Color { val i = kotlin.math.f
                 Burst(if (hand.burst.first == s.ref) hand.burst.second else 0)
             } }
         // On its side the phone has no height for both, so the words stand beside the cover.
-        if (low()) Row(Modifier.fillMaxSize().padding(top = head(), bottom = edges.bottom - 12.dp), verticalAlignment = Alignment.CenterVertically) { picture(Modifier.weight(.7f).fillMaxSize()); Spacer(Modifier.weight(1f)) }
+        if (low()) Row(Modifier.fillMaxSize().padding(top = head(), bottom = edges.bottom - 12.dp), verticalAlignment = Alignment.CenterVertically) { picture(Modifier.weight(.7f).fillMaxSize().padding(bottom = Gap.touch)); Spacer(Modifier.weight(1f)) }
         else picture(Modifier.fillMaxSize().padding(top = head(), bottom = under + 10.dp))
     }
 }
@@ -308,15 +310,18 @@ private fun between(x: Float, of: (Int) -> Color): Color { val i = kotlin.math.f
     if (reel != null) touch = touch.scrollable(reel.pager, Orientation.Vertical, reverseDirection = ScrollableDefaults.reverseDirection(direction, Orientation.Vertical, false), flingBehavior = PagerDefaults.flingBehavior(reel.pager, snapAnimationSpec = moves.settle()), interactionSource = reel.finger)
     // Gone means gone: while it fades nothing here can be pressed or read out, and once faded it is not there at all.
     val gone = if (there) Modifier else Modifier.clearAndSetSemantics { }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
+    val fade = Modifier.layout { it, c -> val x = it.measure(c); layout(x.width, x.height) { if (there || seen > .01f) x.place(0, 0) } }.graphicsLayer { alpha = seen }.then(gone)
+    // On its side there is height for one line each and no gaps, and the bar goes under the cover.
+    val side = low()
     val words: @Composable (Modifier) -> Unit = { m ->
-        Column(m.layout { it, c -> val x = it.measure(c); layout(x.width, x.height) { if (there || seen > .01f) x.place(0, 0) } }.graphicsLayer { alpha = seen }.then(gone).then(touch).fingers(s, heart, hand, there, view), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            val big = type(22, androidx.compose.ui.text.font.FontWeight.Bold, align = TextAlign.Center); val small = type(15, color = Color.White.copy(alpha = .72f), align = TextAlign.Center); val more = roomy()
+        Column(m.then(fade).then(touch).fingers(s, heart, hand, there, view), Arrangement.spacedBy(if (side) 0.dp else 10.dp), Alignment.CenterHorizontally) {
+            val big = type(22, androidx.compose.ui.text.font.FontWeight.Bold, align = TextAlign.Center); val small = type(15, color = Color.White.copy(alpha = .72f), align = TextAlign.Center); val more = if (side) 1 else roomy(); val tall = if (side) 1 else 2
             Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 // Room for two lines of title, whatever this one needs, so nothing under it ever moves.
-                Column(Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics { }) { BasicText(" ", style = big, minLines = 2); BasicText(" ", style = small, minLines = more) }
+                Column(Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics { }) { BasicText(" ", style = big, minLines = tall);BasicText(" ", style = small, minLines = more) }
                 Rolls(s, Modifier.matchParentSize(), Alignment.BottomCenter) { x ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Title(x.name, style = big)
+                        if (side) Say(x.name, big, Modifier.semantics { heading() }) else Title(x.name, style = big)
                         val now = preview.song?.ref == x.ref; Say(if (now && preview.failed) if (app.online) "This preview didn’t play" else "You’re offline, so this one can’t play" else if (now && preview.buffering) "Loading" else x.by, small, lines = more)
                     } }
             }
@@ -336,9 +341,9 @@ private fun between(x: Float, of: (Int) -> Color): Color { val i = kotlin.math.f
                 // The same as swiping up, for whoever would rather press.
                 Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .07f)).rim(100.dp)) { IconKey(Glyph.down, "Next song") { reel?.pager?.go(1, run, moves) } }
             }
-            Progress(preview, there)
+            if (!side) Progress(preview, there)
         } }
-    if (low()) Row(Modifier.fillMaxSize().padding(top = head(), bottom = edges.bottom - 12.dp), verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.weight(.7f)); words(Modifier.weight(1f)) }
+    if (side) Row(Modifier.fillMaxSize().padding(top = head(), bottom = edges.bottom - 12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(.7f).fillMaxHeight().then(fade), Alignment.BottomCenter) { Progress(preview, there) }; words(Modifier.weight(1f)) }
     else Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { words(Modifier.padding(bottom = edges.bottom - 8.dp).fillMaxWidth().onSizeChanged { measured(it.height) }) }
 }
 
