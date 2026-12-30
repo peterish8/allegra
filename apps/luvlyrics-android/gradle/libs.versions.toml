@@ -18,6 +18,7 @@ okhttp = "4.12.0"
 browser = "1.8.0"
 profileinstaller = "1.4.1"
 camerax = "1.5.1"
+mlkitText = "16.0.1"
 junit = "4.13.2"
 json = "20240303"
 robolectric = "4.16"
@@ -55,6 +56,7 @@ camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" 
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
 junit = { module = "junit:junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

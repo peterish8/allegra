@@ -88,6 +88,8 @@ dependencies {
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
+    // Reads the words on a cover. The model comes with the app, so it works without Google's services and without a network.
+    implementation(libs.mlkit.text)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.coroutines.test)

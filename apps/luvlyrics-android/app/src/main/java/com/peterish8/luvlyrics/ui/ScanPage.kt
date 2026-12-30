@@ -3,6 +3,7 @@ package com.peterish8.luvlyrics.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Size as Frame
@@ -35,11 +36,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +95,7 @@ import com.peterish8.luvlyrics.share.GreyImage
 import com.peterish8.luvlyrics.share.LuvCode
 import com.peterish8.luvlyrics.share.LuvPayload
 import com.peterish8.luvlyrics.share.Share
+import com.peterish8.luvlyrics.sight.CoverSeek
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,37 +111,46 @@ import kotlinx.coroutines.withContext
     var camera by remember { mutableStateOf<Camera?>(null) }; var broken by remember { mutableStateOf(!eye) }; var torch by remember { mutableStateOf(false) }
     // They may come back from the phone's settings having allowed it.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = granted() }
+    var aim by rememberSaveable { mutableStateOf(Aiming.Code) }; var shot by remember { mutableStateOf<Bitmap?>(null) }; val finder = remember { arrayOfNulls<PreviewView>(1) }; val cover = aim == Aiming.Cover
     fun read(code: LuvPayload) { if (found == null) { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); found = code } }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) run.launch {
             missed = null; reading = true
-            val code = withContext(Dispatchers.Default) { runCatching { picture(context, uri)?.let { LuvCode.decodeImage(it, 4_000) } }.getOrNull() }
-            reading = false; if (code != null) read(code) else missed = "There is no LuvLyrics code in that photo, or it is too blurred to read. Try another one."
+            // A photo without a code is looked at as a cover, whichever of the two was chosen.
+            val code = withContext(Dispatchers.Default) { runCatching { picture(context, uri)?.let { LuvCode.decodeImage(it, if (cover) 700 else 2_500) } }.getOrNull() }
+            val image = if (code != null) null else withContext(Dispatchers.IO) { runCatching { CoverSeek.open(context, uri) }.getOrNull() }
+            reading = false; if (code != null) read(code) else if (image != null) { aim = Aiming.Cover; shot = image } else missed = "That photo couldn’t be opened. Try another one."
         }
     }
-    val live = allowed && !broken && found == null && app.nav.deck == Deck.Closed
+    val live = allowed && !broken && found == null && shot == null && app.nav.deck == Deck.Closed
     val lit = camera?.takeIf { live && it.cameraInfo.hasFlashUnit() }
     val pick = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
     Column(Modifier.fillMaxSize()) {
-        Head("Scan a code")
-        AnimatedContent(found, Modifier.weight(1f), { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null) }, label = "scan") { code ->
-            if (code != null) Result(code) { found = null; missed = null }
+        Head("Scan")
+        AnimatedContent<Any?>(found ?: shot, Modifier.weight(1f), { ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null) }, label = "scan") { now ->
+            if (now is LuvPayload) Result(now) { found = null; missed = null }
+            else if (now is Bitmap) CoverLook(now, { shot = null; missed = null }) { app.nav.open(Tab.Search); app.search.summon() }
             else BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = LocalEdges.current.bottom)) { val wide = maxWidth > maxHeight
                 val pane: @Composable (Modifier) -> Unit = { m ->
                     Box(m.clip(RoundedCornerShape(Bend.sheet)).background(Ink.deep).rim(Bend.sheet), Alignment.Center) {
-                        if (live) Finder({ camera = it; torch = false }, { broken = true }, ::read)
-                        Aim(live, Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(horizontal = 24.dp))
-                        if (lit != null) Pill(if (torch) "Torch off" else "Torch on", Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), main = torch) { torch = !torch; lit.cameraControl.enableTorch(torch) }
+                        if (live) Finder({ camera = it; torch = false }, { broken = true }, ::read, finder)
+                        Aim(live, cover, Modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp).padding(bottom = if (cover && live) 76.dp else 0.dp))
+                        if (cover && live) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                            IconKey(PHOTO, "Choose a photo", enabled = !reading, onClick = pick)
+                            Shutter { finder[0]?.bitmap?.let { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); shot = it } }
+                            if (lit != null) IconKey(BOLT, if (torch) "Torch off" else "Torch on", color = if (torch) Ink.text else Ink.soft, fill = torch) { torch = !torch; lit.cameraControl.enableTorch(torch) } else Spacer(Modifier.size(Gap.touch)) }
+                        else if (lit != null) Pill(if (torch) "Torch off" else "Torch on", Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), main = torch) { torch = !torch; lit.cameraControl.enableTorch(torch) }
                     } }
                 val words: @Composable (Modifier) -> Unit = { m ->
                     Column(m.padding(horizontal = Gap.gutter), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                        Column(Modifier.semantics(true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                            Say(if (reading) "Looking at your photo" else if (missed != null) "No code there" else if (!eye) "This phone has no camera" else if (broken) "The camera didn’t start" else if (refused && !allowed) "The camera is switched off for LuvLyrics" else "Point at a LuvLyrics code", Type.section.copy(textAlign = TextAlign.Center), lines = 3)
-                            Say(missed ?: if (broken) "A photo or a screenshot of the code works just as well." else if (refused && !allowed) "You can switch it on in the phone’s settings, or choose a photo of the code." else if (allowed) "Fit the heart and the bars inside the frame." else "It looks like this. Nothing is recorded.", Type.meta.copy(textAlign = TextAlign.Center), lines = 5) }
+                        AimSwitch(aim) { aim = it; missed = null }
+                        Column(Modifier.padding(top = 8.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                            Say(if (reading) "Looking at your photo" else if (missed != null) "That didn’t open" else if (cover && (allowed || !eye) && !broken) "Point at any cover" else if (!eye) "This phone has no camera" else if (broken) "The camera didn’t start" else if (refused && !allowed) "The camera is switched off for LuvLyrics" else "Point at a LuvLyrics code", Type.section.copy(textAlign = TextAlign.Center), lines = 3)
+                            Say(missed ?: if (broken) (if (cover) "Choose a photo or a screenshot of a cover, and I’ll find the song." else "A photo or a screenshot of the code works just as well.") else if (refused && !allowed) "You can switch it on in the phone’s settings, or choose a photo." else if (cover) "A record, a poster or another phone. The song’s name should be in the picture." else if (allowed) "Fit the heart and the bars inside the frame." else "It looks like this. Nothing is recorded.", Type.meta.copy(textAlign = TextAlign.Center), lines = 5) }
                         FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) {
                             if (!allowed && !broken) Pill(if (refused) "Open settings" else "Allow camera", main = true) { if (refused) app.openSettings() else permit(Manifest.permission.CAMERA) { allowed = it; refused = !it } }
-                            Pill("Choose a photo", main = broken, enabled = !reading, onClick = pick) } } }
+                            if (!cover || !live) Pill("Choose a photo", main = broken, enabled = !reading, onClick = pick) } } }
                 if (wide) Row(Modifier.fillMaxSize().padding(horizontal = Gap.gutter), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { pane(Modifier.weight(1.2f).fillMaxHeight()); words(Modifier.weight(1f).verticalScroll(rememberScrollState())) }
                 else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) { pane(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Gap.gutter)); words(Modifier) }
             }
@@ -147,24 +161,25 @@ import kotlinx.coroutines.withContext
 /** What a code looks like. It stands for nothing, so nobody can scan it. */
 private val Pattern = intArrayOf(2, 5, 1, 3, 6, 4, 2, 7, 5, 3, 1, 4, 6, 3, 5, 2, 4, 7, 3, 1, 5, 2, 4, 3, 1)
 
-/** Where the code goes: four corners, with a soft light that walks along them while the camera looks. Without a camera a pale code stands in it, so everyone knows what to look for. */
-@Composable private fun Aim(live: Boolean, modifier: Modifier) { val calm = LocalMoves.current.calm; val walk = remember { Animatable(0f) }; val shape = remember { LuvCode.layout(Pattern).let { it to mark(it) } }
+/** Where the code or the cover goes: four corners, with a soft light that walks along them while the camera looks. They open from the shape of a code to that of a cover. Without a camera a pale code or record stands in it, so everyone knows what to look for. */
+@Composable private fun Aim(live: Boolean, cover: Boolean, modifier: Modifier) { val open by animateFloatAsState(if (cover) 1f else 0f, LocalMoves.current.settle(), label = "open"); val calm = LocalMoves.current.calm; val walk = remember { Animatable(0f) }; val shape = remember { LuvCode.layout(Pattern).let { it to mark(it) } }
     LaunchedEffect(live, calm) { if (live && !calm) while (true) { walk.snapTo(0f); walk.animateTo(1f, tween(2_400, easing = LinearEasing)) } else walk.snapTo(0f) }
-    Box(modifier.aspectRatio(3.1f).drawBehind { val r = 22.dp.toPx(); val arm = size.height * .30f; val w = 3.dp.toPx(); val x = size.width * (-.3f + 1.6f * walk.value)
+    Box(modifier.aspectRatio(3.1f - 2.1f * open.coerceIn(0f, 1f)).drawBehind { val r = 22.dp.toPx(); val arm = minOf(size.height * .30f, 44.dp.toPx()); val w = 3.dp.toPx(); val x = size.width * (-.3f + 1.6f * walk.value)
         val pen = if (live && !calm) Brush.horizontalGradient(listOf(Color.White.copy(alpha = .55f), Color.White, Color.White.copy(alpha = .55f)), x - size.width * .3f, x + size.width * .3f) else SolidColor(Color.White.copy(alpha = if (live) 1f else .5f))
         for ((sx, sy) in listOf(1f to 1f, -1f to 1f, 1f to -1f, -1f to -1f)) withTransform({ if (sx < 0) translate(size.width, 0f); if (sy < 0) translate(0f, size.height) }) {
             val p = Path().apply { moveTo(0f, sy * (r + arm * .5f)); lineTo(0f, sy * r); quadraticTo(0f, 0f, sx * r, 0f); lineTo(sx * (r + arm * .5f), 0f) }; drawPath(p, pen, style = Stroke(w, cap = StrokeCap.Round)) }
-        if (!live) { val k = size.width * .86f / LuvCode.WIDTH.toFloat(); withTransform({ translate(size.width * .07f, (size.height - LuvCode.HEIGHT.toFloat() * k) / 2) }) { drawIntoCanvas { c -> val n = c.nativeCanvas; val save = n.save(); n.scale(k, k); paint(n, shape.first, shape.second, 1f, Color.White.copy(alpha = .34f)); n.restoreToCount(save) } } }
+        if (!live && cover) { for ((part, line) in listOf(.40f to 2f, .33f to 1f, .26f to 1f, .13f to 2f)) drawCircle(Color.White, size.minDimension * part, style = Stroke(line.dp.toPx()), alpha = .26f) }
+        else if (!live) { val k = size.width * .86f / LuvCode.WIDTH.toFloat(); withTransform({ translate(size.width * .07f, (size.height - LuvCode.HEIGHT.toFloat() * k) / 2) }) { drawIntoCanvas { c -> val n = c.nativeCanvas; val save = n.save(); n.scale(k, k); paint(n, shape.first, shape.second, 1f, Color.White.copy(alpha = .34f)); n.restoreToCount(save) } } }
     })
 }
 
 /** The camera, only while this is on screen. CameraX itself stops it when the app goes to the background. */
-@Composable private fun Finder(ready: (Camera?) -> Unit, failed: () -> Unit, read: (LuvPayload) -> Unit) {
+@Composable private fun Finder(ready: (Camera?) -> Unit, failed: () -> Unit, read: (LuvPayload) -> Unit, shown: Array<PreviewView?>) {
     val context = LocalContext.current; val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     val onRead by rememberUpdatedState(read)
     DisposableEffect(owner) {
-        val worker = Executors.newSingleThreadExecutor(); val main = ContextCompat.getMainExecutor(context)
+        shown[0] = view; val worker = Executors.newSingleThreadExecutor(); val main = ContextCompat.getMainExecutor(context)
         val preview = Preview.Builder().build().apply { surfaceProvider = view.surfaceProvider }
         val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(Frame(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).build()
@@ -183,7 +198,7 @@ private val Pattern = intArrayOf(2, 5, 1, 3, 6, 4, 2, 7, 5, 3, 1, 4, 6, 3, 5, 2,
         coming.addListener({
             if (!gone) runCatching { coming.get().also { provider = it }.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) }.onSuccess(ready).onFailure { failed() }
         }, main)
-        onDispose { gone = true; ready(null); analysis.clearAnalyzer(); provider?.unbind(preview, analysis); worker.shutdown() }
+        onDispose { gone = true; shown[0] = null; ready(null); analysis.clearAnalyzer(); provider?.unbind(preview, analysis); worker.shutdown() }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
 }
