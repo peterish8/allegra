@@ -116,7 +116,7 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
             if (taps == 3) { app.settings.lyricsByWord(!app.settings.lyricsByWord); app.say(if (app.settings.lyricsByWord) "Lyrics light up word by word" else "Lyrics light up line by line"); nav.deck(Deck.Lyrics) } else nav.deck(if (on) Deck.Player else Deck.Lyrics)
         }, Alignment.Center) { val lit = remember { Animatable(if (on) 1f else 0f) }; val moves = LocalMoves.current; LaunchedEffect(on) { lit.animateTo(if (on) 1f else 0f, moves.settle()) }
             // The white disc grows out of the sign, so it can be seen where the words went.
-            Box(Modifier.size(44.dp).drawBehind { val k = lit.value.coerceIn(0f, 1.1f); drawCircle(Color.White, size.minDimension / 2 * (.5f + .5f * k), alpha = (.92f * k).coerceIn(0f, 1f)) }, Alignment.Center) { Solid(Ion.quote, 24.dp, if (on) Ink.ground else Over.quiet) } }
+            Box(Modifier.size(44.dp).drawBehind { val k = lit.value.coerceIn(0f, 1.1f); drawCircle(Color.White, size.minDimension / 2 * (.5f + .5f * k), alpha = (.92f * k).coerceIn(0f, 1f)) }, Alignment.Center) { Box(Modifier.size(24.dp).drawBehind { scale(size.width / 24f, Offset.Zero) { drawPath(Ion.quote, androidx.compose.ui.graphics.lerp(Over.quiet, Ink.ground, lit.value.coerceIn(0f, 1f))) } }) } }
     }
 }
 

@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -121,9 +124,13 @@ import kotlin.math.roundToInt
     LaunchedEffect(PlayerTools.fullLyrics) { bare.animateTo(if (PlayerTools.fullLyrics) 1f else 0f, turn(460)) }
     val grown by remember { derivedStateOf { open.value > .001f } }; val small by remember { derivedStateOf { open.value < .5f } }; val settled by remember { derivedStateOf { open.value > .98f } }
 
+    // The cover leans in a little while there is music, and back when it stops.
+    val breath = remember { Animatable(if (p.playing) 1f else 0f) }; val sounding = moves.calm || (p.playing && !p.waiting); LaunchedEffect(sounding) { breath.animateTo(if (sounding) 1f else 0f, moves.release()) }
+
     // The big player is built once the app is quiet, not under the finger that opens it for the first time.
-    val warm by androidx.compose.runtime.produceState(false) { kotlinx.coroutines.delay(1_500); value = true }
-    // Built is not yet drawn, and the first drawing is the slow part: it is drawn a few times unseen, then put away again.
+    val warm by androidx.compose.runtime.produceState(false) { kotlinx.coroutines.delay(1_500); quiet(); value = true }
+    // Built is not yet drawn, and the first drawing is the slow part: every letter, sign and soft edge is made ready for the graphics
+    // chip then. So it is drawn a few times almost unseen (see [rehearsed]), then put away again.
     val unseen by androidx.compose.runtime.produceState(false, warm) { if (warm) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; value = true; repeat(4) { androidx.compose.runtime.withFrameNanos { } }; value = false } }
 
     val light = LocalLight.current; val bloom = remember { Animatable(1f) }; var heart by remember { mutableStateOf(Offset.Zero) }; val scrub = remember { Scrub() }; val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
@@ -135,21 +142,21 @@ import kotlin.math.roundToInt
     LaunchedEffect(settled, before?.ref, after?.ref) { if (settled) { after?.let { Arts.load(context, it.art(500)) }; before?.let { Arts.load(context, it.art(500)) } } }
     // Asked for while the cover is still being looked at, so the words are there when their button is touched.
     LaunchedEffect(settled, song.ref) { if (settled) app.words.want(song) }
-    val video = set.canvas && set.quality != QualityChoice.Low && !moves.calm
+    val video = set.canvas && set.quality != QualityChoice.Low && !moves.calm && app.thrift.why(app.metered) == null
     LaunchedEffect(settled, song.ref, video, app.online) { if (settled && video && app.online && !song.onPhone) app.canvas.want(song) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val wide = maxWidth > 700.dp; val low = maxHeight < 600.dp
         val side = with(d) { 8.dp.toPx() }; val mini = with(d) { Gap.mini.toPx() }; val top0 = h - with(d) { (foot + Gap.nav + 8.dp).toPx() } - mini; val inset = LocalEdges.current.top
         // The controls' own measurements, so the thumbnail lands on the title row and the queue opens just under the play button.
-        var tall by remember { mutableFloatStateOf(with(d) { 372.dp.toPx() }) }; var titleAt by remember { mutableFloatStateOf(with(d) { 40.dp.toPx() }) }; var titleTall by remember { mutableFloatStateOf(with(d) { 54.dp.toPx() }) }; var playEnd by remember { mutableFloatStateOf(with(d) { 270.dp.toPx() }) }
-        val panelTop = h * .5f; val lift = if (wide) 0f else (h - tall + playEnd - panelTop + with(d) { 14.dp.toPx() }).coerceAtLeast(0f); val sink = tall - playEnd + with(d) { 72.dp.toPx() + 18.dp.toPx() }
+        val panelTop = h * .5f; val under = maxOf(foot, 16.dp); val b = remember(d) { Body(d, words, line, round, bare, scrub) }; b.at(h, wide, under)
         val spots = remember(w, h, wide, d, foot, inset) { Spots(w, h, d, wide, inset, foot, mini, side) }
-        val under = maxOf(foot, 16.dp); val raise = with(d) { val seekEnd = h - tall + playEnd - 90.dp.toPx(); (seekEnd - (h - (under + 6.dp + WheelTall + 16.dp).toPx())).coerceAtLeast(0f) }
-        fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card, spots.hero, full.value).translate(shift, 0f); val up = -lift * line.value + sink * bare.value - raise * round.value
-            val dock = if (wide) stageAt else with(d) { Rect(Offset(Over.side.toPx(), h - tall + titleAt + (titleTall - Over.thumb.toPx()) / 2 + up), Size(Over.thumb.toPx(), Over.thumb.toPx())) }
-            return StageMath.mix(spots.mini, StageMath.mix(stageAt, dock, words.value), open.value.coerceIn(0f, 1f)) }
-        fun melt() = if (wide) 0f else full.value * (1 - words.value) * open.value.coerceIn(0f, 1f)
+        fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card.inflate(-spots.card.width * .05f * (1 - breath.value)), spots.hero, full.value).translate(shift, 0f)
+            val dock = if (wide) stageAt else with(d) { Rect(Offset(Over.side.toPx(), h - b.tall + b.titleAt + (b.titleTall - Over.thumb.toPx()) / 2 + b.up()), Size(Over.thumb.toPx(), Over.thumb.toPx())) }
+            val k = open.value.coerceIn(0f, 1f); val wd = words.value; val wx = if (wide) wd else lerp(wd, wd * wd * wd, full.value); val to = StageMath.mix(stageAt, dock, wd).let { Rect(lerp(stageAt.left, dock.left, wx), it.top, lerp(stageAt.right, dock.right, wx), it.bottom) }; val r = StageMath.mix(spots.mini, to, k)
+            // A cover that will fill the player reaches both sides first and then grows down, so no strip of it stands beside the room.
+            val far = full.value * (1 - words.value) * if (wide) 0f else 1f; if (far <= 0f || k >= 1f) return r; val x = lerp(k, 1 - (1 - k) * (1 - k) * (1 - k), far); return Rect(lerp(spots.mini.left, to.left, x), r.top, lerp(spots.mini.right, to.right, x), r.bottom) }
+        fun melt() = if (wide) 0f else full.value * (1 - words.value) * (open.value * 1.7f).coerceIn(0f, 1f)
         fun corner() = with(d) { lerp(13.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, full.value), 8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
         fun seen() = ((open.value - .6f) / .4f).coerceIn(0f, 1f) * (1 - words.value) * (1 - .86f * line.value)
 
@@ -168,46 +175,40 @@ import kotlin.math.roundToInt
             .drawBehind { drawRect(Ink.raised); room(stage, 1f); drawRect(Color.Black, alpha = .34f * (1 - open.value.coerceIn(0f, 1f))); if (open.value < .01f) caught(spots.mini.center, size.width) }) {
             if (grown) {
                 val lit by remember { derivedStateOf { words.value > 0f } }
-                if (lit) FlowLight((stage.now?.tones ?: Tones.plain), p.playing, { words.value * open.value.coerceIn(0f, 1f) }, Modifier.fillMaxSize())
+                if (lit) FlowLight((stage.now?.tones ?: Tones.plain), p.playing && !app.thrift.battery, { words.value * open.value.coerceIn(0f, 1f) }, Modifier.fillMaxSize())
                 if (!wide) WashLight(moving, { full.value * seen() }, Modifier.fillMaxSize().padding(top = with(d) { (spots.hero.height * .7f).toDp() }))
             }
             // The one cover, and while a finger moves it, the one beside it.
             Box(Modifier.fillMaxSize().drawBehind {
                 val s = stage.shift.value; val at = put(s * (1 - words.value)); val m = melt(); val c = corner(); val still = 1f - moving.up.value * seen().coerceIn(0f, 1f); val dim = (1 - .86f * line.value * (1 - words.value)) * StageMath.swiped(if (m > 0) s else 0f, size.width) * still
-                val leaving = stage.last; val now = stage.now; val title = h - tall + titleAt - lift * line.value - raise * round.value
+                val leaving = stage.last; val now = stage.now; val title = h - b.tall + b.titleAt + b.up() - b.sink * bare.value; val lean = 1f + .045f * breath.value * full.value * open.value.coerceIn(0f, 1f) * (1 - words.value)
                 if (now == null) { drawRoundRect(Ink.control, at.topLeft, at.size, CornerRadius(c), alpha = 1 - m); glyph(Glyph.disc, Offset(at.center.x - at.width * .2f, at.center.y - at.width * .2f), at.width * .4f, Ink.faint, .5f); return@drawBehind }
-                if (leaving != null && stage.cover.value < 1f) cover(leaving, at, c, m, dim * (1 - stage.cover.value * stage.cover.value), title)
-                cover(now, at, c, m, dim * if (leaving == null) 1f else stage.cover.value, title)
-                if (s != 0f) Arts[(if (s < 0) after else before)?.art(500)]?.let { cover(it, put(s + if (s < 0) size.width else -size.width), c, m, StageMath.swiped(size.width - kotlin.math.abs(s), size.width), title) }
+                if (leaving != null && stage.cover.value < 1f) cover(leaving, at, c, m, dim * (1 - stage.cover.value * stage.cover.value), title, lean)
+                cover(now, at, c, m, dim * if (leaving == null) 1f else stage.cover.value, title, lean)
+                if (s != 0f) Arts[(if (s < 0) after else before)?.art(500)]?.let { cover(it, put(s + if (s < 0) size.width else -size.width), c, m, StageMath.swiped(size.width - kotlin.math.abs(s), size.width), title, lean) }
             })
             // A song that is loved lights the room for a moment, from the heart outwards.
             Box(Modifier.fillMaxSize().drawBehind { val k = bloom.value; if (k >= 1f) return@drawBehind; val c = Color(stage.now?.tones?.light ?: return@drawBehind); val r = size.width * if (moves.calm) .9f else .2f + 1.25f * k
                 drawCircle(Brush.radialGradient(0f to c.copy(alpha = .14f), .42f to c.copy(alpha = .32f), .72f to c.copy(alpha = .13f), 1f to Color.Transparent, center = heart, radius = r), r, heart, alpha = (1 - k) * (k * 9).coerceAtMost(1f), blendMode = androidx.compose.ui.graphics.BlendMode.Plus) })
             if (grown && !low) {
                 val clip = app.canvas.url.takeIf { video && app.canvas.of == song.ref && nav.deck != Deck.Closed && nav.deck != Deck.Lyrics }
-                CanvasVideo(clip, p.playing && settled, moving, { if (wide) 0f else full.value }, { corner() }, { seen() }, Modifier.layout { m, _ -> val at = StageMath.mix(spots.card, spots.hero, full.value); val x = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt())); layout(x.width, x.height) { x.placeWithLayer(at.left.roundToInt(), at.top.roundToInt()) { translationX = stage.shift.value } } })
+                CanvasVideo(clip, p.playing && settled, moving, { if (wide) 0f else full.value }, { corner() }, { seen() }, Modifier.layout { m, _ -> val at = StageMath.mix(spots.card, spots.hero, full.value); val x = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt())); layout(x.width, x.height) { x.placeWithLayer(at.left.roundToInt(), at.top.roundToInt()) { translationX = stage.shift.value; val k = 1 - .1f * (1 - breath.value) * (1 - full.value); scaleX = k; scaleY = k } } })
             }
             if (nav.deck == Deck.Player && !small) Touch(song, stage, before, after, spots, Modifier.fillMaxWidth().height(with(d) { (h * .56f).toDp() }).padding(top = inset + 48.dp)) { carried = it }
 
             // While it is only prepared it has no place, so it draws nothing and nothing can touch or read it.
-            if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown || unseen) x.place(0, 0) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
+            if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown || unseen) x.place(0, 0) } }.rehearsed(unseen, top0) { stage.now?.let { cover(it, spots.hero, 0f, 1f, 1f, h * .6f) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
                 val reading by remember { derivedStateOf { words.value > .01f } }
-                if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (tall - 40.dp.toPx()) + sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
-                    .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
-                Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = -lift * line.value + sink * bare.value - raise * round.value }
-                    .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + lift * line.value + raise * round.value), alpha = .28f * (1 - words.value)) }.padding(start = Over.side, end = Over.side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
-                    TitleRow(song, { if (wide) 0f else words.value }, Modifier.onPlaced { titleAt = it.positionInParent().y + with(d) { 40.dp.toPx() }; titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - scrub.up.value.coerceIn(0f, 1f) }) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
-                    Seek(song, scrub, Modifier.padding(top = 15.dp), { with(d) { (Over.thumb + 12.dp).toPx() } * if (wide) 0f else words.value })
-                    Transport(Modifier.padding(top = 18.dp).onPlaced { playEnd = it.positionInParent().y + it.size.height + with(d) { 40.dp.toPx() } }.graphicsLayer { alpha = (1 - bare.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
-                    Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - bare.value) * (1 - line.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
-                }
+                if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (b.tall - 40.dp.toPx()) + b.sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
+                    .graphicsLayer { alpha = ((words.value - .66f) / .34f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
+                Controls(b, song, wheeled, Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f)) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
                 val turning by remember { derivedStateOf { round.value > .001f } }; val leafed by remember { derivedStateOf { leafing.up.value > .001f } }
                 if (turning) { val songs = remember(p.queue) { p.queue.map { it.song } }
                     if (leafed) { Box(Modifier.fillMaxWidth().height(with(d) { (h * .62f).toDp() }).graphicsLayer { alpha = leafing.up.value * .9f }.background(Brush.verticalGradient(0f to Color.Black, .72f to Color.Black, 1f to Color.Transparent))); Leaves(leafing, songs, p.index, Modifier.fillMaxWidth().padding(top = inset + 40.dp).height(with(d) { (h * .40f).toDp() })) }
                     Wheel(leafing, songs, p.index, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = under + 6.dp).graphicsLayer { alpha = ((round.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - round.value) * 60.dp.toPx() }) }
                 val lined by remember { derivedStateOf { line.value > .001f } }
                 if (lined) UpNext(stage, Modifier.align(if (wide) Alignment.TopEnd else Alignment.TopCenter).fillMaxWidth(if (wide) .52f else 1f).fillMaxHeight().padding(top = with(d) { panelTop.toDp() }).graphicsLayer { translationY = (1 - line.value) * (h - panelTop) }, foot) { v -> run.launch { nav.deck(if (v) Deck.Player else Deck.Queue) } }
-                Halt(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).padding(horizontal = 20.dp).layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { x.place(0, -(tall - 32.dp.toPx()).roundToInt()) } }.graphicsLayer { translationY += -lift * line.value - raise * round.value })
+                Halt(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).padding(horizontal = 20.dp).layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { x.place(0, -(b.tall - 32.dp.toPx()).roundToInt()) } }.graphicsLayer { translationY = b.up() - b.sink * bare.value })
                 Top(Modifier.align(Alignment.TopCenter).padding(top = inset)) { nav.deck(Deck.Closed) }
             }
             // On its side the phone is a window of covers.
@@ -218,6 +219,38 @@ import kotlin.math.roundToInt
         PlayerExtras(song)
     }
 }
+
+/** What the controls share with the sheet they lie on: how far each view is open, and how tall they turned out. */
+@Stable private class Body(d: Density, val words: Turn, val line: Turn, val round: Turn, val bare: Turn, val scrub: Scrub) {
+    var tall by mutableFloatStateOf(with(d) { 372.dp.toPx() }); var titleAt by mutableFloatStateOf(with(d) { 40.dp.toPx() }); var titleTall by mutableFloatStateOf(with(d) { 54.dp.toPx() }); var playEnd by mutableFloatStateOf(with(d) { 270.dp.toPx() })
+    private var h by mutableFloatStateOf(0f); var wide by mutableStateOf(false); private set; var under by mutableStateOf(16.dp); private set
+    private val gap = with(d) { 14.dp.toPx() }; private val more = with(d) { 90.dp.toPx() }; private val density = d
+    fun at(h: Float, wide: Boolean, under: Dp) { this.h = h; this.wide = wide; this.under = under }
+    /** How far they rise for the queue, sink under the words, and rise for the wheel. */
+    val lift get() = if (wide) 0f else (h - tall + playEnd - h * .5f + gap).coerceAtLeast(0f); val sink get() = tall - playEnd + more
+    val raise get() = with(density) { (h - tall + playEnd - more - (h - (under + 6.dp + WheelTall + 16.dp).toPx())).coerceAtLeast(0f) }
+    fun up() = -lift * line.value + sink * bare.value - raise * round.value
+}
+private typealias Turn = Animatable<Float, androidx.compose.animation.core.AnimationVector1D>
+
+/** The song, its time and the buttons. Opening the player does not build them again: nothing here depends on which view is open except what says so itself. */
+@Composable private fun Controls(b: Body, song: Song, wheeled: Boolean, modifier: Modifier, loved: (Offset) -> Unit) { val top = with(LocalDensity.current) { 40.dp.toPx() }; val room = with(LocalDensity.current) { (Over.thumb + 12.dp).toPx() }
+    Column(modifier.onSizeChanged { b.tall = it.height.toFloat() }.graphicsLayer { translationY = b.up() }
+        .drawBehind { if (!b.wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + b.lift * b.line.value + b.raise * b.round.value), alpha = .28f * (1 - b.words.value)) }.padding(start = Over.side, end = Over.side, top = 40.dp, bottom = b.under + 14.dp)) {
+        TitleRow(song, { if (b.wide) 0f else b.words.value }, Modifier.onPlaced { b.titleAt = it.positionInParent().y + top; b.titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - b.scrub.up.value.coerceIn(0f, 1f) }, loved)
+        Seek(song, b.scrub, Modifier.padding(top = 15.dp), { room * if (b.wide) 0f else b.words.value })
+        Transport(Modifier.padding(top = 18.dp).onPlaced { b.playEnd = it.positionInParent().y + it.size.height + top }.graphicsLayer { alpha = (1 - b.bare.value) * (1 - b.round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
+        Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - b.bare.value) * (1 - b.line.value) * (1 - b.round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
+    } }
+
+/**
+ * A first performance nobody sees. While [on], everything inside is drawn where it will stand when the player is open, together
+ * with [also], at one step above invisible: hidden altogether, Android would skip the work that this is for. Only the drawing
+ * moves, so nothing here can be touched.
+ */
+private fun Modifier.rehearsed(on: Boolean, up: Float, also: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) = if (!on) this else drawWithContent { drawContext.canvas.saveLayer(Rect(0f, -up, size.width, size.height - up), androidx.compose.ui.graphics.Paint().apply { alpha = .008f }); translate(0f, -up) { also(); this@drawWithContent.drawContent() }; drawContext.canvas.restore() }
+/** Returns when the main thread has nothing else to do, or after two seconds. */
+suspend fun quiet() { kotlinx.coroutines.withTimeoutOrNull(2_000) { kotlinx.coroutines.suspendCancellableCoroutine { c -> android.os.Looper.myQueue().addIdleHandler { if (c.isActive) c.resumeWith(Result.success(Unit)); false } } } }
 
 /** Drawn as nothing while the wheel is there, so a screen reader must not find it. */
 private fun Modifier.gone(yes: Boolean) = if (yes) clearAndSetSemantics { } else this

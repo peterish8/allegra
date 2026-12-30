@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
 @Composable fun Passing(text: String, style: TextStyle, modifier: Modifier = Modifier, move: Boolean = true) {
     val calm = LocalMoves.current.calm; val gone = remember(text) { Animatable(0f) }; var over by remember { mutableFloatStateOf(0f) }; val speed = with(LocalDensity.current) { 30.dp.toPx() } / 1000f
     LaunchedEffect(text, move, calm, over) { if (!move || calm || over < 2f) { gone.snapTo(0f); return@LaunchedEffect }
-        delay(1_800); gone.animateTo(over, tween((over / speed).roundToInt().coerceAtLeast(900), easing = Standard)); delay(1_300); gone.animateTo(0f, tween(900, easing = Morph)) }
+        // Its place changed while it was passing by: it goes back to its first letter first.
+        if (gone.value > 0f) gone.animateTo(0f, tween(420, easing = Standard)); delay(1_800); gone.animateTo(over, tween((over / speed).roundToInt().coerceAtLeast(900), easing = Standard)); delay(1_300); gone.animateTo(0f, tween(900, easing = Morph)) }
     Box(modifier.graphicsLayer { compositingStrategy = if (over > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent { drawContent(); if (over <= 0f) return@drawWithContent
         // Each edge fades by as much as there is behind it, so the first and the last letter are whole.
         val soft = 28.dp.toPx().coerceAtMost(size.width / 3); val at = gone.value.coerceIn(0f, over); val left = (at / soft).coerceIn(0f, 1f); val right = ((over - at) / soft).coerceIn(0f, 1f)

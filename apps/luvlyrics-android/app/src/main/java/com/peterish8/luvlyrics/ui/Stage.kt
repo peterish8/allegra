@@ -172,9 +172,10 @@ private fun DrawScope.shade(alpha: Float) = drawRect(Brush.verticalGradient(list
  * be the mini player's square, the whole top of the screen and the thumbnail beside the title, and everything between. [words] is how far
  * down the title lies: from there on a bright cover is deepened until it can be read, and its hue stays.
  */
-fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float, words: Float = Float.MAX_VALUE) {
+fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float, words: Float = Float.MAX_VALUE, lean: Float = 1f) {
     if (alpha <= 0f || at.width < 1f || at.height < 1f || at.right < 0 || at.left > size.width) return
-    val c = StageMath.crop(a.image.width, a.image.height, at.width, at.height)
+    // [lean] looks a little closer into the picture; the frame stays.
+    val c = StageMath.crop(a.image.width, a.image.height, at.width, at.height).let { if (lean == 1f) it else it.inflate2(1 / lean) }
     fun picture(x: Float) = drawImage(a.image, IntOffset(c.left.roundToInt(), c.top.roundToInt()), IntSize(c.width.roundToInt(), c.height.roundToInt()), IntOffset(at.left.roundToInt(), at.top.roundToInt()), IntSize(at.width.roundToInt(), at.height.roundToInt()), x, filterQuality = FilterQuality.Medium)
     if (melt <= .001f) { clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(corner))) }) { picture(alpha) }; return }
     drawIntoCanvas { it.saveLayer(at, Paint()) }
@@ -187,4 +188,5 @@ fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float, 
     drawRect(melting(at.top, at.bottom, melt), at.topLeft, at.size, blendMode = BlendMode.DstIn)
     drawIntoCanvas { it.restore() }
 }
+private fun Rect.inflate2(k: Float) = Rect(center - Offset(width * k / 2, height * k / 2), Size(width * k, height * k))
 fun melting(top: Float, bottom: Float, melt: Float = 1f) = Brush.verticalGradient(*Array(4) { i -> StageMath.MASK_AT[i] to Color.Black.copy(alpha = 1f - (1f - StageMath.MASK[i]) * melt) }, startY = top, endY = bottom)
