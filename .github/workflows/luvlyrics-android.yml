@@ -44,6 +44,14 @@ jobs:
       # Checks the Gradle wrapper and restores downloads. Only main writes the cache, so branches cannot fill it up.
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
+      # Robolectric fetches this itself while the tests run and gives up at the first "too many requests". Here it may wait.
+      - name: Android for the unit tests
+        shell: bash
+        run: |
+          v=14-robolectric-10818077-i7; d=~/.m2/repository/org/robolectric/android-all-instrumented/$v; f=android-all-instrumented-$v; mkdir -p "$d"
+          for e in pom jar jar.sha512; do curl -sSf --retry 12 --retry-delay 8 --retry-all-errors -o "$d/$f.$e" "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$v/$f.$e"; done
+          echo "$(cat "$d/$f.jar.sha512")  $d/$f.jar" | sha512sum -c -
+
       # One Gradle run, so nothing is compiled twice. --continue reports every failing part, not only the first.
       - name: Unit tests, lint and both builds
         shell: bash
