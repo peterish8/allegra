@@ -1,10 +1,6 @@
 package com.peterish8.luvlyrics.booth
 
-import android.content.ComponentName
-import android.content.Intent
 import android.graphics.Bitmap
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -21,22 +17,17 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.geometry.Offset
-import androidx.work.Configuration
-import androidx.work.WorkManager
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.MainActivity
-import com.peterish8.luvlyrics.play.PlayService
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -53,11 +44,6 @@ class Booth {
 
     init { System.getenv("BOOTH_PHONE")?.let { RuntimeEnvironment.setQualifiers(it) } ?: RuntimeEnvironment.setQualifiers("w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav") ; System.getenv("BOOTH_TEXT")?.let { RuntimeEnvironment.setFontScale(it.toFloat()) }
         if (System.getenv("BOOTH") != null) sound() }
-    /** The app's own player service, handed out when the app asks for it. */
-    private fun sound() { val context = RuntimeEnvironment.getApplication(); runCatching { WorkManager.initialize(context, Configuration.Builder().build()) }
-        val net = context.getSystemService(ConnectivityManager::class.java); val can = ShadowNetworkCapabilities.newInstance(); shadowOf(can).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET); shadowOf(net).setNetworkCapabilities(net.activeNetwork, can)
-        val name = ComponentName(context, PlayService::class.java); val service = Robolectric.buildService(PlayService::class.java).create().get()
-        shadowOf(context).setComponentNameAndServiceForBindService(name, service.onBind(Intent("androidx.media3.session.MediaSessionService"))) }
     @Before fun open() { assumeTrue("BOOTH is not set", System.getenv("BOOTH") != null) }
 
     /** Lets [ms] of the app's own time pass, frame by frame, while real work (network, files) gets real time to finish. */

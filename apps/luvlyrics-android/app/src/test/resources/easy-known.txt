@@ -1,0 +1,77 @@
+# What EasyTest finds today and nobody has mended yet. Take a line out when it is mended. Never add one for something new: mend it.
+About: “Email or Instagram, if you want a reply (optional)” is cut off
+Allegra: no heading, so TalkBack cannot say where one is
+Luvs: different buttons are all called “Remove from Liked songs”
+Playlist: different buttons are all called “Move”
+Privacy: different buttons are all called “Less”
+Search answers: different buttons are all called “Library”
+Side bar: no heading, so TalkBack cannot say where one is
+Song menu: no heading, so TalkBack cannot say where one is
+Up next: different buttons are all called “Move”
+What plays next: different buttons are all called “Move”
+large About: “Email or Instagram, if you want a reply (optional)” is cut off
+large About: “Your library stays on this phone unless you sign in. A report holds what you write, the app version and the Android version.” is cut off
+large Allegra: no heading, so TalkBack cannot say where one is
+large Allegra: “हिन्दी” is cut off
+large Downloads: “Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.” is cut off
+large Everywhere: “Waiting for the network” is cut off
+large Import: “A Spotify download or a CSV” is cut off
+large Import: “A ZIP, JSON or CSV file. It stays on this phone.” is cut off
+large Import: “Bring liked songs and playlists across” is cut off
+large Import: “Paste titles from a chat or a note” is cut off
+large Library: “Hidden songs” is cut off
+large Library: “On this phone” is cut off
+large Library: “Your music files” is cut off
+large LuvLink: “The same song at the same second, wherever you both are. You need an account so the room knows who is there.” is cut off
+large Luvs: different buttons are all called “Full song”
+large Lyrics editor: “Stamp line” is cut off
+large Lyrics editor: “Type or paste the words, one line each” is cut off
+large Playlist menu: “Choose a cover from photos” is cut off
+large Playlist menu: “Edit name and description” is cut off
+large Playlist: different buttons are all called “Move”
+large Privacy: different buttons are all called “Less”
+large Privacy: “New things” is cut off
+large Privacy: “Shapes your suggestions” is cut off
+large Search answers: “Cancel” is cut off
+large Search: “Devotional” is cut off
+large Search: “English” is cut off
+large Search: “From songs you love” is cut off
+large Search: “Heartbreak” is cut off
+large Search: “Malayalam” is cut off
+large Search: “Picked from your Liked songs” is cut off
+large Search: “Punjabi” is cut off
+large Search: “Romance” is cut off
+large Search: “Telugu” is cut off
+large Search: “Workout” is cut off
+large Settings: “Library and widget” is cut off
+large Settings: “Mostly favourites” is cut off
+large Settings: “Suggestions and privacy” is cut off
+large Side bar: no heading, so TalkBack cannot say where one is
+large Side bar: “About LuvLyrics” is cut off
+large Side bar: “Bring your playlists and likes here” is cut off
+large Side bar: “Import from Spotify” is cut off
+large Side bar: “Keep your likes and playlists everywhere” is cut off
+large Side bar: “Open a song or playlist someone shared” is cut off
+large Side bar: “Play on another phone or computer” is cut off
+large Side bar: “Playback, lyrics, look and what is saved” is cut off
+large Side bar: “Settings and privacy” is cut off
+large Side bar: “Songs saved on this phone for offline” is cut off
+large Sign in: “Privacy policy” is cut off
+large Sign in: “Your likes, playlists and what you listen to are kept in your Allegra account with your Google name and email, so they follow you to every phone and the website. You can stop learning, take your data or delete the account at any time.” is cut off
+large Song details: “Language” is cut off
+large Song details: “Plays from” is cut off
+large Song menu: no heading, so TalkBack cannot say where one is
+large Song menu: “Remove from Library” is cut off
+large Song menu: “Remove from Liked songs” is cut off
+large Song menu: “Remove from this playlist” is cut off
+large Stats: “New to you, and you played it 10 times” is cut off
+large Stream: “Playlists” is higher than its box
+large Up next: different buttons are all called “Move”
+large Up next: “Made for you” is cut off
+large Up next: “Playing from” is cut off
+large Updates: “LuvLyrics 2.0.0-dev is installed” is cut off
+large What plays next: different buttons are all called “Move”
+large What plays next: “Made for you” is cut off
+large What plays next: “Playing from” is cut off
+large World Cup: “To play a Cup on the website and your other phones too” is cut off
+large Privacy: “Favourites” is cut off
