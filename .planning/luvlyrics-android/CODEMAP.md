@@ -8,6 +8,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Start and last screen | `App.kt`, `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front |
 | Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
 | Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`) | `Nav.lifted`: which picture was touched and its address |
+| Waiting and arriving | `Waiting`, `rememberArrival`, `arrives` in `ui/Rows.kt`; `MosaicPlaces` in `ui/Ember.kt`; `HandPlaces` in `ui/Hand.kt` | none |
 | The one light of the app | `ui/Light.kt` (`RoomLight`, read as `LocalLight.current` **while drawing**: `now`, `main`, `power`, `breath`). `ui/PlayerSheet.kt` turns it when the song's cover lands | `RoomLight`, made in `ui/Room.kt`; its last colours in `data/Settings.kt` `light` |
 | Things that fly over the app | `ui/Flight.kt`. `val spot = remember { Spot() }` + `Modifier.spot(spot)` on what is touched, then `Flight.go(art, spot)` = cover to the mini player, `Flight.fly(art, spot.rect(), to)` = cover to another place, `Flight.light(spot)` = a short light to the mini player (hearts, "kept"), `Flight.light(spot, to)` = to a place of your own. Less motion is handled inside | `Flight`; drawn by `Overhead` in `ui/Room.kt` |
 | Colours, type, icons, movement | `ui/Look.kt` | `Ink`, `Type`, `Glyph`, `Moves` |
@@ -15,7 +16,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Moving a row by hand | `ui/Carry.kt` (`rememberCarry`, `Modifier.handle` on the grip, `Modifier.carried` on the row) | `Carry`, page state; the order is written when the finger lifts |
 | Sheets | `ui/SheetHost.kt` (the one sheet, `Rise` = where it rests), `ui/Sheets.kt` (song and playlist menus, save to, names), `ui/PlaylistTools.kt`, `ui/VersionSheet.kt` | `Nav.sheet` |
 | Search | `search/SearchSession.kt`, `search/Typeahead.kt`, `ui/SearchPage.kt`; what the listener keeps is searched through `data/Shelves.kt` | `SearchSession` |
-| Discovery and Stream | `data/Discover.kt`, `ui/Pages.kt` | `Discover` (`files/discover.json`) |
+| Discovery and Stream | `data/Discover.kt` (also `moods(hour)`, `ask` = other songs for a mood), `ui/Pages.kt` (`StreamPage`, `Chapter` = its two-weight headings, `CupCard`, `MoodScreen`, `ReleasesScreen`) | `Discover` (`files/discover.json`) |
 | Playing and queue | `play/Player.kt`, `play/PlayService.kt`, `play/QueueMath.kt` | `Player`, the only queue owner (`files/queue.json`) |
 | Which quality to stream | `play/Quality.kt`, `play/Link.kt` | `Link`, chosen once per song |
 | Autoplay and radio | `play/Autoplay.kt`, `core/Radio.kt` | `Autoplay` |
@@ -35,8 +36,8 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/Controls.kt` (switch, slider, choice, `Way` and `Crest` = a row whose sign grows into its page, small player), `ui/SettingsPages.kt` (account, what it learns, backup) | page state; values in `Settings` |
 | Records room | `ui/RecordsPage.kt` (shelf, table, arm), `ui/Rack.kt` (`Rack` = shelf shapes, `Deckle` = needle maths, tested in `RackTest`), `ui/Ember.kt` (`RecordsCard` on Stream, `ember` edge light, `Mosaic`) | page state for the shelf; what plays and where is `play/Player.kt` |
 | Library shelves | `ui/LibraryPage.kt` (grid or list, shelves side by side in a pager, three songs to start with, `order()` = remembered sort) | `data/Library.kt`; grid or list in `data/Settings.kt` |
-| Listener's side bar, app mark | `ui/SideBar.kt` (`SideBar`, `Logo` opens updates) | `Nav.sheet == Sheet.Me` |
-| Messages (toast) | `ui/Toast.kt` (`Notes`, frosted glass, `Busy`) | `App.note` |
+| Listener's side bar, app mark | `ui/SideBar.kt` (`SideBar`; `Logo` opens `NewsCard`) | `Nav.sheet == Sheet.Me` or `Sheet.News`; `Nav.backing` = how far a finger pulls back |
+| Messages (toast) | `ui/Toast.kt` (`Notes`, frosted glass, `Busy`, `Sight` = the cover beside a message: `app.say("Added to x", Sight(listId, name, from = spot.rect(), flies = song.art(150)))` flies a cover into it) | `App.note` |
 | Cover head of album, artist, playlist; page light | `ui/Hero.kt` (`Hero`, `HeroBar`, `headerGlow`, `settingsGlow`), `ui/Hand.kt` (a playlist or mix opens as a fanned hand of its covers) | `Nav.list(key)`; whether a hand has opened is page state |
 | Cover carousel | `ui/CoverFlow.kt` (`Flow`, `FlowCard` = Popular now on Stream), `ui/Fan.kt` (its shapes, tested in `FanTest`) | `Leaf.pos` = which cover is in front |
 | Click wheel and the player on its side | `ui/Wheel.kt` (`Wheel`, `Leaves`, `Leafing`), `ui/Fan.kt` (`Ring` = where a finger is and how far it turned), `ui/PlayerSheet.kt` (`Sideways`, `round`) | on or off: `data/Settings.kt` `wheel`; queue and play: `play/Player.kt` |

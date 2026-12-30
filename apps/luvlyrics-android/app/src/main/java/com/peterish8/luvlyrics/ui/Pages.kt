@@ -1,5 +1,12 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlinx.coroutines.flow.drop
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.text.BasicText
@@ -99,11 +106,13 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
+    // The page comes along with less and less, and the room's light comes down with it. Past the mark it is caught: a tick, and the words say so.
+    val pulled = remember { Animatable(0f) }; val run = rememberCoroutineScope(); val view = LocalView.current; val moves = LocalMoves.current; val caught by remember(far) { derivedStateOf { pulled.value > far * .62f } }
+    LaunchedEffect(Unit) { snapshotFlow { caught }.drop(1).collect { if (it) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
     val pull = remember(d, far) { object : NestedScrollConnection {
-        var got = 0f
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (available.y < 0) got = 0f; return Offset.Zero }
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && available.y > 0) got += available.y; return Offset.Zero }
-        override suspend fun onPreFling(available: Velocity): Velocity { if (got > far) refresh(); got = 0f; return Velocity.Zero }
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { val at = pulled.value; if (available.y >= 0 || at <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero; val by = available.y.coerceAtLeast(-at); run.follow { pulled.snapTo(at + by) }; return Offset(0f, by) }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source != NestedScrollSource.UserInput || available.y <= 0) return Offset.Zero; val at = pulled.value; run.follow { pulled.snapTo(at + available.y * .55f / (1 + at / far)) }; return Offset(0f, available.y) }
+        override suspend fun onPreFling(available: Velocity): Velocity { if (pulled.value <= 0f) return Velocity.Zero; if (caught) refresh(); pulled.animateTo(0f, moves.release()); return available }
     } }
     val moods = remember { Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) } }
     // The mood that was touched lights up and stays lit while its page is open, so coming back shows where it came from.
@@ -111,7 +120,9 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val songs = steady(remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } })
     // Decided once for each visit, when the library is known: the first song somebody plays must not move the page under their finger.
     val first = remember { mutableStateOf<Boolean?>(null) }; if (first.value == null && lib.liked != null && lib.playlists != null) first.value = songs.isEmpty() && lib.playlists.isNullOrEmpty() && lib.liked.isNullOrEmpty(); val new = first.value == true
-    LazyColumn(Modifier.fillMaxSize().nestedScroll(pull).semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }.drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
+    Box(Modifier.fillMaxSize().nestedScroll(pull).drawBehind { val by = pulled.value; headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset - by * 1.5f, edges.top.toPx(), light.power * (1 + .5f * (by / far).coerceAtMost(1.2f))) }) {
+    val drawn by remember { derivedStateOf { pulled.value > 1f } }; if (drawn) Box(Modifier.fillMaxWidth().padding(top = edges.top).height(48.dp).graphicsLayer { val k = (pulled.value / far - .2f) / .4f; alpha = k.coerceIn(0f, 1f); translationY = pulled.value * .5f - 24.dp.toPx() }, Alignment.Center) { Roll(if (!app.online) "You’re offline" else if (caught) "Let go for fresh picks" else "Pull for fresh picks", type(13, FontWeight.SemiBold, if (caught) Ink.text else Ink.soft)) }
+    LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pulled.value }.semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head", "head") { Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 12.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); RecentSwitch(recent, Modifier.padding(start = 4.dp)); Box(Modifier.weight(1f)); Logo() } }
         item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(moods, { it.first }) { (name, ask) -> Chip(name, asked == name) { asked = name; nav.push(Place(Kind.Mix, ask, name)) } } } }
         if (new) item("recent", "first") { Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = 28.dp, bottom = 12.dp).semantics(mergeDescendants = true) { heading() }) { Say("Start", type(44, FontWeight.Bold, line = 46f)); Say("anywhere", type(44, line = 48f)); Say("Touch a cover and it plays. What you play waits for you here.", Type.meta, Modifier.padding(top = 10.dp), 3) } }
@@ -130,6 +141,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         if (d.forYou.size >= 6) item("end", "end") { Column(Modifier.padding(start = Gap.gutter, end = Gap.gutter, top = 72.dp, bottom = 40.dp)) { Say("Can’t", type(44, FontWeight.Bold, line = 46f)); Say("decide?", type(44, line = 48f)); val from = remember { Spot() }
             Pill("Play something for me", Modifier.padding(top = 20.dp).spot(from), icon = Glyph.shuffle) { val s = d.forYou.filter { it.ref != app.player.song?.ref }.random(); Flight.go(s.art(150), from); app.player.play(d.forYou, d.forYou.indexOf(s), "Made for you", shuffled = true) } } }
         if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Column { Chapter("Made", "for you"); MosaicPlaces("Getting today’s music") } }
+    }
     }
 }
 
