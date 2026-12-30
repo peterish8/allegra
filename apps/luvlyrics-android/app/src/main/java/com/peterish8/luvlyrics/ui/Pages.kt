@@ -227,7 +227,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
         Box(Modifier.padding(end = 4.dp).height(Gap.touch).reorder(s.ref, { by -> val l = now.value; val at = l.indexOfFirst { it.ref == s.ref }; val to = (at + by).coerceIn(0, l.lastIndex); if (at >= 0 && to != at) move(l.toMutableList().apply { add(to, removeAt(at)) }); to != at }, drop).padding(horizontal = 6.dp), Alignment.Center) { Icon(Glyph.grip, 20.dp, Ink.faint) } } }
 
 @Composable private fun DownloadAll(songs: List<Song>, playlist: String?) { val app = LocalApp.current; val left = songs.filter { !it.onPhone && it.ref !in app.library.files }
-    if (songs.any { !it.onPhone }) IconKey(if (left.isEmpty()) Glyph.tick else Glyph.download, if (left.isEmpty()) "Downloaded" else "Download ${countOf(left.size, "song")}", enabled = left.isNotEmpty()) { app.downloads.add(left); if (playlist != null) app.library.keepOffline(playlist, true) } }
+    if (songs.any { !it.onPhone }) IconKey(if (left.isEmpty()) Glyph.tick else Glyph.download, if (left.isEmpty()) "Downloaded" else "Download ${countOf(left.size, "song")}", enabled = left.isNotEmpty()) { keepAll(app, left); if (playlist != null) app.library.keepOffline(playlist, true) } }
 
 @Composable private fun ArtistScreen(p: Place, key: String) {
     val app = LocalApp.current; val a = load("a:${p.arg}") { app.api.artist(p.arg) }; val it: ArtistPage? = a.value; val follows = app.library.follows.any { f -> f.name.equals(p.arg, true) }

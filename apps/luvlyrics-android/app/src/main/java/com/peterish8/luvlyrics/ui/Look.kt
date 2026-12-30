@@ -221,9 +221,10 @@ fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); 
 
 /** A list row: cover, two lines, something at the end. It grows with the listener's text size. */
 @Composable fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, name: String = title, dim: Boolean = false, shown: androidx.compose.ui.text.AnnotatedString? = null, shownUnder: androidx.compose.ui.text.AnnotatedString? = null, cover: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) =
-    Row(modifier.defaultMinSize(minHeight = Gap.row).alpha(if (dim) .45f else 1f).press(name, hold = hold, holdName = "More", give = .985f, run = onClick).padding(PaddingValues(start = Gap.gutter, end = 4.dp, top = 6.dp, bottom = 6.dp)), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        cover()
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { val two = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 2 else 1; if (shown != null) Say(shown, if (on) Type.rowOn else Type.row, lines = two) else Say(title, if (on) Type.rowOn else Type.row, lines = two); if (shownUnder != null) Say(shownUnder, Type.meta) else if (under.isNotEmpty()) Say(under, Type.meta) }
+    Row(modifier.defaultMinSize(minHeight = Gap.row).press(name, hold = hold, holdName = "More", give = .985f, run = onClick).padding(PaddingValues(start = Gap.gutter, end = 4.dp, top = 6.dp, bottom = 6.dp)), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        // Out of reach is a quieter picture and quieter words, never words too dark to read.
+        if (dim) Box(Modifier.alpha(.4f)) { cover() } else cover()
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { val look = if (dim) Type.row.copy(color = Ink.soft) else if (on) Type.rowOn else Type.row; val two = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 2 else 1; if (shown != null) Say(shown, look, lines = two) else Say(title, look, lines = two); if (shownUnder != null) Say(shownUnder, Type.meta) else if (under.isNotEmpty()) Say(under, if (dim) type(13, color = Ink.faint) else Type.meta) }
         end()
     }
 

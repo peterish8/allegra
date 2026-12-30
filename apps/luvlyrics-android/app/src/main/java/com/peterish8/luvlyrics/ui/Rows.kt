@@ -55,7 +55,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.core.Album
@@ -69,16 +71,28 @@ import kotlinx.coroutines.flow.first
 
 /** One song in any list. A tap plays it and stays here; a long press opens everything else. */
 @Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", end: (@Composable () -> Unit)? = null, play: () -> Unit) {
-    val app = LocalApp.current; val now = app.player.song?.ref == s.ref; val lost = SyncPlan.isPlaceholder(s); val away = !app.online && !s.onPhone && s.ref !in app.library.files
+    val app = LocalApp.current; val now = app.player.song?.ref == s.ref; val lost = SyncPlan.isPlaceholder(s); val away = out(s)
     val menu = { app.nav.show(Sheet.SongMenu(s, playlist)) }; val spot = remember { Spot() }
-    Line(s.name, if (lost) "No longer in the catalog" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost) null else lit(under, seek),
+    Line(s.name, if (lost) "No longer in the catalog" else if (away) "Needs the internet · $under" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (away && !now) app.say("You’re offline, and ${s.name} isn’t on this phone") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost) null else lit(under, seek),
         cover = {
             if (number != null && !now) Box(Modifier.size(28.dp), Alignment.Center) { Say("$number", Type.meta) }
             else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover, Modifier.spot(spot)); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(Bend.small)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
         }) { val coming = if (s.onPhone) null else app.downloads.of(s)
-            if (coming != null) Say(when (coming.state) { Download.State.Failed -> "Didn’t download"; Download.State.Running -> "${(coming.progress * 100).toInt()}%"; else -> "Waiting" }, Type.tiny.copy(color = if (coming.state == Download.State.Failed) Ink.danger else Ink.faint))
+            if (coming != null) DownloadKey(s, coming)
             else if (s.ref in app.library.files) Icon(Glyph.download, 15.dp, Ink.faint); if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
 }
+
+/** The song can't be heard now: there is no connection, and it is neither downloaded nor still whole from the last time it played. */
+@Composable fun out(s: Song): Boolean { val app = LocalApp.current; if (app.online || s.onPhone || s.ref in app.library.files) return false
+    val whole by androidx.compose.runtime.produceState(true, s.ref) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.peterish8.luvlyrics.play.PlayService.whole(app, s.ref) != null }.getOrDefault(false) } }; return !whole }
+
+/** A song on its way to the phone: a ring that fills. A touch pauses it, goes on, or tries again. */
+@Composable fun DownloadKey(s: Song, d: Download, modifier: Modifier = Modifier) { val app = LocalApp.current; val moves = LocalMoves.current; val k by androidx.compose.animation.core.animateFloatAsState(d.progress, moves.open(), label = "ring")
+    val percent = "${(d.progress * 100).toInt()} percent"; val (says, state) = when (d.state) { Download.State.Running -> "Pause the download of ${s.name}" to percent; Download.State.Queued -> "Pause the download of ${s.name}" to "In line"; Download.State.Paused -> "Resume the download of ${s.name}" to "Paused at $percent"; Download.State.Failed -> "Try the download of ${s.name} again" to (d.error ?: "Didn’t download") }
+    Box(modifier.size(40.dp, Gap.touch).semantics { contentDescription = says; stateDescription = state }.press(says, androidx.compose.foundation.shape.CircleShape, give = .88f) { if (d.state == Download.State.Running || d.state == Download.State.Queued) app.downloads.pause(d.ref) else app.downloads.retry(d.ref) }, Alignment.Center) {
+        Box(Modifier.size(26.dp).drawBehind { val w = 2.dp.toPx(); val line = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round); val r = this.size.minDimension / 2 - w / 2; val c = if (d.state == Download.State.Failed) Ink.danger else Ink.text
+            drawCircle(Ink.text, r, alpha = .16f, style = line); if (d.state == Download.State.Failed) drawCircle(c, r, alpha = .7f, style = line) else if (k > 0f) drawArc(c, -90f, 360f * k, false, Offset(center.x - r, center.y - r), Size(2 * r, 2 * r), alpha = if (d.state == Download.State.Paused) .5f else 1f, style = line) }, Alignment.Center) {
+            Icon(when (d.state) { Download.State.Running, Download.State.Queued -> Glyph.pause; Download.State.Paused -> Glyph.play; Download.State.Failed -> Glyph.repeat }, 13.dp, if (d.state == Download.State.Failed) Ink.danger else if (d.state == Download.State.Queued) Ink.soft else Ink.text, fill = d.state == Download.State.Paused) } } }
 
 /** Three bars on the playing song. They move with the sound and stand still without it. */
 @Composable fun Bars(moving: Boolean, size: Dp = 16.dp) {

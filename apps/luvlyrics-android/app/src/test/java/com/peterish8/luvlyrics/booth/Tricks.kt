@@ -8,6 +8,7 @@ import com.peterish8.luvlyrics.ui.Deck
 import com.peterish8.luvlyrics.ui.Flight
 import com.peterish8.luvlyrics.ui.Kind
 import com.peterish8.luvlyrics.ui.Place
+import kotlinx.coroutines.launch
 
 /** Shortcuts for the booth to states that take long to reach by hand: "app:seed", "app:go:Stats", "app:play:3". Songs are the invented ones. */
 object Tricks {
@@ -29,6 +30,12 @@ object Tricks {
             // What stands in a page's place when it broke. The breaking itself is tried in ui/TroubleTest.kt.
             "tripped" -> { app.nav.push(Place(Kind.valueOf(v))); app.trouble.met(app.nav) { } }
             "say" -> app.say(v)
+            // Downloads in every state, as rows of the table: nothing is fetched here.
+            "coming" -> app.scope.launch { val jobs = app.db.jobs(); songs(app).take(5).forEachIndexed { i, s -> app.db.songs().learn(listOf(s)); jobs.put(com.peterish8.luvlyrics.data.DownloadRow(s.ref, listOf("running", "running", "paused", "failed", "queued")[i], if (i < 3) 30L + 20 * i else 0, 100, if (i == 3) "This song can’t be downloaded right now" else null, i.toLong())) } }
+            // Some songs are on the phone.
+            "kept" -> app.scope.launch { songs(app).drop(5).take(v.toIntOrNull() ?: 6).forEach { app.db.songs().learn(listOf(it)); app.db.songs().file(it.ref, "file:///none/${it.ref}", 4_000_000, null) } }
+            "offline" -> App::class.java.getDeclaredMethod("setOnline", Boolean::class.java).apply { isAccessible = true }.invoke(app, v != "1")
+            "menu" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.SongMenu(songs(app)[v.toIntOrNull() ?: 0]))
             "undo" -> app.say(v) { }
             "wheel" -> app.settings.wheel(v == "1")
             "calm" -> app.settings.lessMotion(v == "1")

@@ -112,12 +112,8 @@ class PlayService : MediaSessionService() {
         override fun resolveDataSpec(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
             val address = spec.uri.toString(); if (!address.startsWith("${BuildConfig.API_URL}/api/stream/")) return spec
             val ref = spec.key ?: address
-            val kbps = chosen.getOrPut(ref) { whole(ref) ?: Link.pick(context) }
+            val kbps = chosen.getOrPut(ref) { whole(context, ref) ?: Link.pick(context) }
             return spec.buildUpon().setUri(spec.uri.buildUpon().appendQueryParameter("quality", "$kbps").build()).setKey(key(ref, kbps)).build()
-        }
-        private fun whole(ref: String): Int? = listOf(320, 160, 128, 64).firstOrNull { kbps ->
-            val length = cache(context).getContentMetadata(key(ref, kbps)).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
-            length > 0 && cache(context).isCached(key(ref, kbps), 0, length)
         }
     }
 
@@ -154,6 +150,11 @@ class PlayService : MediaSessionService() {
 
         @Synchronized fun cache(context: Context): SimpleCache = held ?: SimpleCache(File(context.applicationContext.cacheDir, "songs"),
             LeastRecentlyUsedCacheEvictor(context.getSharedPreferences("play", MODE_PRIVATE).getInt("cacheMb", 300).toLong() shl 20), StandaloneDatabaseProvider(context.applicationContext)).also { held = it }
+        /** The version of a streamed song that is on the phone from its first to its last second, so it plays without a connection. */
+        fun whole(context: Context, ref: String): Int? = listOf(320, 160, 128, 64).firstOrNull { kbps ->
+            val length = cache(context).getContentMetadata(key(ref, kbps)).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
+            length > 0 && cache(context).isCached(key(ref, kbps), 0, length)
+        }
         /** Empties the streaming cache. Downloads are elsewhere and stay. */
         fun clearCache(context: Context) { val c = cache(context); c.keys.toList().forEach { c.removeResource(it) } }
         fun cacheBytes(context: Context): Long = cache(context).cacheSpace

@@ -92,7 +92,10 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     /** As [save], with the day it had before. */
     @Query("UPDATE songs SET saved = :saved, addedAt = :at WHERE ref = :ref") suspend fun saved(ref: String, saved: Boolean, at: Long)
     @Query("UPDATE songs SET hidden = :hidden WHERE ref = :ref") suspend fun hide(ref: String, hidden: Boolean)
-    @Query("UPDATE songs SET file = :file, bytes = :bytes, cover = COALESCE(:cover, cover) WHERE ref = :ref") suspend fun file(ref: String, file: String?, bytes: Long, cover: String?)
+    @Query("UPDATE songs SET file = :file, bytes = :bytes, cover = COALESCE(:cover, cover), addedAt = CASE WHEN addedAt = 0 AND :file IS NOT NULL THEN :at ELSE addedAt END WHERE ref = :ref") suspend fun file(ref: String, file: String?, bytes: Long, cover: String?, at: Long = System.currentTimeMillis())
+    /** Songs without a picture, and downloads whose picture is still only on the internet. */
+    @Query("SELECT * FROM songs WHERE cover IS NULL AND hidden = 0 AND ref NOT LIKE 'local:%' AND (artwork = '' OR file IS NOT NULL) ORDER BY addedAt DESC LIMIT :limit") suspend fun bare(limit: Int): List<SongRow>
+    @Query("UPDATE songs SET artwork = :artwork WHERE ref = :ref") suspend fun artwork(ref: String, artwork: String)
     @Query("UPDATE songs SET cover = :cover WHERE ref = :ref") suspend fun cover(ref: String, cover: String?)
     @Query("DELETE FROM songs WHERE ref = :ref") suspend fun delete(ref: String)
 
@@ -170,6 +173,8 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT * FROM downloads WHERE state = 'queued' ORDER BY queuedAt LIMIT 1") suspend fun next(): DownloadRow?
     @Upsert suspend fun put(row: DownloadRow)
     @Query("UPDATE downloads SET state = :state, error = :error WHERE ref = :ref") suspend fun state(ref: String, state: String, error: String? = null)
+    /** From one of these states only: a song that has just finished or failed is left alone. */
+    @Query("UPDATE downloads SET state = :to, error = NULL WHERE state IN (:from)") suspend fun all(from: List<String>, to: String)
     @Query("UPDATE downloads SET done = :done, total = :total WHERE ref = :ref") suspend fun progress(ref: String, done: Long, total: Long)
     /** Nothing is running when the app has just started: whatever says so was cut off. */
     @Query("UPDATE downloads SET state = 'queued' WHERE state = 'running'") suspend fun requeueCutOff()

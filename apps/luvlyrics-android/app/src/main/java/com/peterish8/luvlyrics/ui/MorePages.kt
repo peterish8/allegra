@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.core.Lyrics
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.countOf
@@ -51,19 +52,29 @@ import org.json.JSONObject
     else -> Column { Head(p.title) }
 } }
 
+/** Puts songs on the phone and says so, with a way back. The one call for "Download all", wherever it stands. */
+fun keepAll(app: App, songs: List<Song>) { val left = songs.filter { !it.onPhone && it.ref !in app.library.files && app.downloads.of(it) == null }.distinctBy { it.ref }
+    if (left.isEmpty()) return app.say(if (songs.any { app.downloads.of(it) != null }) "Already on the way" else "Already on this phone")
+    app.downloads.add(left); app.say(if (app.online) "Downloading ${countOf(left.size, "song")}" else "${countOf(left.size, "song")} will download when you’re online") { left.forEach { app.downloads.cancel(it.ref) } } }
+
 @Composable private fun DownloadsPage(key: String) {
-    val app = LocalApp.current; val waiting = app.downloads.waiting; val kept = app.library.downloaded
+    val app = LocalApp.current; val waiting = app.downloads.waiting; val kept = app.library.downloaded; val list = app.nav.list(key); FindAgain(list, key)
     val about by produceState(emptyMap<String, Song>(), waiting.map { it.ref }) { value = waiting.mapNotNull { d -> app.library.row(d.ref)?.let { d.ref to it.song() } }.toMap() }
     val bytes by produceState<Long?>(null, kept.size) { value = app.downloads.bytes() }
-    LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
-        item("head") { Head("Downloads"); Say(listOfNotNull(countOf(kept.size, "song"), bytes?.let(::sizeOf)).joinToString(" · "), Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp)) }
-        if (waiting.isNotEmpty()) { item("w", "head") { Section("On the way") }
-            items(waiting, { "w:${it.ref}" }) { d -> val s = about[d.ref]
-                Line(s?.name ?: "Song", when (d.state) { Download.State.Failed -> d.error ?: "Didn’t download"; Download.State.Running -> "${(d.progress * 100).toInt()}%"; else -> if (!app.online) "Waiting for the network" else if (app.settings.wifiOnly && app.metered) "Waiting for Wi-Fi" else "In line" }, { if (d.state == Download.State.Failed) app.downloads.retry(d.ref) }, Modifier.animateItem(), cover = { Cover(s?.art(150).orEmpty(), Gap.cover) }) {
-                    if (d.state == Download.State.Failed) IconKey(Glyph.repeat, "Try again") { app.downloads.retry(d.ref) }; IconKey(Glyph.close, "Stop this download", size = 16.dp, color = Ink.faint) { app.downloads.cancel(d.ref) } } } }
-        if (kept.isNotEmpty()) { item("play") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { Pill("Play", main = true, icon = Glyph.play) { app.player.play(kept, 0, "Downloads") }; Pill("Shuffle", icon = Glyph.shuffle) { app.player.play(kept, kept.indices.random(), "Downloads", true) } } }
-            items(kept, { it.ref }) { s -> SongRow(s, Modifier.animateItem()) { app.player.play(kept, kept.indexOf(s), "Downloads") } } }
-        else if (waiting.isEmpty()) item("none") { Empty("Nothing downloaded", "Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.") }
+    val going = waiting.count { it.state == Download.State.Queued || it.state == Download.State.Running }
+    val held = if (going == 0) null else if (!app.online) "Waiting for the network" else if (app.settings.wifiOnly && app.metered) "Waiting for Wi-Fi" else null
+    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = LocalEdges.current.bottom)) {
+        item("head") { Column { Head("Downloads"); Roll(listOfNotNull(countOf(kept.size, "song"), bytes?.takeIf { it > 0 }?.let(::sizeOf)).joinToString(" · "), Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp)) } }
+        if (waiting.isNotEmpty()) { item("w", "head") { Column(Modifier.settles(this)) { Section("On the way", tight = true); Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 8.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Roll(held ?: if (going == 0) "Paused" else "${countOf(going, "song")} to go", Type.meta, Modifier.weight(1f)); if (waiting.size > 1) Pill(if (going > 0) "Pause all" else "Resume all", icon = if (going > 0) Glyph.pause else Glyph.play) { if (going > 0) app.downloads.pauseAll() else app.downloads.resumeAll() } } } }
+            items(waiting, { "w:${it.ref}" }, { "coming" }) { d -> val s = about[d.ref] ?: Song(d.ref, "Song", "")
+                Line(s.name, when (d.state) { Download.State.Failed -> d.error ?: "Didn’t download"; Download.State.Running -> "${(d.progress * 100).toInt()}% · ${s.by}"; Download.State.Paused -> "Paused at ${(d.progress * 100).toInt()}%"; else -> held ?: "In line" }, { if (d.state == Download.State.Running || d.state == Download.State.Queued) app.downloads.pause(d.ref) else app.downloads.retry(d.ref) }, Modifier.settles(this), name = "${if (d.state == Download.State.Running || d.state == Download.State.Queued) "Pause" else "Go on with"} ${s.name}", cover = { Cover(s.art(150), Gap.cover) }) {
+                    DownloadKey(s, d); IconKey(Glyph.close, "Cancel the download of ${s.name}", size = 16.dp, color = Ink.faint) { app.downloads.cancel(d.ref); app.say("Won’t download ${s.name}") { app.downloads.add(listOf(s)) } } } } }
+        if (kept.isNotEmpty()) { item("play") { Strip(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp)) { val here = app.player.from == "Downloads" && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (here) app.player.toggle() else app.player.play(kept, 0, "Downloads") }; IconKey(Glyph.shuffle, "Shuffle downloads") { app.player.play(kept, kept.indices.random(), "Downloads", true) } } }
+            items(kept, { it.ref }, { "song" }) { s -> SongRow(s, Modifier.settles(this)) { app.player.play(kept, kept.indexOf(s), "Downloads") } } }
+        else if (waiting.isEmpty()) item("none") { val liked = app.library.liked.orEmpty().filter { !it.onPhone }
+            // Something to do, not only a sentence: the likes are what most people want with them.
+            Empty("Nothing downloaded", "Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.", if (liked.isEmpty()) null else "Download my ${countOf(liked.size, "liked song")}") { keepAll(app, liked) } }
     }
 }
 fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 1e9); b >= 1_000_000 -> "${b / 1_000_000} MB"; else -> "${(b / 1000).coerceAtLeast(0)} KB" }
@@ -76,7 +87,7 @@ fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 
     val shown = remember(songs, asked.text) { val words = Words.of(asked.text); songs?.filter { words.isEmpty() || Words.match(Words.of("${it.title} ${it.artist} ${it.album.orEmpty()}"), words) } }
     val leave = { choosing = false; chosen = emptySet() }
     BackHandler(choosing) { leave() }
-    fun add(these: List<Song>) { app.library.save(these); app.say("Added ${countOf(these.size, "song")}") { app.library.save(these, false) } }
+    fun add(these: List<Song>) { app.say("Added ${countOf(these.size, "song")}", app.library.save(these)) }
     LazyColumn(Modifier.fillMaxSize().imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("On this phone") }
         val all = shown
