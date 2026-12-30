@@ -125,7 +125,7 @@ import kotlinx.coroutines.launch
             if (prediction != null) IconKey(Glyph.run, "Search for $prediction") { s.run(prediction); app.library.searched(prediction); focus.clearFocus() }
             if (on && !s.open) IconKey(Glyph.scan, "Scan a code") { app.nav.push(Place(Kind.Scan)) }
             if (!on) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
-            else if (app.settings.voiceButton) IconKey(Glyph.mic, "Ask Allegra") { focus.clearFocus(); app.nav.show(Sheet.Voice) }
+            else if (app.settings.voiceButton) MicKey { focus.clearFocus() }
         }
         if (leaving) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 4.dp).height(Gap.touch).graphicsLayer { val k = at(); alpha = k.coerceIn(0f, 1f); translationX = (1 - k) * 40.dp.toPx() }.press("Leave search", run = close).padding(horizontal = if (big) 13.dp else 10.dp), Alignment.Center) { if (big) Icon(Glyph.down, 22.dp) else Say("Cancel", type(15, FontWeight.SemiBold)) }
     }

@@ -40,6 +40,13 @@ class Allegra(private val app: App) {
     var reply by mutableStateOf(""); private set
     /** How loud the voice is, 0 to 1. */
     var level by mutableFloatStateOf(0f); private set
+    /** What she found, with the next best beside it. It stays on the sheet, so a wrong guess is one touch from the right one. */
+    class Card(val picks: List<Song>, val did: Did); enum class Did { Offers, Plays, Queued, Downloads }
+    var card by mutableStateOf<Card?>(null); private set
+    /** The words to look for by hand, when she found nothing or can't hear. */
+    var ask by mutableStateOf(""); private set
+    /** The microphone is being held down: she listens until the finger lifts, however long the pause. */
+    var holding = false; private var work: Job? = null
     private var ear: SpeechRecognizer? = null; private var voice: TextToSpeech? = null; private var close: Job? = null; private var wasPlaying = false; private var waiting: SpeechRecognizer? = null
 
     val able: Boolean get() = SpeechRecognizer.isRecognitionAvailable(app)
@@ -47,16 +54,22 @@ class Allegra(private val app: App) {
     val wakeAble: Boolean get() = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
 
     fun listen() {
-        close?.cancel(); sleepName(); voice?.stop(); words = ""; reply = ""; level = 0f
+        close?.cancel(); sleepName(); voice?.stop(); work?.cancel(); words = ""; reply = ""; level = 0f; card = null; ask = ""
         if (!able) { state = State.Trouble; reply = "This phone has no speech recognition. You can type instead."; return }
         // Its own music would drown the listener out.
         wasPlaying = app.player.sounding; if (wasPlaying) app.player.hush(); state = State.Listening
         ear?.destroy(); ear = SpeechRecognizer.createSpeechRecognizer(app).also { it.setRecognitionListener(Hearing()); it.startListening(ask(partial = true)) }
     }
-    /** The listener changed their mind. */
-    fun stop() { ear?.cancel(); ear?.destroy(); ear = null; if (state == State.Listening) carryOn(); state = State.Idle; close?.cancel(); wake() }
+    /** Finished talking: what was heard so far is what was asked. */
+    fun release() { holding = false; if (state == State.Listening) ear?.stopListening() }
+    /** The listener changed their mind. Whatever was being looked for is dropped, so nothing starts to play after the sheet has gone. */
+    fun stop() { holding = false; work?.cancel(); ear?.cancel(); ear?.destroy(); ear = null; if (state == State.Listening) carryOn(); state = State.Idle; close?.cancel(); wake() }
+    /** Nothing said, nothing found. What was there stays until then, so a sheet that is leaving doesn't change on its way. */
+    fun fresh() { state = State.Idle; words = ""; reply = ""; level = 0f; card = null; ask = "" }
+    /** The sheet was touched: it no longer leaves by itself. */
+    fun stay() { close?.cancel() }
     private fun carryOn() { if (wasPlaying && !app.player.sounding) app.player.here { toggle() }; wasPlaying = false }
-    private fun ask(partial: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag()).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+    private fun ask(partial: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag()).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3).apply { if (holding) for (k in listOf(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS)) putExtra(k, 8_000L) }
     private fun tag() = when (app.settings.voiceLanguage) { "ta" -> "ta-IN"; "hi" -> "hi-IN"; else -> "en-IN" }
 
     private inner class Hearing : RecognitionListener {
@@ -64,8 +77,8 @@ class Allegra(private val app: App) {
         override fun onPartialResults(b: Bundle?) { first(b)?.let { words = it } }
         override fun onResults(b: Bundle?) { ear?.destroy(); ear = null; val said = first(b); if (said == null) trouble("I didn’t catch that. Try again.") else act(said) }
         override fun onError(e: Int) { ear?.destroy(); ear = null
-            trouble(when (e) { SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn’t catch that. Try again."; SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech needs a connection on this phone. You can type instead."; SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "LuvLyrics isn’t allowed to use the microphone."
-                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "This phone can’t hear that language yet. Choose another in settings."; else -> "Listening stopped. Try again." }) }
+            trouble(when (e) { SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn’t catch that. Try again."; SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Listening needs a connection on this phone. You can type instead."; SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "LuvLyrics isn’t allowed to use the microphone."
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "This phone can’t hear that language yet. Choose another below."; else -> "Listening stopped. Try again." }) }
         override fun onReadyForSpeech(b: Bundle?) = Unit; override fun onBeginningOfSpeech() = Unit; override fun onBufferReceived(b: ByteArray?) = Unit; override fun onEndOfSpeech() { level = 0f }; override fun onEvent(t: Int, b: Bundle?) = Unit
         private fun first(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()?.ifEmpty { null }
     }
@@ -87,23 +100,23 @@ class Allegra(private val app: App) {
             is Order.Sleep -> { p.sleepIn(order.minutes); done("I’ll pause in ${order.minutes} minutes") }
             is Order.Open -> { finish(); when (order.place) { "library" -> nav.open(Tab.Library); "luvs" -> nav.open(Tab.Luvs); "search" -> nav.open(Tab.Search); "downloads" -> { nav.open(Tab.Library); nav.push(Place(Kind.Downloads)) }; else -> nav.push(Place(Kind.Settings)) } }
             is Order.Find -> { finish(); nav.open(Tab.Search); app.search.run(order.query) }
-            is Order.Play -> fetch { find(order.query)?.let { (s, sure) -> if (sure) { p.play(s, "Allegra"); done("Playing ${s.name} by ${s.by}") } else show(order.query) } ?: show(order.query) }
-            is Order.Queue -> fetch { find(order.query)?.let { (s, _) -> p.addToQueue(listOf(s)); done("${s.name} is in the queue") } ?: show(order.query) }
-            is Order.Download -> fetch { find(order.query)?.let { (s, _) -> app.downloads.add(listOf(s)); done("Downloading ${s.name}") } ?: show(order.query) }
+            is Order.Play -> fetch { val (l, sure) = find(order.query); if (l.isEmpty()) lost(order.query) else if (sure) { p.play(l.first(), "Allegra"); done("Playing ${l.first().name}", Card(l, Did.Plays)) } else { carryOn(); done("Is it this one?", Card(l, Did.Offers)) } }
+            is Order.Queue -> fetch { val (l, _) = find(order.query); if (l.isEmpty()) lost(order.query) else { p.addToQueue(l.take(1)); done("${l.first().name} is in the queue", Card(l, Did.Queued)) } }
+            is Order.Download -> fetch { val (l, _) = find(order.query); if (l.isEmpty()) lost(order.query) else { app.downloads.add(l.take(1)); done("Downloading ${l.first().name}", Card(l, Did.Downloads)) } }
             is Order.Feel -> fetch { feel(order) }
             Order.Nothing -> trouble("I didn’t catch that. Try again.")
         }
     }
-    private fun fetch(run: suspend () -> Unit) { app.scope.launch { try { run() } catch (e: ApiProblem) { trouble(if (e.offline) "You’re offline. I can still play what you’ve downloaded." else e.text) } } }
-    /** Not sure enough to play: the choices are shown instead. */
+    private fun fetch(run: suspend () -> Unit) { work?.cancel(); work = app.scope.launch { try { run() } catch (e: ApiProblem) { trouble(if (e.offline) "You’re offline. I can still play what you’ve downloaded." else e.text) } } }
     private fun show(q: String) { carryOn(); finish(); app.nav.open(Tab.Search); app.search.run(q) }
+    private fun lost(q: String) { ask = q; trouble("I couldn’t find “$q”") }
 
-    /** The best match, the listener's own songs first, and whether it is clearly the one. */
-    private suspend fun find(q: String): Pair<Song, Boolean>? {
-        val wanted = Words.of(q); if (wanted.isEmpty()) return null
-        fun fits(s: Song) = Words.match(Words.of("${s.name} ${s.artist}"), wanted)
-        (app.library.songs.orEmpty() + app.library.liked.orEmpty() + app.library.downloaded).filter { app.online || it.onPhone || it.ref in app.library.files }.firstOrNull { fits(it) && Words.of(it.name).any { w -> w in wanted } }?.let { return it to true }
-        val found = app.api.search(q, 8); val best = found.firstOrNull { fits(it) } ?: return found.firstOrNull()?.let { it to false }; return best to true
+    /** What fits [q], the listener's own songs first, and whether the first is clearly the one. Up to four, never the same recording twice. */
+    private suspend fun find(q: String): Pair<List<Song>, Boolean> {
+        val own = Picks.own((app.library.songs.orEmpty() + app.library.liked.orEmpty() + app.library.downloaded).distinctBy { it.ref }.filter { app.online || it.onPhone || it.ref in app.library.files }, q)
+        // Her own song starts at once; asking the catalog must not hold it up, so then only what is here is offered beside it.
+        if (own.isNotEmpty()) return Picks.of(own, emptyList(), q)
+        return Picks.of(own, app.api.search(q, 8), q)
     }
     private suspend fun feel(o: Order.Feel) {
         val language = o.language ?: app.settings.languages.firstOrNull() ?: app.taste.book?.languages?.maxByOrNull { it.value }?.takeIf { it.value > 2 }?.key; val m = o.mood
@@ -117,7 +130,9 @@ class Allegra(private val app: App) {
     }
     private fun warm(m: Mood) = when (m) { Mood.Calm -> "Something calm for you"; Mood.Low -> "Here’s something gentle"; Mood.Heartbreak -> "These ones understand"; Mood.Happy -> "Here’s something bright"; Mood.Party -> "Turning it up"; Mood.Energy -> "Let’s go"; Mood.Focus -> "Quiet music to work to"; Mood.Sleep -> "Something soft. Sleep well"; Mood.Romance -> "Some love songs"; Mood.Drive -> "Music for the road"; Mood.Devotional -> "Devotional songs" }
 
-    private fun done(text: String) { state = State.Done; reply = text; if (app.settings.spokenReplies) speak(text); close?.cancel(); close = app.scope.launch { delay(2_200); finish() } }
+    private fun done(text: String, found: Card? = null) { state = State.Done; reply = text; card = found; if (app.settings.spokenReplies) speak(text); close?.cancel()
+        // Choices wait for an answer. Something that is done needs only a moment to be read, a little longer with a way to change it.
+        if (found?.did != Did.Offers) close = app.scope.launch { delay(if (found == null) 2_200 else 6_000); finish() } }
     private fun finish() { state = State.Idle; if (app.nav.sheet == Sheet.Voice) app.nav.show(null); wake() }
 
     /** Short, quiet, over the music. The engine starts by itself the first time and the answer is on screen either way. */
@@ -144,4 +159,13 @@ class Allegra(private val app: App) {
     /** The app left the front: the microphone is off, whatever was going on. */
     fun away() { sleepName(); if (state == State.Listening) stop() }
     private companion object { val NAME = Regex("\\b(?:allegra|alegra|allegro)\\b|அலெக்ர|अलेग्र", RegexOption.IGNORE_CASE) }
+}
+
+/** Which songs answer a spoken request. */
+object Picks {
+    /** The listener's own songs whose title holds what was said. An artist's name alone is not a song. */
+    fun own(songs: List<Song>, said: String): List<Song> { val wanted = Words.of(said); return if (wanted.isEmpty()) emptyList() else songs.filter { s -> Words.match(Words.of("${s.name} ${s.artist}"), wanted) && Words.of(s.name).any { it in wanted } }.sortedByDescending { Words.key(it.name) == Words.key(said) } }
+    fun of(own: List<Song>, found: List<Song>, said: String, most: Int = 4): Pair<List<Song>, Boolean> { val wanted = Words.of(said); val fits = { s: Song -> Words.match(Words.of("${s.name} ${s.artist}"), wanted) }
+        val out = ArrayList<Song>(); for (s in own + found.sortedByDescending(fits)) if (out.size < most && out.none { Words.sameRecording(it, s) }) out += s
+        return out to (out.firstOrNull()?.let(fits) == true) }
 }

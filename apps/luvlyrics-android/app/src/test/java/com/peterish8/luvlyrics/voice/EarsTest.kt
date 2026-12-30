@@ -31,4 +31,13 @@ class EarsTest {
         assertEquals(Order.Sleep(20), Ears.hear("stop in 20 minutes")); assertEquals(Order.Queue("hukum"), Ears.hear("add hukum to queue")); assertEquals(Order.Find("anirudh"), Ears.hear("search for anirudh"))
         assertEquals(Order.Download("hukum"), Ears.hear("download hukum")); assertEquals(Order.Open("library"), Ears.hear("open my library")); assertEquals(Order.Nothing, Ears.hear("Allegra")); assertEquals(Order.Nothing, Ears.hear("  "))
     }
+
+    private fun song(t: String, by: String, sec: Int = 200) = com.peterish8.luvlyrics.core.Song("saavn:$t$by$sec", t, by, duration = sec)
+    @Test fun `an exact title of their own comes first and an artist's name alone is no song`() {
+        val own = listOf(song("Leo Das Entry", "Anirudh"), song("Leo", "Anirudh")); org.junit.Assert.assertEquals(listOf("Leo", "Leo Das Entry"), com.peterish8.luvlyrics.voice.Picks.own(own, "leo").map { it.name }); org.junit.Assert.assertEquals(emptyList<Any>(), com.peterish8.luvlyrics.voice.Picks.own(own, "anirudh"))
+    }
+    @Test fun `what fits leads, the same recording is offered once, and a guess is not called sure`() {
+        val found = listOf(song("Other", "X"), song("Leo", "Anirudh"), song("Leo", "Anirudh", 202), song("Leo (Live)", "Anirudh", 300)); val (l, sure) = com.peterish8.luvlyrics.voice.Picks.of(emptyList(), found, "leo anirudh")
+        org.junit.Assert.assertEquals(listOf("Leo", "Leo (Live)", "Other"), l.map { it.name }); org.junit.Assert.assertTrue(sure); org.junit.Assert.assertFalse(com.peterish8.luvlyrics.voice.Picks.of(emptyList(), found.take(1), "leo").second)
+    }
 }

@@ -68,6 +68,10 @@ object Tricks {
             "offline" -> App::class.java.getDeclaredMethod("setOnline", Boolean::class.java).apply { isAccessible = true }.invoke(app, v != "1")
             "cover" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.CoverPick(songs(app)[v.toIntOrNull() ?: 0]))
             "version" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.Versions(songs(app)[v.toIntOrNull() ?: 0]))
+            // Allegra without a microphone: "ear:words" listens with an invented loudness, "ear" alone in silence, "hear:play leo" does what was said.
+            "ear" -> { val a = app.allegra; fun set(name: String, v: Any, type: Class<*>) { a.javaClass.getDeclaredMethod(name, type).apply { isAccessible = true }.invoke(a, v) }
+                set("setState", com.peterish8.luvlyrics.voice.Allegra.State.Listening, com.peterish8.luvlyrics.voice.Allegra.State::class.java); set("setWords", v, String::class.java); app.scope.launch(app.uiClock) { var t = 0; while (v.isNotEmpty() && t < 240) { androidx.compose.runtime.withFrameNanos { }; t++; set("setLevel", (.5f + .5f * kotlin.math.sin(t * .31f)) * (.35f + .65f * kotlin.math.abs(kotlin.math.sin(t * .07f))), Float::class.java) } } }
+            "hear" -> { app.nav.show(com.peterish8.luvlyrics.ui.Sheet.Voice); app.allegra.act(v) }
             "menu" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.SongMenu(songs(app)[v.toIntOrNull() ?: 0]))
             "undo" -> app.say(v) { }
             "wheel" -> app.settings.wheel(v == "1")
