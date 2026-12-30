@@ -19,6 +19,7 @@ const port = Number(process.env.MOCK_PORT ?? 9099);
 const library = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/library.json', import.meta.url)), 'utf8'));
 let net = { kbps: 0, rtt: 0, loss: 0, offline: false, hold: new Map() };
 let log = [];
+let host = '';
 
 const LANGUAGE = [[/[\u0B80-\u0BFF]/, 'tamil'], [/[\u0900-\u097F]/, 'hindi']];
 const languageOf = (row) => LANGUAGE.find(([test]) => test.test(row.title))?.[1] ?? row.language ?? 'english';
@@ -71,7 +72,7 @@ async function send(response, status, headers, body) {
   }
   response.end();
 }
-const json = (response, status, value) => send(response, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, Buffer.from(JSON.stringify(value)));
+const json = (response, status, value) => send(response, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, Buffer.from(JSON.stringify(value).replaceAll('"/art/', `"http://${host}/art/`)));
 const ok = (response, data) => json(response, 200, { success: true, data });
 const no = (response, status, error) => json(response, status, { success: false, data: null, error });
 
@@ -96,12 +97,39 @@ async function stream(request, response, song) {
   return chunk(206, from, to, { 'content-range': `bytes ${from}-${to}/${size}` });
 }
 
+/** Words made up for this server, timed one by one. The breaks are the places nobody sings. */
+const VERSE = ['Streetlights hum along the river', 'I kept your letter in my coat', 'Every window holds a little weather', 'and every bridge a paper boat', '♪', 'So turn the radio down low', 'let the slow rain keep the time', 'If the morning wants to find us', 'it can wait outside a while', '♪', 'We were never good at leaving', 'only good at standing near', 'You say nothing, I say nothing', 'and the whole room starts to hear'];
+function verses() {
+  const out = []; let at = 2;
+  for (let i = 0; i < 56; i += 1) {
+    const text = VERSE[i % VERSE.length]; const long = text === '♪' ? 5 : 3.4; const parts = text.split(' '); const each = (long - 0.5) / parts.length;
+    out.push({ timestamp: at, text, lineOrder: i, ...(text !== '♪' && { words: parts.map((t, k) => ({ text: t, start: at + k * each, end: at + (k + 1) * each })) }) }); at += long;
+  }
+  return out;
+}
+
+function clip(request, response, file) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? ''); const from = range ? Number(range[1]) : 0; const to = range?.[2] ? Math.min(Number(range[2]), file.length - 1) : file.length - 1;
+  response.writeHead(range ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(range && { 'content-range': `bytes ${from}-${to}/${file.length}` }) }); response.end(file.subarray(from, to + 1));
+}
+
+/** Invented covers with something in them, so blurs, washes and travelling pictures can be judged: five scenes in many colours, with the album's name on them. */
 function art(id) {
-  const hue = parseInt(slug(id), 36) % 360;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl(${hue} 70% 55%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360} 65% 22%)"/></linearGradient></defs><rect width="500" height="500" fill="url(#g)"/><circle cx="${120 + (hue % 260)}" cy="${170 + (hue % 160)}" r="${90 + (hue % 70)}" fill="hsl(${(hue + 25) % 360} 80% 72% / .55)"/></svg>`;
+  const seed = Math.imul(parseInt(slug(id), 36), 2654435761) >>> 0; const hue = seed % 360; const n = (k, span) => ((seed >> k) & 255) / 255 * span; const c = (turn, sat, light) => `hsl(${(hue + turn) % 360} ${sat}% ${light}%)`;
+  const song = songs.find((s) => id.startsWith(s.id)); const name = (song?.album ?? '').replace(/[<>&"]/g, ''); const by = (song?.artist ?? '').replace(/[<>&"]/g, '');
+  const hills = (y, tall, fill) => `<path d="M0 ${y}C90 ${y - tall} 160 ${y + tall * 0.4} 250 ${y - tall * 0.5}S420 ${y - tall} 500 ${y}V500H0Z" fill="${fill}"/>`;
+  const scenes = [
+    () => `<circle cx="${150 + n(3, 200)}" cy="190" r="${66 + n(5, 34)}" fill="${c(40, 95, 72)}"/>${hills(330, 70, c(320, 55, 34))}${hills(385, 60, c(300, 55, 24))}${hills(440, 40, c(280, 50, 13))}`,
+    () => `<circle cx="360" cy="130" r="52" fill="${c(20, 60, 90)}"/>${Array.from({ length: 9 }, (_, i) => `<rect x="${360 - 60 - i * 9 + (i % 2) * 26}" y="${290 + i * 22}" width="${120 + i * 16 - (i % 3) * 30}" height="7" rx="3.5" fill="${c(20, 60, 90)}" opacity="${0.75 - i * 0.07}"/>`).join('')}<rect y="270" width="500" height="230" fill="${c(200, 60, 12)}" opacity=".45"/>`,
+    () => Array.from({ length: 13 }, (_, i) => { const h = 90 + (((seed >> (i % 9)) & 15) * 14); return `<rect x="${i * 40 - 8}" y="${500 - h}" width="34" height="${h}" fill="${c(230, 45, 8 + (i % 3) * 5)}"/>` + Array.from({ length: Math.floor(h / 34) }, (_, j) => `<rect x="${i * 40 + 2 + (j % 2) * 12}" y="${512 - h + j * 32}" width="6" height="10" fill="${c(45, 95, 70)}" opacity="${(i + j) % 3 ? 0.9 : 0.15}"/>`).join(''); }).join(''),
+    () => Array.from({ length: 7 }, (_, i) => `<circle cx="250" cy="250" r="${225 - i * 32}" fill="${c(i * 26, 78, 24 + i * 8)}"/>`).join(''),
+    () => Array.from({ length: 8 }, (_, i) => `<ellipse cx="250" cy="170" rx="44" ry="125" transform="rotate(${i * 45} 250 260)" fill="${c(i % 2 ? 24 : 330, 82, 62)}" opacity=".62"/>`).join('') + `<circle cx="250" cy="260" r="40" fill="${c(60, 92, 74)}"/>`,
+  ];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><defs><linearGradient id="g" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="${c(0, 66, 30)}"/><stop offset=".55" stop-color="${c(24, 72, 48)}"/><stop offset="1" stop-color="${c(48, 72, 58)}"/></linearGradient></defs><rect width="500" height="500" fill="url(#g)"/>${scenes[seed % scenes.length]()}<text x="30" y="64" font-family="sans-serif" font-weight="700" font-size="36" fill="#fff">${name.slice(0, 22)}</text><text x="30" y="94" font-family="sans-serif" font-size="19" fill="#fff" opacity=".85">${by.slice(0, 34)}</text></svg>`;
 }
 
 const server = createServer(async (request, response) => {
+  host = request.headers.host ?? host;
   const url = new URL(request.url ?? '/', 'http://local'); const path = decodeURIComponent(url.pathname); const q = url.searchParams;
   if (path === '/__net') {
     if (q.has('hold')) { const [text, ms] = q.get('hold').split(':'); if (Number(ms)) net.hold.set(fold(text), Number(ms)); else net.hold.clear(); }
@@ -136,8 +164,11 @@ const server = createServer(async (request, response) => {
     if (path === '/api/songs') return ok(response, (q.get('ids') ?? '').split(',').map((id) => songs.find((s) => s.id === id.replace(/^saavn:/, ''))).filter(Boolean));
     if (/^\/api\/songs\/[^/]+\/suggestions$/.test(path)) { const at = songs.findIndex((s) => s.id === path.split('/')[3]); return ok(response, songs.slice(at + 1, at + 13)); }
     if (path.startsWith('/api/radio/')) { const at = songs.findIndex((s) => s.id === path.slice(11)); return ok(response, { candidates: songs.slice(at + 1, at + 16).map((song, rank) => ({ song, source: 'similar', rank })), taste: null }); }
-    if (path === '/api/lyrics') { const lines = Array.from({ length: 24 }, (_, i) => ({ timestamp: i * 4, text: `Invented line ${i + 1}`, lineOrder: i })); return ok(response, { source: 'mock', type: 'synced', matchScore: 100, matchReason: 'mock', lines }); }
+    if (path === '/api/lyrics') return ok(response, { source: 'mock', type: 'synced', matchScore: 100, matchReason: 'mock', lines: verses() });
     if (path.startsWith('/api/stream/')) { const song = songs.find((s) => s.id === path.slice(12).replace(/^saavn:/, '')); return song ? await stream(request, response, song) : no(response, 404, 'We could not find that.'); }
+    // Moving covers: MOCK_CANVAS is any short silent mp4. Every second song has one, so both kinds can be looked at.
+    if (path === '/canvas.json') return void response.end(JSON.stringify({ items: process.env.MOCK_CANVAS ? songs.filter((_, i) => i % 2 === 0).map((s) => ({ song: s.title, artist: s.artist, url: '/canvas.mp4' })) : [] }));
+    if (path === '/canvas.mp4' && process.env.MOCK_CANVAS) return clip(request, response, readFileSync(process.env.MOCK_CANVAS));
     if (path.startsWith('/art/')) return send(response, 200, { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' }, Buffer.from(art(path.slice(5).replace(/-\d+x\d+\.svg$/, ''))));
     return no(response, 404, 'We could not find that.');
   } catch (error) { if (!response.headersSent) no(response, 500, 'The test server failed.'); process.stderr.write(`${error}\n`); }

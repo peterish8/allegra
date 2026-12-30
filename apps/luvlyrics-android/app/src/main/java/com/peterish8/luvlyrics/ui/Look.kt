@@ -84,7 +84,7 @@ object Ink {
     val ground = Color(0xFF0B0D10); val deep = Color(0xFF0D0F12); val raised = Color(0xFF17191E); val control = Color(0xFF22252C); val pressed = Color(0xFF2A2D34)
     val text = Color(0xFFF4F4F5); val soft = Color(0xFFA3A5AE); val faint = Color(0xFF8A8D96); val danger = Color(0xFFFF6B61); val line = Color(0x0FFFFFFF)
 }
-object Gap { val gutter = 16.dp; val row = 56.dp; val cover = 44.dp; val touch = 48.dp; val nav = 56.dp; val mini = 60.dp }
+object Gap { val gutter = 16.dp; val row = 56.dp; val cover = 44.dp; val touch = 48.dp; val nav = 56.dp; val mini = 64.dp }
 
 /** Movement. All springs, so anything can change its mind half-way without a jump. [calm] is reduced motion: things arrive, nothing travels. */
 class Moves(val calm: Boolean) {
@@ -165,7 +165,7 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
 
 /** A filter. The chosen one is white. */
 @Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, RoundedCornerShape(12.dp), role = Role.Tab, run = onClick).background(if (on) Ink.text else Ink.control).padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center) {
+    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, RoundedCornerShape(12.dp), role = Role.Tab, run = onClick).background(if (on) Ink.text else Color.White.copy(alpha = .09f)).padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center) {
         Say(text, type(14, FontWeight.SemiBold, if (on) Ink.ground else Ink.text)) }
 
 /** Artwork, or a quiet disc while it loads or when there is none. */

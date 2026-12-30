@@ -73,7 +73,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     val own = androidx.compose.ui.platform.LocalDensity.current; val density = remember(own, app.settings.scale) { androidx.compose.ui.unit.Density(own.density * app.settings.scale, own.fontScale) }
     val safe = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasSong = app.player.song != null
-    val edges = Edges(safe.calculateTopPadding(), foot + Gap.nav + (if (hasSong) Gap.mini + 8.dp else 0.dp) + 16.dp)
+    val edges = Edges(safe.calculateTopPadding(), foot + Gap.nav + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp)
     // The first real frame is on the glass: only now does the rest of the app start.
     val clock = androidx.compose.runtime.rememberCoroutineScope(); androidx.compose.runtime.SideEffect { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
@@ -86,17 +86,23 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
         }
         Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !still)) {
             val keep = rememberSaveableStateHolder()
+            @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize()) { val floor = this
             AnimatedContent(Shown(nav.tab, nav.top, nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
                 transitionSpec = {
                     val d = nav.direction
-                    if (still || d == 0) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
+                    // When a picture carries the change, the pages only cross over under it.
+                    if (still || d == 0 || (if (d > 0) targetState else initialState).place?.key in nav.lifted) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
                     // Deeper comes in from the right over the page it came from; back uncovers that page again.
                     else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
                 }) { shown ->
-                keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) { Page(shown.tab, shown.place, shown.key) } }
-            }
+                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) { Page(shown.tab, shown.place, shown.key) } } }
+            } }
+            // Whatever scrolls up fades before it reaches the clock.
+            Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Ink.ground.copy(alpha = .94f), .6f to Ink.ground.copy(alpha = .7f), 1f to Color.Transparent)))
+            MoreCard(foot)
             Bar(foot)
             PlayerSheet(foot)
+            MeCard()
             if (app.started) EchoRequest()
             SheetHost()
             Notes(foot)
@@ -121,23 +127,4 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
 @Composable private fun Page(tab: Tab, place: Place?, key: String) {
     if (place != null) return PlacePage(place, key)
     when (tab) { Tab.Stream -> StreamPage(key); Tab.Search -> SearchPage(key); Tab.Luvs -> LuvsPage(); Tab.Library -> LibraryPage(key) }
-}
-
-/** The four places. The page runs behind it and fades to black, so it reads as part of the page and not a strip on top. */
-@Composable private fun Bar(foot: Dp) {
-    val app = LocalApp.current; val nav = app.nav
-    Column(Modifier.fillMaxSize(), Arrangement.Bottom) {
-        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 72.dp).background(Brush.verticalGradient(0f to Color.Transparent, .25f to Color(0x26000000), .55f to Color(0x8C000000), .8f to Color(0xD9000000), 1f to Color.Black)), Alignment.BottomCenter) {
-            Row(Modifier.padding(bottom = foot).widthIn(max = 520.dp).fillMaxWidth().height(Gap.nav).selectableGroup(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                for (t in Tab.entries) {
-                    val on = nav.tab == t; val icon = when (t) { Tab.Stream -> Glyph.stream; Tab.Search -> Glyph.search; Tab.Luvs -> Glyph.luvs; Tab.Library -> Glyph.library }
-                    // Holding Library opens the playlist chosen in Settings. With none chosen, a hold is an ordinary press.
-                    val held = if (t != Tab.Library || app.settings.holdPlaylist.isEmpty()) null else app.library.playlists?.firstOrNull { it.id == app.settings.holdPlaylist }
-                    Column(Modifier.weight(1f).height(Gap.nav).semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f, hold = held?.let { p -> { nav.open(Tab.Library); nav.push(Place(Kind.Playlist, p.id, p.name)) } }, holdName = held?.let { "Open ${it.name}" }) { if (nav.open(t)) app.toTop() }, Arrangement.Center, Alignment.CenterHorizontally) {
-                        Icon(icon, 24.dp, if (on) Ink.text else Ink.faint); Say(t.label, Type.tiny.copy(color = if (on) Ink.text else Ink.faint), Modifier.padding(top = 3.dp))
-                    }
-                }
-            }
-        }
-    }
 }

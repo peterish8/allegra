@@ -62,12 +62,13 @@ import com.peterish8.luvlyrics.core.clock
 import com.peterish8.luvlyrics.core.countOf
 import com.peterish8.luvlyrics.data.Download
 import com.peterish8.luvlyrics.play.PlayService
+import com.peterish8.luvlyrics.play.Repeat
 import kotlinx.coroutines.launch
 
 /** The one sheet. It rises over a page that stays where it was, follows the finger down, and turns back if let go early. */
 @Composable fun SheetHost() {
-    val app = LocalApp.current; val nav = app.nav; val moves = LocalMoves.current; val run = rememberCoroutineScope(); var shown by remember { mutableStateOf(nav.sheet) }; val p = remember { Animatable(0f) }; var tall by remember { mutableFloatStateOf(1200f) }
-    LaunchedEffect(nav.sheet) { if (nav.sheet != null) { shown = nav.sheet; p.animateTo(1f, moves.open()) } else { p.animateTo(0f, moves.open()); shown = null } }
+    val app = LocalApp.current; val nav = app.nav; val moves = LocalMoves.current; val run = rememberCoroutineScope(); var shown by remember { mutableStateOf<Sheet?>(null) }; val p = remember { Animatable(0f) }; var tall by remember { mutableFloatStateOf(1200f) }
+    val own = nav.sheet == Sheet.Create || nav.sheet == Sheet.Me; LaunchedEffect(nav.sheet) { if (nav.sheet != null && !own) { shown = nav.sheet; p.animateTo(1f, moves.open()) } else { p.animateTo(0f, moves.open()); shown = null } }
     val s = shown ?: return; val drag = rememberDraggableState { by -> run.launch { p.snapTo((p.value - by / tall).coerceIn(0f, 1f)) } }
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .6f * p.value.coerceIn(0f, 1f)) }.semantics { contentDescription = "Close" }.pointerInput(Unit) { detectTapGestures { nav.show(null) } })
@@ -81,7 +82,7 @@ import kotlinx.coroutines.launch
 
 @Composable private fun Body(s: Sheet) { when (s) {
     is Sheet.SongMenu -> SongMenu(s.song, s.playlist); is Sheet.SaveTo -> SaveTo(s.songs); is Sheet.NewPlaylist -> NewPlaylist(s.then); is Sheet.PlaylistMenu -> PlaylistMenu(s.id); is Sheet.RenamePlaylist -> Rename(s.id, s.name)
-    is Sheet.EditSong -> EditSong(s.song); is Sheet.Details -> Details(s.song); is Sheet.Ask -> Ask(s); Sheet.Create -> Create(); Sheet.Sleep -> Sleep(); Sheet.Tempo -> Tempo()
+    is Sheet.EditSong -> EditSong(s.song); is Sheet.Details -> Details(s.song); is Sheet.Ask -> Ask(s); Sheet.Sleep -> Sleep(); Sheet.Tempo -> Tempo()
     is Sheet.AddSongs -> AddSongs(s.id); is Sheet.SortBy -> SortBy(s); is Sheet.CoverPick -> CoverPick(s.song); is Sheet.Versions -> Versions(s.song); is Sheet.DeleteSong -> DeleteSong(s.song); is Sheet.ListRow -> ListRow(s.index); Sheet.ListSave -> ListSave()
     else -> MoreSheets(s)
 } }
@@ -115,6 +116,7 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
         if (s.albumId != null && !s.onPhone) Act(Glyph.disc, "Go to album", s.album.orEmpty()) { nav.push(Place(Kind.Album, s.albumId, s.album.orEmpty())) }
         if (app.player.ownSong?.ref == s.ref && app.player.outside == null) Act(Glyph.clock, "Speed and pitch", close = false) { nav.show(Sheet.Tempo) }
+        if (app.player.song?.ref == s.ref) { Act(Glyph.repeat, "Repeat", when (app.player.repeat) { Repeat.Off -> "Off"; Repeat.All -> "All songs"; Repeat.One -> "This song" }, on = app.player.repeat != Repeat.Off, close = false) { app.player.cycleRepeat() }; Act(Glyph.settings, "Sound and player", "Volume, speed, equalizer, ambient mode") { nav.deck(Deck.Player); PlayerTools.open = true } }
         Act(Glyph.words, "Edit lyrics") { nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }
         if (!s.onPhone) Act(Glyph.share, "Share") { app.share.song(s) }
         Act(Glyph.edit, "Edit details", close = false) { nav.show(Sheet.EditSong(s)) }
@@ -159,8 +161,6 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
     val rows = listOfNotNull(s.album?.let { "Album" to it }, "Length" to clock(s.duration), s.language?.let { "Language" to it.replaceFirstChar(Char::uppercase) }, "Plays from" to if (s.onPhone) "This phone" else if (s.ref in app.library.files) "Downloaded" else s.ref.substringBefore(':').replaceFirstChar(Char::uppercase), PlayService.version(s.ref)?.let { "Quality" to "$it kbps" }, app.autoplay.why[s.ref]?.let { "Why it’s here" to it })
     for ((k, v) in rows) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp)) { Say(k, Type.row.copy(color = Ink.soft), Modifier.weight(.4f)); Say(v, Type.row, Modifier.weight(.6f), 3) } }
 @Composable private fun Ask(s: Sheet.Ask) { val nav = LocalApp.current.nav; SheetTitle(s.title, s.text); Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp)) { Pill("Cancel", Modifier.weight(1f)) { nav.show(null) }; Pill(s.yes, Modifier.weight(1f), true) { nav.show(null); s.run() } } }
-@Composable private fun Create() { val nav = LocalApp.current.nav; SheetTitle("Create")
-    Act(Glyph.plus, "Playlist", "A new list of your own", close = false) { nav.show(Sheet.NewPlaylist()) }; Act(Glyph.heart, "Blend", "One list from two people’s taste") { nav.push(Place(Kind.Blends)) }; Act(Glyph.link, "LuvLink", "Listen together, in time") { nav.push(Place(Kind.LuvLink)) }; Act(Glyph.cup, "Music World Cup", "Two songs at a time, until one wins") { nav.push(Place(Kind.WorldCup)) }; Act(Glyph.download, "Import a playlist", "From a link or a file") { nav.push(Place(Kind.Import)) }; Act(Glyph.scan, "Scan a code", "Open a song or playlist someone shared") { nav.push(Place(Kind.Scan)) } }
 @Composable private fun Sleep() { val app = LocalApp.current; val p = app.player; SheetTitle("Sleep timer", if (p.sleepLeft > 0) "${clock((p.sleepLeft / 1000).toInt())} left" else "The music fades out and pauses.")
     for (m in listOf(10, 15, 30, 45, 60)) Act(Glyph.moon, "$m minutes") { p.sleepIn(m); app.say("Pausing in $m minutes") }; Act(Glyph.moon, "End of this song", on = p.pauseAtEnd) { p.sleepAtEnd() }; if (p.sleepLeft > 0 || p.pauseAtEnd) Act(Glyph.close, "Turn off") { p.cancelSleep() } }
 @Composable private fun Tempo() { val app = LocalApp.current; val p = app.player; SheetTitle("Speed and pitch", "Slowed and sped-up versions of any song.")

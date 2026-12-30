@@ -133,6 +133,7 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
             if (s.folder != null) Act(Glyph.close, "Stop copying", "Files already in the folder stay", close = false) { app.folder.stop() } } }
         item("play") { Group("Playing") {
             Toggle("Keep playing similar songs", "When your own songs run out", s.autoplay) { s.autoplay(it) }
+            Toggle("Cover fills the player", "Off, it floats as a card. Tapping the cover switches too.", s.coverFull) { s.coverFull(it) }; Toggle("Moving covers", "Plays a silent loop for songs that have one. Their name and artist are looked up in public libraries.", s.canvas) { s.canvas(it) }
             Toggle("Keep the screen on", "While the player is open", s.stayOn) { s.stayOn(it) }; Toggle("Vibration", "Small ticks when you hold or move something", s.haptics) { s.haptics(it) }; Toggle("Less motion", "Things appear instead of moving", s.lessMotion) { s.lessMotion(it) }
             Choice("Display size", "", Settings.SCALES.map { it to when (it) { .85f -> "Small"; 1f -> "Normal"; 1.15f -> "Large"; else -> "Largest" } }, { it == s.scale }) { s.scale(it) } } }
         item("words") { Group("Lyrics") { Slide("Lyrics size", (s.lyricSize - 16) / 24f, "Small", "Large", { "${16 + (it * 24).toInt()}" }) { s.lyricSize(16 + (it * 24).toInt()) }; Say("The words will look like this", type(s.lyricSize, androidx.compose.ui.text.font.FontWeight.Bold), Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 2); Toggle("Centre the lines", "", s.lyricsCentred) { s.lyricsCentred(it) }

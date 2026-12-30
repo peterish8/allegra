@@ -140,7 +140,7 @@ private fun stamp(v: TextFieldValue, at: Float): TextFieldValue {
 
 /* ---------- sheets ---------- */
 
-@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
+@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); Sheet.QueueOptions -> QueueOptions(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
 
 /** The first sign-in on a phone that already has music. Nothing is sent until one of these is chosen, and downloads are never touched. */
 @Composable private fun JoinSheet() {

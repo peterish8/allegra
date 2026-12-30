@@ -11,15 +11,15 @@ import com.peterish8.luvlyrics.core.json
 import com.peterish8.luvlyrics.restore.Spot
 import org.json.JSONObject
 
-/** The four places at the bottom, the same in Allegra and LuvLyrics. */
-enum class Tab(val label: String) { Stream("Stream"), Search("Search"), Luvs("Luvs"), Library("Library") }
+/** The places that keep their own pages. Three are in the bar; Luvs is reached from More. */
+enum class Tab(val label: String) { Stream("Stream"), Search("Search"), Luvs("Luvs"), Library("Library"); companion object { val bar = listOf(Stream, Search, Library) } }
 
 /** Pages that open inside a tab. The bar and the mini player stay. */
 enum class Kind { Artist, Album, Releases, Playlist, Liked, Downloads, Phone, Hidden, Mix, QuickPicks, Profile, Settings, Privacy, Stats, StatsTop, Import, SharedPlaylist, Blends, Blend, BlendJoin, LuvLink, Scan, LyricsEditor, Updates, WorldCup, Echo, Brainz, About }
 
 /** One page on a stack. [key] names it, so its scroll position and its motion belong to it and to nothing else. */
 data class Place(val kind: Kind, val arg: String = "", val title: String = "", val songs: List<Song> = emptyList()) {
-    val key get() = "${kind.name}:$arg"
+    val key get() = if (kind == Kind.Mix && arg.isEmpty()) "Mix:=$title" else "${kind.name}:$arg"
     fun json(): JSONObject = JSONObject().put("kind", kind.name).put("arg", arg).put("title", title).also { if (songs.isNotEmpty()) it.put("songs", songs.take(50).json()) }
     companion object {
         fun of(o: JSONObject): Place? = Kind.entries.firstOrNull { it.name == o.optString("kind") }?.takeIf { it != Kind.Scan }?.let { Place(it, o.optString("arg"), o.optString("title"), Song.restoreList(o.optJSONArray("songs"))) }
@@ -45,6 +45,14 @@ class Nav {
     private val lists = HashMap<String, LazyListState>()
     private val spots = HashMap<String, Spot>()
 
+    /** The place the bar shows: the open one, or for Luvs the one it was opened from. */
+    var lit by mutableStateOf(Tab.Stream); private set
+    private fun go(t: Tab) { tab = t; if (t != Tab.Luvs) lit = t }
+    /** The page each travelling picture belongs to, and which copy of the picture was touched. */
+    val lifted = androidx.compose.runtime.mutableStateMapOf<String, Lifted>()
+    /** The address is kept too, so a page can show what was touched before its own answer arrives. */
+    class Lifted(val id: String, val art: String)
+
     val stack: List<Place> get() = stacks.getValue(tab)
     val top: Place? get() = stack.lastOrNull()
     val key: String get() = "${tab.name}/${top?.key ?: "root"}"
@@ -52,7 +60,7 @@ class Nav {
     /** Tapping the open tab goes back to its first page, then to the top of it. Returns true when it was already there. */
     fun open(t: Tab): Boolean {
         moved = true; deck = Deck.Closed; sheet = null
-        if (t != tab) { direction = 0; tab = t; return false }
+        if (t != tab) { direction = 0; go(t); return false }
         val s = stacks.getValue(t); if (s.isEmpty()) return true
         direction = -1; s.forEach { forget(it) }; s.clear(); return false
     }
@@ -68,7 +76,7 @@ class Nav {
             deck == Deck.Lyrics || deck == Deck.Queue -> deck = Deck.Player
             deck == Deck.Player -> deck = Deck.Closed
             stack.isNotEmpty() -> { direction = -1; stacks.getValue(tab).run { forget(last()); removeAt(lastIndex) } }
-            else -> { direction = 0; tab = Tab.Stream }
+            else -> { direction = 0; go(if (tab == Tab.Luvs) lit else Tab.Stream) }
         }
     }
 
@@ -86,10 +94,10 @@ class Nav {
     }
     fun restore(tab: Tab, stacks: Map<Tab, List<Place>>, spots: Map<String, Spot>, playerOpen: Boolean) {
         if (moved) return
-        this.tab = tab; stacks.forEach { (t, p) -> this.stacks.getValue(t).apply { clear(); addAll(p) } }; this.spots.putAll(spots); if (playerOpen) deck = Deck.Player
+        go(tab); stacks.forEach { (t, p) -> this.stacks.getValue(t).apply { clear(); addAll(p) } }; this.spots.putAll(spots); if (playerOpen) deck = Deck.Player
     }
     /** Another listener signed in or out. */
-    fun reset() { Tab.entries.forEach { stacks.getValue(it).clear() }; lists.clear(); spots.clear(); deck = Deck.Closed; sheet = null; tab = Tab.Stream; direction = 0 }
+    fun reset() { Tab.entries.forEach { stacks.getValue(it).clear() }; lists.clear(); spots.clear(); deck = Deck.Closed; sheet = null; go(Tab.Stream); lifted.clear(); direction = 0 }
 }
 
 /** A sheet that rises from the bottom. One at a time. */
@@ -103,10 +111,15 @@ sealed interface Sheet {
     data class EditSong(val song: Song) : Sheet
     data class Details(val song: Song) : Sheet
     data class Ask(val title: String, val text: String, val yes: String, val run: () -> Unit) : Sheet
+    /** What More opens. It rests on the bar, see MoreCard. */
     data object Create : Sheet
+    /** The menu under the listener's picture, see MeCard. */
+    data object Me : Sheet
     data object Sleep : Sheet
     data object Tempo : Sheet
     data object Devices : Sheet
+    /** Everything that changes what plays next. */
+    data object QueueOptions : Sheet
     data object Voice : Sheet
     data object SignIn : Sheet
     /** How a guest's library joins the account they signed in to. */

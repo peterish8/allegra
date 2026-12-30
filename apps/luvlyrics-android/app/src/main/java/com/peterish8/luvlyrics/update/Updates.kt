@@ -93,6 +93,8 @@ class Updates(private val app: App) {
     /** A short sentence under the button. */
     var say by mutableStateOf(""); private set
     val installed: String = BuildConfig.VERSION_NAME
+    /** A newer version is there to be had. */
+    val waiting get() = step == Step.Found || step == Step.Ready
 
     private val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val work by lazy { WorkManager.getInstance(app) }
