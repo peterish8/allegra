@@ -116,9 +116,9 @@ private fun DrawScope.print(p: Print?, q: FloatArray, side: Float, corner: Float
             .draggable(pull, Orientation.Horizontal, onDragStopped = { v -> val to = Rack.held(exponentialDecay<Float>(1.5f).calculateTargetValue(leaf.pos.value, -v / step), n).roundToInt(); launch { leaf.to(to, moves, -v / step) } })
             .pointerInput(songs, leaf, side) { detectTapGestures(onLongPress = { hold(songs[leaf.front(n)]) }) { p -> Fan.touched(p, leaf.pos.value, at, side, n, SEEN)?.let { s -> if (any != null) any(s) else if (s == leaf.pos.value.roundToInt()) pick(Rack.index(s, n)) else run.launch { leaf.to(s, moves) } } } }) {
             val pos = leaf.pos.value; val without = gone()
-            for (s in Rack.order(pos, SEEN, n)) { if (s == without) continue; val off = s - pos; val q = Fan.quad(off, at, side); if (q[2] < 0 || q[0] > w) continue; val lift = 1 - abs(off).coerceAtMost(1f)
-                // The front cover throws its shadow on the ones it stands before.
-                if (lift > 0f) { val r = side * .16f; drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = q[0] - r, endX = q[0]), Offset(q[0] - r, at.y - side / 2), Size(r, side), alpha = .6f * lift); drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = q[2], endX = q[2] + r), Offset(q[2], at.y - side / 2), Size(r, side), alpha = .6f * lift) }
+            val row = Rack.order(pos, SEEN, n); for (s in row) { if (s == without) continue; val off = s - pos; val q = Fan.quad(off, at, side); if (q[2] < 0 || q[0] > w) continue; val lift = 1 - abs(off).coerceAtMost(1f)
+                // The front cover throws its shadow on the ones it stands before, and on nothing where there are none.
+                if (lift > 0f) { val r = side * .16f; if (s - 1 in row) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = q[0] - r, endX = q[0]), Offset(q[0] - r, at.y - side / 2), Size(r, side), alpha = .6f * lift); if (s + 1 in row) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = q[2], endX = q[2] + r), Offset(q[2], at.y - side / 2), Size(r, side), alpha = .6f * lift) }
                 print(prints[Rack.index(s, n)], q, side, corner, Fan.shade(off), ((SEEN + .5f - abs(off)) * 1.4f).coerceIn(0f, 1f)) }
         }
         val dp = with(d) { side.toDp() }
