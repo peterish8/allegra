@@ -49,6 +49,9 @@ object Tricks {
             "share" -> (app.player.song ?: songs(app).first()).let { app.share.song(it.copy(ref = "saavn:aRZbUYD7")) } // the invented songs have no code of their own
             // The picture made for sending, beside the booth's own.
             "sent" -> java.io.File(app.cacheDir, "share").listFiles().orEmpty().forEach { it.copyTo(java.io.File(System.getenv("BOOTH_OUT"), "sent.png"), true) }
+            // This computer says it has a camera, so the page asks for it.
+            "eye" -> org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY, true)
+            "back" -> app.nav.back()
             "say" -> app.say(v)
             // Downloads in every state, as rows of the table: nothing is fetched here.
             "coming" -> app.scope.launch { val jobs = app.db.jobs(); songs(app).take(5).forEachIndexed { i, s -> app.db.songs().learn(listOf(s)); jobs.put(com.peterish8.luvlyrics.data.DownloadRow(s.ref, listOf("running", "running", "paused", "failed", "queued")[i], if (i < 3) 30L + 20 * i else 0, 100, if (i == 3) "This song can’t be downloaded right now" else null, i.toLong())) } }

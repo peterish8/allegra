@@ -98,15 +98,15 @@ import kotlinx.coroutines.withTimeoutOrNull
     }
 }
 
-private fun mark(layout: LuvCode.Layout): NativePath = PathParser().parsePathString(layout.heart).toPath().asAndroidPath()
+internal fun mark(layout: LuvCode.Layout): NativePath = PathParser().parsePathString(layout.heart).toPath().asAndroidPath()
 
 /** How far one part has come at [p] of the whole: it starts at [from], goes a little past its size and settles. */
 internal fun beat(p: Float, from: Float): Float { val t = ((p - from) / (1f - .62f)).coerceIn(0f, 1f); if (t >= 1f) return 1f; val u = t - 1; return 1f + 2.4f * u * u * u + 1.4f * u * u }
 
 /** The code in its own 400 x 100 units: a disc with the heart cut out of it, then the bars. [p] is how far it has opened. */
-private fun paint(canvas: Canvas, layout: LuvCode.Layout, heart: NativePath, p: Float = 1f) {
-    val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ink.text.toArgb() }; val first = beat(p, 0f); val cx = layout.cx.toFloat(); val cy = layout.cy.toFloat()
-    val save = canvas.save(); canvas.scale(first, first, cx, cy); canvas.drawCircle(cx, cy, layout.r.toFloat(), pen); pen.color = Ink.deep.toArgb(); canvas.drawPath(heart, pen); canvas.restoreToCount(save); pen.color = Ink.text.toArgb()
+internal fun paint(canvas: Canvas, layout: LuvCode.Layout, heart: NativePath, p: Float = 1f, ink: Color = Ink.text, back: Color = Ink.deep) {
+    val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.toArgb() }; val first = beat(p, 0f); val cx = layout.cx.toFloat(); val cy = layout.cy.toFloat()
+    val save = canvas.save(); canvas.scale(first, first, cx, cy); canvas.drawCircle(cx, cy, layout.r.toFloat(), pen); pen.color = back.toArgb(); canvas.drawPath(heart, pen); canvas.restoreToCount(save); pen.color = ink.toArgb()
     layout.bars.forEachIndexed { i, b -> val k = beat(p, .10f + .52f * i / layout.bars.size); if (k > 0f) { val r = (b.width / 2).toFloat(); val mid = (b.y + b.height / 2).toFloat(); val half = maxOf((b.height / 2).toFloat() * k, r * minOf(1f, k * 3)); canvas.drawRoundRect(b.x.toFloat(), mid - half, (b.x + b.width).toFloat(), mid + half, r, r, pen) } }
 }
 

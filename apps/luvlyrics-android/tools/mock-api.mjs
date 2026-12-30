@@ -164,7 +164,9 @@ const server = createServer(async (request, response) => {
       const albums = new Map(); for (const s of list) if (!albums.has(s.albumId)) albums.set(s.albumId, summary(s));
       return ok(response, { name: list[0].artist, image: `/art/${slug(name)}-500x500.svg`, isVerified: false, followerCount: 1200, songs: list, albums: [...albums.values()], similar: [] });
     }
-    if (path === '/api/songs') return ok(response, (q.get('ids') ?? '').split(',').map((id) => songs.find((s) => s.id === id.replace(/^saavn:/, ''))).filter(Boolean));
+    // A scannable code holds eight letters, which no id here has: this one stands for the first song.
+    if (path === '/api/songs') return ok(response, (q.get('ids') ?? '').split(',').map((id) => id.replace(/^saavn:/, '')).map((id) => songs.find((s) => s.id === (id === 'aRZbUYD7' ? 'fx-001' : id))).filter(Boolean));
+    if (path.startsWith('/api/shared/')) return path.endsWith('gone') ? no(response, 404, 'This playlist isn’t shared any more.') : ok(response, { name: 'Songs for the last bus', ownerName: 'Meera', coverUrl: null, songs: songs.slice(4, 18) });
     if (/^\/api\/songs\/[^/]+\/suggestions$/.test(path)) { const at = songs.findIndex((s) => s.id === path.split('/')[3]); return ok(response, songs.slice(at + 1, at + 13)); }
     if (path.startsWith('/api/radio/')) { const at = songs.findIndex((s) => s.id === path.slice(11)); return ok(response, { candidates: songs.slice(at + 1, at + 16).map((song, rank) => ({ song, source: 'similar', rank })), taste: null }); }
     if (path === '/api/lyrics') return ok(response, { source: 'mock', type: 'synced', matchScore: 100, matchReason: 'mock', lines: verses() });
