@@ -7,4 +7,9 @@ import org.junit.Test
 class DragTest {
     /** The other way round the cover stayed where the finger left it, half one song and half the next. */
     @Test fun `the last movement lands before the gesture finishes`() { val order = ArrayList<String>(); runBlocking { follow { order += "move" }; order += "finish" }; assertEquals(listOf("move", "finish"), order) }
+
+    /** Carries a row from place [from] of [n] by [pull] pixels; rows are 100 tall. Gives the place and what is left. */
+    private fun carry(n: Int, from: Int, vararg pull: Float): Pair<Int, Float> { var at = from; var left = 0f; for (p in pull) left = Carry.slide(left + p, 100f) { by -> (at + by in 0 until n).also { if (it) at += by } }; return at to left }
+    @Test fun `the row stays under the finger while places go by`() { assertEquals(1 to 0f, carry(5, 1, 30f, -30f)); assertEquals(2 to -40f, carry(5, 1, 60f)); assertEquals(4 to 0f, carry(5, 1, 300f)); assertEquals(0 to 20f, carry(5, 3, -280f)) }
+    @Test fun `at the ends it gives a little and comes back at once`() { val (at, left) = carry(3, 2, 400f); assertEquals(2, at); assertEquals(70f, left); assertEquals(1, carry(3, 2, 400f, -140f).first) }
 }

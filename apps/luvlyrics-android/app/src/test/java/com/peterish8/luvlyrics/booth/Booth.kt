@@ -90,7 +90,7 @@ class Booth {
             "del" -> { rule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString(typed().dropLast(v.toInt()))) }; pass(rest) }
             "look", "open", "kill", "home", "net", "air", "big", "still", "size", "crash", "say" -> { }
             "xy" -> { val (x, y) = v.split(",").map { it.toFloat() * unit }; press(Offset(x, y), 48) }
-            // swipe:x1,y1,x2,y2,ms   the last frame can be kept with "film" around it
+            // swipe:x1,y1,x2,y2,ms,hold   hold is how long the finger rests first   the last frame can be kept with "film" around it
             "swipe" -> { drag(v) { }; pass(rest) }
             // turn:x,y,radius,from,to,ms   a finger that goes round, in degrees, 0 at the right
             "turn" -> { round(v) { }; pass(900) }
@@ -114,7 +114,7 @@ class Booth {
     }
     private fun press(at: Offset, ms: Long) { land(at.x, at.y); root().performTouchInput { down(at) }; pass(ms); trace(at.x, at.y); root().performTouchInput { up() }; pass(rest) }
     private fun typed(): String = rule.onNode(hasSetTextAction()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
-    private fun drag(v: String, each: (Int) -> Unit) { val u = unit; val n = v.split(",").mapIndexed { i, t -> if (i < 4) t.toFloat() * u else t.toFloat() }; land(n[0], n[1]); val frames = ((n.getOrNull(4) ?: 220f) / 16).toInt().coerceAtLeast(2); root().performTouchInput { down(Offset(n[0], n[1])) }
+    private fun drag(v: String, each: (Int) -> Unit) { val u = unit; val n = v.split(",").mapIndexed { i, t -> if (i < 4) t.toFloat() * u else t.toFloat() }; land(n[0], n[1]); val frames = ((n.getOrNull(4) ?: 220f) / 16).toInt().coerceAtLeast(2); root().performTouchInput { down(Offset(n[0], n[1])) }; n.getOrNull(5)?.let { pass(it.toLong()) }
         for (i in 1..frames) { val p = i / frames.toFloat(); root().performTouchInput { moveTo(Offset(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p), 16) }; trace(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p); pass(16); each(i) }; root().performTouchInput { up() } }
     private fun film(name: String, frames: Int, every: Int, then: String) { val dir = File(out, name).apply { deleteRecursively(); mkdirs() }; var n = 0; fun keep(i: Int) { if (i % every == 0) save(File(dir, "%03d.png".format(n++)), .5f) }
         val k = then.substringBefore(':'); val v = then.substringAfter(':', "")

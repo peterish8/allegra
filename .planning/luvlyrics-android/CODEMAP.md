@@ -11,8 +11,10 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | The one light of the app | `ui/Light.kt` (`RoomLight`, read as `LocalLight.current` **while drawing**: `now`, `main`, `power`, `breath`). `ui/PlayerSheet.kt` turns it when the song's cover lands | `RoomLight`, made in `ui/Room.kt`; its last colours in `data/Settings.kt` `light` |
 | Things that fly over the app | `ui/Flight.kt`. `val spot = remember { Spot() }` + `Modifier.spot(spot)` on what is touched, then `Flight.go(art, spot)` = cover to the mini player, `Flight.fly(art, spot.rect(), to)` = cover to another place, `Flight.light(spot)` = a short light to the mini player (hearts, "kept"), `Flight.light(spot, to)` = to a place of your own. Less motion is handled inside | `Flight`; drawn by `Overhead` in `ui/Room.kt` |
 | Colours, type, icons, movement | `ui/Look.kt` | `Ink`, `Type`, `Glyph`, `Moves` |
-| Rows, shelves, empty states, messages | `ui/Rows.kt`, `ui/Drag.kt` | `App.note` |
-| Search | `search/SearchSession.kt`, `search/Typeahead.kt`, `ui/SearchPage.kt` | `SearchSession` |
+| Rows, shelves, empty states | `ui/Rows.kt` (`SongRow`, `DownloadKey`, `Roll` = words that change in place, `veiled` = a list fades under a fixed header, `Soon` = a wait shows only when it is long, `lit` = typed letters light up), `ui/Drag.kt` | none |
+| Moving a row by hand | `ui/Carry.kt` (`rememberCarry`, `Modifier.handle` on the grip, `Modifier.carried` on the row) | `Carry`, page state; the order is written when the finger lifts |
+| Sheets | `ui/SheetHost.kt` (the one sheet, `Rise` = where it rests), `ui/Sheets.kt` (song and playlist menus, save to, names), `ui/PlaylistTools.kt`, `ui/VersionSheet.kt` | `Nav.sheet` |
+| Search | `search/SearchSession.kt`, `search/Typeahead.kt`, `ui/SearchPage.kt`; what the listener keeps is searched through `data/Shelves.kt` | `SearchSession` |
 | Discovery and Stream | `data/Discover.kt`, `ui/Pages.kt` | `Discover` (`files/discover.json`) |
 | Playing and queue | `play/Player.kt`, `play/PlayService.kt`, `play/QueueMath.kt` | `Player`, the only queue owner (`files/queue.json`) |
 | Which quality to stream | `play/Quality.kt`, `play/Link.kt` | `Link`, chosen once per song |
@@ -26,13 +28,13 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Library, playlists, likes | `data/Library.kt`, `data/Db.kt`, `ui/Pages.kt`, `ui/Sheets.kt` | `Library` over Room |
 | Account sync | `data/LibrarySync.kt`, `data/SyncPlan.kt` | `LibrarySync`, outbox table |
 | Sign-in | `account/Account.kt` | `Account` |
-| Downloads | `data/Downloads.kt`, `data/Folder.kt`, `ui/MorePages.kt` | `downloads` table, WorkManager |
+| Downloads | `data/Downloads.kt`, `data/Folder.kt`, `data/CoverFill.kt` (missing covers), `ui/MorePages.kt` (`keepAll` = the call for every "Download all") | `downloads` table, WorkManager |
 | Music on the phone | `data/PhoneMusic.kt`, `ui/MorePages.kt` | MediaStore |
 | Sharing and links | `share/Links.kt`, `share/Share.kt`, `ui/ShareSheet.kt` | none |
 | Choices | `data/Settings.kt` | `Settings` |
 | Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/Controls.kt` (switch, slider, choice, `Way` and `Crest` = a row whose sign grows into its page, small player), `ui/SettingsPages.kt` (account, what it learns, backup) | page state; values in `Settings` |
 | Records room | `ui/RecordsPage.kt` (shelf, table, arm), `ui/Rack.kt` (`Rack` = shelf shapes, `Deckle` = needle maths, tested in `RackTest`), `ui/Ember.kt` (`RecordsCard` on Stream, `ember` edge light, `Mosaic`) | page state for the shelf; what plays and where is `play/Player.kt` |
-| Library shelves | `ui/LibraryPage.kt` (grid or list, swipe between shelves, `order()` = remembered sort) | `data/Library.kt`; grid or list in `data/Settings.kt` |
+| Library shelves | `ui/LibraryPage.kt` (grid or list, shelves side by side in a pager, three songs to start with, `order()` = remembered sort) | `data/Library.kt`; grid or list in `data/Settings.kt` |
 | Listener's side bar, app mark | `ui/SideBar.kt` (`SideBar`, `Logo` opens updates) | `Nav.sheet == Sheet.Me` |
 | Messages (toast) | `ui/Toast.kt` (`Notes`, frosted glass, `Busy`) | `App.note` |
 | Cover head of album, artist, playlist; page light | `ui/Hero.kt` (`Hero`, `HeroBar`, `headerGlow`, `settingsGlow`), `ui/Hand.kt` (a playlist or mix opens as a fanned hand of its covers) | `Nav.list(key)`; whether a hand has opened is page state |

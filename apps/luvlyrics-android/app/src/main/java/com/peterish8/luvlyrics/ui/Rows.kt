@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -73,7 +75,8 @@ import kotlinx.coroutines.flow.first
 @Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", end: (@Composable () -> Unit)? = null, play: () -> Unit) {
     val app = LocalApp.current; val now = app.player.song?.ref == s.ref; val lost = SyncPlan.isPlaceholder(s); val away = out(s)
     val menu = { app.nav.show(Sheet.SongMenu(s, playlist)) }; val spot = remember { Spot() }
-    Line(s.name, if (lost) "No longer in the catalog" else if (away) "Needs the internet · $under" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (away && !now) app.say("You’re offline, and ${s.name} isn’t on this phone") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost) null else lit(under, seek),
+    Line(s.name, if (lost) "No longer in the catalog" else if (away) "Needs the internet · $under" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (away && !now) app.say("You’re offline, and ${s.name} isn’t on this phone") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier.semantics { customActions = if (lost) emptyList() else listOf(CustomAccessibilityAction(if (app.library.isLiked(s)) "Remove from Liked songs" else "Add to Liked songs") { val had = app.library.isLiked(s); app.say(if (had) "Removed from Liked songs" else "Added to Liked songs", app.library.toggleLike(s)); true },
+        CustomAccessibilityAction("Play next") { app.player.playNext(listOf(s)); app.say("${s.name} plays next"); true }, CustomAccessibilityAction("Add to queue") { app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue"); true }, CustomAccessibilityAction("Add to playlist") { app.nav.show(Sheet.SaveTo(listOf(s))); true }) }, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost) null else lit(under, seek),
         cover = {
             if (number != null && !now) Box(Modifier.size(28.dp), Alignment.Center) { Say("$number", Type.meta) }
             else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover, Modifier.spot(spot)); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(Bend.small)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
