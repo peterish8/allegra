@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
+import com.peterish8.luvlyrics.core.countOf
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -69,26 +70,29 @@ import kotlinx.coroutines.launch
     // Built once the app is quiet, so the first opening is as smooth as the tenth.
     val warm by produceState(false) { delay(2_000); value = true }
     LaunchedEffect(open) { k.animateTo(if (open) 1f else 0f, moves.open()) }
-    val shown = open || k.value > 0f; if (!shown && !warm) return
+    val light = LocalLight.current; val top = LocalEdges.current.top; val shown = open || k.value > 0f; if (!shown && !warm) return
     val wide = minOf(340.dp, (LocalConfiguration.current.screenWidthDp * .84f).dp); val px = with(LocalDensity.current) { wide.toPx() }
     val drag = rememberDraggableState { by -> run.follow { k.snapTo((k.value + by / px).coerceIn(0f, 1f)) } }
     Box(Modifier.fillMaxSize().layout { m, c -> val it = m.measure(c); layout(it.width, it.height) { if (shown) it.place(0, 0) } }
         .draggable(drag, Orientation.Horizontal, onDragStopped = { v -> if (v < -800 || (v < 800 && k.value < .5f)) { nav.show(null); launch { k.animateTo(0f, moves.open(), v / px) } } else launch { k.animateTo(1f, moves.open(), v / px) } })) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .62f * k.value.coerceIn(0f, 1f)) }.semantics { contentDescription = "Close" }.pointerInput(Unit) { detectTapGestures { nav.show(null) } })
-        Column(Modifier.width(wide).fillMaxHeight().graphicsLayer { translationX = (k.value * (1 - .3f * nav.backing) - 1) * px }.background(Color.Black).drawBehind { val x = size.width - .5.dp.toPx(); drawLine(Color.White.copy(alpha = .10f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
-            .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "You" }.padding(top = LocalEdges.current.top + 12.dp).navigationBarsPadding()) { Inside() }
+        Column(Modifier.width(wide).fillMaxHeight().graphicsLayer { translationX = (k.value * (1 - .3f * nav.backing) - 1) * px }.background(Color.Black).drawBehind { headerGlow(light.now, 0f, top.toPx(), light.power) }.drawBehind { val x = size.width - .5.dp.toPx(); drawLine(Color.White.copy(alpha = .10f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
+            .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "You" }.padding(top = LocalEdges.current.top + 12.dp).navigationBarsPadding()) { Inside(open) }
     }
 }
 
-@Composable private fun androidx.compose.foundation.layout.ColumnScope.Inside() { val app = LocalApp.current; val nav = app.nav; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
+@Composable private fun androidx.compose.foundation.layout.ColumnScope.Inside(open: Boolean) { val app = LocalApp.current; val here = app.library.downloaded.size
+    // This week's own number, looked up each time the bar opens. Nothing is said before there is something to say.
+    val week by produceState(0, open) { if (open && app.started) value = app.library.plays(7).sumOf { it.heardSec }.toInt() / 60 }
+    val nav = app.nav; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
     Row(Modifier.fillMaxWidth().press(if (a.signedIn) "Your account" else "Sign in", RoundedCornerShape(Bend.card), give = .985f) { if (a.signedIn) nav.push(Place(Kind.Profile)) else { nav.show(null); app.signIn() } }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)), Alignment.Center) { if (first != null) Say(first, type(22, FontWeight.SemiBold)) else Icon(Glyph.person, 26.dp, Ink.soft) }
         Column(Modifier.weight(1f)) { Say(if (a.signedIn) a.name ?: "Your account" else "Sign in", type(20, FontWeight.Bold)); Say(if (a.signedIn) "Your account and sync" else "Keep your likes and playlists everywhere", Type.meta, Modifier.padding(top = 2.dp), 2) } }
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).drawBehind { drawLine(Color.White.copy(alpha = .10f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) })
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Label("Listening")
-        Way(Ion.stats, "Listening stats", "Your top songs, artists and habits", true) { nav.push(Place(Kind.Stats)) }
-        Way(Ion.download, "Downloads", "Songs saved on this phone for offline", true) { nav.push(Place(Kind.Downloads)) }
+        Way(Ion.stats, "Listening stats", if (week > 0) "${if (week >= 60) "${week / 60} h ${week % 60} min" else "$week min"} in the last seven days" else "Your top songs, artists and habits", true) { nav.push(Place(Kind.Stats)) }
+        Way(Ion.download, "Downloads", if (here > 0) "${countOf(here, "song")} on this phone" else "Songs saved on this phone for offline", true) { nav.push(Place(Kind.Downloads)) }
         Way(Glyph.library, "Import from Spotify", "Bring your playlists and likes here") { nav.push(Place(Kind.Import)) }
         Way(Glyph.scan, "Scan a code", "Open a song or playlist someone shared") { nav.push(Place(Kind.Scan)) }
         Label("App")
