@@ -4,10 +4,13 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.core.content.res.ResourcesCompat
+import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -59,6 +62,7 @@ import com.peterish8.luvlyrics.search.SearchSource
 import com.peterish8.luvlyrics.share.Share
 import com.peterish8.luvlyrics.taste.TasteStore
 import com.peterish8.luvlyrics.ui.Deck
+import com.peterish8.luvlyrics.ui.Glyph
 import com.peterish8.luvlyrics.ui.Kind
 import com.peterish8.luvlyrics.ui.Nav
 import com.peterish8.luvlyrics.ui.Note
@@ -79,12 +83,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.FutureTask
 
 /**
  * Everything that lives as long as the app. Each part is made the first time it is needed, so opening the app costs only what
  * the first screen uses: a small file. The database, the player and the network all start after that screen is drawn.
  */
-class App : Application(), SingletonImageLoader.Factory {
+class App : Application(), SingletonImageLoader.Factory, Configuration.Provider {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val disk = Dispatchers.IO.limitedParallelism(1)
     val files by lazy { SafeFiles(filesDir) }
@@ -155,10 +160,31 @@ class App : Application(), SingletonImageLoader.Factory {
     /** The rest of the app is up, after the first screen. */
     var started by mutableStateOf(false); private set
 
+    /** The last screen, read on a thread of its own while Android is still making the window. */
+    private val last = FutureTask { snapshots.read() }
+
+    /**
+     * What the first frame needs from the disk is asked for here and read beside the main thread. Whoever needs it before it has
+     * arrived waits for the rest of that one read, never longer than reading it themselves would have taken.
+     */
+    override fun onCreate() {
+        super.onCreate()
+        // The rescue screen lives in a process of its own and shows none of this.
+        if (Build.VERSION.SDK_INT >= 28 && getProcessName() != packageName) return
+        // Android reads a settings file on another thread from the moment somebody asks for it.
+        getSharedPreferences("play", MODE_PRIVATE); getSharedPreferences("account", MODE_PRIVATE)
+        // The last screen, then what every page is written and drawn with.
+        Thread({ last.run(); for (f in listOf(R.font.geist_regular, R.font.geist_semibold, R.font.geist_bold)) runCatching { ResourcesCompat.getFont(this, f) }; Glyph.grid }, "first").start()
+        // The database's and the network's classes take longer to load than to use.
+        Thread({ db; http }, "second").start()
+    }
+    /** WorkManager opens a database of its own, so it waits until there is a download, an update or a job from last time. */
+    override val workManagerConfiguration get() = Configuration.Builder().build()
+
     /** Puts the last screen back. Reads one small file and touches nothing else. */
     fun restore() {
         if (restored || started) return
-        val s = snapshots.load(account.owner) ?: return
+        last.run(); val s = last.get()?.takeIf { it.owner == account.owner } ?: return
         restored = true
         nav.restore(s.tab, s.stacks, s.spots, s.playerOpen && s.song != null)
         search.restore(s.query, s.from, s.to, s.searching, s.scope, s.songs, s.albums, s.answeredAt)
@@ -197,7 +223,9 @@ class App : Application(), SingletonImageLoader.Factory {
         scope.launch { snapshotFlow { account.owner }.collect { who -> connect.stop(); if (who.isNotEmpty()) { connect.start(who); room.start(who) } } }
         scope.launch { snapshotFlow { inFront }.collect { connect.visible(it); if (it) live.nudge() } }
         scope.launch { snapshotFlow { settings.deviceName }.drop(1).collectLatest { delay(800); connect.rename() } }
-        WidgetSync.start(this); Shortcuts.set(this); updates.auto(); echo.start(); brainz.flush()
+        echo.start()
+        // Nobody is waiting for these, so they let the first seconds of scrolling and playing go by.
+        scope.launch { delay(1_500); WidgetSync.start(this@App); updates.auto(); brainz.flush(); withContext(Dispatchers.IO) { Shortcuts.set(this@App) } }
         scope.launch { snapshotFlow { together }.collect { connect.canPlay(!it) } }
         scope.launch {
             snapshotFlow { account.owner }.collect { who ->

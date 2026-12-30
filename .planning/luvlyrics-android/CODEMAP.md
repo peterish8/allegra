@@ -5,7 +5,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 
 | Feature | Files | Who owns the state |
 |---|---|---|
-| Start and last screen | `App.kt`, `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front |
+| Start and last screen | `App.kt` (`onCreate` reads ahead beside the main thread, `restore`, `start`), `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front and after a sign-in |
 | Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
 | Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`) | `Nav.lifted`: which picture was touched and its address |
 | Waiting and arriving | `Waiting`, `rememberArrival`, `arrives` in `ui/Rows.kt`; `MosaicPlaces` in `ui/Ember.kt`; `HandPlaces` in `ui/Hand.kt` | none |

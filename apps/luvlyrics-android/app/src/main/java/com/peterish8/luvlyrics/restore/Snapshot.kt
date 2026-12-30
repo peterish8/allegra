@@ -68,7 +68,8 @@ class SafeFiles(private val dir: File) {
 
 /** Keeps the last [Snapshot]. One belonging to somebody else is never shown. */
 class SnapshotStore(private val files: SafeFiles) {
-    fun load(owner: String): Snapshot? = files.read(NAME)?.let { runCatching { Snapshot.of(it) }.getOrNull() }?.takeIf { it.owner == owner }
+    fun read(): Snapshot? = files.read(NAME)?.let { runCatching { Snapshot.of(it) }.getOrNull() }
+    fun load(owner: String): Snapshot? = read()?.takeIf { it.owner == owner }
     fun save(s: Snapshot) = files.write(NAME, s.json().toString())
     fun drop() = files.drop(NAME)
     private companion object { const val NAME = "screen.json" }

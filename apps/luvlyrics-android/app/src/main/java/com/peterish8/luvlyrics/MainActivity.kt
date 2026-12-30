@@ -43,7 +43,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); app.inFront = true }
     override fun onStop() { super.onStop(); app.inFront = false; app.remember() }
 
-    private fun open(intent: Intent?) { when (intent?.action) { OPEN_PLAYER -> app.nav.deck(Deck.Player); Intent.ACTION_VIEW -> intent.dataString?.let(app.share::open) } }
+    /** Opened again from the list of recent apps, Android hands back the link of last time. That song was already played. */
+    private fun open(intent: Intent?) { if (((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; when (intent?.action) { OPEN_PLAYER -> app.nav.deck(Deck.Player); Intent.ACTION_VIEW -> intent.dataString?.let(app.share::open) } }
 
     /** Asks for a permission at the moment it is needed, never at the start. */
     private fun permit(permission: String, then: (Boolean) -> Unit) { if (permission == Manifest.permission.POST_NOTIFICATIONS && Build.VERSION.SDK_INT < 33) return then(true); answer = then; ask.launch(permission) }

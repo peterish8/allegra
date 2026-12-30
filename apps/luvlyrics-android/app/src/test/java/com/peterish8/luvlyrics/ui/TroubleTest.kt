@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.peterish8.luvlyrics.App
+import com.peterish8.luvlyrics.Clock
 import com.peterish8.luvlyrics.MainActivity
 import com.peterish8.luvlyrics.core.Rescue
 import com.peterish8.luvlyrics.core.Song
@@ -47,6 +48,7 @@ class TroubleTest {
     private val broken = Place(Kind.Mix, "", "Broken", listOf(song, song))
 
     @Before fun prepare() {
+        Clock.wake()
         runCatching { WorkManager.initialize(app, Configuration.Builder().build()) }; app.settings.checkUpdates(false)
         sound = Robolectric.buildService(PlayService::class.java).create(); val service = sound.get()
         shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, PlayService::class.java), service.onBind(Intent("androidx.media3.session.MediaSessionService")))
