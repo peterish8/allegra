@@ -19,6 +19,9 @@ object Covers {
     /** True for a picture the listener chose, which a download must never replace or remove. */
     fun picked(path: String?) = path?.contains("/covers/") == true
 
+    /** Pictures chosen before, the newest first, so the same one can go on another song or playlist. */
+    suspend fun recent(context: Context, n: Int = 12): List<String> = withContext(Dispatchers.IO) { File(context.filesDir, "covers").listFiles().orEmpty().filter { it.isFile }.sortedByDescending { it.lastModified() }.take(n).map { "file://${it.path}" } }
+
     /** Copies a photo. Null when it can't be read. */
     suspend fun keep(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching { save(context, if (Build.VERSION.SDK_INT >= 28) decode(ImageDecoder.createSource(context.contentResolver, uri)) else scaled(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })) }.getOrNull()

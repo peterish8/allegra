@@ -25,7 +25,8 @@ import org.robolectric.annotation.Config
 /** What is taken away comes back exactly where it was. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], application = android.app.Application::class)
 class LibraryTest {
-    private val scope = CoroutineScope(Dispatchers.Default); private lateinit var db: Db; private lateinit var lib: Library
+    // One after another, as on the main thread in the app.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1)); private lateinit var db: Db; private lateinit var lib: Library
     private fun song(n: String) = Song("saavn:$n", n, "Artist of $n", stream = "/api/stream/$n", duration = 200)
     private val a = song("a"); private val b = song("b"); private val c = song("c")
 
@@ -80,5 +81,17 @@ class LibraryTest {
 
     @Test fun `only real listens count`() = runBlocking {
         val now = System.currentTimeMillis(); for ((i, sec) in listOf(5.0, 31.0, 190.0).withIndex()) lib.heard(Listen(a, now - i * 1000L, sec, sec, Exit.Ended, "")); done(); assertEquals(2, lib.timesPlayed(a)); assertEquals(0, lib.timesPlayed(b))
+    }
+
+    @Test fun `another version takes the place, and undo gives every place back`() = runBlocking {
+        lib.save(listOf(a, b)); lib.toggleLike(a); val one = lib.create("one", listOf(b, a, c)); val both = lib.create("both", listOf(a, c)); val x = song("x"); lib.addTo(both, listOf(x)); done()
+        val rows = db.playlists().rows(one) + db.playlists().rows(both); val songs = saved(); val likes = liked()
+        val undo = lib.replace(a, x); done(); assertEquals(listOf(b.ref, x.ref, c.ref), db.playlists().rows(one).map { it.ref }); assertEquals(listOf(c.ref, x.ref), db.playlists().rows(both).map { it.ref }); assertEquals(listOf("x"), liked()); assertEquals(listOf("x", "b"), saved())
+        undo(); done(); assertEquals(rows, db.playlists().rows(one) + db.playlists().rows(both)); assertEquals(songs, saved()); assertEquals(likes, liked())
+    }
+
+    @Test fun `a name the listener gave stays when the catalog speaks again`() = runBlocking {
+        val undo = lib.rename(a, "Amma's song", "Us", null); done(); lib.heard(Listen(a, 5, 60.0, 60.0, Exit.Ended, "")); done(); assertEquals("Amma's song", lib.row(a.ref)!!.title)
+        undo(); done(); assertEquals("a", lib.row(a.ref)!!.title); lib.heard(Listen(a.copy(title = "A"), 6, 60.0, 60.0, Exit.Ended, "")); done(); assertEquals("A", lib.row(a.ref)!!.title)
     }
 }

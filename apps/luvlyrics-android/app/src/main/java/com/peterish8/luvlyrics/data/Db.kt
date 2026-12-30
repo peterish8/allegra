@@ -84,8 +84,8 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT * FROM songs WHERE ref IN (:refs)") suspend fun some(refs: List<String>): List<SongRow>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun add(rows: List<SongRow>): List<Long>
     @Upsert suspend fun put(rows: List<SongRow>)
-    /** Fills in what a song says about itself without touching what this phone knows (file, saved, hidden). */
-    @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, albumId = COALESCE(:albumId, albumId), artwork = CASE WHEN :artwork LIKE 'file:%' THEN artwork ELSE :artwork END, stream = :stream, duration = :duration, language = COALESCE(:language, language) WHERE ref = :ref")
+    /** Fills in what a song says about itself without touching what this phone knows (file, saved, hidden) or the names the listener gave it. */
+    @Query("UPDATE songs SET title = CASE WHEN EXISTS (SELECT 1 FROM meta WHERE `key` = 'named:' || :ref) THEN title ELSE :title END, artist = CASE WHEN EXISTS (SELECT 1 FROM meta WHERE `key` = 'named:' || :ref) THEN artist ELSE :artist END, album = CASE WHEN EXISTS (SELECT 1 FROM meta WHERE `key` = 'named:' || :ref) THEN album ELSE :album END, albumId = COALESCE(:albumId, albumId), artwork = CASE WHEN :artwork LIKE 'file:%' THEN artwork ELSE :artwork END, stream = :stream, duration = :duration, language = COALESCE(:language, language) WHERE ref = :ref")
     suspend fun describe(ref: String, title: String, artist: String, album: String?, albumId: String?, artwork: String, stream: String, duration: Int, language: String?)
     @Query("UPDATE songs SET title = :title, artist = :artist, album = :album WHERE ref = :ref") suspend fun rename(ref: String, title: String, artist: String, album: String?)
     @Query("UPDATE songs SET saved = :saved, addedAt = CASE WHEN :saved THEN :at ELSE addedAt END, playlistOnly = CASE WHEN :saved THEN 0 ELSE playlistOnly END WHERE ref = :ref") suspend fun save(ref: String, saved: Boolean, at: Long)

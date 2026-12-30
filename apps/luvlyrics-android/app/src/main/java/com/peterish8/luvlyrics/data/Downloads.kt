@@ -74,6 +74,8 @@ class Downloads(private val context: Context, private val db: Db, private val sc
     /** Old downloads to delete once the version replacing them has arrived. */
     private val replacing = java.util.concurrent.ConcurrentHashMap<String, Song>()
     fun swap(old: Song, next: Song) { scope.launch { if (db.songs().one(next.ref)?.file != null) remove(old) else { replacing[next.ref] = old; add(listOf(next)) } } }
+    /** The swap was taken back. */
+    fun unswap(old: Song, next: Song) { replacing.remove(next.ref); scope.launch { if (db.songs().one(next.ref)?.file != null) remove(next) else cancel(next.ref); if (db.songs().one(old.ref)?.file == null) add(listOf(old)) } }
     fun arrived(ref: String) { replacing.remove(ref)?.let(::remove) }
 
     fun add(songs: List<Song>) {

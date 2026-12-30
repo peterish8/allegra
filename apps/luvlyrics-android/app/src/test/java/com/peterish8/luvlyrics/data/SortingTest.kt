@@ -24,4 +24,10 @@ class SortingTest {
         assertEquals("23", refs(found(list, "abe")))
         assertEquals("123", refs(found(list, "  ")))
     }
+    @Test fun playlistsStandInThreeWays() {
+        fun list(n: String, songs: Int, at: Long) = Playlist(n, n, null, null, songs, 0, false, at)
+        val all = listOf(list("b", 1, 9), list("C", 5, 1), list("a", 3, 5))
+        fun ids(by: Stand) = standing(all, by).joinToString("") { it.id }
+        assertEquals("baC", ids(Stand.Recent)); assertEquals("abC", ids(Stand.Name)); assertEquals("Cab", ids(Stand.Most))
+    }
 }

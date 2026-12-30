@@ -111,9 +111,10 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
         return { write { was.forEach { if (it.saved != on) db.songs().saved(it.ref, it.saved, it.addedAt) } } }
     }
     fun hide(s: Song, on: Boolean) = write { db.songs().learn(listOf(s)); db.songs().hide(s.ref, on) }
-    fun rename(s: Song, title: String, artist: String, album: String?): () -> Unit { var was: SongRow? = null
-        write { was = db.songs().one(s.ref); db.songs().rename(s.ref, title.trim().ifEmpty { s.title }, artist.trim(), album?.trim()?.ifEmpty { null }) }
-        return { write { was?.let { db.songs().rename(it.ref, it.title, it.artist, it.album) } } } }
+    /** The listener's own names for a song. The catalog never writes over them. */
+    fun rename(s: Song, title: String, artist: String, album: String?): () -> Unit { var was: SongRow? = null; var named = false; val key = "named:${s.ref}"
+        write { db.songs().learn(listOf(s)); was = db.songs().one(s.ref); named = db.jobs().meta(key) != null; db.songs().rename(s.ref, title.trim().ifEmpty { s.title }, artist.trim(), album?.trim()?.ifEmpty { null }); db.jobs().setMeta(MetaRow(key, "1")) }
+        return { write { was?.let { db.songs().rename(it.ref, it.title, it.artist, it.album) }; if (!named) db.jobs().dropMeta(key) } } }
     fun cover(s: Song, uri: String?): () -> Unit { var was: String? = null; write { db.songs().learn(listOf(s)); was = db.songs().one(s.ref)?.cover; db.songs().cover(s.ref, uri) }; return { write { db.songs().cover(s.ref, was) } } }
     /** How often this listener has really heard a song, counted as in the stats. */
     suspend fun timesPlayed(s: Song): Int = db.history().times(owner, s.ref)
@@ -127,23 +128,30 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
         db.songs().save(s.ref, false, 0); if (s.onPhone) db.songs().delete(s.ref)
         removed++
     }
-    /** Puts [next] wherever [old] was: liked songs, every playlist at the same place, and the Library. */
-    fun replace(old: Song, next: Song) {
-        if (old.ref == next.ref) return
+    /** Puts [next] wherever [old] was: liked songs, every playlist at the same place, and the Library. Calling the result puts [old] back in all of them. */
+    fun replace(old: Song, next: Song): () -> Unit {
+        if (old.ref == next.ref) return { }
+        var liked: Long? = null; var had = false; var rows: List<PlaylistSongRow> = emptyList(); var new: Set<String> = emptySet(); var kept: SongRow? = null; var nextRow: SongRow? = null
         write { o ->
-            db.songs().learn(listOf(next)); val at = now()
-            db.songs().likedAt(o, old.ref)?.let { liked ->
-                db.songs().unlike(o, old.ref); db.songs().like(LikeRow(o, next.ref, liked))
+            db.songs().learn(listOf(old, next)); val at = now(); kept = db.songs().one(old.ref); nextRow = db.songs().one(next.ref); had = db.songs().likedAt(o, next.ref) != null
+            liked = db.songs().likedAt(o, old.ref)?.also { day ->
+                db.songs().unlike(o, old.ref); db.songs().like(LikeRow(o, next.ref, day))
                 if (!old.onPhone) tell(o, SyncPlan.unlikeOp(old.ref, at)); if (!next.onPhone) tell(o, SyncPlan.likeOp(next.ref, next.snapshot(), at))
             }
-            for (id in db.playlists().holds(o, old.ref)) {
-                val rows = db.playlists().rows(id); val was = rows.firstOrNull { it.ref == old.ref } ?: continue
+            val put = HashSet<String>()
+            rows = db.playlists().holds(o, old.ref).mapNotNull { id ->
+                val all = db.playlists().rows(id); val was = all.firstOrNull { it.ref == old.ref } ?: return@mapNotNull null
                 db.playlists().take(id, old.ref); if (!old.onPhone) tell(o, SyncPlan.removeOp(id, old.ref, at))
-                if (rows.any { it.ref == next.ref }) continue
-                db.playlists().putSongs(listOf(was.copy(ref = next.ref))); if (!next.onPhone) tell(o, SyncPlan.addOp(id, next.ref, next.snapshot(), at))
+                if (all.none { it.ref == next.ref }) { put += id; db.playlists().putSongs(listOf(was.copy(ref = next.ref))); if (!next.onPhone) tell(o, SyncPlan.addOp(id, next.ref, next.snapshot(), at)) }
+                was
             }
-            db.songs().one(old.ref)?.takeIf { it.saved }?.let { db.songs().saved(next.ref, true, it.addedAt); db.songs().save(old.ref, false, 0) }
+            new = put; kept?.takeIf { it.saved }?.let { db.songs().saved(next.ref, true, it.addedAt); db.songs().save(old.ref, false, 0) }
         }
+        return { write { o -> val at = now()
+            liked?.let { db.songs().like(LikeRow(o, old.ref, it)); if (!old.onPhone) tell(o, SyncPlan.likeOp(old.ref, old.snapshot(), at)); if (!had) { db.songs().unlike(o, next.ref); if (!next.onPhone) tell(o, SyncPlan.unlikeOp(next.ref, at)) } }
+            for (r in rows) { if (r.playlistId in new) { db.playlists().take(r.playlistId, next.ref); if (!next.onPhone) tell(o, SyncPlan.removeOp(r.playlistId, next.ref, at)) }; db.playlists().putSongs(listOf(r)); if (!old.onPhone) tell(o, SyncPlan.addOp(r.playlistId, old.ref, old.snapshot(), at)) }
+            kept?.takeIf { it.saved }?.let { db.songs().saved(old.ref, true, it.addedAt); nextRow?.let { n -> db.songs().saved(n.ref, n.saved, n.addedAt) } }
+        } }
     }
     /** A picture for a playlist, kept on this phone; null goes back to its songs' covers. */
     fun playlistCover(id: String, uri: String?): () -> Unit { var was: PlaylistRow? = null
