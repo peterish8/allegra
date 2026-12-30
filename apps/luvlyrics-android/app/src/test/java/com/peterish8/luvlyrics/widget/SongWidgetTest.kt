@@ -37,7 +37,7 @@ import org.robolectric.android.controller.ServiceController
 import java.util.concurrent.TimeUnit
 
 /** The widget while the app is closed: what its buttons do, what it says, and that every size can really be shown by a launcher. */
-@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35])
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34])
 class SongWidgetTest {
     private val app get() = RuntimeEnvironment.getApplication() as App
     private lateinit var sound: ServiceController<PlayService>
