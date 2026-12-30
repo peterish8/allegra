@@ -136,7 +136,7 @@ abstract class Easy(private val large: Boolean) {
             held.javaClass.getDeclaredField("_value").apply { isAccessible = true }.set(held, OkHttpClient.Builder().addInterceptor(answers).build()) }
         private fun wire(l: List<Song>) = JSONArray().also { a -> l.forEach { a.put(JSONObject().put("id", it.apiId).put("title", it.title).put("artist", it.artist).put("album", it.album).put("albumId", it.albumId).put("streamUrl", it.stream).put("duration", it.duration).put("source", "Saavn")) } }
         /** Said twice on a page on purpose: both do the same thing. */
-        private val SAME = setOf("Pause", "Play", "New playlist")
+        private val SAME = setOf("Pause", "Play", "Try again", "New playlist")
     }
 }
 

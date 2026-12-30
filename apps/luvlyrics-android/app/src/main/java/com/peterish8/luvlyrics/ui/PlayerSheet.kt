@@ -287,7 +287,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
                 val at = scrub.at * p.length(); val line = if (scrub.on) words?.let { w -> w.lines.getOrNull(w.at(at + app.words.shift + app.settings.lyricsDelay))?.text } else null
                 if (scrub.on) { Digits(clock(at.roundToInt()), type(17, FontWeight.Bold, Color.White, 20f)); Say(line ?: "of ${clock(p.length().roundToInt())}", type(13, color = Second)) }
                 else { Rolls(s, Modifier.fillMaxWidth()) { Passing(it.name, type(15, FontWeight.SemiBold, Color.White, 20f), move = app.nav.deck == Deck.Closed && p.playing) }
-                    val under = if (p.trouble != null && p.outside == null) p.trouble!!.title else if (p.waiting) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
+                    val under = if (p.trouble != null && p.outside == null) "Didn’t play" else if (p.waiting) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
                     Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Second, line = 18f), move = false) } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
             val spot = remember { Spot() }

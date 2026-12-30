@@ -142,12 +142,16 @@ private fun DrawScope.mark(path: Path, k: Float, color: Color) { path.rewind(); 
     LaunchedEffect(calm) { if (!calm) k.animateTo(1f, infiniteRepeatable(tween(600), RepeatMode.Reverse)) }
     Box(Modifier.size(14.dp).graphicsLayer { alpha = k.value }.clip(CircleShape).background(Color.White)) }
 
+/** Two buttons beside each other, or under each other when the words are large. */
+@Composable private fun Either(modifier: Modifier, content: @Composable () -> Unit) = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) Column(modifier, Arrangement.spacedBy(8.dp)) { content() } else Row(modifier, Arrangement.spacedBy(8.dp)) { content() }
+
 /** Why there is no sound, and what to do about it, on glass over the cover. A song that only waits for the network says that it goes on by itself. */
 @Composable internal fun Halt(modifier: Modifier) { val app = LocalApp.current; val p = app.player; val moves = LocalMoves.current; val offline = p.waiting && !app.online; val why = p.trouble.takeIf { p.outside == null }
-    val on = why != null || offline; val k = remember { Animatable(0f) }; LaunchedEffect(on) { k.animateTo(if (on) 1f else 0f, moves.open()) }
+    val on = why != null || offline; val brief = app.nav.deck == Deck.Queue || (app.settings.wheel && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f); val k = remember { Animatable(0f) }; LaunchedEffect(on) { k.animateTo(if (on) 1f else 0f, moves.open()) }
     var title by remember { mutableStateOf("") }; var text by remember { mutableStateOf("") }; if (on) { title = why?.title ?: "Waiting for the network"; text = why?.text ?: "The music goes on by itself when it is back." }
     if (!on && k.value == 0f) return
-    Column(modifier.graphicsLayer { alpha = k.value.coerceIn(0f, 1f); translationY = (1 - k.value) * 16.dp.toPx() }.fillMaxWidth().clip(RoundedCornerShape(Bend.card)).background(Color.Black.copy(alpha = .74f)).rim(Bend.card).semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = if (why != null) 8.dp else 14.dp)) {
-        Say(title, type(16, FontWeight.SemiBold), lines = 2); Say(text, type(14, color = Ink.soft, line = 19f), Modifier.padding(top = 3.dp), 4)
-        if (why != null) Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { Pill("Try again", main = true) { p.retry() }; if (why == Trouble.Gone) p.song?.let { s -> Pill("Find another version") { app.nav.show(Sheet.Versions(s)) } } else if (p.upcoming.isNotEmpty()) Pill("Next song") { p.next() } }
+    Column(modifier.graphicsLayer { alpha = k.value.coerceIn(0f, 1f); translationY = (1 - k.value) * 16.dp.toPx() }.fillMaxWidth().clip(RoundedCornerShape(Bend.card)).background(Color.Black.copy(alpha = .74f)).rim(Bend.card).semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = if (why != null && !brief) 8.dp else 14.dp)) {
+        // Over the queue, and over the wheel with large words, there is only room for the reason; the play key tries again.
+        Say(title, type(16, FontWeight.SemiBold), lines = 3); if (!brief) { Say(text, type(14, color = Ink.soft, line = 19f), Modifier.padding(top = 3.dp), 8)
+        if (why != null) Either(Modifier.padding(top = 8.dp)) { Pill("Try again", main = true) { p.retry() }; if (why == Trouble.Gone) p.song?.let { s -> Pill("Another version") { app.nav.show(Sheet.Versions(s)) } } else if (p.upcoming.isNotEmpty()) Pill("Next song") { p.next() } } }
     } }
