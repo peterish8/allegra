@@ -152,7 +152,7 @@ private fun coverAt(w: Float, h: Float, d: Density, top: Dp, foot: Dp, wide: Boo
         when (nav.deck) {
             Deck.Lyrics -> LyricsPage(s, Modifier.weight(1f))
             Deck.Queue -> QueuePage(Modifier.weight(1f))
-            else -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            else -> Box(Modifier.weight(1f).fillMaxWidth()) {
                 // The strip of the page the cover does not use, whatever the screen's shape.
                 if (wide) Row(Modifier.fillMaxSize()) { Spacer(Modifier.weight(.48f)); Column(Modifier.weight(.52f).fillMaxSize().padding(end = 32.dp), Arrangement.Center) { Controls(s) } }
                 else Column(Modifier.fillMaxSize().padding(bottom = 8.dp), Arrangement.Bottom) { Controls(s) }

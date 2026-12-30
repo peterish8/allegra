@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- The build file accepts Media3's unstable API for the whole app (optIn). Lint does not read that, so it is said again here. -->
+    <issue id="UnsafeOptInUsageError">
+        <option name="opt-in" value="androidx.media3.common.util.UnstableApi" />
+    </issue>
+    <!-- Versions are raised on purpose, not because a newer one came out on the day of the check. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <!-- Taste, not faults: the plain Android calls are used throughout. -->
+    <issue id="UseKtx" severity="ignore" />
+    <!-- This computer's own file, never committed. -->
+    <issue id="PropertyEscape" severity="ignore" />
+</lint>

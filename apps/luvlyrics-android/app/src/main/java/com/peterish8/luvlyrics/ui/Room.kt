@@ -75,7 +75,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     val hasSong = app.player.song != null
     val edges = Edges(safe.calculateTopPadding(), foot + Gap.nav + (if (hasSong) Gap.mini + 8.dp else 0.dp) + 16.dp)
     // The first real frame is on the glass: only now does the rest of the app start.
-    val clock = androidx.compose.runtime.rememberCoroutineScope(); remember(clock) { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
+    val clock = androidx.compose.runtime.rememberCoroutineScope(); androidx.compose.runtime.SideEffect { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
 
     CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalEdges provides edges, LocalPermit provides permit, androidx.compose.ui.platform.LocalDensity provides density) {
