@@ -4,6 +4,7 @@ import android.Manifest
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -194,6 +195,9 @@ import kotlin.math.roundToInt
                 val clip = app.canvas.url.takeIf { video && app.canvas.of == song.ref && nav.deck != Deck.Closed && nav.deck != Deck.Lyrics }
                 CanvasVideo(clip, p.playing && settled, moving, { if (wide) 0f else full.value }, { corner() }, { seen() }, Modifier.layout { m, _ -> val at = StageMath.mix(spots.card, spots.hero, full.value); val x = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt())); layout(x.width, x.height) { x.placeWithLayer(at.left.roundToInt(), at.top.roundToInt()) { translationX = stage.shift.value; val k = 1 - .1f * (1 - breath.value) * (1 - full.value); scaleX = k; scaleY = k } } })
             }
+            // A calm night: the room goes dark with the sleep timer, the words and the buttons stay.
+            val night by animateFloatAsState(p.night, if (moves.calm) snap() else tween(2_400, easing = Standard), label = "night")
+            Box(Modifier.fillMaxSize().drawBehind { if (night > .003f) drawRect(Color.Black, alpha = .8f * night) })
             if (nav.deck == Deck.Player && !small) Touch(song, stage, before, after, spots, Modifier.fillMaxWidth().height(with(d) { (h * .56f).toDp() }).padding(top = inset + 48.dp)) { carried = it }
 
             // While it is only prepared it has no place, so it draws nothing and nothing can touch or read it.

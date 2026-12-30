@@ -84,7 +84,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
 
     // One light for every page. It starts from the colours the last launch ended with, so the first frame is already in them.
     val light = remember { RoomLight(app.settings.light) }; val playing = app.player.playing
-    LaunchedEffect(playing) { light.rest(playing, still) }
+    LaunchedEffect(playing, app.player.night) { light.rest(playing, still, app.player.night) }
     // Nothing is on: the room keeps the colours of what was on last. With a song, the player turns the light as its cover lands.
     if (app.started && !hasSong) (app.library.recent.firstOrNull() ?: app.discover.forYou.firstOrNull())?.let { s -> LaunchedEffect(s.ref) { Glow.seek(context, s.art(150))?.let { light.turn(it, still) } } }
     CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalLight provides light, LocalEdges provides edges, LocalPermit provides permit, androidx.compose.ui.platform.LocalDensity provides density) {

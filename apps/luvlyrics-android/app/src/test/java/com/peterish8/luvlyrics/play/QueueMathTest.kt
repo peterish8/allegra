@@ -3,6 +3,7 @@ package com.peterish8.luvlyrics.play
 import com.peterish8.luvlyrics.core.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -53,4 +54,7 @@ class QueueMathTest {
         assertEquals(128, pick(null)); assertEquals(64, pick(null, stalls = 1)); assertEquals(64, pick(9000, stalls = 2)); assertEquals(160, pick(9000)); assertEquals(320, pick(9000, last = 160))
         assertEquals(160, pick(9000, metered = true, last = 160)); assertEquals(64, pick(200, last = 320)); assertEquals(64, pick(40)); assertEquals(320, Quality.pick(QualityChoice.High, 40, 5, true, null))
     }
+    @Test fun `the sound of a calm night falls softly and ends in silence`() { assertEquals(1f, QueueMath.fade(60_000), 0f); assertEquals(1f, QueueMath.fade(QueueMath.DRIFT), 0f); assertEquals(.25f, QueueMath.fade(QueueMath.DRIFT / 2), .001f); assertEquals(0f, QueueMath.fade(0), 0f) }
+    @Test fun `the light of a calm night only ever goes down, and is out with the sound`() { val total = 30 * 60_000L; var was = -1f; for (left in total downTo 0L step 5_000L) { val now = QueueMath.dusk(left, total); assertTrue(now >= was); was = now }; assertEquals(0f, QueueMath.dusk(total, total), 0f); assertEquals(1f, QueueMath.dusk(0, total), 0f); assertTrue(QueueMath.dusk(total / 2, total) in .2f..0.3f) }
+    @Test fun `a very short timer still goes from light to dark`() { assertEquals(0f, QueueMath.dusk(20_000, 20_000), 0f); assertEquals(1f, QueueMath.dusk(0, 20_000), 0f); assertEquals(0f, QueueMath.dusk(5, 0), 0f) }
 }

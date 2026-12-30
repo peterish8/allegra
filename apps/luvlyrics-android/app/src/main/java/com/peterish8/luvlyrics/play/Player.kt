@@ -9,6 +9,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -99,6 +100,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     var beat by mutableLongStateOf(0L); private set
     var sleepLeft by mutableLongStateOf(0L); private set
     var pauseAtEnd by mutableStateOf(false); private set
+    /** How far a calm night has come, 0 to 1. The light of the room goes down with it, and comes back with the next song somebody plays. */
+    var night by mutableFloatStateOf(0f); private set
     /** A short sentence for the listener, shown once. */
     var say by mutableStateOf<String?>(null)
     /** Why the song on this phone is silent although it should not be. Play tries it again. */
@@ -216,13 +219,13 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     private fun calm() { mend.fresh(); trouble = null; reviving = false }
 
     private inner class Listener(private val m: MediaController) : P.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { lost = 0; stuck = false; trouble = null }; sync(m) }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { lost = 0; stuck = false; trouble = null; if (sleepJob == null) night = 0f }; sync(m) }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (!playWhenReady) { hear(m); ear.leave(Exit.Paused) }; sync(m); persist() }
-        override fun onPlaybackStateChanged(state: Int) { if (state == P.STATE_READY) { laying?.complete(true); reviving = false }; if (state == P.STATE_ENDED) { ear.leave(Exit.Ended); pauseAtEnd = false; onEnd() }; sync(m) }
+        override fun onPlaybackStateChanged(state: Int) { if (state == P.STATE_READY) { laying?.complete(true); reviving = false }; if (state == P.STATE_ENDED) { ear.leave(Exit.Ended); if (pauseAtEnd) night = 1f; pauseAtEnd = false; onEnd() }; sync(m) }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (reason == P.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             ear.leave(Exit.Ended); calm()
-            if (reason == P.MEDIA_ITEM_TRANSITION_REASON_AUTO && pauseAtEnd) { pauseAtEnd = false; m.pause() }
+            if (reason == P.MEDIA_ITEM_TRANSITION_REASON_AUTO && pauseAtEnd) { pauseAtEnd = false; night = 1f; m.pause() }
             if (m.currentMediaItemIndex != spot) { spot = m.currentMediaItemIndex; onTurn(current?.song) }
             if (reason == P.MEDIA_ITEM_TRANSITION_REASON_AUTO) current?.song?.let { if (!can(it)) skipUnplayable(m) }
             if (rest.size < 5) onNeed()
@@ -353,12 +356,14 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     fun sleepIn(minutes: Int) {
         cancelSleep(); val end = SystemClock.elapsedRealtime() + minutes * 60_000L
         sleepJob = scope.launch {
-            while (true) { val left = end - SystemClock.elapsedRealtime(); if (left <= 0) break; sleepLeft = left; loud(QueueMath.fade(left)); delay(if (left < 6_000) 100 else 1_000) }
-            sleepLeft = 0; pause(); hush(); loud(1f); sleepJob = null
+            while (true) { val left = end - SystemClock.elapsedRealtime(); if (left <= 0) break; if (left / 1000 != sleepLeft / 1000) sleepLeft = left; night = QueueMath.dusk(left, minutes * 60_000L); loud(QueueMath.fade(left)); delay(if (left < QueueMath.DRIFT + 1_000) 100 else 1_000) }
+            sleepLeft = 0; night = 1f; pause(); hush(); loud(1f); sleepJob = null
         }
     }
-    fun sleepAtEnd() { cancelSleep(); pauseAtEnd = true }
-    fun cancelSleep() { sleepJob?.cancel(); sleepJob = null; sleepLeft = 0; pauseAtEnd = false; loud(1f) }
+    /** Pauses after this song. Its own ending is left as it was made; only the light goes down with it. */
+    fun sleepAtEnd() { cancelSleep(); pauseAtEnd = true; val total = ((length() - position()) * 1000).toLong()
+        sleepJob = scope.launch { while (pauseAtEnd) { night = QueueMath.dusk(((length() - position()) * 1000).toLong(), total); delay(1_000) }; sleepJob = null } }
+    fun cancelSleep() { sleepJob?.cancel(); sleepJob = null; sleepLeft = 0; pauseAtEnd = false; night = 0f; loud(1f) }
 
     /** Another listener, or none: the sound stops and the queue is gone. */
     fun forget() {

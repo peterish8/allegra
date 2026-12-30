@@ -47,6 +47,11 @@ object QueueMath {
     /** The first place from [from] onwards, going by [step], that can play. */
     fun firstPlayable(q: List<Item>, from: Int, step: Int, can: (Song) -> Boolean): Int? { var i = from; while (i in q.indices) { if (can(q[i].song)) return i; i += step }; return null }
 
-    /** A sleep timer's volume: full until the last five seconds, then down to silence. */
-    fun fade(leftMs: Long): Float = (leftMs / 5_000f).coerceIn(0f, 1f)
+    /** The last stretch before a sleep timer ends, in which the sound goes away. */
+    const val DRIFT = 45_000L
+    /** A sleep timer's volume: full until [DRIFT] is left, then down to silence. The ear hears halves, so it falls on a curve and never ends with a step. */
+    fun fade(leftMs: Long): Float = (leftMs / DRIFT.toFloat()).coerceIn(0f, 1f).let { it * it }
+    /** How far the night has come, 0 to 1, for the light of the room: slowly over the whole time, and the rest of the way with the sound. In steps, so at rest nothing is drawn. */
+    fun dusk(leftMs: Long, totalMs: Long): Float { if (totalMs <= 0) return 0f; val gone = (1f - leftMs / totalMs.toFloat()).coerceIn(0f, 1f); val end = 1f - (leftMs / minOf(DRIFT, totalMs).toFloat()).coerceIn(0f, 1f)
+        return kotlin.math.round((.7f * gone * kotlin.math.sqrt(gone) + .3f * end) * 64f) / 64f }
 }
