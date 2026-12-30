@@ -53,7 +53,7 @@ def rough():
     # Cut off, very large text, no movement: every page still opens.
     for name, on, off in (('No network', ['air:1', 'wait:3'], ['air:0', 'wait:4']), ('Text twice as large', ['big:2.0', 'wait:2'], ['big:1.0', 'wait:2']), ('Animations off', ['still:1', 'kill:', 'open:', 'wait:4'], ['still:0', 'kill:', 'open:', 'wait:4'])):
         steps(*on); bad = []
-        for page, route in {'Stream': [], 'Mood': ['tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'], 'Luvs': MORE + ['tap:Luvs'], 'Updates': ['tap:App updates']}.items():
+        for page, route in {'Stream': [], 'Mood': ['tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['to:Listening stats', 'tap:Listening stats'], 'Luvs': MORE + ['tap:Luvs'], 'Updates': ['tap:App updates']}.items():
             home(); ok = steps(*route); time.sleep(1.5)
             if not ok or nodes(3) is None: bad.append(page)
             if name == 'No network': print('     offline,', page + ':', ' | '.join(phone.names())[:260])
