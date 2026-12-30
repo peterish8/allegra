@@ -190,7 +190,7 @@ Prefixes: `c/` = `src/components/`, `s/` = `src/screens/`.
 | LCH-21 | Rescue screen: copy error, install latest, reopen | `J/recovery/RescueActivity.kt:118-163` | native | staged APK | needs network to install | none | written: core/Rescue.kt RescueActivity: open again, fresh screen, copy, latest version; not run on a device |
 | LCH-22 | Read UI-crash notice and copy details | `src/services/uiCrash` | UiRecovery | clears `ui-crash.txt` | local | `services/uiCrashRecord.test.ts` | written: ui/AboutPage.kt copy last crash details |
 | LCH-23 | Dismiss toast or run its action | `c/Toast.tsx:184,215` | caller | caller | local | none | partly written: ui/Rows.kt Notes: Undo and auto leave; no manual dismiss |
-| LCH-24 | Sheet drag, scrim close, expand | `src/ui/Sheet.tsx:269-348` | ui | - | local | `ui/sheetPhysics.test.ts` | partly written: ui/Sheets.kt SheetHost drag and scrim; no expand |
+| LCH-24 | Sheet drag, scrim close, expand | `src/ui/Sheet.tsx:269-348` | ui | - | local | `ui/sheetPhysics.test.ts` | written: ui/SheetHost.kt: follows the finger, scrim and back close it, pulls up to full height, a list inside pulls it down from its top. RiseTest |
 | LCH-25 | Confirm or cancel destructive dialog | `src/ui/ConfirmSheet.tsx:39-41` | caller | caller | local | none | written: Sheet.Ask |
 | LCH-26 | Toggle frame-rate HUD | `s/SettingsScreen.tsx:471`, `c/PerformanceHUD.tsx` | settings | setting | local | none | left out: debug HUD |
 
