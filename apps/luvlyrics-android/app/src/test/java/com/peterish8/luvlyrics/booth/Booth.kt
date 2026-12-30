@@ -49,7 +49,7 @@ class Booth {
     /** A reel keeps every 60th of a second of a whole walk, for a smooth film: tools/reel.sh. A picture is 5 MB, so few may wait to be written. */
     private val reel = System.getenv("BOOTH_REEL")?.let { File(it).apply { mkdirs() } }; private var shots = -1; private val every = System.getenv("BOOTH_EVERY")?.toInt() ?: 1; private var rest = 900L; private val pens = java.util.concurrent.ThreadPoolExecutor(2, 2, 1, TimeUnit.MINUTES, java.util.concurrent.ArrayBlockingQueue(4), java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy())
      private val fingers = org.json.JSONArray(); private var finger: org.json.JSONArray? = null
-    private val sec get() = shots / 60.0; private val unit get() = root().fetchSemanticsNode().size.width / 1080f
+    private val sec get() = shots / 60.0; private val unit get() = root().fetchSemanticsNode().size.run { minOf(width, height) } / 1080f
     private fun land(x: Float, y: Float) { if (shots >= 0) { finger = org.json.JSONArray(); fingers.put(org.json.JSONArray().put(sec).put(finger)); trace(x, y) } }
     private fun trace(x: Float, y: Float) { finger?.let { f -> f.put(org.json.JSONArray().put(x.toDouble()).put(y.toDouble()).put(((sec - fingers.getJSONArray(fingers.length() - 1).getDouble(0)) * 1000).toInt())) } }
     @Before fun open() { assumeTrue("BOOTH is not set", System.getenv("BOOTH") != null) }
