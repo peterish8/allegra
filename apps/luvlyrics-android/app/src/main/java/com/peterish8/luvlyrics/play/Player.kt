@@ -419,9 +419,9 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
 
     private fun persist() {
         if (list.isEmpty()) return
-        val o = JSONObject().put("v", 1).put("owner", owner()).put("items", JSONArray().also { a -> list.forEach { a.put(it.song.json().put("id", it.id).put("auto", it.auto)) } })
-            .put("index", spot).put("second", ownPosition().toDouble()).put("from", source).put("shuffle", mixed).put("repeat", loop.name).put("original", JSONArray(original)).put("speed", speed.toDouble()).put("pitch", pitch.toDouble())
-        scope.launch(disk) { runCatching { files.write(FILE, o.toString()) } }
+        // Only looked at here. A long queue takes a while to write out, and a pause waits for this thread.
+        val o = JSONObject().put("v", 1).put("owner", owner()).put("index", spot).put("second", ownPosition().toDouble()).put("from", source).put("shuffle", mixed).put("repeat", loop.name).put("speed", speed.toDouble()).put("pitch", pitch.toDouble()); val all = list; val order = original
+        scope.launch(disk) { runCatching { o.put("original", JSONArray(order)).put("items", JSONArray().also { a -> all.forEach { a.put(it.song.json().put("id", it.id).put("auto", it.auto)) } }); files.write(FILE, o.toString()) } }
     }
     private class Saved(o: JSONObject) {
         val owner: String = o.optString("owner")

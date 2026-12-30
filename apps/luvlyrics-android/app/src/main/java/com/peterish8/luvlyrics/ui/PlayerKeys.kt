@@ -123,7 +123,7 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
 
 /** The play sign turns into the pause sign and back: its two halves become the two bars. */
 @Composable fun PlayMark(playing: Boolean, size: Dp, color: Color = Color.White) { val moves = LocalMoves.current; val k = remember { Animatable(if (playing) 1f else 0f) }; val path = remember { Path() }
-    LaunchedEffect(playing) { k.animateTo(if (playing) 1f else 0f, moves.settle()) }
+    LaunchedEffect(playing) { k.animateTo(if (playing) 1f else 0f, moves.press()) }
     Box(Modifier.size(size).drawBehind { mark(path, k.value, color) }) }
 private val PLAY = floatArrayOf(6.3f, 4.6f, 12.4f, 8.2f, 12.4f, 15.8f, 6.3f, 19.4f, 12.3f, 8.15f, 18.7f, 11.95f, 18.7f, 12.05f, 12.3f, 15.85f)
 private val PAUSE = floatArrayOf(7.7f, 4.9f, 9.5f, 4.9f, 9.5f, 19.1f, 7.7f, 19.1f, 14.5f, 4.9f, 16.3f, 4.9f, 16.3f, 19.1f, 14.5f, 19.1f)
