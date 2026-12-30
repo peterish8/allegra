@@ -43,7 +43,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Pictures of pages about more than one person | `ui/Together.kt` (`BlendLight` and `TogetherLight` before signing in, `TasteLight` = a match as two lights, `RoomStage` = people round the song, `Notice`), `ui/CupArena.kt` (`CupPreview`) | none, drawn from the room's light and the listener's own covers |
 | Listening numbers | `ui/StatsPages.kt`, `ui/Figures.kt` (large numbers, light from below), `ui/Insights.kt` (`WeekLine`, cards to leaf through, `statsCard` = the picture that is sent) | `core/Stats.kt`, `core/Week.kt` (one true sentence about the last seven days) |
 | Colours, corners, pills, edges | `ui/Look.kt` (`Ink`, `Bend`, `rim`, `Chip` with `halo` and `lamp`, `Strip`) | one place for the whole app |
-| Luvs | `luvs/LuvsFeed.kt`, `luvs/LuvsPlayer.kt`, `luvs/Vault.kt`, `ui/LuvsPage.kt`, `ui/LuvsVault.kt` | `LuvsFeed`, `Vault` (`files/luvs-vault.json`) |
+| Luvs | `luvs/LuvsFeed.kt` (`Lane`: songs, place, `over` = past the last one, `home` = made of downloads), `luvs/LuvsPlayer.kt` (one small player beside the queue; the World Cup uses it too), `luvs/Vault.kt`, `ui/LuvsPage.kt` (`Lamps` = one light behind both pagers), `ui/LuvsVault.kt` | `LuvsFeed`, `Vault` (`files/luvs-vault.json`) |
 | Suggestions, moods, learning | `taste/Book.kt`, `taste/Moods.kt`, `taste/TasteStore.kt` | `TasteStore` |
 | Stats | `core/Stats.kt`, `ui/StatsPages.kt` | none, worked out from plays |
 | Encrypted backup | `data/Backup.kt`, `data/Crate.kt` | none |

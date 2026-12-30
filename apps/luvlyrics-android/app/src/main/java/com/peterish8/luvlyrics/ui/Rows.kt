@@ -170,7 +170,7 @@ fun Modifier.arrives(k: Animatable<Float, androidx.compose.animation.core.Animat
 /** Nothing here, or it failed: what happened and the one thing to do about it. */
 @Composable fun Empty(title: String, text: String, action: String? = null, modifier: Modifier = Modifier, lit: Boolean = false, run: () -> Unit = {}) =
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (lit) 8.dp else 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Title(title, style = (if (lit) Type.page else Type.section).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)); Say(text, Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), lines = 4); if (action != null) Pill(action, Modifier.padding(top = 10.dp), main = lit, onClick = run) }
+        Title(title, style = (if (lit) Type.page else Type.section).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)); Say(text, Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), lines = 6); if (action != null) Pill(action, Modifier.padding(top = 10.dp), main = lit, onClick = run) }
 
 /** The page's own head: back, a title, and room for one or two actions. */
 @Composable fun Head(title: String, modifier: Modifier = Modifier, big: Boolean = false, end: @Composable () -> Unit = {}) { val nav = LocalApp.current.nav

@@ -53,6 +53,8 @@ class LuvsPlayer private constructor(private val context: Context) : Player.List
     private val whole = HashSet<String>()
     private var file: (Song) -> String? = { null }
     private var upNext: Song? = null
+    /** Start at the best part of a song, or at its beginning. What is on now stays as it is. */
+    var hook = true
 
     private fun open(): ExoPlayer = exo ?: run {
         val web = DefaultHttpDataSource.Factory().setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000).setUserAgent("LuvLyrics")
@@ -76,7 +78,7 @@ class LuvsPlayer private constructor(private val context: Context) : Player.List
         val item = MediaItem.Builder().setMediaId(s.ref)
         if (path != null) item.setUri(if ("://" in path) Uri.parse(path) else Uri.fromFile(java.io.File(path)))
         else item.setUri(Uri.parse(s.url).buildUpon().appendQueryParameter("quality", "$kbps").build()).setCustomCacheKey("${s.ref}@$kbps")
-        val start = previewStart(s.duration)
+        val start = if (hook) previewStart(s.duration) else 0
         if (start > 0 && s.ref !in whole) item.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start * 1000L).build())
         return item.build()
     }
@@ -109,7 +111,7 @@ class LuvsPlayer private constructor(private val context: Context) : Player.List
     /** Hands over what was heard and starts the count again. */
     fun leave(): Watch? {
         count(false); val s = song ?: return null
-        val length = (exo?.duration?.takeIf { it > 0 } ?: ((s.duration - previewStart(s.duration)) * 1000L)) / 1000f
+        val length = (exo?.duration?.takeIf { it > 0 } ?: ((s.duration - if (hook) previewStart(s.duration) else 0) * 1000L)) / 1000f
         return Watch(s, heardMs / 1000f, length).also { heardMs = 0 }
     }
     private fun count(on: Boolean) { val now = SystemClock.elapsedRealtime(); if (since > 0) heardMs += now - since; since = if (on) now else 0 }

@@ -74,6 +74,9 @@ fun keep(songs: List<Song>, have: List<Song>, seen: Set<String>, hidden: Set<Str
     return if (new.size >= 3) new else new + heard
 }
 
+/** Downloaded songs as a lane, mixed, no artist twice in a row. */
+fun fromPhone(downloaded: List<Song>, hidden: Set<String>, random: java.util.Random = java.util.Random()): List<Song> = spread(downloaded.filter { it.ref !in hidden && !it.onPhone }.distinctBy { it.ref }.shuffled(random))
+
 /** What the listener did with a preview, and how much it says. */
 enum class Signal(val weight: Double) { Liked(3.0), FullPlay(2.5), Watched(1.5), Passed(0.0), QuickSkip(-1.0) }
 
@@ -131,7 +134,11 @@ class Lane(val kind: LaneKind, val arg: String, val title: String) {
     var loading by mutableStateOf(false); internal set
     var problem by mutableStateOf<String?>(null); internal set
     internal var round = 0
-    fun moveTo(i: Int) { at = i.coerceIn(0, (songs.size - 1).coerceAtLeast(0)) }
+    /** The listener has gone past the last song there is. */
+    var over by mutableStateOf(false); private set
+    /** These come from this phone, because the network was away. More are fetched when it is back. */
+    var home by mutableStateOf(false); internal set
+    fun moveTo(i: Int) { at = i.coerceIn(0, (songs.size - 1).coerceAtLeast(0)); over = songs.isNotEmpty() && i >= songs.size }
 }
 
 class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private val library: Library, private val files: SafeFiles, private val settings: Settings) {
@@ -174,6 +181,8 @@ class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private 
     fun load(lane: Lane) { if (lane.songs.isEmpty()) fetch(lane) }
     /** Grows a lane before the listener reaches its end. */
     fun deepen(lane: Lane) { if (lane.songs.isNotEmpty() && lane.at >= lane.songs.size - 3) fetch(lane) }
+    /** The network is back: a lane that made do with downloads grows on, and one that failed tries again. */
+    fun back() { lanes.forEach { l -> if (l.home || l === lane && l.problem != null) { l.home = false; fetch(l) } } }
     /** Songs hidden from a menu leave the feed too. */
     fun prune() { val gone = library.hidden.mapTo(HashSet()) { it.ref }; lanes.forEach { l -> if (l.songs.any { it.ref in gone }) { l.songs = l.songs.filterNot { it.ref in gone }; l.moveTo(l.at) } } }
 
@@ -223,7 +232,10 @@ class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private 
             val wanted = if (lane.kind == LaneKind.Language) listOf(lane.arg.lowercase()) else if (lane.kind == LaneKind.ForYou) settings.languages else emptyList()
             val fresh = keep(mixed, lane.songs, memory.seen.toHashSet(), library.hidden.mapTo(HashSet()) { it.ref }, wanted, library.searches.any { devotional(it.text) },
                 if (lane.kind == LaneKind.Artist) emptySet() else avoided(memory.taste))
-            lane.songs = lane.songs + spread(rank(fresh, memory.taste), lane.songs.lastOrNull())
+            // Without a network, what is on the phone is still worth a swipe.
+            val kept = if (fresh.isEmpty() && lane.songs.isEmpty() && failed?.offline == true && lane.kind == LaneKind.ForYou) fromPhone(library.downloaded, library.hidden.mapTo(HashSet()) { it.ref }) else emptyList()
+            if (kept.isNotEmpty()) lane.home = true
+            lane.songs = lane.songs + kept.ifEmpty { spread(rank(fresh, memory.taste), lane.songs.lastOrNull()) }
             if (lane.songs.isEmpty()) lane.problem = failed?.let { if (it.offline) "You’re offline" else it.text } ?: "Nothing new here yet"
         }
     }

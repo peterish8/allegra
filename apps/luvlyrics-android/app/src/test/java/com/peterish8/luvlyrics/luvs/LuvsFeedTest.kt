@@ -64,4 +64,14 @@ class LuvsFeedTest {
         assertEquals(m, Memory.of(m.json(), "me"))
         assertEquals(Memory("you"), Memory.of(m.json(), "you"))
     }
+
+    @Test fun `without a network the downloads are the lane, hidden ones and phone files left out`() {
+        val all = (1..6).map { Song("saavn:$it", "Song $it", if (it < 4) "Ann" else "Bob", stream = "/api/stream/$it", duration = 200) } + Song("local:9", "Mine", "Me", stream = "content://9")
+        val lane = fromPhone(all + all[0], setOf("saavn:2"), java.util.Random(3)); assertEquals(setOf("saavn:1", "saavn:3", "saavn:4", "saavn:5", "saavn:6"), lane.map { it.ref }.toSet()); assertEquals(5, lane.size)
+        assertEquals(emptyList<Song>(), fromPhone(emptyList(), emptySet()))
+    }
+    @Test fun `past the last song is the end, and a new one takes it away`() {
+        val lane = Lane(LaneKind.ForYou, "", "For you"); lane.moveTo(0); assertEquals(false, lane.over); lane.songs = (1..2).map { Song("saavn:$it", "Song $it", "Ann", stream = "/api/stream/$it", duration = 200) }
+        lane.moveTo(2); assertEquals(true, lane.over); assertEquals(1, lane.at); lane.songs += Song("saavn:3", "Song 3", "Ann", stream = "/api/stream/3", duration = 200); lane.moveTo(2); assertEquals(false, lane.over); assertEquals(2, lane.at)
+    }
 }

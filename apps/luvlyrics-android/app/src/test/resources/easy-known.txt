@@ -1,13 +1,10 @@
 # What EasyTest finds today and nobody has mended yet. Take a line out when it is mended. Never add one for something new: mend it.
 Allegra: no heading, so TalkBack cannot say where one is
-Luvs: different buttons are all called “Remove from Liked songs”
 Playlist: different buttons are all called “Move”
 Search answers: different buttons are all called “Library”
 large About: “Your library stays on this phone unless you sign in. A report holds what you write, the app version and the Android version.” is cut off
 large Allegra: no heading, so TalkBack cannot say where one is
 large Downloads: “Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.” is cut off
-large LuvLink: “The same song at the same second, wherever you both are. You need an account so the room knows who is there.” is cut off
-large Luvs: different buttons are all called “Full song”
 large Playlist: different buttons are all called “Move”
 large Search: “From songs you love” is cut off
 large Search: “Picked from your Liked songs” is cut off

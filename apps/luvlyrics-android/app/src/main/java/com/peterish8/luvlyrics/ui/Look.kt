@@ -137,9 +137,9 @@ object Type {
 @Composable fun roomy() = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1
 /** Words. One line that is too long goes out softly at its end; more lines end in dots. */
 @Composable fun Say(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) { if (lines > 1) return BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
-    val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.hasVisualOverflow }, TextOverflow.Clip, false, 1) }
+    val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.didOverflowWidth }, TextOverflow.Clip, false, 1) }
 @Composable fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) { if (lines > 1) return BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
-    val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.hasVisualOverflow }, TextOverflow.Clip, false, 1) }
+    val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.didOverflowWidth }, TextOverflow.Clip, false, 1) }
 /** Only a line that is too long pays for its own layer. */
 private fun Modifier.softEnd(long: androidx.compose.runtime.State<Boolean>) = graphicsLayer { compositingStrategy = if (long.value) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent { drawContent()
     if (long.value) { val w = minOf(28.dp.toPx(), size.width * .4f); drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), blendMode = BlendMode.DstIn) } }

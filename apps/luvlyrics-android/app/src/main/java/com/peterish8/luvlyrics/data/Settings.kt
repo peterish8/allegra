@@ -77,6 +77,9 @@ class Settings(context: Context) {
     /** The player comes up by itself when a song is picked. Off, the listener stays on the page. */
     var openPlayer by mutableStateOf(p.getBoolean("openPlayer", false)); private set
     fun openPlayer(on: Boolean) { openPlayer = on; put("openPlayer", on) }
+    /** Luvs start a song at its best part, about a third in. Off, they start at the beginning. */
+    var luvsHook by mutableStateOf(p.getBoolean("luvsHook", true)); private set
+    fun luvsHook(on: Boolean) { luvsHook = on; put("luvsHook", on) }
     /** The microphone in the search field. */
     var voiceButton by mutableStateOf(p.getBoolean("voiceButton", true)); private set
     fun voiceButton(on: Boolean) { voiceButton = on; put("voiceButton", on) }

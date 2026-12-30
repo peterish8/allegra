@@ -54,6 +54,11 @@ object People {
             "match" -> match = v.toInt()
             "link" -> link(app, v)
             "echo" -> echo(app, v)
+            "offline" -> put(app, "online", v != "1")
+            // Luvs with only so many songs left, and nothing more to come.
+            "short" -> { val l = app.luvs.lane!!; put(l, "loading", true); put(l, "songs", l.songs.take(v.toInt())) }
+            "settle" -> put(app.luvs.lane!!, "loading", false)
+            "vault" -> all.take(v.toInt()).forEach(app.luvs.vault::add)
             "devices" -> devices(app, v)
             // A week with one song every evening.
             "week" -> { val s = all[4]; val day = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 20); set(java.util.Calendar.MINUTE, 5); set(java.util.Calendar.SECOND, 0) }.timeInMillis; for (d in 1..6) for (t in 0..1) app.library.heard(Listen(s, day - d * 86_400_000L + t * 300_000L, s.duration.toDouble(), s.duration.toDouble(), Exit.Ended, "Liked songs")) }
