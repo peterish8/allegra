@@ -67,7 +67,18 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Crash rescue | `core/Rescue.kt` (own process) | `files/crash.txt`, never sent |
 | Player tools (volume, equalizer, ringtone) | `ui/PlayerTools.kt` (`Sheet.Tools`), `core/PlayerBits.kt` | `Player` |
 
-Tools: `tools/mock-api.mjs` (test server with slow and offline modes), `tools/launch-bench.ps1` (paired cold starts).
+Tools, all under `tools/`:
+
+| Tool | For |
+|---|---|
+| `mock-api.mjs` | Test server with invented songs, slow and offline modes. "halo" finds a white, a yellow and a lime cover |
+| `booth.sh` | Pictures of any state of the real app, without an emulator. `contrast:` measures words, `list:` says what TalkBack finds |
+| `reel.sh` | Smooth films of whole chapters, drawn picture by picture. They show movement, never speed |
+| `emulator/` | `walks.py` (chapters), `crawl.py` (every button), `bench.py` (numbers), `rough.py` (killed, turned, hammered), `eye/` (looks and touches at once). Labels on the pull request start them on GitHub, see its README |
+| `launch-check.sh`, `launch-bench.ps1` | Three starts without internet in every check; paired cold starts on Windows |
+
+Tests that hold for the whole app: `ui/EasyTest.kt` opens 54 pages and sheets, at usual and at 200 % text, and on white, yellow and lime covers, and fails for a button without a name,
+a touch area under 48 dp, words that are cut or too weak, and pages without a heading. What is known and not mended stands in `app/src/test/resources/easy-known.txt`.
 
 ## Rules this app keeps
 
