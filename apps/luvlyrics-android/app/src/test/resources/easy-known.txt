@@ -18,3 +18,12 @@ large Up next: the buttons behind the list are still read out
 large Up next: the menu behind it is still read out
 bright white Library: “Playlists” has 9 of the 10 it needs
 bright white Stats: “4 weeks” has 9 of the 10 it needs
+large Album: “1” is squeezed to 28 dp
+large Album: “2” is squeezed to 28 dp
+large Album: “3” is squeezed to 28 dp
+large Album: “4” is squeezed to 28 dp
+large Everywhere: “Didn’t play” is squeezed to 28 dp
+large Search: “Picked from your Liked songs” is squeezed to 23 dp
+large ListenBrainz: “1” is squeezed to 32 dp
+large ListenBrainz: “2” is squeezed to 32 dp
+large ListenBrainz: “3” is squeezed to 32 dp

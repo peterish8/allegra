@@ -54,6 +54,7 @@ def playing():
     return (int(m[1]), int(m[2]), int(m[3])) if m else (0, 0, 0)
 def sound():
     for kbps in (0, 256, 128, 64):
+        shell('pm', 'clear', APP); shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')  # nothing of the last round may still be on the phone
         got = []; net(f'kbps={kbps}&rtt={0 if not kbps else 80}')
         for name in ('Glass Orchard', 'Dheemi Si Dhoop', 'Kanavu Thottam', 'Nilavin Paadal', 'Dil Ka Darwaza'):
             do('kill:'); do('open:'); do('tap:Search'); do('tap:^Search songs, artists and albums'); do('text:' + name.split()[0].lower()); hit = find(name, 25)
@@ -64,7 +65,7 @@ def sound():
                 if s == 3 and when > at: res = when - at; break
                 time.sleep(.1)
             got.append(res)
-        say(f'Touch to sound, {kbps or "strong"} {"kbps" if kbps else "network"}', got, note=f'{sum(g is None for g in got)} of {len(got)} made no sound in 40 s')
+        say(f'Touch to sound, {kbps or "strong"} {"kbps" if kbps else "network"}', got, note=f'{sum(g is None for g in got)} of {len(got)} made no sound in 40 s' + ('; these invented songs are 256 kbps, so they start and then have to wait' if 0 < kbps < 256 else ''))
     net('kbps=0&rtt=0')
 def offline():
     do('kill:'); do('open:'); do('tap:Stream'); do('tap:Paper Lantern Sky'); time.sleep(6); before = playing(); do('air:1'); seen = []
@@ -77,7 +78,7 @@ def offline():
     print('   offline page said:', [x for x in lines if re.search('offline|network|connection|reach', x, re.I)][:5])
     rows.append(('30 s without a network while playing', 'kept playing' if not stopped else f'silent for {stopped} of 30 looks', f'moved {seen[-1][1] - seen[0][1]:.0f} ms' if seen else '-', 'plays again ' + (f'{back:.0f} ms after' if back is not None else 'NOT within 30 s'), 1, f'before: {before[:2]}')); print('  ', rows[-1])
 def search():
-    word = 'anirudhh'; lat = []; wrong = []; net('hold=ani:1500'); net('hold=anir:1100'); net('hold=anirud:700')
+    word = 'anirudhh'; lat = []; held = ('ani', 'anir', 'anirud'); wrong = []; net('hold=ani:1500'); net('hold=anir:1100'); net('hold=anirud:700')
     for turn in range(3):
         do('kill:'); do('open:'); do('tap:Search'); do('tap:^Search songs, artists and albums'); time.sleep(1); typed = ''
         for step in list(word) + ['<'] * 2:
@@ -85,9 +86,9 @@ def search():
             if len(typed) < 3: continue
             for _ in range(60):
                 got = [n.name for n in nodes() or []]
-                if any(typed in g.lower() and len(g) > len(typed) for g in got): lat.append((now() - t) / 1e6); break
+                if any(typed in g.lower() and len(g) > len(typed) for g in got): (typed not in held or step == '<') and lat.append((now() - t) / 1e6); break
         time.sleep(2.5); shown = [n for n in phone.names() if re.search('Velmani|Kestrel', n)]; bad = [n for n in shown if 'anirud' not in n.lower() and 'velmani' not in n.lower() and 'kestrel' not in n.lower()]; wrong += bad
-    net('hold=x:0'); say('Letter to matching answer', lat, note='late answers for "ani", "anir", "anirud" ' + ('never replaced newer ones' if not wrong else f'showed up wrongly: {wrong[:3]}'))
+    net('hold=x:0'); say('Letter to matching answer', lat, note='without the three letters whose answers were held back on purpose; late answers for "ani", "anir", "anirud" ' + ('never replaced newer ones' if not wrong else f'showed up wrongly: {wrong[:3]}'))
 
 if __name__ == '__main__':
     import rough

@@ -17,7 +17,7 @@ for n in sys.argv[2:]:
     if not (OUT / f'{n}.json').exists(): print('no chapter', n); continue
     d = json.loads((OUT / f'{n}.json').read_text()); seg = []; cap = ''; k = 720 / d['width']
     for a, b, c in d['marks']:
-        a = max(a - .25, 0); cap = c or cap
+        a = max(a - .25, 0); cap = c  # a caption stays four seconds or until the next one
         if seg and a <= seg[-1][1] + .15: seg[-1][1] = max(b, seg[-1][1]); seg[-1][2].append((a + .25, cap))
         else: seg.append([a, b, [(a, cap)]])
     if not seg: print('nothing kept in', n); continue
@@ -26,7 +26,8 @@ for n in sys.argv[2:]:
     for i, (t, p) in enumerate(dots): graph += f";[f{i}][d{i}]overlay=x='{follow(p, k, t, 0)}':y='{follow(p, k, t, 1)}':enable='between(t,{t - .05:.3f},{t + max(p[-1][2] / 1000, .12) + .1:.3f})'[f{i + 1}]"
     graph += f';[f{len(dots)}]split={len(seg)}' + ''.join(f'[c{i}]' for i in range(len(seg)))
     for i, (a, b, caps) in enumerate(seg):
-        words = ''.join(f",drawtext=fontfile='{font}':text='{clean(c)}':fontsize=30:fontcolor=white:x=(w-tw)/2:y=26:enable='gte(t,{max(at - a, 0):.2f})*lt(t,{caps[j + 1][0] - a if j + 1 < len(caps) else 999:.2f})'" for j, (at, c) in enumerate(caps) if c)
+        caps = [x for x in caps if x[1]]
+        words = ''.join(f",drawtext=fontfile='{font}':text='{clean(c)}':fontsize=30:fontcolor=white:x=(w-tw)/2:y=26:enable='gte(t,{max(at - a, 0):.2f})*lt(t,{min(caps[j + 1][0] - a if j + 1 < len(caps) else 999, at - a + 4):.2f})'" for j, (at, c) in enumerate(caps) if c)
         graph += f';[c{i}]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS,pad=720:1680:0:80:color=black{words}[s{i}]'
     file = OUT / f'{n}.txt'; file.write_text(graph + ';' + ''.join(f'[s{i}]' for i in range(len(seg))) + f'concat=n={len(seg)}:v=1[v]', encoding='utf-8'); part = OUT / f'{n}.cut.mp4'
     try: run('-i', str(OUT / f'{n}.raw.mp4'), '-i', str(dot), script, str(file), '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', str(part)); parts.append(part)

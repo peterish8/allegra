@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class Easy(private val large: Boolean, private val bright: Boolean = false) {
     private val speaker: org.robolectric.android.controller.ServiceController<com.peterish8.luvlyrics.play.PlayService>
-    init { songs = JSONArray(File("../tools/fixtures/library.json").readText()).let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Song("saavn:" + getString("id"), getString("title"), getString("artist"), getString("album"), "al-" + getString("album").hashCode(), if (!bright) "" else "file://" + cover(COVERS[i % 3], 500), "/api/stream/x", getInt("durationSec"), "english") } } }
+    init { songs = JSONArray(File("../tools/fixtures/library.json").readText()).let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Song("saavn:" + getString("id"), if (i == 0) "Paper Lantern Sky over the Harbour on a Very Long Night" else getString("title"), getString("artist"), getString("album"), "al-" + getString("album").hashCode(), if (!bright) "" else "file://" + cover(COVERS[i % 3], 500), "/api/stream/x", getInt("durationSec"), "english") } } }
         offline(); speaker = sound(); if (large) { RuntimeEnvironment.setQualifiers("w360dp-h740dp-normal-long-notround-any-420dpi-keyshidden-nonav"); RuntimeEnvironment.setFontScale(2f) } else RuntimeEnvironment.setQualifiers("w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav")
         File(RuntimeEnvironment.getApplication().filesDir, "discover.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("languages", "").put("trending", songs.take(14).json()).put("forYou", songs.drop(6).take(14).json()).put("more", songs.drop(12).take(12).json()).put("faces", JSONObject().put(songs[0].leadArtist, "").put(songs[9].leadArtist, "")).toString()) }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -125,6 +125,10 @@ abstract class Easy(private val large: Boolean, private val bright: Boolean = fa
         }
         // The same words for two different things: which is which? Rows of the same song in two shelves do the same, so only controls count.
         touch.filter { it.n.config.getOrNull(SemanticsProperties.ContentDescription) != null || spoken(it.n).isNotEmpty() }.groupBy { name(it) }.filter { (n, v) -> n.isNotEmpty() && n !in SAME && v.size > 1 && songs.none { s -> n.contains(s.name) || n.contains(s.leadArtist) } }.forEach { (n, v) -> bad("different buttons are all called “$n”") }
+        // Words that got less room than one line of them needs: a button without its words, for example.
+        fun squeezed(n: SemanticsNode) { if (!n.layoutInfo.isPlaced) return; val laid = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid); val l = laid.firstOrNull(); val at = n.positionInRoot
+            if (l != null && l.layoutInput.text.isNotBlank() && n.size.height < l.getLineBottom(0) - 3 * dp && at.x in 0f..screen.right && at.y in 0f..screen.bottom) bad("“${l.layoutInput.text.text.take(40)}” is squeezed to ${(n.size.height / dp).toInt()} dp"); if (!n.config.isClearingSemantics) n.children.forEach(::squeezed) }
+        squeezed(rule.onAllNodes(isRoot(), true).fetchSemanticsNodes().last())
         for (t in all(false)) { val text = t.n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: continue; if (text.isBlank() || theirs(text)) continue
             val laid = ArrayList<TextLayoutResult>(); t.n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid); val l = laid.firstOrNull() ?: continue
             if ((0 until l.lineCount).any(l::isLineEllipsized)) bad("“$text” is cut off") else if (l.didOverflowHeight && l.layoutInput.maxLines == Int.MAX_VALUE) bad("“$text” is higher than its box")
@@ -156,7 +160,7 @@ abstract class Easy(private val large: Boolean, private val bright: Boolean = fa
         private fun cover(name: String, size: Int): String { for (px in listOf(150, 500)) File("build/easy/$name-${px}x$px.png").apply { parentFile!!.mkdirs(); if (!exists()) { val b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(mapOf("white" to 0xFFFFFFFF, "yellow" to 0xFFFFE600, "lime" to 0xFFB6FF00).getValue(name).toInt()); outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }; return File("build/easy/$name-${size}x$size.png").absolutePath }
         private fun wire(l: List<Song>) = JSONArray().also { a -> l.forEach { a.put(JSONObject().put("id", it.apiId).put("title", it.title).put("artist", it.artist).put("album", it.album).put("albumId", it.albumId).put("streamUrl", it.stream).put("duration", it.duration).put("source", "Saavn")) } }
         /** Said twice on a page on purpose: both do the same thing. */
-        private val SAME = setOf("Pause", "Play", "Try again", "New playlist")
+        private val SAME = setOf("Pause", "Play", "Try again", "New playlist", "Music")
     }
 }
 

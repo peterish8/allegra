@@ -144,13 +144,19 @@ def do(what):
         n = find(v)
         if n is None or n == 'out': return n
     elif k == 'to':  # scrolls until it can be seen well above the menu
-        unit(); h = size[1]; was = None  # at the end of a page it cannot come higher, and that is fine
-        for i in range(26):
+        unit(); h = size[1]; was = None; saw = None; turned = False  # at the end of a page it cannot come higher, and that is fine
+        for i in range(30):
             ns = nodes(); n = pick(v, ns or [])
             if ns is None: return 'out'
             if n and (h * .12 < n.mid[1] < h * .74 or n.mid == was): return at
-            was = n and n.mid
-            touch([(540, 1500, 0), (540, 1500 - (260 if n else 900), 260), (540, 1500 - (260 if n else 900), 330)]); time.sleep(.45)
+            was = n and n.mid; now_here = [m.mid for m in ns if m.name]
+            if n and n.mid[1] <= h * .12: touch([(540, 900, 0), (540, 1200, 260), (540, 1200, 330)])
+            elif not n and now_here == saw:  # the foot of the page: it may stand further up than where this began
+                if turned: break
+                turned = True
+                for _ in range(7): touch([(540, 700, 0), (540, 1900, 90)]); time.sleep(.25)
+            else: touch([(540, 1500, 0), (540, 1500 - (260 if n else 900), 260), (540, 1500 - (260 if n else 900), 330)])
+            saw = now_here; time.sleep(.45)
         print('NOT FOUND by scrolling', v); return None
     elif k == 'end':  # flicks to the foot of a long page
         for _ in range(int(v or 6)): touch([(540, 1500, 0), (540, 500, 90)]); time.sleep(.3)

@@ -11,9 +11,9 @@ WALKS = {
         'swipe:800,560,250,560,220|1|', 'swipe:250,560,800,560,220|1|', 'swipe:540,1700,540,900,320|1.2|Made for you', 'swipe:540,1700,540,900,320|1.4|', 'shot:stream-2', 'swipe:540,1700,540,900,320|1.4|', 'shot:stream-3',
         'swipe:540,1700,540,900,320|1.2|', 'shot:stream-4', 'tap:^Stream|1.6|Tap Stream to go back up', 'tap:See all|1.8|', 'shot:made-for-you', 'back:|1.2|', 'swipe:540,600,540,1500,250|3|Pull for fresh picks'],
     'moods': READY + ['film', 'tap:Calm|2.6|A mood opens like a hand of covers', 'shot:mood', 'swipe:540,1500,540,1000,300|1.2|', 'swipe:540,1000,540,1500,300|1.2|', 'tap:^Shuffle|2|', 'back:|1.4|', 'tap:Drive|2.2|', 'tap:Find in this list|1|', 'text:pa|1.4|Find a song in any list', 'back:|.8|', 'back:|1.2|',
-        'to:Popular now|1|', 'swipe:800,1200,250,1200,260|1.4|Popular now', 'swipe:800,1200,250,1200,260|1.4|', 'shot:popular'],
+        'to:Popular now|.4|', 'swipe:540,1500,540,900,300|1|', 'swipe:800,1350,250,1350,260|1.4|Popular now', 'swipe:800,1350,250,1350,260|1.4|', 'shot:popular'],
     'records': READY + ['film', 'to:Open the shelf|1.6|Lit by the song that is on', 'shot:record-card', 'tap:Open the shelf|2.2|The records room', 'shot:records', 'swipe:540,1500,540,700,180|2|Flick through your covers', 'swipe:540,700,540,1300,300|1.6|',
-        'tap:Take it out|3|Take one out', 'shot:record', 'swipe:945,1240,715,1230,1200|3.6|Put the needle down and it plays', 'maybe:Put the needle down|2|', 'shot:record-playing', 'swipe:715,1230,660,1215,700|2|Further in is further into the song', 'tap:Put it back~Back on the shelf|2|', 'back:|1.4|'],
+        'tap:Take it out|3|Take one out', 'shot:record', 'swipe:945,1240,640,1190,1300|3.6|Put the needle down and it plays', 'maybe:Put the needle down|2|', 'shot:record-playing', 'swipe:715,1230,660,1215,700|2|Further in is further into the song', 'tap:Put it back~Back on the shelf|2|', 'back:|1.4|'],
     'search': READY + ['film', 'tap:Search|1.6|Search', 'shot:search', 'tap:^Search songs, artists and albums|1.2|The field rises to type', 'text:pap|1.6|Answers while you type', 'text:er|1.2|', 'shot:search-answers', 'del:3|1.4|Going back is instant', 'tap:^Songs|1.2|', 'tap:^Albums|1.4|', 'shot:search-albums', 'tap:^Artists|1.2|', 'tap:^All|1|',
         f'tap:{S}|2|Play without leaving Search', 'del:2|.6|', 'text:zzzz|2|', 'shot:search-nothing', 'tap:Cancel|1.2|', 'to:Anirudh Kestrel|.6|', 'tap:Anirudh Kestrel|2.2|The artist you touch becomes the page', 'shot:artist', 'tap:Follow|1.2|', 'swipe:540,1700,540,900,250|1|', 'tap:2026|2|Album', 'shot:album', 'back:|1.3|And back where it came from', 'back:|1.3|',
         'tap:Ask Allegra|2|Ask Allegra', 'shot:allegra', 'back:|1|'],
@@ -50,7 +50,7 @@ LIVE = {
 # with swiftshader_indirect the emulator itself crashed on the settings page in most runs. TRIES are compared with the label "walk-try".
 PHONE = {'api': 34, 'target': 'default', 'cores': 4, 'gpu': 'lavapipe', 'skin': '720x1600', 'hwui': 'skiavk'}
 TRIES = {'usual': {}, 'small': {'skin': '540x1200'}, 'google': {'target': 'google_apis'}, 'android-35': {'api': 35}, 'gles': {'hwui': ''}}
-PRESS = ['home', 'find', 'library', 'player', 'settings', 'parts']  # crawl.py: every button there is, with the label "walk-press"
+PRESS = ['home', 'find', 'library', 'player', 'player2', 'settings', 'more', 'parts', 'parts2']  # crawl.py: every button there is, with the label "walk-press"
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--names']: print(json.dumps(list(LIVE if sys.argv[2:] == ['walk-live'] else WALKS))); sys.exit()
     if sys.argv[1:2] == ['--steps']: print('\n'.join(WALKS[sys.argv[2]])); sys.exit()
