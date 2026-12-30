@@ -56,7 +56,7 @@ jobs:
         env:
           KIND: ${{ github.event.label.name || 'walk' }}
         run: |
-          echo "chapters=$(python3 tools/emulator/walks.py --names)" >> "$GITHUB_OUTPUT"
+          echo "chapters=$(python3 tools/emulator/walks.py --names "$KIND")" >> "$GITHUB_OUTPUT"
           echo "phones=$(python3 tools/emulator/walks.py --phones "$KIND")" >> "$GITHUB_OUTPUT"
 
       - name: Build

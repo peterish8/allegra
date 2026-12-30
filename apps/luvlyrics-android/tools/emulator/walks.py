@@ -39,16 +39,23 @@ WALKS = {
     'still': ['still:1', 'kill:', 'open:', 'wait:4', 'film', 'look:|1|Less motion: things arrive, nothing travels', 'tap:Calm|1.4|', 'shot:still-mood', 'back:|1|', f'tap:{S}|1.2|', 'maybe:Open the player|1.4|', 'shot:still-player', 'swipe:850,700,200,700,180|1.4|', 'tap:Up next|1.2|', 'back:|1|', 'back:|1|', 'tap:More|1|', 'back:|1|', 'still:0|1|'],
     'tablet': ['size:1080x1728@240', 'kill:', 'open:', 'wait:4', 'film', 'look:|1.4|A tablet', 'shot:tablet-stream', f'tap:{S}|1.8|', 'maybe:Open the player|2|', 'shot:tablet-player', 'back:|1.2|', 'tap:Library|1.4|', 'shot:tablet-library', 'tap:Search|1.4|', 'shot:tablet-search', 'rot:1|2|', 'shot:tablet-sideways', 'rot:0|1.4|'],
 }
+# With the real catalogue nobody knows the names, so these go by place and order, at a listener's pace, one after the other on one emulator.
+SOUND = 'say:dumpsys media_session | grep -A4 "package=com.peterish8.luvlyrics" | grep -oE "state=PlaybackState.{0,90}" | head -2'
+LIVE = {
+    'live-home': ['kill:', 'open:', 'wait:8', 'film', 'look:|2|Real music, as a guest', 'shot:live-stream', 'swipe:540,1700,540,900,320|2|', 'shot:live-stream-2', 'swipe:540,1700,540,900,320|2.5|', 'shot:live-stream-3', 'tap:^Stream|2|', 'xy:345,1400|6|One touch plays', SOUND, 'maybe:Open the player|3|', 'shot:live-player', 'look:|6|', SOUND,
+        'tap:^Lyrics|6|', 'shot:live-lyrics', 'back:|1.4|', 'tap:Next song|6|', SOUND, 'shot:live-player-2', 'tap:Up next|2|', 'shot:live-up-next', 'back:|1|', 'back:|1.4|', 'tap:Calm|5|A mood', 'shot:live-mood', 'back:|1.4|', 'to:Open the shelf|1.4|', 'tap:Open the shelf|4|', 'shot:live-records', 'back:|1.4|'],
+    'live-search': ['film', 'tap:Search|3|', 'shot:live-search', 'tap:^Search songs, artists and albums|1.2|', 'text:anirudh|4|', 'shot:live-answers', 'tap:Play #1|6|', SOUND, 'maybe:Close the player|1.2|', 'maybe:Cancel|1.2|', 'text:|1|', 'tap:More|1.2|', 'tap:Luvs|7|', 'shot:live-luvs', 'swipe:540,1300,540,500,180|6|', 'shot:live-luvs-2', 'back:|1.4|', 'tap:Library|2|', 'shot:live-library'],
+}
 # The emulator each chapter runs on. Of eight kinds tried on 2026-12-30 this one drew most (about 14 pictures a second while something moves) and never fell over;
 # with swiftshader_indirect the emulator itself crashed on the settings page in most runs. TRIES are compared with the label "walk-try".
 PHONE = {'api': 34, 'target': 'default', 'cores': 4, 'gpu': 'lavapipe', 'skin': '720x1600', 'hwui': 'skiavk'}
 TRIES = {'usual': {}, 'small': {'skin': '540x1200'}, 'google': {'target': 'google_apis'}, 'android-35': {'api': 35}, 'gles': {'hwui': ''}}
 PRESS = ['home', 'find', 'library', 'player', 'settings', 'parts']  # crawl.py: every button there is, with the label "walk-press"
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--names']: print(json.dumps(list(WALKS))); sys.exit()
+    if sys.argv[1:2] == ['--names']: print(json.dumps(list(LIVE if sys.argv[2:] == ['walk-live'] else WALKS))); sys.exit()
     if sys.argv[1:2] == ['--steps']: print('\n'.join(WALKS[sys.argv[2]])); sys.exit()
     if sys.argv[1:2] == ['--phones']:
-        print(json.dumps([{**PHONE, **t, 'name': n, 'chapter': 'settings'} for n, t in TRIES.items()] if sys.argv[2:] == ['walk-try'] else [{**PHONE, 'name': n, 'chapter': 'press:' + n} for n in PRESS] if sys.argv[2:] == ['walk-press'] else [{**PHONE, 'name': n, 'chapter': n} for n in WALKS])); sys.exit()
+        print(json.dumps([{**PHONE, **t, 'name': n, 'chapter': 'settings'} for n, t in TRIES.items()] if sys.argv[2:] == ['walk-try'] else [{**PHONE, 'name': n, 'chapter': 'press:' + n} for n in PRESS] if sys.argv[2:] == ['walk-press'] else [{**PHONE, 'name': 'live', 'chapter': ' '.join(LIVE)}] if sys.argv[2:] == ['walk-live'] else [{**PHONE, 'name': n, 'chapter': n} for n in WALKS])); sys.exit()
     if sys.argv[1].startswith('press:'): import crawl; sys.exit(crawl.main(sys.argv[1][6:]))
     import phone; from tour import tour
-    phone.eye(); sys.exit(max([tour(name, WALKS[name]) for name in sys.argv[1:]]))
+    phone.eye(); sys.exit(max([tour(name, {**WALKS, **LIVE}[name]) for name in ' '.join(sys.argv[1:]).split()]))

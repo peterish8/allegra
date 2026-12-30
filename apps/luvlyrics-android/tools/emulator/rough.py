@@ -23,17 +23,19 @@ def rough():
     fenced(); do('kill:'); do('open:'); time.sleep(6); adb('logcat', '-c')
     # Killed in the middle of things. It has to come back with the song, silent, on its page.
     steps('tap:^Stream', f'tap:{S}', 'wait:6'); was = player(); do('kill:'); time.sleep(1); do('open:'); time.sleep(4); ns = nodes() or []; tell('Killed while playing', any(S in n.name for n in ns) and player()[0] != 3, f'state before {was[0]}, after {player()[0]}, shows {head(ns)}')
-    steps('tap:^Play', 'wait:4'); back = player(); tell('Play after that goes on from there', back[0] == 3 and back[1] > 2000, f'{back[1]} ms into the song'); steps('tap:^Pause', 'wait:1'); do('kill:'); do('open:'); time.sleep(3); tell('Killed while paused', any(S in n.name for n in nodes() or []))
+    steps('tap:^Play'); seen = []
+    for _ in range(12): time.sleep(1); seen.append(player())
+    back = seen[-1]; tell('Play after that goes on from there', back[0] == 3 and back[1] > 2000, f'was at {was[1]} ms, then ' + ' '.join(f'{a}:{b}' for a, b, _ in seen[:6])); steps('tap:^Pause', 'wait:1'); do('kill:'); do('open:'); time.sleep(3); tell('Killed while paused', any(S in n.name for n in nodes() or []))
     steps('tap:Search', 'tap:^Search songs, artists and albums', 'wait:1', 'text:pap', 'wait:1.5'); do('die:'); do('open:'); time.sleep(3); ns = nodes() or []; tell('Closed by Android while searching', any(n.text == 'pap' for n in ns), 'the words are ' + ('still there' if any(n.text == 'pap' for n in ns) else 'gone, page: ' + head(ns)))
     steps('maybe:Cancel', 'tap:^Stream', 'tap:^Stream'); net('kbps=600'); steps(f'hold:{S}', 'wait:1', 'to:^Download', 'tap:^Download', 'wait:3'); do('kill:'); net('kbps=0'); do('open:'); time.sleep(12); steps('tap:You and settings', 'wait:.6', 'tap:Downloads', 'wait:2'); ns = nodes() or []; tell('Killed while downloading', any(S in n.name for n in ns), ' | '.join(phone.names(ns))[:150]); do('back:')
     # Turned on every page.
     ME = ['tap:You and settings', 'wait:.6']; MORE = ['tap:More', 'wait:.6']
-    for name, route in {'Stream': ['tap:^Stream'], 'Mood': ['tap:^Stream', 'tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Lyrics': ['maybe:Open the player', 'wait:1', 'tap:^Lyrics'], 'Up next': ['maybe:Open the player', 'wait:1', 'tap:Up next'], 'Song menu': ['tap:^Stream', f'hold:{S}'], 'Records': ['tap:^Stream', 'to:Open the shelf', 'tap:Open the shelf'], 'Settings': ME + ['tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'],
+    for name, route in {'Stream': ['tap:^Stream'], 'Mood': ['tap:^Stream', 'tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Lyrics': ['maybe:Open the player', 'wait:1', 'tap:^Lyrics'], 'Up next': ['maybe:Open the player', 'wait:1', 'tap:Up next'], 'Song menu': ['tap:^Stream', f'hold:{S}'], 'Records': ['tap:^Stream', 'to:Open the shelf', 'tap:Open the shelf'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'],
                         'Luvs': MORE + ['tap:Luvs', 'wait:2'], 'World Cup': MORE + ['tap:Music World Cup'], 'Blend': MORE + ['tap:Blend'], 'Import': ME + ['tap:Import'], 'Scan': ME + ['tap:Scan a code'], 'Side bar': ME, 'About': ME + ['tap:About']}.items():
         home(); ok = steps(*route); time.sleep(1.2); before = head(); do('rot:1'); time.sleep(1.8); side = head(); do('rot:0'); time.sleep(1.8); after = head(); tell(f'Turned and back: {name}', ok and after == before, '' if after == before else f'“{before}” became “{after}” ({side} on its side)')
     # Two fingers' worth of haste.
-    home(); at = {n: phone.find(n) for n in ('^Stream', '^Search', '^Library')}
-    for i in range(24): touch([(*at[('^Stream', '^Search', '^Library')[i % 3]].mid, 0)], 25, raw=True); time.sleep(.05)
+    steps('tap:^Search', 'maybe:Clear', 'maybe:Cancel'); home(); at = {n: phone.find(n) for n in ('^Stream', '^Library')}  # Search a second time opens the keyboard, which covers the menu
+    for i in range(24): touch([(*at[('^Stream', '^Library')[i % 2]].mid, 0)], 25, raw=True); time.sleep(.05)
     touch([(*at['^Library'].mid, 0)], 40, raw=True); time.sleep(1.5); tell('Tabs hammered, Library last', 'Library' in head(), head())
     home(); a, b = phone.find('^Calm'), phone.find('^Drive')
     for i in range(6): touch([(*(a if i % 2 == 0 else b).mid, 0)], 25, raw=True); time.sleep(.07)
@@ -51,7 +53,7 @@ def rough():
     # Cut off, very large text, no movement: every page still opens.
     for name, on, off in (('No network', ['air:1', 'wait:3'], ['air:0', 'wait:4']), ('Text twice as large', ['big:2.0', 'wait:2'], ['big:1.0', 'wait:2']), ('Animations off', ['still:1', 'kill:', 'open:', 'wait:4'], ['still:0', 'kill:', 'open:', 'wait:4'])):
         steps(*on); bad = []
-        for page, route in {'Stream': [], 'Mood': ['tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Settings': ME + ['tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'], 'Luvs': MORE + ['tap:Luvs'], 'Updates': ['tap:App updates']}.items():
+        for page, route in {'Stream': [], 'Mood': ['tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'], 'Luvs': MORE + ['tap:Luvs'], 'Updates': ['tap:App updates']}.items():
             home(); ok = steps(*route); time.sleep(1.5)
             if not ok or nodes(3) is None: bad.append(page)
             if name == 'No network': print('     offline,', page + ':', ' | '.join(phone.names())[:260])

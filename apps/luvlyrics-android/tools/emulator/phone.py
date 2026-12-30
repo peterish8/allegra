@@ -185,7 +185,7 @@ def do(what):
     elif k == 'still': shell('settings', 'put', 'global', 'animator_duration_scale', '0' if v == '1' else '1')
     elif k == 'air': shell('cmd', 'connectivity', 'airplane-mode', 'enable' if v == '1' else 'disable')
     elif k == 'net': net(v)
-    elif k == 'say': print('   ', v, '->', shell(v).strip()[:1500])
+    elif k == 'say': print('   ', v[:40], '->', shell(v).strip()[:1500])
     elif k == 'wait': time.sleep(float(v))
     elif k == 'shot':
         (OUT / f'{v}.png').write_bytes(adb('exec-out', 'screencap', '-p')); ns = nodes(1) or []; print(f'[{v}]', ' | '.join(names(ns))[:1400])
