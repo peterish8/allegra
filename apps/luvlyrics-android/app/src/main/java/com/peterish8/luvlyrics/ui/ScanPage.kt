@@ -132,9 +132,13 @@ import kotlinx.coroutines.withContext
             if (now is LuvPayload) Result(now) { found = null; missed = null }
             else if (now is Bitmap) CoverLook(now, { shot = null; missed = null }) { app.nav.open(Tab.Search); app.search.summon() }
             else BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = LocalEdges.current.bottom)) { val wide = maxWidth > maxHeight
+                // The edge burns as the card to the records room does, while the page is in front of the listener.
+                val room = LocalLight.current; val alive = !moves.calm && app.nav.deck == Deck.Closed && app.nav.sheet == null && app.inFront
                 val pane: @Composable (Modifier) -> Unit = { m ->
                     Box(m.clip(RoundedCornerShape(Bend.sheet)).background(Ink.deep).rim(Bend.sheet), Alignment.Center) {
                         if (live) Finder({ camera = it; torch = false }, { broken = true }, ::read, finder)
+                        // Over the picture from the camera, under the frame and the buttons.
+                        Box(Modifier.matchParentSize().ember(room, Bend.sheet, alive))
                         Aim(live, cover, Modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp).padding(bottom = if (cover && live) 76.dp else 0.dp))
                         if (cover && live) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                             IconKey(PHOTO, "Choose a photo", enabled = !reading, onClick = pick)
