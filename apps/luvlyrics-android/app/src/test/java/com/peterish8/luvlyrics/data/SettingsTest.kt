@@ -23,6 +23,21 @@ class SettingsTest {
         val packed = s.json().toString(); clean(); val other = Settings(context); assertEquals("Playlists", other.libraryShelf)
         other.restore(JSONObject(packed)); assertEquals("Artists", other.libraryShelf); assertTrue(other.openPlayer); assertEquals(31, other.lyricSize); assertTrue(other.wheel)
     }
+    @Test fun `somebody who had the list keeps it, and everybody else gets two columns`() {
+        assertEquals(LibraryView.Two, Settings(context).libraryView)
+        context.getSharedPreferences("play", Context.MODE_PRIVATE).edit().putBoolean("libraryGrid", false).commit()
+        assertEquals(LibraryView.List, Settings(context).libraryView)
+        clean(); context.getSharedPreferences("play", Context.MODE_PRIVATE).edit().putBoolean("libraryGrid", true).commit()
+        assertEquals(LibraryView.Two, Settings(context).libraryView)
+    }
+    @Test fun `the view is kept, and old backups are still read`() {
+        val s = Settings(context); s.libraryView(LibraryView.Three); assertEquals(LibraryView.Three, Settings(context).libraryView)
+        val packed = s.json().toString(); clean(); val other = Settings(context); other.restore(JSONObject(packed)); assertEquals(LibraryView.Three, other.libraryView)
+        other.restore(JSONObject("""{"libraryGrid":false}""")); assertEquals(LibraryView.List, other.libraryView)
+        other.restore(JSONObject("""{"libraryGrid":true}""")); assertEquals(LibraryView.Two, other.libraryView)
+        other.libraryView(LibraryView.Three); other.restore(JSONObject("""{"libraryGrid":true}""")); assertEquals(LibraryView.Three, other.libraryView)
+        other.restore(JSONObject("{}")); assertEquals(LibraryView.Three, other.libraryView)
+    }
     @Test fun `a backup with nonsense in it changes nothing it should not`() {
         val s = Settings(context); s.restore(JSONObject("""{"libraryShelf":"Cellar","lyricSize":9000,"cacheMb":-4,"adventure":"NaN","quality":"Gold","languages":"tamil,klingon","voiceLanguage":7}"""))
         assertEquals("Playlists", s.libraryShelf); assertEquals(40, s.lyricSize); assertEquals(300, s.cacheMb); assertEquals(listOf("tamil"), s.languages); assertEquals("en", s.voiceLanguage); assertTrue(s.adventure in 0f..1f)
