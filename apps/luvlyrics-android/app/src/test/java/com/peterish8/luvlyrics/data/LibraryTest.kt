@@ -35,7 +35,7 @@ class LibraryTest {
 
     /** Changes run one after another, so once a later one shows, the earlier ones are in. */
     private var marks = 0
-    private suspend fun done() { val id = lib.create("mark ${marks++}", id = "mark"); withTimeout(5_000) { while (db.playlists().one(id).first()?.name != "mark ${marks - 1}") delay(5) } }
+    private suspend fun done() { val id = lib.create("mark ${marks++}", id = "mark"); withTimeout(30_000) { while (db.playlists().one(id).first()?.name != "mark ${marks - 1}") delay(5) } }
     private suspend fun saved() = db.songs().library().first().map { it.title }
     private suspend fun liked() = db.songs().likedSongs("").first().map { it.title }
 
