@@ -18,9 +18,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -98,9 +108,40 @@ internal fun Modifier.ring(on: Boolean, shape: Shape = RoundedCornerShape(Bend.s
     Box(Modifier.size(24.dp).drawBehind { val v = k.value; val r = CornerRadius(7.dp.toPx()); val line = 1.5.dp.toPx(); drawRoundRect(Ink.faint, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), r, Stroke(line), (1 - v).coerceIn(0f, 1f))
         if (v > .01f) { val s = size.width * (.5f + .5f * v); drawRoundRect(tint, Offset((size.width - s) / 2, (size.height - s) / 2), Size(s, s), r, alpha = v.coerceIn(0f, 1f)); val g = 18.dp.toPx() * (.4f + .6f * v); glyph(Glyph.tick, Offset((size.width - g) / 2, (size.height - g) / 2), g, Ink.ground, v.coerceIn(0f, 1f), 2.4f) } }) }
 
-/** One of a few. All of them stay in view, so there is nothing to open first. */
-@OptIn(ExperimentalLayoutApi::class) @Composable fun <T> Choice(text: String, under: String, all: List<Pair<T, String>>, on: (T) -> Boolean, set: (T) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 10.dp)) {
-    Say(text, Type.row, lines = 3); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 5); FlowRow(Modifier.padding(top = 10.dp).selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for ((v, n) in all) Chip(n, on(v)) { set(v) } } }
+/** A few short answers fit side by side on one track; more, or longer ones, or large text, stand on one line that opens. */
+internal fun sideBySide(names: List<String>, large: Boolean) = !large && names.size in 2..4 && names.sumOf { it.length } <= 32 && (names.size < 4 || names.maxOf { it.length } <= 9)
+
+/**
+ * One of a few, or some of a few. Short answers are segments of one track. Otherwise a single line says what is chosen and opens
+ * where it stands, so a page is not a wall of pills.
+ */
+@Composable fun <T> Choice(text: String, under: String, all: List<Pair<T, String>>, on: (T) -> Boolean, set: (T) -> Unit) {
+    val moves = LocalMoves.current; val large = LocalDensity.current.fontScale >= 1.3f
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        if (sideBySide(all.map { it.second }, large)) Column(Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp)) {
+            Say(text, Type.row, lines = 3); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 5)
+            val shape = RoundedCornerShape(Bend.card)
+            Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(shape).background(Color.Black.copy(alpha = .34f)).rim(Bend.card).padding(3.dp).selectableGroup()) { for ((v, n) in all) Segment(n, on(v), Modifier.weight(1f).fillMaxHeight()) { set(v) } }
+        } else {
+            var open by rememberSaveable(text) { mutableStateOf(false) }; val turn = animateFloatAsState(if (open) 1f else 0f, moves.settle(), label = "open")
+            val now = all.filter { on(it.first) }.joinToString { it.second }.ifEmpty { "None" }
+            Row(Modifier.fillMaxWidth().heightIn(min = Gap.row).semantics { stateDescription = "$now, ${if (open) "open" else "closed"}" }.press(text, RoundedCornerShape(Bend.card), give = .99f) { open = !open }.padding(horizontal = Gap.gutter, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Say(text, Type.row, lines = 3); Say(now, type(13, FontWeight.SemiBold, LocalTint.current), Modifier.padding(top = 2.dp), 3) }
+                Icon(Glyph.down, 16.dp, Ink.faint, Modifier.graphicsLayer { rotationZ = 180f * turn.value }) }
+            AnimatedVisibility(open, enter = expandVertically(moves.open(), Alignment.Top) + fadeIn(moves.fade()), exit = shrinkVertically(moves.open(), Alignment.Top) + fadeOut(moves.fade())) {
+                Column(Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(Bend.card)).background(Color.Black.copy(alpha = .28f)).padding(vertical = 4.dp).selectableGroup()) {
+                    if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), 6)
+                    for ((v, n) in all) { val yes = on(v)
+                        Row(Modifier.fillMaxWidth().heightIn(min = Gap.touch).semantics { selected = yes }.press(n, RoundedCornerShape(Bend.small), role = Role.Tab, give = .99f) { set(v) }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Say(n, type(15, if (yes) FontWeight.SemiBold else FontWeight.Normal, if (yes) Ink.text else Ink.soft), Modifier.weight(1f), 3); if (yes) Icon(Glyph.tick, 18.dp, LocalTint.current) } } } }
+        }
+    }
+}
+/** One answer of the track. The chosen one is raised out of it, edged in the part's colour. */
+@Composable private fun Segment(name: String, on: Boolean, modifier: Modifier, run: () -> Unit) { val tint = LocalTint.current; val k = animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "segment")
+    Box(modifier.heightIn(min = Gap.touch).semantics { selected = on }.press(name, RoundedCornerShape(Bend.card - 3.dp), role = Role.Tab, run = run)
+        .drawBehind { val v = k.value.coerceIn(0f, 1f); val r = CornerRadius((Bend.card - 3.dp).toPx()); drawRoundRect(lerp(Ink.control, tint, .16f), cornerRadius = r, alpha = v); drawRoundRect(lerp(Color.White, tint, .5f), cornerRadius = r, alpha = .38f * v, style = Stroke(1.dp.toPx())) }
+        .padding(horizontal = 6.dp, vertical = 8.dp), Alignment.Center) { Say(name, type(13, FontWeight.SemiBold, if (on) Ink.text else Ink.soft, align = androidx.compose.ui.text.style.TextAlign.Center), lines = 2) } }
 
 /** Dragging, arrow keys and a screen reader move a slider by the same steps. */
 internal fun stepped(now: Float, by: Int, steps: Int) = (now + by.toFloat() / steps).coerceIn(0f, 1f)

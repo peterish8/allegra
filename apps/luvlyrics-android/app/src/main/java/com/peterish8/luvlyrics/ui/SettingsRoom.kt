@@ -127,6 +127,7 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
         item("head") { Head("Settings") }
         item("find") { Finder(typed) { typed = it } }
         if (query.isBlank()) {
+            item("who") { Box(Modifier.animateItem(moves.fade(), moves.open(), moves.fade())) { Who(app) } }
             item("taste") { Box(Modifier.animateItem(moves.fade(), moves.open(), moves.fade())) { Taste(app) } }
             for (part in Part.entries) item(part.name) { Box(Modifier.animateItem(moves.fade(), moves.open(), moves.fade())) { Card(part, brief(app, part), open == part, { open = if (open == part) null else part }) { for (s in all) if (s.part == part && !s.away) s.control() } } }
             item("legal") { Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.Center) { for ((name, to) in listOf("Terms" to "/terms", "Privacy policy" to "/privacy")) Box(Modifier.heightIn(min = Gap.touch).press(name) { app.browse(to) }.padding(horizontal = 14.dp), Alignment.Center) { Say(name, Type.meta) } } }
@@ -151,39 +152,27 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
         if (value.text.isNotEmpty()) IconKey(Glyph.close, "Clear", size = 18.dp) { set(TextFieldValue()) } }
 }
 
-/** One part. A tap opens it right where it is, its sign fills with colour, and another tap puts it away. */
+/** Who is signed in and what this phone is called, so neither has to be hunted for. */
+@Composable private fun Who(app: App) { val a = app.account; val name = if (a.signedIn) a.name ?: "Your account" else "Not signed in"; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
+    val does = if (a.signedIn) "Your account" else "Sign in"
+    Row(Modifier.padding(horizontal = Gap.gutter, vertical = 2.dp).fillMaxWidth().heightIn(min = Gap.row).press(does, RoundedCornerShape(Bend.card), give = .985f) { if (a.signedIn) app.nav.push(Place(Kind.Profile)) else app.signIn() }.padding(horizontal = 4.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.glass).rim(100.dp), Alignment.Center) { if (first != null) Say(first, type(16, FontWeight.SemiBold)) else Icon(Glyph.person, 20.dp, Ink.soft) }
+        Column(Modifier.weight(1f)) { Say(name, Type.rowOn, lines = 2); Say("This phone is ${app.settings.deviceName.ifBlank { android.os.Build.MODEL }}", Type.meta, lines = 3) }
+        Icon(Glyph.forward, 14.dp, Ink.faint) }
+}
+
+/** One part. A tap opens it right where it is, its sign comes forward, and another tap puts it away. */
 @Composable private fun Card(part: Part, brief: String, open: Boolean, toggle: () -> Unit, body: @Composable () -> Unit) {
     val moves = LocalMoves.current; val on by animateFloatAsState(if (open) 1f else 0f, moves.settle(), label = "part"); val see = remember { BringIntoViewRequester() }; val shape = RoundedCornerShape(Bend.card)
     LaunchedEffect(open) { if (open) { delay(if (moves.calm) 30 else 280); see.bringIntoView() } }
-    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 5.dp).fillMaxWidth().bringIntoViewRequester(see).clip(shape).drawBehind { drawRect(Ink.glass); drawRect(part.tint.copy(alpha = .07f * on.coerceIn(0f, 1f))) }.rim(Bend.card)) {
+    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 5.dp).fillMaxWidth().bringIntoViewRequester(see).clip(shape).drawBehind { drawRect(Ink.glass); drawRect(part.tint.copy(alpha = .03f * on.coerceIn(0f, 1f))) }.rim(Bend.card)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { stateDescription = if (open) "Open" else "Closed" }.press(part.title, shape, give = .99f, run = toggle).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(Bend.small)).drawBehind { drawRect(part.tint.copy(alpha = .16f + .84f * on.coerceIn(0f, 1f))) }, Alignment.Center) { Sign(part, 22.dp, lerp(part.tint, Ink.ground, on.coerceIn(0f, 1f))) }
-            Column(Modifier.weight(1f)) { Say(part.title, type(16, FontWeight.SemiBold)); Say(brief, Type.meta, Modifier.padding(top = 2.dp), 3) }
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(Bend.small)).drawBehind { drawRect(part.tint.copy(alpha = .11f + .13f * on.coerceIn(0f, 1f))) }, Alignment.Center) { Sign(part, 21.dp, part.tint) }
+            Column(Modifier.weight(1f)) { Say(part.title, type(16, FontWeight.SemiBold), lines = 3); Say(brief, Type.meta, Modifier.padding(top = 2.dp), 3) }
             Icon(Glyph.forward, 16.dp, Ink.faint, Modifier.padding(end = 4.dp).graphicsLayer { rotationZ = 90 * on })
         }
         AnimatedVisibility(open, enter = expandVertically(moves.open(), Alignment.Top) + fadeIn(moves.fade()), exit = shrinkVertically(moves.open(), Alignment.Top) + fadeOut(moves.fade())) {
             CompositionLocalProvider(LocalTint provides part.tint) { Column(Modifier.padding(bottom = 10.dp)) { body() } } }
-    }
-}
-
-private val HOW = listOf("Only favourites", "Mostly favourites", "Half and half", "Mostly new")
-internal fun how(v: Float) = HOW[if (v < .1f) 0 else if (v < .4f) 1 else if (v < .7f) 2 else 3]
-
-/** Drag across it to choose how new the suggestions are. Grey and still at the favourites end, full of colour at the other. */
-@Composable private fun Taste(app: App) {
-    val s = app.settings; var held by remember { mutableFloatStateOf(-1f) }; val now = if (held >= 0) held else s.adventure; val step = (now * 16).toInt() / 16f; val shape = RoundedCornerShape(Bend.card); val moves = LocalMoves.current; val touch = remember { MutableInteractionSource() }; val focused by touch.collectIsFocusedAsState()
-    val tones = remember(step) { val mix = { grey: Color, full: Color -> lerp(grey, full, step).toArgb() }; Tones(mix(Ink.ground, Color(0xFF241046)), mix(Ink.pressed, Color(0xFFE0486E)), mix(Ink.faint, Color(0xFFFFC56B)), mix(Ink.control, Color(0xFF4757E8))) }
-    val at = animateFloatAsState(now, if (held >= 0) snap() else moves.settle(), label = "at"); val big = animateFloatAsState(if (held >= 0) 1f else 0f, if (held >= 0) moves.press() else moves.release(), label = "big")
-    fun at(x: Float, w: Int) = (x / w).coerceIn(0f, 1f)
-    Box(Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp).fillMaxWidth().heightIn(min = 156.dp).clip(shape).ring(focused, shape)
-        .slides("How new your suggestions are", now, how(now), 10, touch) { s.adventure(it) }
-        .pointerInput(Unit) { detectTapGestures { s.adventure(at(it.x, size.width)) } }
-        .pointerInput(Unit) { detectHorizontalDragGestures({ held = at(it.x, size.width) }, { if (held >= 0) s.adventure(held); held = -1f }, { held = -1f }) { c, _ -> held = at(c.position.x, size.width) } }) {
-        FlowLight(tones, held >= 0, { 1f }, Modifier.matchParentSize(), .14f)
-        Column(Modifier.fillMaxWidth().padding(18.dp), Arrangement.spacedBy(28.dp)) {
-            Column { AnimatedContent(how(now), Modifier.clipToBounds(), transitionSpec = { val up = if (HOW.indexOf(targetState) > HOW.indexOf(initialState)) 1 else -1; if (moves.calm) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null) else ContentTransform(fadeIn(moves.settle()) + slideInVertically(moves.settle()) { it * up }, fadeOut(moves.press()) + slideOutVertically(moves.settle()) { -it * up }, sizeTransform = null) }, label = "how") { Say(it, type(24, FontWeight.Bold), lines = 2) }; Say("Drag to choose how new your suggestions are", type(13, color = Color.White.copy(alpha = .82f)), Modifier.padding(top = 2.dp), 3) }
-            Box(Modifier.fillMaxWidth().height(28.dp).drawBehind { val k = big.value; val y = size.height / 2; val r = 9.dp.toPx() + 3.dp.toPx() * k; val x = r + (size.width - 2 * r) * at.value; val w = 3.dp.toPx() + 3.dp.toPx() * k; drawLine(Color.White.copy(alpha = .3f), Offset(w / 2, y), Offset(size.width - w / 2, y), w, StrokeCap.Round); drawLine(Color.White, Offset(w / 2, y), Offset(x, y), w, StrokeCap.Round); drawCircle(Color.White, r, Offset(x, y)) })
-        }
     }
 }
 
