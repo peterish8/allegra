@@ -184,7 +184,7 @@ class Allegra(private val app: App) {
 
 /** Tamil and Hindi letters as English ones, so a song that was said in one script is found in the other. Older phones cannot do this. */
 internal object Latin { private val turn by lazy { if (Build.VERSION.SDK_INT >= 29) runCatching { android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull() else null }
-    fun of(t: String): String = if (t.all { it.code < 0x250 }) t else turn?.let { synchronized(it) { it.transliterate(t) } } ?: t }
+    fun of(t: String): String = if (Build.VERSION.SDK_INT < 29 || t.all { it.code < 0x250 }) t else turn?.let { synchronized(it) { it.transliterate(t) } } ?: t }
 
 /** Which songs answer a spoken request. */
 object Picks {

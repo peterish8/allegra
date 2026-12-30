@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +72,7 @@ import kotlin.math.roundToInt
     Box(modifier.fillMaxWidth().height(side).then(turn).graphicsLayer { if (n == 2) translationX = side.toPx() * Deal.SIDE * (at.value - .5f) * open.value * (1 - shut()) }, Alignment.Center) {
         for (i in cards.indices) { val near = Deal.off(i, front.toFloat(), n); if (abs(near) > SEEN) continue; key(i) { val c = cards[i]; val s = c.song; val spot = remember { Spot() }; val up by animateFloatAsState(if (s != null && playing == s.ref) 1f else 0f, moves.settle(), label = "up")
             // Closed the others are not there at all: the front one is still on its way, and a card waiting in its place would be another picture.
-            Box(Modifier.zIndex(-abs(near)).graphicsLayer { val k = open.value * (1 - shut()); val px = side.toPx(); val off = Deal.off(i, at.value, n); val p = Deal.pose(off, n); val far = abs(off)
+            Box(Modifier.zIndex(-abs(near)).size(side).graphicsLayer { val k = open.value * (1 - shut()); val px = side.toPx(); val off = Deal.off(i, at.value, n); val p = Deal.pose(off, n); val far = abs(off)
                     alpha = p.seen * if (far < .5f) 1f else (open.value * 9f).coerceIn(0f, 1f); rotationZ = p.turn * k; translationX = p.x * px * k; translationY = (p.y - up * .11f * far.coerceAtMost(1f)) * px * k; scaleX = p.size; scaleY = p.size }
                 // The front card stands off the others by its own shadow, which goes with it.
                 .drawBehind { val k = 1 - abs(Deal.off(i, at.value, n)); if (k > 0f) for (m in 1..14) { val g = m * 2.dp.toPx(); drawRoundRect(Color.Black, Offset(-g, -g * .5f), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(corner.toPx() + g), alpha = .055f * k) } }
