@@ -16,8 +16,7 @@ def steps(*s):
         if do(x) in (None, 'out'): return False
     return True
 def player():
-    from bench import playing
-    return playing()
+    return phone.playing()
 
 def rough():
     fenced(); do('kill:'); do('open:'); time.sleep(6); adb('logcat', '-c')

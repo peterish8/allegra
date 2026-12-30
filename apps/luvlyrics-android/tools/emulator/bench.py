@@ -2,7 +2,7 @@
 The app has to be installed and talk to tools/mock-api.mjs on this computer (bench.sh does both)."""
 import os, re, sys, time, traceback
 import phone
-from phone import APP, MAIN, OUT, adb, do, find, net, nodes, now, shell, touch
+from phone import APP, MAIN, OUT, adb, do, find, net, nodes, now, playing, shell, touch
 rows = []
 def say(what, v, unit='ms', note=''):
     v = sorted(x for x in v if x is not None)
@@ -48,10 +48,6 @@ def moving():
     frames('Scrolling Stream', lambda: fling(1700, 600), 5, rest=1.5); frames('Scrolling back up', lambda: fling(700, 1800), 5, rest=1.5)
     look(True)
 
-def playing():
-    """(state, position in ms, when that was true on the phone's clock in ms) as Android's own media list has it."""
-    t = shell('dumpsys', 'media_session'); i = t.find('package=' + APP); m = re.search(r'state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(-?\d+).*?updated=(\d+)', t[i:]) if i >= 0 else None
-    return (int(m[1]), int(m[2]), int(m[3])) if m else (0, 0, 0)
 def sound():
     for kbps in (0, 256, 128, 64):
         shell('pm', 'clear', APP); shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')  # nothing of the last round may still be on the phone

@@ -127,6 +127,10 @@ def net(q):
     """Shapes the invented server: 'kbps=256&rtt=350', 'offline=1'. Does nothing against the real one."""
     try: return urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:9099/__' + ('log' if q == 'log' else 'net?' + q), timeout=5).read().decode()
     except OSError as e: print('no invented server:', e); return ''
+def playing():
+    """(state, position in ms, when that was true on the phone's clock in ms) as Android's own media list has it."""
+    t = shell('dumpsys', 'media_session'); i = t.find('package=' + APP); m = re.search(r'state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(-?\d+).*?updated=(\d+)', t[i:]) if i >= 0 else None
+    return (int(m[1]), int(m[2]), int(m[3])) if m else (0, 0, 0)
 def names(ns=None): out = []; [out.append(n.name) for n in (ns if ns is not None else nodes() or []) if n.name and n.name not in out]; return out
 def died(): return sorted(set(re.findall(r'(?:FATAL EXCEPTION.*|ANR in ' + re.escape(APP) + r'.*|Fatal signal.*)', adb('logcat', '-d').decode('utf8', 'replace'))))
 
@@ -195,6 +199,8 @@ def do(what):
     elif k == 'still': shell('settings', 'put', 'global', 'animator_duration_scale', '0' if v == '1' else '1')
     elif k == 'air': shell('cmd', 'connectivity', 'airplane-mode', 'enable' if v == '1' else 'disable')
     elif k == 'net': net(v)
+    elif k == 'sound':  # is there really music? Android's own answer, twice
+        a = playing(); time.sleep(3); b = playing(); where = lambda t: t[1] + (now() / 1e6 - t[2] if t[0] == 3 else 0); print('    SOUND:', {3: 'playing', 6: 'loading', 2: 'paused', 7: 'an error', 0: 'nothing', 1: 'stopped'}.get(b[0], b[0]), f'at {where(b) / 1000:.1f} s')
     elif k == 'say': print('   ', v[:40], '->', shell(v).strip()[:1500])
     elif k == 'wait': time.sleep(float(v))
     elif k == 'shot':
