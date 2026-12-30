@@ -165,7 +165,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
             val show = ((q - .6f) / .35f).coerceIn(0f, 1f); if (show > 0f) needle(deck, arm, finger != null || arm < deck.first - 3f, show, (1 - show) * u * .2f)
         }
 
-        Row(Modifier.fillMaxWidth().padding(top = edges.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.chevron, "Back") { if (slot != null) back() else nav.back() }; Say(if (p.title.isEmpty()) "Records" else p.title, type(16, FontWeight.SemiBold), Modifier.weight(1f)) }
+        Row(Modifier.fillMaxWidth().padding(top = edges.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.chevron, "Back") { if (slot != null) back() else nav.back() }; Title(if (p.title.isEmpty()) "Records" else p.title, Modifier.weight(1f), type(16, FontWeight.SemiBold)) }
         val shown = if (slot == null) songs[middle] else song
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (aside) .44f else 1f).padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(tall - 8.dp), Arrangement.spacedBy(2.dp)) {
             Roll(shown.name, type(30, FontWeight.Bold, line = 36f)); Roll(shown.by, type(22, color = Ink.soft, line = 28f))

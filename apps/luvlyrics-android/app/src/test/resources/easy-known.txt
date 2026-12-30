@@ -18,4 +18,3 @@ large Up next: the buttons behind the list are still read out
 large Up next: the menu behind it is still read out
 bright white Library: “Playlists” has 9 of the 10 it needs
 bright white Stats: “4 weeks” has 9 of the 10 it needs
-large Records: no heading, so TalkBack cannot say where one is
