@@ -104,10 +104,10 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
     val ready = app.library.liked != null; val songs = remember(ready, app.discover.forYou.isEmpty(), p.key) { p.songs.filter { it.art(500).isNotEmpty() }.distinctBy { it.ref }.ifEmpty { records(app) } }; val from = p.title.ifEmpty { "Your records" }
     if (songs.isEmpty()) { Column(Modifier.fillMaxSize()) { Head("Records"); Empty("No records yet", "Play or like a few songs and their covers fill this shelf.") }; return }
 
-    var kept by rememberSaveable(key) { mutableFloatStateOf(0f) }; val pos = remember(songs) { Animatable(Crate.held(kept, songs.size)) }; val middle by remember(songs) { derivedStateOf { Crate.index(pos.value.roundToInt(), songs.size) } }
+    var kept by rememberSaveable(key) { mutableFloatStateOf(0f) }; val pos = remember(songs) { Animatable(Rack.held(kept, songs.size)) }; val middle by remember(songs) { derivedStateOf { Rack.index(pos.value.roundToInt(), songs.size) } }
     val sleeves = remember(songs) { mutableStateMapOf<Int, Sleeve>() }
     // Only the sleeves near the eye are kept in memory.
-    LaunchedEffect(songs) { snapshotFlow { pos.value.roundToInt() }.collectLatest { at -> kept = at.toFloat(); val near = Crate.order(at.toFloat(), REACH, songs.size).reversed().map { Crate.index(it, songs.size) }.distinct()
+    LaunchedEffect(songs) { snapshotFlow { pos.value.roundToInt() }.collectLatest { at -> kept = at.toFloat(); val near = Rack.order(at.toFloat(), REACH, songs.size).reversed().map { Rack.index(it, songs.size) }.distinct()
         sleeves.keys.filter { it !in near }.forEach(sleeves::remove); for (i in near) if (i !in sleeves) sleeve(context, songs[i], measure, d.density)?.let { sleeves[i] = it } } }
     LaunchedEffect(songs) { var was = pos.value.roundToInt(); snapshotFlow { pos.value.roundToInt() }.collect { if (it != was) { was = it; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } } }
 
@@ -115,7 +115,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
     var arm by remember { mutableFloatStateOf(0f) }; var spin by remember { mutableFloatStateOf(0f) }; var finger by remember { mutableStateOf<Float?>(null) }; var lifted by remember { mutableStateOf(false) }; var dropped by remember { mutableStateOf<Float?>(null) }
     val song = songs[record]; val mine = player.song?.ref == song.ref; val turning = mine && player.playing
 
-    fun take(s: Int) { if (slot != null) return; slot = s; record = Crate.index(s, songs.size); lifted = false; view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    fun take(s: Int) { if (slot != null) return; slot = s; record = Rack.index(s, songs.size); lifted = false; view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         run.launch { out.snapTo(0f); slip.snapTo(0f); swap.snapTo(0f); launch { out.animateTo(1f, if (moves.calm) moves.open() else spring(.74f, 130f)) }; if (!moves.calm) delay(420); slip.animateTo(1f, if (moves.calm) moves.open() else spring(.92f, 60f)) } }
     fun back() { val s = slot ?: return; run.launch { slip.animateTo(0f, if (moves.calm) moves.open() else spring(1f, 190f)); out.animateTo(0f, if (moves.calm) moves.open() else spring(1f, 230f)); if (slot == s) slot = null } }
     fun drop(part: Float) { val start = part * (if (mine) player.length() else song.duration.toFloat()); lifted = false; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -140,23 +140,23 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
                 arm = if (moves.calm) to else toward(arm, to, s, if (finger != null) .035f else .16f); speed = toward(speed, if (turning && finger == null) TURN else 0f, s, .45f); spinning = speed; if (!moves.calm) spin = (spin + speed * s) % 360f
                 rest = !turning && finger == null && abs(arm - to) < .05f && speed < .5f }; if (rest) break } }
 
-        val pull = rememberDraggableState { by -> run.follow { pos.snapTo(Crate.held(pos.value - by / step, songs.size)) } }
+        val pull = rememberDraggableState { by -> run.follow { pos.snapTo(Rack.held(pos.value - by / step, songs.size)) } }
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = if (slot == null) "${songs[middle].name}, ${songs[middle].by}. Record ${middle + 1} of ${songs.size}" else "${song.name} on the table"
             onClick(if (slot == null) "Take it out" else if (turning) "Pause" else "Put the needle down") { if (slot == null) take(pos.value.roundToInt()) else touch(); true }
-            if (slot == null) customActions = listOf(CustomAccessibilityAction("Next record") { run.launch { pos.snapTo(Crate.held(pos.value.roundToInt() + 1f, songs.size)) }; true }, CustomAccessibilityAction("Previous record") { run.launch { pos.snapTo(Crate.held(pos.value.roundToInt() - 1f, songs.size)) }; true }) }
-            .draggable(pull, Orientation.Vertical, enabled = slot == null, onDragStopped = { v -> val to = Crate.held(exponentialDecay<Float>(1.1f).calculateTargetValue(pos.value, -v / step), songs.size).roundToInt().toFloat(); launch { pos.animateTo(to, if (moves.calm) moves.open() else spring(1f, 42f), -v / step) } })
+            if (slot == null) customActions = listOf(CustomAccessibilityAction("Next record") { run.launch { pos.snapTo(Rack.held(pos.value.roundToInt() + 1f, songs.size)) }; true }, CustomAccessibilityAction("Previous record") { run.launch { pos.snapTo(Rack.held(pos.value.roundToInt() - 1f, songs.size)) }; true }) }
+            .draggable(pull, Orientation.Vertical, enabled = slot == null, onDragStopped = { v -> val to = Rack.held(exponentialDecay<Float>(1.1f).calculateTargetValue(pos.value, -v / step), songs.size).roundToInt().toFloat(); launch { pos.animateTo(to, if (moves.calm) moves.open() else spring(1f, 42f), -v / step) } })
             .pointerInput(songs, slot, deck) { if (slot != null) { var on = false; detectDragGestures({ on = deck.onArm(it, arm, 56.dp.toPx()); if (on) { finger = arm; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } },
                 { if (on) { val part = deck.part(finger ?: 0f); finger = null; on = false; if (part != null) drop(part) else { lifted = true; if (turning) player.toggle() } } }, { finger = null; on = false }) { c, _ -> if (on) { c.consume(); finger = deck.angleTo(c.position) } } } }
-            .pointerInput(songs, slot, deck) { detectTapGestures { at -> if (slot != null) { if (slip.value > .8f && (deck.onDisc(at) || deck.onArm(at, arm, 40.dp.toPx()))) touch() } else Crate.touched(at.y, eye, pos.value, step, thick, songs.size, REACH)?.let(::take) } }) {
+            .pointerInput(songs, slot, deck) { detectTapGestures { at -> if (slot != null) { if (slip.value > .8f && (deck.onDisc(at) || deck.onArm(at, arm, 40.dp.toPx()))) touch() } else Rack.touched(at.y, eye, pos.value, step, thick, songs.size, REACH)?.let(::take) } }) {
             val o = out.value; val q = slip.value; val picked = slot
-            if (o < .99f || picked == null) for (s in Crate.order(pos.value, REACH, songs.size)) { if (s == picked) continue; val off = s - pos.value; val y = eye + off * step + off * step * o * 1.6f; if (y < -u * .3f || y > h + u * .3f) continue
-                val fade = (1 - o * 2.2f) * (1 - ((abs(off) - 3.6f) / 2.4f).coerceIn(0f, 1f)); if (fade <= 0f) continue; sleeve(sleeves[Crate.index(s, songs.size)], Crate.face(y, eye, w / 2, half), y, w / 2, half, thick, fade, 1f, .10f + .10f * abs(off).coerceAtMost(4f) / 4) }
+            if (o < .99f || picked == null) for (s in Rack.order(pos.value, REACH, songs.size)) { if (s == picked) continue; val off = s - pos.value; val y = eye + off * step + off * step * o * 1.6f; if (y < -u * .3f || y > h + u * .3f) continue
+                val fade = (1 - o * 2.2f) * (1 - ((abs(off) - 3.6f) / 2.4f).coerceIn(0f, 1f)); if (fade <= 0f) continue; sleeve(sleeves[Rack.index(s, songs.size)], Rack.face(y, eye, w / 2, half), y, w / 2, half, thick, fade, 1f, .10f + .10f * abs(off).coerceAtMost(4f) / 4) }
             // The dark ends of the shelf.
             if (o < 1f) { val a = 1 - o.coerceIn(0f, 1f); drawRect(Brush.verticalGradient(0f to Color.Black, .55f to Color.Black.copy(alpha = .92f), 1f to Color.Transparent, startY = 0f, endY = top + u * .10f), alpha = a, size = Size(w, top + u * .10f)); val low = floor - u * .16f; drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = low, endY = floor + 6.dp.toPx()), Offset(0f, low), Size(w, h - low), alpha = a) }
             if (picked == null) return@Canvas
             val away = ((q - .06f) / .5f).coerceIn(0f, 1f); val go = ((q - .38f) / .62f).coerceIn(0f, 1.1f); val a = art
             if (q > .001f) { val at = Offset(flat.x + (deck.disc.x - flat.x) * go - swap.value * w * 1.1f, flat.y + (deck.disc.y - flat.y) * go); val r = half * .96f + (deck.radius - half * .96f) * go; vinyl(at, r, spin, a, (q * 5).coerceAtMost(1f)) }
-            if (away < 1f) { val y = eye + (picked - pos.value) * step; val k = o; val turned = if (moves.calm) 0f else -16f * sin(PI.toFloat() * k.coerceIn(0f, 1f)); val quad = Crate.mix(Crate.face(y, eye, w / 2, half), Crate.square(flat - Offset(away * away * w, 0f), half, turned), k); sleeve(sleeves[Crate.index(picked, songs.size)], quad, y, w / 2, half, thick, 1 - away * away * .5f, (1 - k * 3).coerceIn(0f, 1f), 0f) }
+            if (away < 1f) { val y = eye + (picked - pos.value) * step; val k = o; val turned = if (moves.calm) 0f else -16f * sin(PI.toFloat() * k.coerceIn(0f, 1f)); val quad = Rack.mix(Rack.face(y, eye, w / 2, half), Rack.square(flat - Offset(away * away * w, 0f), half, turned), k); sleeve(sleeves[Rack.index(picked, songs.size)], quad, y, w / 2, half, thick, 1 - away * away * .5f, (1 - k * 3).coerceIn(0f, 1f), 0f) }
             val show = ((q - .6f) / .35f).coerceIn(0f, 1f); if (show > 0f) needle(deck, arm, finger != null || arm < deck.first - 3f, show, (1 - show) * u * .2f)
         }
 

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.peterish8.luvlyrics.core.Song
 
 /* The light on a page, with the numbers of the app this one replaces: soft pools of the cover's colours, never a tint over the page. */
 
@@ -55,7 +57,7 @@ fun DrawScope.headerGlow(light: Glow.Light?, scrolled: Float, top: Float) {
     pool(a, at(.22f, .18f), w * .62f, tall * .58f, 0f to .42f * on, .55f to .14f * on, 1f to 0f); pool(b, at(.84f, .10f), w * .52f, tall * .50f, 0f to .36f * on, .6f to .10f * on, 1f to 0f)
 }
 
-private val Neutral = Glow.Light(Color(0xFF7D8087), Color(0xFF5F6269))
+private val Neutral = Glow.Light(Color(0xFF808080), Color(0xFF606060))
 /** Settings' own room: a glow behind the title and a quieter one off the top right, both gone by the middle, so everything sits on black. */
 fun DrawScope.settingsGlow(light: Glow.Light?) { val l = light ?: Neutral
     pool(l.main, Offset(size.width * .3f, 0f), size.width * .95f, size.height * .42f, 0f to .42f, .45f to .14f, 1f to 0f); pool(l.other, Offset(size.width * .96f, size.height * .06f), size.width * .6f, size.height * .28f, 0f to .22f, 1f to 0f)
@@ -74,11 +76,15 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
  * the dark end. The picture is the one that was touched to come here: it grows into this place, and only then does the black rise.
  */
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false) {
+@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false, hand: List<Song>? = null, play: (Song) -> Unit = {}) {
+    val cards = if (art.isEmpty()) null else hand; val light = if (cards == null) null else Glow.light(art)
     val tall = heroHeight(art.isNotEmpty() || liked); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
     val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; val dark = remember { shade(*Melt) }; val top = remember { shade(0f to .5f, .28f to 0f) }
     Box(Modifier.fillMaxWidth().height(tall).clipToBounds(), Alignment.BottomCenter) {
-        Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds().drawWithContent {
+        // Many pictures: a hand of them in the light of the first, which stands behind and not over.
+        if (cards != null) Box(Modifier.fillMaxSize().drawBehind { light?.let { l -> val k = melt?.value ?: 1f; pool(lerp(Color.Black, l.main, .8f), Offset(size.width * .5f, size.height * .42f), size.width * .78f, size.height * .56f, 0f to .52f * k, .5f to .20f * k, 1f to 0f) } }.graphicsLayer { translationY = list.past(far) * .35f }) {
+            Hand(page, art, first, cards, tall * .47f, { (list.past(far) / far * 1.5f).coerceIn(0f, 1f) }, Modifier.align(BiasAlignment(0f, -.06f)), play) }
+        else Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds().drawWithContent {
             if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
             drawContent(); val k = melt?.value ?: 1f; drawRect(top, alpha = k); if (!liked) drawRect(dark, alpha = k) }) {
             if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

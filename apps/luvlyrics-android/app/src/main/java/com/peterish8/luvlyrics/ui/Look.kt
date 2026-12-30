@@ -3,6 +3,7 @@ package com.peterish8.luvlyrics.ui
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -38,7 +39,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -77,15 +82,19 @@ import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 /*
- * LuvLyrics V6: a near-black room, solid surfaces, white for actions and for what is chosen. Colour comes from artwork alone.
- * Every colour, size and movement in the app is named here.
+ * LuvLyrics: true black, greys with no blue in them, a hair of light along the edge of what stands on it, and very round pictures.
+ * White is for actions. All other colour comes from artwork. Every colour, size and movement in the app is named here.
  */
 object Ink {
-    val ground = Color(0xFF0B0D10); val deep = Color(0xFF0D0F12); val raised = Color(0xFF17191E); val control = Color(0xFF22252C); val pressed = Color(0xFF2A2D34)
-    val text = Color(0xFFF4F4F5); val soft = Color(0xFFA3A5AE); val faint = Color(0xFF8A8D96); val danger = Color(0xFFFF6B61); val line = Color(0x0FFFFFFF); val card = Color(0xFF121316)
-    /** What a page stands on. Pages that open with a picture, and Settings, stand on black; the rest on [ground]. These are the shades of the app this one replaces: add no others. */
-    fun of(k: Kind?) = when (k) { Kind.Artist, Kind.Album, Kind.Releases, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden, Kind.SharedPlaylist, Kind.Settings, Kind.Records -> Color.Black; else -> ground }
+    val ground = Color.Black; val deep = Color(0xFF090909); val card = Color(0xFF0E0E0E); val raised = Color(0xFF121212); val control = Color(0xFF1C1C1C); val pressed = Color(0xFF282828)
+    val text = Color(0xFFF5F5F5); val soft = Color(0xFFA3A3A3); val faint = Color(0xFF858585); val danger = Color(0xFFFF6B61)
 }
+/** How round things are: a small cover, a card, and a sheet. Buttons and fields are pills. */
+object Bend { val small = 12.dp; val card = 22.dp; val sheet = 32.dp
+    /** A picture with words under it: round on top only, or the words would lose their corners. */
+    val tile = RoundedCornerShape(topStart = card, topEnd = card) }
+/** The light along the edge of a dark surface: stronger on top, where light falls. */
+fun Modifier.rim(corner: Dp) = border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .17f), Color.White.copy(alpha = .05f))), RoundedCornerShape(corner))
 object Gap { val gutter = 16.dp; val row = 56.dp; val cover = 44.dp; val touch = 48.dp; val nav = 56.dp; val mini = 64.dp }
 
 /** Movement. All springs, so anything can change its mind half-way without a jump. [calm] is reduced motion: things arrive, nothing travels. */
@@ -112,6 +121,7 @@ object Type {
     val page = type(28, FontWeight.Bold); val section = type(18, FontWeight.SemiBold); val row = type(15); val rowOn = type(15, FontWeight.SemiBold)
     val meta = type(13, color = Ink.soft); val tiny = type(11, FontWeight.SemiBold); val action = type(15, FontWeight.SemiBold); val hero = type(34, FontWeight.Bold)
 }
+@Composable fun Say(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) = BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
 @Composable fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) = BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
 @Composable fun Title(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.section) = Say(text, style, modifier.semantics { heading() }, 2)
 
@@ -164,16 +174,27 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
 
 /** One white button is the main action of a view. The rest are quiet. */
 @Composable fun Pill(text: String, modifier: Modifier = Modifier, main: Boolean = false, enabled: Boolean = true, icon: Path? = null, onClick: () -> Unit) =
-    Row(modifier.defaultMinSize(minHeight = Gap.touch).alpha(if (enabled) 1f else .4f).press(text, CircleShape, enabled, run = onClick).background(if (main) Ink.text else Ink.control).padding(horizontal = 20.dp, vertical = 12.dp),
+    Row(modifier.defaultMinSize(minHeight = Gap.touch).alpha(if (enabled) 1f else .4f).press(text, CircleShape, enabled, run = onClick).background(if (main) Ink.text else Ink.control).then(if (main) Modifier else Modifier.rim(100.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { val c = if (main) Ink.ground else Ink.text; if (icon != null) Icon(icon, 18.dp, c, fill = icon === Glyph.play); Say(text, Type.action.copy(color = c)) }
 
-/** A filter. The chosen one is white, or the colour of its part in Settings. */
-@Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, CircleShape, role = Role.Tab, run = onClick).background(if (on) LocalTint.current else Color.White.copy(alpha = .09f)).padding(horizontal = 16.dp, vertical = 9.dp), Alignment.Center) {
-        Say(text, type(14, FontWeight.SemiBold, if (on) Ink.ground else Ink.text)) }
+/** A filter. The chosen one is lit in the colour of the song that plays, or of its part in Settings, and lights the black around it. */
+@Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val part = LocalTint.current; val c = if (part != Ink.text) part else Glow.light(LocalApp.current.player.song?.art(150))?.main ?: Color(0xFF9A9A9A); val lit by animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "lit")
+    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.drawBehind { halo(c, lit) }.press(text, CircleShape, role = Role.Tab, run = onClick).drawBehind { lamp(c, lit) }.padding(horizontal = 17.dp, vertical = 9.dp), Alignment.Center) {
+        Say(text, type(14, FontWeight.SemiBold, if (on) Color.White else Ink.soft)) }
+}
+/** What a lit pill throws on the black around it. */
+fun DrawScope.halo(c: Color, k: Float) { if (k <= 0f) return; val r = size.width * .5f + size.height * .75f; withTransform({ scale(1f, size.height * 1.25f / r, center) }) { drawCircle(Brush.radialGradient(0f to c.copy(alpha = .46f * k), .5f to c.copy(alpha = .20f * k), 1f to Color.Transparent, center = center, radius = r), r) } }
+/** The pill itself: dark glass with a hairline, and when lit a light that stands low in it. White text stays readable on every colour. */
+fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); drawRoundRect(Color.White, cornerRadius = r, alpha = .055f)
+    if (k > 0f) { drawRoundRect(lerp(c, Color.Black, .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)); drawRoundRect(Brush.radialGradient(listOf(lerp(c, Color.Black, .30f), Color.Transparent), Offset(size.width / 2, size.height), size.width * .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)) }
+    drawRoundRect(Brush.verticalGradient(listOf(lerp(Color.White, c, .35f * k).copy(alpha = .13f + .27f * k), lerp(Color.White, c, .35f * k).copy(alpha = .06f + .54f * k))), Offset(.5.dp.toPx(), .5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), r, style = Stroke(1.dp.toPx())) }
+
+/** Buttons that belong together, on one piece of dark glass. */
+@Composable fun Strip(modifier: Modifier = Modifier, inside: @Composable RowScope.() -> Unit) = Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = .07f)).rim(100.dp).padding(6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, inside)
 
 /** Artwork, or a quiet disc while it loads or when there is none. */
-@Composable fun Cover(url: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = 6.dp, round: Boolean = false, glyph: Path = Glyph.disc, first: String = url) {
+@Composable fun Cover(url: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = Bend.small, round: Boolean = false, glyph: Path = Glyph.disc, first: String = url) {
     val shape = if (round) CircleShape else RoundedCornerShape(corner)
     Box(modifier.size(size).clip(shape).background(Ink.raised), Alignment.Center) {
         Icon(if (round) Glyph.person else glyph, size * .42f, Ink.faint.copy(alpha = .5f))

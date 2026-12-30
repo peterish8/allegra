@@ -96,6 +96,7 @@ object PlayerTools {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(.82f).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Ink.raised).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { SheetTitle("Sound and player", s.name) }; IconKey(Glyph.close, "Close", onClick = close) }
             Slide("Phone volume", volume, "Quiet", "Loud", { "${(it * 100).roundToInt()}%" }) { volume = it; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * most).roundToInt(), 0) } }
+            Toggle("Click wheel", "Turn it to leaf through what plays next. The middle plays.", app.settings.wheel) { app.settings.wheel(it); if (it) close() }
             Act(Glyph.moon, "Sleep timer", close = false) { close(); app.nav.show(Sheet.Sleep) }
             if (p.outside == null) {
                 Step("Speed", p.speed) { p.changeTempo(it, p.pitch) }

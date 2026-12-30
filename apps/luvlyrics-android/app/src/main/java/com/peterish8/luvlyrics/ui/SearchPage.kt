@@ -200,10 +200,10 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
 @Composable private fun Feature(f: Discover.Feature) {
     val app = LocalApp.current; val glow = Glow.of(f.songs.first().art(150)) ?: Ink.control
     val lift = rememberLift(); val to = Place(Kind.Mix, "", f.title, f.songs)
-    Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).height(196.dp).press("${f.title}. ${f.why}", RoundedCornerShape(16.dp), give = .985f) { lift.open(to, f.songs.first().art(500)) }
+    Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).height(196.dp).press("${f.title}. ${f.why}", RoundedCornerShape(Bend.card), give = .985f) { lift.open(to, f.songs.first().art(500)) }
         .drawBehind { drawRect(lerp(Ink.raised, glow, .34f)); drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Ink.ground.copy(alpha = .55f), androidx.compose.ui.graphics.Color.Transparent))) }) {
         Box(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(168.dp)) {
-            f.songs.drop(1).take(2).reversed().forEachIndexed { i, s -> val n = if (f.songs.size > 2) 1 - i else 0; Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = if (n == 1) -11f else 8f; translationX = (if (n == 1) -34 else 22).dp.toPx(); translationY = (if (n == 1) 6 else -10).dp.toPx() }) { Cover(s.art(500), 118.dp, corner = 10.dp) } }
+            f.songs.drop(1).take(2).reversed().forEachIndexed { i, s -> val n = if (f.songs.size > 2) 1 - i else 0; Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = if (n == 1) -11f else 8f; translationX = (if (n == 1) -34 else 22).dp.toPx(); translationY = (if (n == 1) 6 else -10).dp.toPx() }) { Cover(s.art(500), 118.dp, corner = 18.dp) } }
             Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = -2f }) { Cover(f.songs.first().art(500), 128.dp, Modifier.leaves(lift, to), 10.dp) }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 3); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 2) }

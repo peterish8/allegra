@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -50,7 +51,7 @@ import kotlin.math.roundToInt
 /** Four colours of a cover: a deep one, its own, a light one and a second. White text reads on all but the light one. */
 class Tones(val deep: Int, val main: Int, val light: Int, val other: Int) {
     companion object {
-        val plain = Tones(0xFF0B0D10.toInt(), 0xFF22252C.toInt(), Argb.WHITE, 0xFF17191E.toInt())
+        val plain = Tones(0xFF000000.toInt(), 0xFF242424.toInt(), Argb.WHITE, 0xFF121212.toInt())
         fun of(b: Bitmap): Tones {
             val p = Palette.from(b).maximumColorCount(12).generate()
             val main = p.vibrantSwatch ?: p.darkVibrantSwatch ?: p.dominantSwatch ?: return plain; val deep = p.darkMutedSwatch ?: p.darkVibrantSwatch ?: p.dominantSwatch ?: return plain
@@ -63,7 +64,7 @@ class Tones(val deep: Int, val main: Int, val light: Int, val other: Int) {
 }
 
 /** A cover ready to be drawn anywhere in the player: sharp, as the blurred room around it, and as four colours. */
-class Art(val url: String, val image: ImageBitmap, val room: ImageBitmap, val tones: Tones)
+class Art(val url: String, val image: ImageBitmap, val room: ImageBitmap, val tones: Tones, val haze: ImageBitmap? = null)
 
 object Arts {
     private val kept = android.util.LruCache<String, Art>(6)
@@ -77,9 +78,13 @@ object Arts {
         if (url.isEmpty()) return null; kept.get(url)?.let { return it }
         val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(1080).allowHardware(false).build()) as? SuccessResult ?: return null
         val m = context.resources.displayMetrics
-        return withContext(Dispatchers.Default) { val b = r.image.toBitmap(); Art(url, b.asImageBitmap(), room(b, m.widthPixels / m.density, m.heightPixels / m.density).asImageBitmap(), Tones.of(b)) }.also { kept.put(url, it) }
+        return withContext(Dispatchers.Default) { val b = r.image.toBitmap(); Art(url, b.asImageBitmap(), room(b, m.widthPixels / m.density, m.heightPixels / m.density).asImageBitmap(), Tones.of(b), haze(b).asImageBitmap()) }.also { kept.put(url, it) }
     }
 
+    /** The lower part of the cover, softer and softer towards its foot, so a title can lie on it. The top of it is clear. */
+    private fun haze(b: Bitmap): Bitmap { val w = 96; val h = (w * (1 - StageMath.HAZE) * b.height / b.width).roundToInt().coerceAtLeast(2); val y = (b.height * StageMath.HAZE).toInt(); val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, 0, y, b.width, (b.height - y).coerceAtLeast(1)), w, h, true)
+        val px = IntArray(w * h); small.getPixels(px, 0, w, 0, 0, w, h); StageMath.blur(px, w, h, 6); for (i in px.indices) { val k = ((i / w) / (h * .55f)).coerceIn(0f, 1f); val a = (255 * k * k * (3 - 2 * k)).toInt(); px[i] = (a shl 24) or (px[i] and 0xFFFFFF) }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888) }
     /** The cover cropped to the screen, very small and very soft. Stretched over the screen it is all light and no picture. */
     private fun room(b: Bitmap, wide: Float, tall: Float): Bitmap {
         val w = StageMath.ROOM; val h = max(1, (tall * w / wide).roundToInt()); val c = StageMath.crop(b.width, b.height, w.toFloat(), h.toFloat())
@@ -92,6 +97,8 @@ object Arts {
 /** The sizes and fades of the player's room, kept apart from the drawing so they can be tested. */
 object StageMath {
     const val ROOM = 48; const val BLUR = 70f; const val HERO = .65f
+    /** Where a cover that fills the player starts to go soft. */
+    const val HAZE = .52f
     /** Where the sharp cover dissolves into the room below it. */
     val MASK_AT = floatArrayOf(0f, .75f, .92f, 1f); val MASK = floatArrayOf(1f, 1f, .4f, 0f)
 
@@ -165,6 +172,8 @@ fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float) 
     if (melt <= .001f) { clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(corner))) }) { picture(alpha) }; return }
     drawIntoCanvas { it.saveLayer(at, Paint()) }
     if (corner > .5f) clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(corner))) }) { picture(alpha) } else picture(alpha)
+    // The foot of the picture goes out of focus before it dissolves, so the title lies on colour and not on detail.
+    a.haze?.let { z -> val kx = at.width / c.width; val ky = at.height / c.height; val top = a.image.height * StageMath.HAZE; clipRect(at.left, at.top, at.right, at.bottom) { drawImage(z, dstOffset = IntOffset((at.left - c.left * kx).roundToInt(), (at.top + (top - c.top) * ky).roundToInt()), dstSize = IntSize((a.image.width * kx).roundToInt(), ((a.image.height - top) * ky).roundToInt()), alpha = melt * alpha, filterQuality = FilterQuality.Medium) } }
     drawRect(Brush.verticalGradient(listOf(Color(0x0D000000), Color(0x40000000)), at.top, at.bottom), at.topLeft, at.size, alpha = melt, blendMode = BlendMode.SrcAtop)
     drawRect(melting(at.top, at.bottom, melt), at.topLeft, at.size, blendMode = BlendMode.DstIn)
     drawIntoCanvas { it.restore() }

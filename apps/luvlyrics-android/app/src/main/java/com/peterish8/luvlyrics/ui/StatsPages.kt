@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.peterish8.luvlyrics.App
@@ -61,14 +62,14 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
 
 /** What they listened to. It is worked out on this phone, from this phone, and nothing on the page is uploaded. */
 @Composable fun StatsPage(key: String) {
-    val app = LocalApp.current; var span by rememberSaveable { mutableStateOf(Span.Month) }; val s = stats(span); val run = rememberCoroutineScope(); val nav = app.nav
-    LazyColumn(Modifier.fillMaxSize(), nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
+    val app = LocalApp.current; var span by rememberSaveable { mutableStateOf(Span.Month) }; val s = stats(span); val run = rememberCoroutineScope(); val nav = app.nav; val list = nav.list(key)
+    val light = Glow.light(s?.songs?.firstOrNull()?.song?.art(150)) ?: Glow.Light(Color(0xFF9A9A9A), Color(0xFF6E6E6E))
+    LazyColumn(Modifier.fillMaxSize().drawBehind { if (s != null && !s.empty) dawn(light, if (list.firstVisibleItemIndex > 2) 0f else (1 - (list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "total" }?.let { 200.dp.toPx() - it.offset } ?: 0f) / 520.dp.toPx()).coerceIn(0f, 1f)) }, list,PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("Your listening") { if (s != null && !s.empty) IconKey(Glyph.share, "Share your listening") { run.launch { app.share.file(statsCard(app, s), "image/png") } } } }
         item("spans") { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Gap.gutter, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { for (r in Span.entries) Chip(r.label, r == span) { span = r } } }
         if (s == null) { item("wait") { Waiting() }; return@LazyColumn }
         if (s.empty) { item("none") { Empty("Nothing here yet", if (app.settings.learning) "Play some music and your numbers show up here." else "Listening history is off, so nothing is counted.", if (app.settings.learning) null else "Turn it on") { nav.push(Place(Kind.Privacy)) } }; return@LazyColumn }
-        item("total") { Column(Modifier.padding(horizontal = Gap.gutter, vertical = 12.dp), Arrangement.spacedBy(4.dp)) { Say("${date(s.from)} – ${date(s.to)}", Type.meta); Say(lengthWords(s.seconds), Type.hero)
-            Say(listOfNotNull(s.change?.let { c -> val p = Math.round(c * 100); if (p == 0L) "About the same as before" else if (p > 0) "$p% more than before" else "${-p}% less than before" }, "about ${lengthWords(s.average)} a day").joinToString(" · "), Type.meta, lines = 2) } }
+        item("total") { Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 40.dp)) { Say("${date(s.from)} – ${date(s.to)}", Type.meta); Figures(s, light) } }
         item("days") { Chart("Minutes a day", s.daily.map { it.second }, s.daily.first().first.let { date(it) }, s.daily.last().first.let { date(it) }, s.daily.joinToString { "${date(it.first)}: ${lengthWords(it.second)}" }) }
         item("tiles") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
             s.artists.firstOrNull()?.let { a -> Tile("Top artist", a.name, lengthWords(a.seconds), app.discover.face(a.name) ?: a.song.art(300), Modifier.weight(1f), true) { nav.push(Place(Kind.Artist, a.name, a.name)) } }
@@ -99,7 +100,7 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
     Line(r.name, listOf(if (artist) countOf(r.plays, "play") else r.song.by, lengthWords(r.seconds)).joinToString(" · "), { if (to != null) lift.open(to, art) else run() }, hold = if (artist) null else { { app.nav.show(Sheet.SongMenu(r.song)) } }, cover = { Say("${i + 1}", Type.rowOn, Modifier.width(24.dp)); Cover(art, Gap.cover, Modifier.leaves(lift, to), round = artist) }) { if (move.isNotEmpty()) Say(move, Type.meta, Modifier.padding(horizontal = 12.dp)) } }
 @Composable private fun Fact(a: String, b: String) = Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 9.dp), Arrangement.spacedBy(12.dp)) { Say(a, Type.row, Modifier.weight(1f)); Say(b, Type.row.copy(color = Ink.soft)) }
 @Composable private fun Tile(what: String, name: String, under: String, art: String, modifier: Modifier, round: Boolean = false, run: () -> Unit) =
-    Column(modifier.press("$what: $name", RoundedCornerShape(14.dp), run = run).background(Ink.card).padding(14.dp), Arrangement.spacedBy(4.dp)) { Say(what, Type.meta); Cover(art, 96.dp, Modifier.padding(vertical = 8.dp), round = round); Say(name, Type.rowOn, lines = 2); Say(under, Type.meta) }
+    Column(modifier.press("$what: $name", RoundedCornerShape(26.dp), run = run).background(Ink.card).rim(26.dp).padding(14.dp), Arrangement.spacedBy(4.dp)) { Say(what, Type.meta); Cover(art, 96.dp, Modifier.padding(vertical = 8.dp), round = round); Say(name, Type.rowOn, lines = 2); Say(under, Type.meta) }
 
 /** Bars that grow in once. A screen reader hears the numbers. */
 @Composable private fun Chart(title: String, values: List<Double>, first: String, last: String, words: String) {
@@ -112,9 +113,9 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
 
 /** A picture of the numbers, for sending. Words only, so it needs no connection. */
 private suspend fun statsCard(app: App, s: Stats): File = withContext(Dispatchers.Default) {
-    val b = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF0B0D10.toInt()); val bold: Typeface = ResourcesCompat.getFont(app, R.font.geist_bold) ?: Typeface.DEFAULT_BOLD; val plain: Typeface = ResourcesCompat.getFont(app, R.font.geist_regular) ?: Typeface.DEFAULT
+    val b = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF000000.toInt()); val bold: Typeface = ResourcesCompat.getFont(app, R.font.geist_bold) ?: Typeface.DEFAULT_BOLD; val plain: Typeface = ResourcesCompat.getFont(app, R.font.geist_regular) ?: Typeface.DEFAULT
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun say(t: String, x: Float, y: Float, size: Float, soft: Boolean = false, face: Typeface = if (soft) plain else bold) { p.textSize = size; p.typeface = face; p.color = if (soft) 0xFFA3A5AE.toInt() else 0xFFF4F4F5.toInt(); var w = t; while (w.length > 1 && p.measureText(w) > 1080 - x - 80) w = w.dropLast(2) + "…"; c.drawText(w, x, y, p) }
+    fun say(t: String, x: Float, y: Float, size: Float, soft: Boolean = false, face: Typeface = if (soft) plain else bold) { p.textSize = size; p.typeface = face; p.color = if (soft) 0xFFA3A3A3.toInt() else 0xFFF5F5F5.toInt(); var w = t; while (w.length > 1 && p.measureText(w) > 1080 - x - 80) w = w.dropLast(2) + "…"; c.drawText(w, x, y, p) }
     say("My listening", 80f, 150f, 44f); say("${s.span.label}, ${date(s.from)} – ${date(s.to)}", 80f, 206f, 34f, true); say(lengthWords(s.seconds), 80f, 360f, 112f)
     say("Top artists", 80f, 490f, 34f, true); s.artists.take(4).forEachIndexed { i, r -> say("${i + 1}  ${r.name}", 80f, 560f + i * 72, 48f) }; say("Top songs", 80f, 910f, 34f, true); s.songs.take(4).forEachIndexed { i, r -> say("${i + 1}  ${r.name}", 80f, 980f + i * 72, 48f) }; say("LuvLyrics", 80f, 1290f, 32f, true)
     val dir = File(app.cacheDir, "share").apply { mkdirs() }; File(dir, "listening.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle() }

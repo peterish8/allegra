@@ -41,7 +41,7 @@ import com.peterish8.luvlyrics.live.Person
     LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = edges.bottom)) {
         item("head") { Head("LuvLink") { if (r.on && r.invite != null) IconKey(Glyph.share, "Share the invite") { invite(app.nav, r) } } }
         r.problem?.let { item("problem") { Say(it, Type.row, Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 3) } }
-        if (!app.account.signedIn) item("guest") { Empty("Listen together", "The same song at the same second, wherever you both are. You need an account so the room knows who is there.", "Sign in") { app.signIn() } }
+        if (!app.account.signedIn) item("guest") { TogetherLight(); Empty("Listen together", "The same song at the same second, wherever you both are. You need an account so the room knows who is there.", "Sign in", lit = true) { app.signIn() } }
         else if (!r.on) { item("door") { Door(p.arg) }; item("echo") { Go("Echo rooms", "The older kind, for friends who haven’t updated") { app.nav.push(Place(Kind.Echo)) } } }
         else if (r.room == null) item("wait") { Empty("Opening the room", if (app.online) "One moment." else "You’re offline. It opens when you’re back.") }
         else inside(app.nav, r)

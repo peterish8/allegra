@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
     val s = shown ?: return; val drag = rememberDraggableState { by -> run.follow { p.snapTo((p.value - by / tall).coerceIn(0f, 1f)) } }
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .6f * p.value.coerceIn(0f, 1f)) }.semantics { contentDescription = "Close" }.pointerInput(Unit) { detectTapGestures { nav.show(null) } })
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().imePadding().onSizeChanged { tall = it.height.toFloat().coerceAtLeast(1f) }.graphicsLayer { translationY = (1 - p.value) * tall }.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(Ink.raised)
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().imePadding().onSizeChanged { tall = it.height.toFloat().coerceAtLeast(1f) }.graphicsLayer { translationY = (1 - p.value) * tall }.clip(RoundedCornerShape(topStart = Bend.sheet, topEnd = Bend.sheet)).background(Ink.raised).rim(Bend.sheet)
             .draggable(drag, Orientation.Vertical, onDragStopped = { v -> if (v > 800 || (v > -800 && p.value < .7f)) nav.show(null) else launch { p.animateTo(1f, moves.open(), -v / tall) } }).semantics { paneTitle = "Menu" }.navigationBarsPadding()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .35f))) }
             Column(Modifier.heightIn(max = 620.dp).padding(bottom = 12.dp)) { Body(s) }
@@ -94,7 +94,7 @@ import kotlinx.coroutines.launch
 
 /** A field in a sheet. It takes the keyboard when the sheet opens. */
 @Composable fun Entry(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hint: String, focus: Boolean = false, lines: Int = 1, done: () -> Unit = {}) { val ask = remember { FocusRequester() }; if (focus) LaunchedEffect(Unit) { ask.requestFocus() }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(if (lines == 1) CircleShape else RoundedCornerShape(16.dp)).background(Ink.control).padding(horizontal = 18.dp, vertical = 14.dp)) { if (value.text.isEmpty()) Say(hint, type(16, color = Ink.faint))
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(if (lines == 1) CircleShape else RoundedCornerShape(Bend.card)).background(Ink.control).padding(horizontal = 18.dp, vertical = 14.dp)) { if (value.text.isEmpty()) Say(hint, type(16, color = Ink.faint))
         BasicTextField(value, onValue, Modifier.fillMaxWidth().focusRequester(ask).semantics { contentDescription = hint }, textStyle = type(16), singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(Ink.text), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), keyboardActions = KeyboardActions(onDone = { done() })) } }
 fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
 

@@ -110,11 +110,11 @@ private fun LazyListScope.kept(app: App, says: String, all: List<Kept>, across: 
         if (k.offline) Icon(Glyph.download, 15.dp, Ink.faint); k.menu?.let { m -> IconKey(Glyph.more, "More for ${k.title}", color = Ink.faint) { app.nav.show(m) } } } }
 }
 @Composable private fun Tile(app: App, k: Kept, size: Dp) { val lift = rememberLift()
-    Column(Modifier.width(size).press("${k.title}, ${k.under}", RoundedCornerShape(10.dp), hold = k.menu?.let { m -> { app.nav.show(m) } }, holdName = "More") { lift.open(k.to, k.art) }, Arrangement.spacedBy(2.dp), if (k.round) Alignment.CenterHorizontally else Alignment.Start) {
+    Column(Modifier.width(size).press("${k.title}, ${k.under}", Bend.tile, hold = k.menu?.let { m -> { app.nav.show(m) } }, holdName = "More") { lift.open(k.to, k.art) }, Arrangement.spacedBy(2.dp), if (k.round) Alignment.CenterHorizontally else Alignment.Start) {
         k.cover(size, Modifier.leaves(lift, k.to)); Say(k.title, type(14, androidx.compose.ui.text.font.FontWeight.SemiBold), Modifier.padding(top = 8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) { if (k.offline) Icon(Glyph.download, 12.dp, Ink.soft, Modifier.padding(end = 4.dp)); Say(k.under, type(12, color = Ink.soft)) } } }
 
 /** A shelf that has no picture: its sign on the app's grey. */
-@Composable private fun Sign(icon: Path, size: Dp, modifier: Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) 8.dp else 6.dp)).background(Ink.control), Alignment.Center) { Icon(icon, size * .34f, Ink.soft) }
+@Composable private fun Sign(icon: Path, size: Dp, modifier: Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) Bend.card else Bend.small)).background(Ink.control), Alignment.Center) { Icon(icon, size * .34f, Ink.soft) }
 /** Liked songs are always the green ones, here and at the top of their page. */
-@Composable fun LikedCover(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) 8.dp else 6.dp)).drawBehind { drawRect(Brush.linearGradient(listOf(Color(0xFF2F8058), Color(0xFF1C5C3D), Color(0xFF0F3424)), Offset.Zero, Offset(this.size.width, this.size.height))) }, Alignment.Center) { Icon(Glyph.heart, size * .36f, Color.White, fill = true) }
+@Composable fun LikedCover(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) Bend.card else Bend.small)).drawBehind { drawRect(Brush.linearGradient(listOf(Color(0xFF2F8058), Color(0xFF1C5C3D), Color(0xFF0F3424)), Offset.Zero, Offset(this.size.width, this.size.height))) }, Alignment.Center) { Icon(Glyph.heart, size * .36f, Color.White, fill = true) }

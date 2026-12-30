@@ -102,11 +102,11 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
                     // Deeper comes in from the right over the page it came from; back uncovers that page again.
                     else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
                 }) { shown ->
-                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.of(shown.place?.kind))) { Page(shown.tab, shown.place, shown.key) } } }
+                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) { Page(shown.tab, shown.place, shown.key) } } }
             } }
             // Whatever scrolls up fades before it reaches the clock.
             // A page with its own picture up there does this itself.
-            val room = Ink.of(nav.top?.kind); if (room == Ink.ground || nav.top?.kind == Kind.Settings) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to room.copy(alpha = .94f), .6f to room.copy(alpha = .7f), 1f to Color.Transparent)))
+            if (nav.top?.kind !in Pictured) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .94f), .6f to Color.Black.copy(alpha = .7f), 1f to Color.Transparent)))
             }
             MoreCard(foot)
             Bar(foot)
@@ -146,3 +146,6 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
         androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height + (edge - 10.dp.toPx() - size.height) * k), bottomRight = r, bottomLeft = r)) } } }
     return if (still) this else graphicsLayer { val k = rise.value; if (k > .001f) { translationY = -(size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx()) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true } }
 }
+
+/** Pages that open with their own picture under the clock. */
+private val Pictured = setOf(Kind.Artist, Kind.Album, Kind.Releases, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden, Kind.SharedPlaylist, Kind.Records)

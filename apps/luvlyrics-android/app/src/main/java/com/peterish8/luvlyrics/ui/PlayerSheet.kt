@@ -63,6 +63,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -117,6 +118,9 @@ private val Side = 28.dp; private val Thumb = 46.dp
     val aside = remember { Animatable(0f) }; val put = nav.sheet == Sheet.Create && nav.deck == Deck.Closed; LaunchedEffect(put) { aside.animateTo(if (put) 1f else 0f, moves.settle()) }
     // The first song brings the player up from the bar. One that was restored is simply there.
     LaunchedEffect(Unit) { born.animateTo(1f, moves.open()) }
+    // The wheel takes the place of the buttons while the big cover is up. Words and queue have the plain buttons.
+    val squat = LocalConfiguration.current.let { it.screenHeightDp < 640 || it.screenWidthDp > 700 }; val round = remember { Animatable(if (set.wheel && !squat) 1f else 0f) }; val leafing = remember { Leafing() }; val wheeled = set.wheel && !squat && nav.deck != Deck.Lyrics && nav.deck != Deck.Queue
+    LaunchedEffect(wheeled) { if (!wheeled) leafing.end(); round.animateTo(if (wheeled) 1f else 0f, moves.open()) }
     LaunchedEffect(set.coverFull) { full.animateTo(if (set.coverFull) 1f else 0f, moves.open()) }
     LaunchedEffect(PlayerTools.fullLyrics) { bare.animateTo(if (PlayerTools.fullLyrics) 1f else 0f, turn(460)) }
     val grown by remember { derivedStateOf { open.value > .001f } }; val small by remember { derivedStateOf { open.value < .5f } }; val settled by remember { derivedStateOf { open.value > .98f } }
@@ -143,15 +147,16 @@ private val Side = 28.dp; private val Thumb = 46.dp
         var tall by remember { mutableFloatStateOf(with(d) { 372.dp.toPx() }) }; var titleAt by remember { mutableFloatStateOf(with(d) { 40.dp.toPx() }) }; var titleTall by remember { mutableFloatStateOf(with(d) { 54.dp.toPx() }) }; var playEnd by remember { mutableFloatStateOf(with(d) { 270.dp.toPx() }) }
         val panelTop = h * .5f; val lift = if (wide) 0f else (h - tall + playEnd - panelTop + with(d) { 14.dp.toPx() }).coerceAtLeast(0f); val sink = tall - playEnd + with(d) { 72.dp.toPx() + 18.dp.toPx() }
         val spots = remember(w, h, wide, d, foot, inset) { Spots(w, h, d, wide, inset, foot, mini, side) }
-        fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card, spots.hero, full.value).translate(shift, 0f); val up = -lift * line.value + sink * bare.value
+        val under = maxOf(foot, 16.dp); val raise = with(d) { val seekEnd = h - tall + playEnd - 90.dp.toPx(); (seekEnd - (h - (under + 6.dp + WheelTall + 16.dp).toPx())).coerceAtLeast(0f) }
+        fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card, spots.hero, full.value).translate(shift, 0f); val up = -lift * line.value + sink * bare.value - raise * round.value
             val dock = if (wide) stageAt else with(d) { Rect(Offset(Side.toPx(), h - tall + titleAt + (titleTall - Thumb.toPx()) / 2 + up), Size(Thumb.toPx(), Thumb.toPx())) }
             return StageMath.mix(spots.mini, StageMath.mix(stageAt, dock, words.value), open.value.coerceIn(0f, 1f)) }
         fun melt() = if (wide) 0f else full.value * (1 - words.value) * open.value.coerceIn(0f, 1f)
-        fun corner() = with(d) { lerp(6.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, full.value), 8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
+        fun corner() = with(d) { lerp(13.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, full.value), 8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
         fun seen() = ((open.value - .6f) / .4f).coerceIn(0f, 1f) * (1 - words.value) * (1 - .75f * line.value)
 
         val shape = remember(w, h, side, mini) { object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-            val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(12.dp.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(side * (1 - k), 0f, w - side * (1 - k), lerp(mini, h, k)), CornerRadius(r))) } } }
+            val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(22.dp.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(side * (1 - k), 0f, w - side * (1 - k), lerp(mini, h, k)), CornerRadius(r))) } } }
         val drag = rememberDraggableState { by -> run.follow { open.snapTo((open.value - by / top0).coerceIn(0f, 1f)) } }
         // `size` in the layer is what the outline is made from, so reading `open` there redraws without laying anything out again.
         Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k) + aside.value * 24.dp.toPx() + (1 - born.value) * 48.dp.toPx(); alpha = (1 - aside.value) * born.value.coerceIn(0f, 1f); this.shape = Grown(shape); clip = true }
@@ -188,23 +193,42 @@ private val Side = 28.dp; private val Thumb = 46.dp
                 val reading by remember { derivedStateOf { words.value > .01f } }
                 if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (tall - 40.dp.toPx()) + sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
                     .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
-                Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = -lift * line.value + sink * bare.value }
-                    .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)), alpha = .28f * (1 - words.value)) }.padding(start = Side, end = Side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
+                Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = -lift * line.value + sink * bare.value - raise * round.value }
+                    .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + lift * line.value + raise * round.value), alpha = .28f * (1 - words.value)) }.padding(start = Side, end = Side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
                     TitleRow(song, { if (wide) 0f else words.value }, Modifier.onPlaced { titleAt = it.positionInParent().y + with(d) { 40.dp.toPx() }; titleTall = it.size.height.toFloat() })
                     Seek(Modifier.padding(top = 15.dp))
-                    Transport(Modifier.padding(top = 18.dp).onPlaced { playEnd = it.positionInParent().y + it.size.height + with(d) { 40.dp.toPx() } }.graphicsLayer { alpha = 1 - bare.value })
-                    Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - bare.value) * (1 - line.value) })
+                    Transport(Modifier.padding(top = 18.dp).onPlaced { playEnd = it.positionInParent().y + it.size.height + with(d) { 40.dp.toPx() } }.graphicsLayer { alpha = (1 - bare.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
+                    Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - bare.value) * (1 - line.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
                 }
+                val turning by remember { derivedStateOf { round.value > .001f } }; val leafed by remember { derivedStateOf { leafing.up.value > .001f } }
+                if (turning) { val songs = remember(p.queue) { p.queue.map { it.song } }
+                    if (leafed) { Box(Modifier.fillMaxWidth().height(with(d) { (h * .62f).toDp() }).graphicsLayer { alpha = leafing.up.value * .9f }.background(Brush.verticalGradient(0f to Color.Black, .72f to Color.Black, 1f to Color.Transparent))); Leaves(leafing, songs, p.index, Modifier.fillMaxWidth().padding(top = inset + 40.dp).height(with(d) { (h * .40f).toDp() })) }
+                    Wheel(leafing, songs, p.index, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = under + 6.dp).graphicsLayer { alpha = ((round.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - round.value) * 60.dp.toPx() }) }
                 val lined by remember { derivedStateOf { line.value > .001f } }
                 if (lined) UpNext(stage, Modifier.align(if (wide) Alignment.TopEnd else Alignment.TopCenter).fillMaxWidth(if (wide) .52f else 1f).fillMaxHeight().padding(top = with(d) { panelTop.toDp() }).graphicsLayer { translationY = (1 - line.value) * (h - panelTop) }, foot) { v -> run.launch { nav.deck(if (v) Deck.Player else Deck.Queue) } }
                 Top(Modifier.align(Alignment.TopCenter).padding(top = inset)) { nav.deck(Deck.Closed) }
             }
+            // On its side the phone is a window of covers.
+            val sideways = wide && low; if (sideways && grown) { val songs = remember(p.queue) { p.queue.map { it.song } }; val shown by remember { derivedStateOf { words.value < .99f && line.value < .99f } }
+                if (shown) Sideways(leafing.leaf, songs, p.index, Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f) * (1 - words.value) * (1 - line.value) }) }
             if (small) MiniRow(song, Modifier.padding(horizontal = 8.dp).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) }
         }
         if (nav.deck == Deck.Closed) InFlight { spots.mini.translate(0f, top0) }
         PlayerExtras(song)
     }
 }
+
+/** Drawn as nothing while the wheel is there, so a screen reader must not find it. */
+private fun Modifier.gone(yes: Boolean) = if (yes) clearAndSetSemantics { } else this
+
+/** The queue as covers, over the whole screen of a phone on its side. The front one plays and pauses. */
+@Composable private fun Sideways(leaf: Leaf, songs: List<Song>, at: Int, modifier: Modifier) { val app = LocalApp.current; val p = app.player; val moves = LocalMoves.current
+    LaunchedEffect(at, songs.size) { leaf.to(at, moves) }; val edges = LocalEdges.current
+    Box(modifier.background(Color.Black)) { Flow(songs, leaf, Modifier.fillMaxSize(), share = .42f, name = "Up next") { i -> if (i == at) p.toggle() else p.to(i) }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Arrangement.SpaceBetween) { Round("Up next", run = { app.nav.deck(Deck.Queue) }) { Solid(Ion.list, 20.dp) }; Round("Lyrics", run = { app.nav.deck(Deck.Lyrics) }) { Solid(Ion.quote, 19.dp) } }
+        Box(Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = edges.top + 4.dp)) { Round("Close the player", run = { app.nav.deck(Deck.Closed) }) { Icon(Glyph.close, 18.dp) } }
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = edges.top + 4.dp)) { Round(if (p.playing) "Pause" else "Play", run = { p.toggle() }) { Solid(if (p.playing) Ion.pause else Ion.play, 20.dp) } }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).drawBehind { p.beat; drawRect(Color.White.copy(alpha = .85f), size = Size(size.width * (p.position() / p.length().coerceAtLeast(1f)).coerceIn(0f, 1f), size.height)) }) } }
 
 /** Where the cover can be: the card's corner, the whole top of the screen, or a floating card. */
 private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot: Dp, miniTall: Float, side: Float) {

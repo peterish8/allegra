@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(app.inFront, app.nav.key) { if (app.inFront && a.value != null) a.again() }
     LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("Music World Cup") }
-        if (!app.account.signedIn) { item("guest") { Empty("Which song wins?", "Songs meet two at a time until one is left. Sign in so you can carry on from any device.", "Sign in") { app.signIn() } }; return@LazyColumn }
+        if (!app.account.signedIn) { item("guest") { Column { CupLight(); Empty("Which song wins?", "Songs meet two at a time until one is left. Sign in so you can carry on from any device.", "Sign in", lit = true) { app.signIn() } } }; return@LazyColumn }
         val p = plan
         if (p == null) item("new") { Column(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(12.dp)) { Say("Songs meet two at a time. You pick, and one is left.", Type.meta, lines = 2); Pill("New Cup", main = true, icon = Glyph.plus) { plan = CupPlan() } } }
         else item("plan") { Planner(p, busy, { plan = it }) { busy = true; run.launch { try { val c = cups.make(p); plan = null; app.nav.push(Place(Kind.WorldCup, c.id, c.name)) } catch (e: ApiProblem) { app.say(e.text) } finally { busy = false } } } }

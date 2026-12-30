@@ -84,7 +84,7 @@ import androidx.compose.ui.unit.dp
     if (!open && k.value == 0f) return
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .62f * k.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { nav.show(null) } }, Alignment.BottomCenter) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = foot + Gap.nav + 12.dp).widthIn(max = 496.dp).fillMaxWidth().graphicsLayer { val s = .92f + .08f * k.value; scaleX = s; scaleY = s; alpha = k.value.coerceIn(0f, 1f); translationY = (1 - k.value) * 60.dp.toPx(); transformOrigin = TransformOrigin(.88f, 1f) }
-            .clip(RoundedCornerShape(16.dp)).background(Ink.raised).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "More" }.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            .clip(RoundedCornerShape(Bend.sheet)).background(Ink.raised).rim(Bend.sheet).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "More" }.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Title("More", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), type(19, FontWeight.Bold, line = 25f))
             Entry(Ion.trophy, "Music World Cup", "Pick a winner, one matchup at a time") { nav.push(Place(Kind.WorldCup)) }
             Entry(Ion.heartLine, "Luvs", "Swipe through songs picked for your taste") { nav.open(Tab.Luvs) }
@@ -94,7 +94,7 @@ import androidx.compose.ui.unit.dp
         }
     }
 }
-@Composable private fun Entry(icon: Path, title: String, under: String, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).press(title, RoundedCornerShape(12.dp), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+@Composable private fun Entry(icon: Path, title: String, under: String, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).press(title, RoundedCornerShape(Bend.card), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.control), Alignment.Center) { Solid(icon, 20.dp) }; Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f)); Say(under, Type.meta, lines = 2) } }
 
 /** Who is listening, at the top left of Stream, Search and Library. It opens their side of the app. */
@@ -103,4 +103,4 @@ import androidx.compose.ui.unit.dp
 
 /** A round glass button of the header, 40 inside a finger's 48. */
 @Composable fun HeadKey(icon: Path, name: String, on: Boolean = false, run: () -> Unit) = Box(Modifier.size(Gap.touch).semantics { contentDescription = name }.press(name, CircleShape, give = .92f, run = run), Alignment.Center) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) Ink.text else Color.White.copy(alpha = .08f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape), Alignment.Center) { Solid(icon, 20.dp, if (on) Ink.ground else Ink.text) } }
+    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) Ink.text else Color.Transparent).border(1.dp, Color.White.copy(alpha = .22f), CircleShape), Alignment.Center) { Solid(icon, 20.dp, if (on) Ink.ground else Ink.text) } }

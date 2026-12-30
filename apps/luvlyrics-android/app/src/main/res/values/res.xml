@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">LuvLyrics Next</string>
-    <color name="ground">#0B0D10</color>
+    <color name="ground">#000000</color>
     <style name="Theme.LuvLyrics" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:colorBackground">@color/ground</item>

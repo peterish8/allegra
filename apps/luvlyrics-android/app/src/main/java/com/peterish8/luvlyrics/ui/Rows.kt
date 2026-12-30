@@ -59,7 +59,7 @@ import kotlinx.coroutines.flow.first
     Line(s.name, if (lost) "No longer in the catalog" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away,
         cover = {
             if (number != null && !now) Box(Modifier.size(28.dp), Alignment.Center) { Say("$number", Type.meta) }
-            else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover, Modifier.spot(spot)); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(6.dp)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
+            else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover, Modifier.spot(spot)); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(Bend.small)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
         }) { val coming = if (s.onPhone) null else app.downloads.of(s)
             if (coming != null) Say(when (coming.state) { Download.State.Failed -> "Didn’t download"; Download.State.Running -> "${(coming.progress * 100).toInt()}%"; else -> "Waiting" }, Type.tiny.copy(color = if (coming.state == Download.State.Failed) Ink.danger else Ink.faint))
             else if (s.ref in app.library.files) Icon(Glyph.download, 15.dp, Ink.faint); if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
@@ -82,8 +82,8 @@ import kotlinx.coroutines.flow.first
 
 /** A square card for a shelf. */
 @Composable fun Card(title: String, under: String, art: String, size: Dp = 148.dp, round: Boolean = false, glyph: Path = Glyph.disc, hold: (() -> Unit)? = null, to: Place? = null, onClick: () -> Unit = {}) { val lift = rememberLift(); val spot = remember { Spot() }
-    Column(Modifier.width(size).press("$title${if (under.isEmpty()) "" else ", $under"}", RoundedCornerShape(12.dp), hold = hold, holdName = "More") { if (to != null) lift.open(to, art) else { Flight.go(art, spot); onClick() } }, Arrangement.spacedBy(2.dp), if (round) Alignment.CenterHorizontally else Alignment.Start) {
-        Cover(art, size, Modifier.spot(spot).leaves(lift, to), 10.dp, round, glyph); Spacer(Modifier.height(6.dp)); Say(title, Type.rowOn); if (under.isNotEmpty()) Say(under, Type.meta) } }
+    Column(Modifier.width(size).press("$title${if (under.isEmpty()) "" else ", $under"}", Bend.tile, hold = hold, holdName = "More") { if (to != null) lift.open(to, art) else { Flight.go(art, spot); onClick() } }, Arrangement.spacedBy(2.dp), if (round) Alignment.CenterHorizontally else Alignment.Start) {
+        Cover(art, size, Modifier.spot(spot).leaves(lift, to), Bend.card, round, glyph); Spacer(Modifier.height(6.dp)); Say(title, Type.rowOn); if (under.isNotEmpty()) Say(under, Type.meta) } }
 
 @Composable fun SongShelf(songs: List<Song>, from: String, big: Boolean = true) { val app = LocalApp.current
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,14 +95,14 @@ import kotlinx.coroutines.flow.first
 /** Rows that are on their way: the same shape as what comes, so nothing jumps when it does. */
 @Composable fun Waiting(rows: Int = 6) = Column { repeat(rows) { i ->
     Row(Modifier.height(Gap.row).padding(horizontal = Gap.gutter, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(6.dp)).background(Ink.raised))
+        Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(Bend.small)).background(Ink.raised))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.width((170 - i * 13).dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(Ink.raised)); Box(Modifier.width(96.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Ink.raised)) }
     } } }
 
 /** Nothing here, or it failed: what happened and the one thing to do about it. */
-@Composable fun Empty(title: String, text: String, action: String? = null, modifier: Modifier = Modifier, run: () -> Unit = {}) =
-    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Title(title); Say(text, Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), lines = 4); if (action != null) Pill(action, Modifier.padding(top = 10.dp), onClick = run) }
+@Composable fun Empty(title: String, text: String, action: String? = null, modifier: Modifier = Modifier, lit: Boolean = false, run: () -> Unit = {}) =
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (lit) 8.dp else 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Title(title, style = (if (lit) Type.page else Type.section).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)); Say(text, Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), lines = 4); if (action != null) Pill(action, Modifier.padding(top = 10.dp), main = lit, onClick = run) }
 
 /** The page's own head: back, a title, and room for one or two actions. */
 @Composable fun Head(title: String, modifier: Modifier = Modifier, big: Boolean = false, end: @Composable () -> Unit = {}) { val nav = LocalApp.current.nav

@@ -74,7 +74,7 @@ private fun words(e: ApiProblem) = if (e.offline) "Connect to the internet and t
 
 @Composable private fun SignIn(title: String, text: String) {
     val app = LocalApp.current
-    Empty(title, app.account.problem ?: text, if (app.account.busy) "Signing in" else "Sign in") { app.signIn() }
+    Column { BlendLight(); Empty(title, app.account.problem ?: text, if (app.account.busy) "Signing in" else "Sign in", lit = true) { app.signIn() } }
 }
 
 @Composable fun BlendsPage(key: String) {

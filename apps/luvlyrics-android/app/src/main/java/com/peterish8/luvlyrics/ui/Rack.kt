@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The shapes of the records room, without anything that draws: where a sleeve is on the shelf, and where the needle is on a record. */
-object Crate {
+object Rack {
     /** A sleeve lies flat and is looked at from the front, so its far edge is this much smaller than its near one. */
     const val FAR = .78f
 
