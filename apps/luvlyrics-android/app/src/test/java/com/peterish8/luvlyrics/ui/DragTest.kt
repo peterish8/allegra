@@ -15,4 +15,5 @@ class DragTest {
     private val rows = (0..5).map { HaulMath.Slot(it, it * 100, 100) }
     @Test fun `a row takes a neighbour's place once it covers half of it`() { assertEquals(2, HaulMath.place(240f, 100, 2, 2, rows)); assertEquals(3, HaulMath.place(260f, 100, 2, 2, rows)); assertEquals(1, HaulMath.place(140f, 100, 2, 2, rows)); assertEquals(5, HaulMath.place(480f, 100, 2, 4, rows)) }
     @Test fun `the list only moves under a row near its edges`() { assertEquals(0f, HaulMath.push(200f, 64, 0, 600), 0f); assert(HaulMath.push(540f, 64, 0, 600) > 0f); assert(HaulMath.push(10f, 64, 0, 600) < 0f) }
+    @Test fun `a heading is passed only with the row under it`() { assertEquals(3, HaulMath.wall(4, 2, 4)); assertEquals(5, HaulMath.wall(5, 2, 4)); assertEquals(4, HaulMath.wall(4, 6, 4)); assertEquals(3, HaulMath.wall(3, 2, -1)) }
 }

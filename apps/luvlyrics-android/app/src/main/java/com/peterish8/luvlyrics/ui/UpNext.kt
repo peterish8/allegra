@@ -108,7 +108,7 @@ import kotlin.math.abs
                 fun may() = now + 1..p.queue.size - if (later < p.queue.size) 0 else 1
                 fun passed() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                 // The grip is there for nothing else, so it needs no long press.
-                detectVerticalDragGestures({ if (haul.take(x.id)) { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); run.launch { haul.up.animateTo(1f, moves.press()) }; run.launch { haul.roam(may(), ::passed) } } },
+                detectVerticalDragGestures({ haul.wall = later; if (haul.take(x.id)) { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); run.launch { haul.up.animateTo(1f, moves.press()) }; run.launch { haul.roam(may(), ::passed) } } },
                     { run.launch { haul.drop(moves) { to -> p.move(x.id, if (to > later) to - 1 else if (to == later && at < later) to - 1 else to) } } }, { haul.cancel() }) { c, by -> c.consume(); if (haul.held == x.id && haul.by(by, may())) passed() } }, Alignment.Center) { Icon(Glyph.grip, 22.dp, Color.White.copy(alpha = .78f)) }
         }
     }

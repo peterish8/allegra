@@ -42,6 +42,7 @@ object Tricks {
             // Words in other letters for the song that plays: "tamil", "hindi", or "none" for words without times.
             "words" -> { val l = when (v) { "tamil" -> listOf("நிலவின் பாடல் கேட்கிறேன்", "உன் கண்கள் பேசும் நேரம்", "காதல் மழை பொழியும் இரவில்", "தேன்மொழி நீ என் வானம்"); "hindi" -> listOf("दिल का दरवाज़ा खुला है", "तेरी यादों की बारिश में", "चलो आज कहीं दूर चलें", "रात भर बातें करें"); else -> listOf("First line without a time", "second one, a little longer than the first", "third", "and a fourth to end it") }
                 val text = List(24) { i -> (if (v == "none") "" else "[%02d:%02d.00] ".format(java.util.Locale.US, i * 4 / 60, i * 4 % 60)) + l[i % 4] }.joinToString("\n"); app.words.choose(app.player.song!!, com.peterish8.luvlyrics.core.Lyrics.parse(text, "You")) }
+            "radio" -> app.player.radio(songs(app).drop(10).take(v.toInt()))
             "toggle" -> app.player.toggle()
             "seek" -> app.player.seek(v.toFloat())
             "next" -> { app.player.next(); if (v == "still") { app.player.pause(); app.player.seek(20f) } }

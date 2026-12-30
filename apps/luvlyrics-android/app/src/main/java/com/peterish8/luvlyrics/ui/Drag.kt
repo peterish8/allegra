@@ -61,12 +61,14 @@ fun CoroutineScope.follow(move: suspend () -> Unit) { launch(start = CoroutineSt
     var still by mutableStateOf(false); private set
     private var landing = false
     val up = Animatable(0f); private var top by mutableFloatStateOf(0f); private var from by mutableIntStateOf(-1); private var to by mutableIntStateOf(-1); internal var tall by mutableIntStateOf(0); private set
+    /** The number of a heading among the rows. A row cannot lie right under it: that place and the one above it are the same one in the list. */
+    var wall = -1
     private fun slot() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == held }
 
     fun take(key: Any): Boolean { if (held != null) return false; held = key; val s = slot() ?: run { held = null; return false }; from = s.index; to = s.index; tall = s.size; top = s.offset.toFloat(); return true }
     /** [may] says which places are allowed, by their number in the list. True when the row passed another one. */
     fun by(dy: Float, may: IntRange): Boolean { if (landing) return false; top += dy; return look(may) }
-    private fun look(may: IntRange): Boolean { val was = to; to = HaulMath.place(top, tall, from, to, list.layoutInfo.visibleItemsInfo.map { HaulMath.Slot(it.index, it.offset, it.size) }).coerceIn(may); return to != was }
+    private fun look(may: IntRange): Boolean { val was = to; to = HaulMath.place(top, tall, from, to, list.layoutInfo.visibleItemsInfo.map { HaulMath.Slot(it.index, it.offset, it.size) }).coerceIn(may).let { HaulMath.wall(it, from, wall) }; return to != was }
     /** Near an edge the list moves under the row, faster the nearer it is. */
     suspend fun roam(may: IntRange, passed: () -> Unit) { while (held != null && !landing) { withFrameNanos { }; val i = list.layoutInfo; val v = HaulMath.push(top, tall, i.viewportStartOffset, i.viewportEndOffset); if (v != 0f) { list.scroll { scrollBy(v) }; if (look(may)) passed() } } }
     /** How far the row [key], number [i], is drawn from its own place. */
@@ -85,6 +87,8 @@ object HaulMath {
     class Slot(val index: Int, val top: Int, val size: Int)
     /** Where a row that was number [from] would lie now that its top is at [top]: it takes a neighbour's place once it covers half of it. */
     fun place(top: Float, tall: Int, from: Int, now: Int, rows: List<Slot>): Int { val foot = top + tall; val below = rows.lastOrNull { it.index > from && foot > it.top + it.size / 2f }?.index; val above = rows.firstOrNull { it.index < from && top < it.top + it.size / 2f }?.index; return below ?: above ?: if (rows.any { it.index == from }) from else now }
+    /** A heading is only passed together with the row under it. */
+    fun wall(to: Int, from: Int, wall: Int) = if (to == wall && from < wall) wall - 1 else to
     /** How fast the list should move, in pixels a frame. */
     fun push(top: Float, tall: Int, start: Int, end: Int): Float { val zone = tall * .8f; val over = top + tall - (end - zone); val under = start + zone - top; return if (over > 0) (over / zone).coerceAtMost(1.6f) * tall * .10f else if (under > 0) -(under / zone).coerceAtMost(1.6f) * tall * .10f else 0f }
 }
