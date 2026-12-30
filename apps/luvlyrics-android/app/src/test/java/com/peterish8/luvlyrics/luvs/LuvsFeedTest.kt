@@ -1,6 +1,10 @@
 package com.peterish8.luvlyrics.luvs
 
 import com.peterish8.luvlyrics.core.Song
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,6 +14,13 @@ class LuvsFeedTest {
     private fun song(ref: String, title: String = ref, artist: String = "A", language: String? = null) = Song(ref, title, artist, stream = "/api/stream/$ref", language = language)
     private fun kept(songs: List<Song>, have: List<Song> = emptyList(), seen: Set<String> = emptySet(), hidden: Set<String> = emptySet(), languages: List<String> = emptyList(), devotional: Boolean = false) =
         keep(songs, have, seen, hidden, languages, devotional).map { it.ref }
+
+    @Test fun oneSlowSourceDoesNotHoldUpTheFirstSongs() = runBlocking {
+        val t = System.nanoTime(); val found = coroutineScope { soon(listOf(async { delay(60_000); listOf(1) }, async { delay(20); (1..9).toList() }, async { delay(60); listOf(5) }), 200) }
+        assertEquals(listOf(emptyList(), (1..9).toList(), listOf(5)), found); assertTrue((System.nanoTime() - t) / 1e6 < 5_000)
+        // With too little to begin with it waits for everybody.
+        assertEquals(listOf(listOf(1), listOf(2)), coroutineScope { soon(listOf(async { delay(150); listOf(1) }, async { listOf(2) }), 10) })
+    }
 
     @Test fun previewStartsAboutAThirdInAndNeverPastTheEnd() {
         assertEquals(0, previewStart(0)); assertEquals(0, previewStart(89)); assertEquals(30, previewStart(90)); assertEquals(60, previewStart(180)); assertEquals(70, previewStart(900))

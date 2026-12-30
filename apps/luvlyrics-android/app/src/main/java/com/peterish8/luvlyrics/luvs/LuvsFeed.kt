@@ -18,6 +18,9 @@ import com.peterish8.luvlyrics.data.Library
 import com.peterish8.luvlyrics.data.Settings
 import com.peterish8.luvlyrics.restore.SafeFiles
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -53,6 +56,13 @@ fun credits(artist: String, name: String): Boolean {
     return creditedArtists(artist).map { Words.of(it).joinToString(" ") }.any { it.isNotEmpty() && (it == want || it.startsWith("$want ") || want.startsWith("$it ")) }
 }
 
+/** What the [jobs] found, without waiting for a slow one: once [enough] things are here the rest have [grace] ms more. In the order of the jobs. */
+suspend fun <T> soon(jobs: List<Deferred<List<T>>>, grace: Long, enough: Int = 8): List<List<T>> {
+    val left = jobs.toMutableList(); var have = 0
+    while (left.isNotEmpty() && have < enough) { val (job, found) = select { left.forEach { d -> d.onAwait { d to it } } }; left -= job; have += found.size }
+    withTimeoutOrNull(grace) { left.joinAll() }
+    return jobs.map { if (it.isCompleted) it.await() else { it.cancel(); emptyList() } }
+}
 /** One from each list in turn, so every source is near the top. */
 fun <T> interleave(lists: List<List<T>>): List<T> = (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
 
@@ -224,7 +234,7 @@ class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private 
                     LaneKind.Artist -> artist(lane.arg, near, round)
                     LaneKind.Language -> language(lane.arg, near, round)
                 }
-                asks.map { ask -> async { quietly(ask) } }.awaitAll()
+                val jobs = asks.map { ask -> async { quietly(ask) } }; if (lane.songs.isEmpty()) soon(jobs, 2_000) else jobs.awaitAll()
             }
             lane.loading = false
             if (who != owner || lane !in lanes) return@launch
