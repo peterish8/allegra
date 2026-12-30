@@ -117,7 +117,7 @@ class EchoRoom(private val app: App, private val player: EchoPlayer) {
         override fun opened() { val s = session; if (s != null && pending == null) send("reconnect", "session_token" to s.token) else runPending() }
         override fun frame(frame: Frame) = handle(frame.type, frame.payload ?: emptyMap<String, Any?>())
         override fun wanted() = session != null || room != null || pending != null
-        override fun gaveUp(reason: String) { opening = false; asked = null; pending = null; app.say("Lost the room connection ($reason)") }
+        override fun gaveUp(reason: String) { opening = false; asked = null; pending = null; app.say(if (app.online) "Couldn’t reach the room server. Try again in a moment." else "You’re offline, so the room is out of reach.") }
         override fun ping() { pingAt = SystemClock.elapsedRealtime(); send("ping") }
         override fun dropped() {
             buffering = emptySet()
