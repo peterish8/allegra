@@ -126,7 +126,7 @@ import kotlin.math.roundToInt
     // Built is not yet drawn, and the first drawing is the slow part: it is drawn a few times unseen, then put away again.
     val unseen by androidx.compose.runtime.produceState(false, warm) { if (warm) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; value = true; repeat(4) { androidx.compose.runtime.withFrameNanos { } }; value = false } }
 
-    val light = LocalLight.current; val scrub = remember { Scrub() }; val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
+    val light = LocalLight.current; val bloom = remember { Animatable(1f) }; var heart by remember { mutableStateOf(Offset.Zero) }; val scrub = remember { Scrub() }; val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
     LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null
         // A cover that was thrown here is the one that lands: only then do the card and the light of the room turn, in the same breath.
         val lit = Glow.seek(context, song.art(150)); val flown = Flight.landed(); launch { light.turn(lit, moves.calm); if (lit != null) set.light(lit) }; stage.show(a, moves.calm, by || flown) }
@@ -180,6 +180,9 @@ import kotlin.math.roundToInt
                 cover(now, at, c, m, dim * if (leaving == null) 1f else stage.cover.value, title)
                 if (s != 0f) Arts[(if (s < 0) after else before)?.art(500)]?.let { cover(it, put(s + if (s < 0) size.width else -size.width), c, m, StageMath.swiped(size.width - kotlin.math.abs(s), size.width), title) }
             })
+            // A song that is loved lights the room for a moment, from the heart outwards.
+            Box(Modifier.fillMaxSize().drawBehind { val k = bloom.value; if (k >= 1f) return@drawBehind; val c = Color(stage.now?.tones?.light ?: return@drawBehind); val r = size.width * if (moves.calm) .9f else .2f + 1.25f * k
+                drawCircle(Brush.radialGradient(0f to c.copy(alpha = .14f), .42f to c.copy(alpha = .32f), .72f to c.copy(alpha = .13f), 1f to Color.Transparent, center = heart, radius = r), r, heart, alpha = (1 - k) * (k * 9).coerceAtMost(1f), blendMode = androidx.compose.ui.graphics.BlendMode.Plus) })
             if (grown && !low) {
                 val clip = app.canvas.url.takeIf { video && app.canvas.of == song.ref && nav.deck != Deck.Closed && nav.deck != Deck.Lyrics }
                 CanvasVideo(clip, p.playing && settled, moving, { if (wide) 0f else full.value }, { corner() }, { seen() }, Modifier.layout { m, _ -> val at = StageMath.mix(spots.card, spots.hero, full.value); val x = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt())); layout(x.width, x.height) { x.placeWithLayer(at.left.roundToInt(), at.top.roundToInt()) { translationX = stage.shift.value } } })
@@ -193,7 +196,7 @@ import kotlin.math.roundToInt
                     .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
                 Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = -lift * line.value + sink * bare.value - raise * round.value }
                     .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + lift * line.value + raise * round.value), alpha = .28f * (1 - words.value)) }.padding(start = Side, end = Side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
-                    TitleRow(song, { if (wide) 0f else words.value }, Modifier.onPlaced { titleAt = it.positionInParent().y + with(d) { 40.dp.toPx() }; titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - scrub.up.value.coerceIn(0f, 1f) })
+                    TitleRow(song, { if (wide) 0f else words.value }, Modifier.onPlaced { titleAt = it.positionInParent().y + with(d) { 40.dp.toPx() }; titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - scrub.up.value.coerceIn(0f, 1f) }) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
                     Seek(song, scrub, Modifier.padding(top = 15.dp), { with(d) { (Thumb + 12.dp).toPx() } * if (wide) 0f else words.value })
                     Transport(Modifier.padding(top = 18.dp).onPlaced { playEnd = it.positionInParent().y + it.size.height + with(d) { 40.dp.toPx() } }.graphicsLayer { alpha = (1 - bare.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
                     Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - bare.value) * (1 - line.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
@@ -287,7 +290,8 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
                     val under = if (p.trouble != null && p.outside == null) p.trouble!!.title else if (p.waiting) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
                     Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Second, line = 18f), move = false) } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
-            Key(if (liked) "Saved. Choose playlists" else "Add to Liked songs", { if (liked) app.nav.show(Sheet.SaveTo(listOf(s))) else { app.library.toggleLike(s); app.say("Added to Liked songs") { app.library.toggleLike(s) } } }) { Beat(liked) { Solid(if (liked) Ion.added else Ion.add, 24.dp) } }
+            val spot = remember { Spot() }
+            Key(if (liked) "Saved. Choose playlists" else "Add to Liked songs", { if (!liked) Flight.light(spot); if (liked) app.nav.show(Sheet.SaveTo(listOf(s))) else { app.library.toggleLike(s); app.say("Added to Liked songs") { app.library.toggleLike(s) } } }) { Beat(liked) { Solid(if (liked) Ion.added else Ion.add, 24.dp, modifier = Modifier.spot(spot)) } }
             Key(playName(), rememberPlay()) { if (p.trouble != null && p.outside == null) Icon(Glyph.again, 22.dp, Color.White) else PlayMark(p.playing, 26.dp) }
         }
         val path = remember { Path() }

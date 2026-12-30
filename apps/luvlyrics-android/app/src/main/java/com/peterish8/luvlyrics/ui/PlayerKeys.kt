@@ -70,7 +70,7 @@ internal val Side = 28.dp; internal val Thumb = 46.dp
 @Composable internal fun Round(name: String, state: String? = null, run: () -> Unit, icon: @Composable () -> Unit) = Box(Modifier.width(48.dp).height(48.dp).semantics { contentDescription = name; if (state != null) stateDescription = state }.press(name, CircleShape, give = .9f, run = run), Alignment.Center) { Box(Modifier.size(38.dp).clip(CircleShape).background(Glass), Alignment.Center) { icon() } }
 
 /** The song and what can be done with it. [aside] makes room at the start for the cover once it is a thumbnail. */
-@Composable internal fun TitleRow(s: Song, aside: () -> Float, modifier: Modifier) {
+@Composable internal fun TitleRow(s: Song, aside: () -> Float, modifier: Modifier, loved: (Offset) -> Unit = {}) {
     val app = LocalApp.current; val nav = app.nav; val liked = app.library.isLiked(s); val seen = nav.deck != Deck.Closed
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
@@ -81,7 +81,8 @@ internal val Side = 28.dp; internal val Thumb = 46.dp
         Spacer(Modifier.width(6.dp))
         if (nav.deck != Deck.Queue) Round(if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", run = { if (nav.deck != Deck.Lyrics) nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = !PlayerTools.fullLyrics }) { Solid(if (PlayerTools.fullLyrics) Ion.shrink else Ion.grow, 19.dp) }
         if (!PlayerTools.fullLyrics) Round("More for ${s.name}", run = { nav.show(Sheet.SongMenu(s)) }) { Solid(Ion.more, 18.dp) }
-        Round(if (liked) "Remove from Liked songs" else "Add to Liked songs", run = { app.library.toggleLike(s) }) { Beat(liked) { Solid(if (liked) Ion.heart else Ion.heartLine, 20.dp) } }
+        val spot = remember { Spot() }
+        Round(if (liked) "Remove from Liked songs" else "Add to Liked songs", run = { if (!liked) spot.rect()?.let { loved(it.center) }; app.library.toggleLike(s) }) { Beat(liked) { Solid(if (liked) Ion.heart else Ion.heartLine, 20.dp, modifier = Modifier.spot(spot)) } }
     }
 }
 
