@@ -63,20 +63,19 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** White at the strengths the player uses over a cover: words, a quiet icon, a glass button. The light under them is deepened to fit, see [StageMath.calm]. */
-internal val Quiet = Color.White.copy(alpha = .78f); internal val Second = Color.White.copy(alpha = .86f); internal val Glass = Color.White.copy(alpha = .16f)
-internal val Side = 28.dp; internal val Thumb = 46.dp
+internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = Color.White.copy(alpha = .86f); val glass = Color.White.copy(alpha = .16f); val side = 28.dp; val thumb = 46.dp }
 
 /** A round glass button of 38, with a finger's worth of room around it. */
-@Composable internal fun Round(name: String, state: String? = null, run: () -> Unit, icon: @Composable () -> Unit) = Box(Modifier.width(48.dp).height(48.dp).semantics { contentDescription = name; if (state != null) stateDescription = state }.press(name, CircleShape, give = .9f, run = run), Alignment.Center) { Box(Modifier.size(38.dp).clip(CircleShape).background(Glass), Alignment.Center) { icon() } }
+@Composable internal fun Round(name: String, state: String? = null, run: () -> Unit, icon: @Composable () -> Unit) = Box(Modifier.width(48.dp).height(48.dp).semantics { contentDescription = name; if (state != null) stateDescription = state }.press(name, CircleShape, give = .9f, run = run), Alignment.Center) { Box(Modifier.size(38.dp).clip(CircleShape).background(Over.glass), Alignment.Center) { icon() } }
 
 /** The song and what can be done with it. [aside] makes room at the start for the cover once it is a thumbnail. */
 @Composable internal fun TitleRow(s: Song, aside: () -> Float, modifier: Modifier, loved: (Offset) -> Unit = {}) {
     val app = LocalApp.current; val nav = app.nav; val liked = app.library.isLiked(s); val seen = nav.deck != Deck.Closed
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
+        Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Over.thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
         Column(Modifier.weight(1f)) {
             Rolls(s, Modifier.fillMaxWidth().semantics { heading() }) { Passing(it.name, type(24, FontWeight.Bold, Color.White, 32f), Modifier.heightIn(min = 30.dp), seen) }
-            Rolls(s, Modifier.fillMaxWidth()) { x -> Box(Modifier.heightIn(min = 26.dp).press("Go to ${x.leadArtist}", CircleShape, enabled = !x.onPhone && x.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, x.leadArtist, x.leadArtist)) }, Alignment.CenterStart) { Passing(x.by, type(16, color = Second, line = 24f), move = seen) } }
+            Rolls(s, Modifier.fillMaxWidth()) { x -> Box(Modifier.heightIn(min = 26.dp).press("Go to ${x.leadArtist}", CircleShape, enabled = !x.onPhone && x.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, x.leadArtist, x.leadArtist)) }, Alignment.CenterStart) { Passing(x.by, type(16, color = Over.second, line = 24f), move = seen) } }
         }
         Spacer(Modifier.width(6.dp))
         if (nav.deck != Deck.Queue) Round(if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", run = { if (nav.deck != Deck.Lyrics) nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = !PlayerTools.fullLyrics }) { Solid(if (PlayerTools.fullLyrics) Ion.shrink else Ion.grow, 19.dp) }
@@ -103,13 +102,13 @@ internal val Side = 28.dp; internal val Thumb = 46.dp
 @Composable internal fun Foot(s: Song, modifier: Modifier) {
     val app = LocalApp.current; val p = app.player; val nav = app.nav; val on = nav.deck == Deck.Lyrics; var taps by remember { mutableIntStateOf(0) }; var tapped by remember { mutableLongStateOf(0L) }
     Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Quiet) }
+        Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Over.quiet) }
         Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .14f)).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             val far = app.connect.view.far
-            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools", CircleShape) { if (far) nav.show(Sheet.Devices) else PlayerTools.open = true }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Quiet) }
+            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools", CircleShape) { if (far) nav.show(Sheet.Devices) else PlayerTools.open = true }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Over.quiet) }
             Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = .3f)))
             val left = if (p.sleepLeft > 0) clock((p.sleepLeft / 1000).toInt()) else if (p.pauseAtEnd) "End" else null
-            Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Sleep timer"; stateDescription = if (p.pauseAtEnd) "Until the end of this song" else left?.let { "$it left" } ?: "Off" }.press("Sleep timer", CircleShape) { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Quiet); if (left != null) { val t = type(13, FontWeight.SemiBold, Color.White); if (p.pauseAtEnd) Say(left, t) else Digits(left, t) } }
+            Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Sleep timer"; stateDescription = if (p.pauseAtEnd) "Until the end of this song" else left?.let { "$it left" } ?: "Off" }.press("Sleep timer", CircleShape) { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Over.quiet); if (left != null) { val t = type(13, FontWeight.SemiBold, Color.White); if (p.pauseAtEnd) Say(left, t) else Digits(left, t) } }
         }
         Box(Modifier.size(48.dp).semantics { contentDescription = "Lyrics"; stateDescription = if (on) "On" else "Off" }.press(null, CircleShape, give = .86f, hold = { nav.show(Sheet.LyricsChoices(s)) }, holdName = "Choose other lyrics") {
             val t = android.os.SystemClock.uptimeMillis(); taps = if (t - tapped < 320) taps + 1 else 1; tapped = t
@@ -117,7 +116,7 @@ internal val Side = 28.dp; internal val Thumb = 46.dp
             if (taps == 3) { app.settings.lyricsByWord(!app.settings.lyricsByWord); app.say(if (app.settings.lyricsByWord) "Lyrics light up word by word" else "Lyrics light up line by line"); nav.deck(Deck.Lyrics) } else nav.deck(if (on) Deck.Player else Deck.Lyrics)
         }, Alignment.Center) { val lit = remember { Animatable(if (on) 1f else 0f) }; val moves = LocalMoves.current; LaunchedEffect(on) { lit.animateTo(if (on) 1f else 0f, moves.settle()) }
             // The white disc grows out of the sign, so it can be seen where the words went.
-            Box(Modifier.size(44.dp).drawBehind { val k = lit.value.coerceIn(0f, 1.1f); drawCircle(Color.White, size.minDimension / 2 * (.5f + .5f * k), alpha = (.92f * k).coerceIn(0f, 1f)) }, Alignment.Center) { Solid(Ion.quote, 24.dp, if (on) Ink.ground else Quiet) } }
+            Box(Modifier.size(44.dp).drawBehind { val k = lit.value.coerceIn(0f, 1.1f); drawCircle(Color.White, size.minDimension / 2 * (.5f + .5f * k), alpha = (.92f * k).coerceIn(0f, 1f)) }, Alignment.Center) { Solid(Ion.quote, 24.dp, if (on) Ink.ground else Over.quiet) } }
     }
 }
 
@@ -135,7 +134,7 @@ private fun DrawScope.mark(path: Path, k: Float, color: Color) { path.rewind(); 
 @Composable internal fun playName(): String { val p = LocalApp.current.player; return if (p.trouble != null && p.outside == null) "Try again" else if (p.playing) "Pause" else "Play" }
 @Composable internal fun rememberPlay(): () -> Unit { val p = LocalApp.current.player; val permit = LocalPermit.current; return { if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() } }
 @Composable internal fun PlayKey(size: Dp) { val p = LocalApp.current.player; val name = playName()
-    Box(Modifier.size(size).semantics { contentDescription = name; if (p.waiting) stateDescription = "Waiting for the network" }.press(null, CircleShape, give = .92f, run = rememberPlay()).background(Glass), Alignment.Center) { if (p.waiting) Pulse() else if (p.trouble != null && p.outside == null) Icon(Glyph.again, size * .46f, Color.White) else PlayMark(p.playing, size * .5f) } }
+    Box(Modifier.size(size).semantics { contentDescription = name; if (p.waiting) stateDescription = "Waiting for the network" }.press(null, CircleShape, give = .92f, run = rememberPlay()).background(Over.glass), Alignment.Center) { if (p.waiting) Pulse() else if (p.trouble != null && p.outside == null) Icon(Glyph.again, size * .46f, Color.White) else PlayMark(p.playing, size * .5f) } }
 
 /** A quiet sign that sound is on its way. */
 @Composable internal fun Pulse() { val calm = LocalMoves.current.calm; val k = remember { Animatable(.35f) }

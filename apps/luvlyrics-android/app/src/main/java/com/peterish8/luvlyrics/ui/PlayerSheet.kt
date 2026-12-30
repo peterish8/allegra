@@ -147,7 +147,7 @@ import kotlin.math.roundToInt
         val spots = remember(w, h, wide, d, foot, inset) { Spots(w, h, d, wide, inset, foot, mini, side) }
         val under = maxOf(foot, 16.dp); val raise = with(d) { val seekEnd = h - tall + playEnd - 90.dp.toPx(); (seekEnd - (h - (under + 6.dp + WheelTall + 16.dp).toPx())).coerceAtLeast(0f) }
         fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card, spots.hero, full.value).translate(shift, 0f); val up = -lift * line.value + sink * bare.value - raise * round.value
-            val dock = if (wide) stageAt else with(d) { Rect(Offset(Side.toPx(), h - tall + titleAt + (titleTall - Thumb.toPx()) / 2 + up), Size(Thumb.toPx(), Thumb.toPx())) }
+            val dock = if (wide) stageAt else with(d) { Rect(Offset(Over.side.toPx(), h - tall + titleAt + (titleTall - Over.thumb.toPx()) / 2 + up), Size(Over.thumb.toPx(), Over.thumb.toPx())) }
             return StageMath.mix(spots.mini, StageMath.mix(stageAt, dock, words.value), open.value.coerceIn(0f, 1f)) }
         fun melt() = if (wide) 0f else full.value * (1 - words.value) * open.value.coerceIn(0f, 1f)
         fun corner() = with(d) { lerp(13.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, full.value), 8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
@@ -195,9 +195,9 @@ import kotlin.math.roundToInt
                 if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (tall - 40.dp.toPx()) + sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
                     .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
                 Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = -lift * line.value + sink * bare.value - raise * round.value }
-                    .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + lift * line.value + raise * round.value), alpha = .28f * (1 - words.value)) }.padding(start = Side, end = Side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
+                    .drawBehind { if (!wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + lift * line.value + raise * round.value), alpha = .28f * (1 - words.value)) }.padding(start = Over.side, end = Over.side, top = 40.dp, bottom = maxOf(foot, 16.dp) + 14.dp)) {
                     TitleRow(song, { if (wide) 0f else words.value }, Modifier.onPlaced { titleAt = it.positionInParent().y + with(d) { 40.dp.toPx() }; titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - scrub.up.value.coerceIn(0f, 1f) }) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
-                    Seek(song, scrub, Modifier.padding(top = 15.dp), { with(d) { (Thumb + 12.dp).toPx() } * if (wide) 0f else words.value })
+                    Seek(song, scrub, Modifier.padding(top = 15.dp), { with(d) { (Over.thumb + 12.dp).toPx() } * if (wide) 0f else words.value })
                     Transport(Modifier.padding(top = 18.dp).onPlaced { playEnd = it.positionInParent().y + it.size.height + with(d) { 40.dp.toPx() } }.graphicsLayer { alpha = (1 - bare.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
                     Foot(song, Modifier.padding(top = 26.dp).graphicsLayer { alpha = (1 - bare.value) * (1 - line.value) * (1 - round.value * 1.6f).coerceIn(0f, 1f) }.gone(wheeled))
                 }
@@ -285,10 +285,10 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
         Row(Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction("Next song") { p.next(); true }, CustomAccessibilityAction("Previous song") { p.back(); true }, CustomAccessibilityAction("Forward 10 seconds") { go(10f); true }, CustomAccessibilityAction("Back 10 seconds") { go(-10f); true }) }.press(hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More", name = "Open the player, ${s.name}, ${s.by}", shape = RoundedCornerShape(Bend.card), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).graphicsLayer { translationX = slide.value; alpha = 1 - (kotlin.math.abs(slide.value) / (far * 1.8f)).coerceIn(0f, .8f) }) {
                 val at = scrub.at * p.length(); val line = if (scrub.on) words?.let { w -> w.lines.getOrNull(w.at(at + app.words.shift + app.settings.lyricsDelay))?.text } else null
-                if (scrub.on) { Digits(clock(at.roundToInt()), type(17, FontWeight.Bold, Color.White, 20f)); Say(line ?: "of ${clock(p.length().roundToInt())}", type(13, color = Second)) }
+                if (scrub.on) { Digits(clock(at.roundToInt()), type(17, FontWeight.Bold, Color.White, 20f)); Say(line ?: "of ${clock(p.length().roundToInt())}", type(13, color = Over.second)) }
                 else { Rolls(s, Modifier.fillMaxWidth()) { Passing(it.name, type(15, FontWeight.SemiBold, Color.White, 20f), move = app.nav.deck == Deck.Closed && p.playing) }
                     val under = if (p.trouble != null && p.outside == null) "Didn’t play" else if (p.waiting) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
-                    Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Second, line = 18f), move = false) } } }
+                    Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Over.second, line = 18f), move = false) } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
             val spot = remember { Spot() }
             Key(if (liked) "Saved. Choose playlists" else "Add to Liked songs", { if (!liked) Flight.light(spot); if (liked) app.nav.show(Sheet.SaveTo(listOf(s))) else { app.library.toggleLike(s); app.say("Added to Liked songs") { app.library.toggleLike(s) } } }) { Beat(liked) { Solid(if (liked) Ion.added else Ion.add, 24.dp, modifier = Modifier.spot(spot)) } }
