@@ -46,7 +46,11 @@ jobs:
 
       # One Gradle run, so nothing is compiled twice. --continue reports every failing part, not only the first.
       - name: Unit tests, lint and both builds
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --continue --console=plain
+        shell: bash
+        # Maven Central sometimes answers "too many requests" to shared runners. Only that is tried again, once.
+        run: |
+          build() { ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --continue --console=plain 2>&1 | tee build.log; }
+          build || { grep -q "status code 429" build.log && sleep 60 && build; }
 
       - name: Keep the reports
         if: failure()

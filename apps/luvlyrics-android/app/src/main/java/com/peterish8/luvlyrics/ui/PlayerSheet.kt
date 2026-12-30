@@ -123,6 +123,8 @@ private val Side = 28.dp; private val Thumb = 46.dp
 
     // The big player is built once the app is quiet, not under the finger that opens it for the first time.
     val warm by androidx.compose.runtime.produceState(false) { kotlinx.coroutines.delay(1_500); value = true }
+    // Built is not yet drawn, and the first drawing is the slow part: it is drawn a few times unseen, then put away again.
+    val unseen by androidx.compose.runtime.produceState(false, warm) { if (warm) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; value = true; repeat(4) { androidx.compose.runtime.withFrameNanos { } }; value = false } }
 
     val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
     LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null; stage.show(a, moves.calm, by) }
@@ -182,7 +184,7 @@ private val Side = 28.dp; private val Thumb = 46.dp
             if (nav.deck == Deck.Player && !small) Touch(song, stage, before, after, spots, Modifier.fillMaxWidth().height(with(d) { (h * .56f).toDp() }).padding(top = inset + 48.dp)) { carried = it }
 
             // While it is only prepared it has no place, so it draws nothing and nothing can touch or read it.
-            if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown) x.place(0, 0) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
+            if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown || unseen) x.place(0, 0) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
                 val reading by remember { derivedStateOf { words.value > .01f } }
                 if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (tall - 40.dp.toPx()) + sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
                     .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
