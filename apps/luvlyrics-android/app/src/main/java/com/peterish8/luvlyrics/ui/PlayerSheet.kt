@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -320,19 +321,23 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
  * that goes sideways from there moves it. Sideways anywhere else skips; the words go with the finger.
  */
 @Composable private fun MiniRow(s: Song, modifier: Modifier, onOpen: () -> Unit) { val app = LocalApp.current; val p = app.player; val liked = app.library.isLiked(s); val moves = LocalMoves.current; val run = rememberCoroutineScope()
-    val scrub = remember { Scrub() }; val slide = remember { Animatable(0f) }; val view = LocalView.current; LaunchedEffect(scrub.on) { if (scrub.on) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); scrub.up.animateTo(if (scrub.on) 1f else 0f, moves.settle()) }
+    val scrub = remember { Scrub() }; val slide = remember { Animatable(0f) }; val view = LocalView.current; LaunchedEffect(scrub.on) { if (scrub.on) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); app.words.want(s) }; scrub.up.animateTo(if (scrub.on) 1f else 0f, moves.settle()) }
     val words = app.words.lyrics?.takeIf { app.words.of == s.ref && it.synced }; val far = with(LocalDensity.current) { 56.dp.toPx() }; val edge = with(LocalDensity.current) { 12.dp.toPx() }
+    // A pause of a moment is not worth a word.
+    var slow by remember { mutableStateOf(false) }; LaunchedEffect(p.waiting) { if (p.waiting) kotlinx.coroutines.delay(700); slow = p.waiting }
     fun part() = if (scrub.on) scrub.at else (p.position() / p.length().coerceAtLeast(1f)).coerceIn(0f, 1f)
     fun go(by: Float) = p.seek((p.position() + by).coerceIn(0f, p.length()))
-    Box(modifier.fillMaxWidth().height(Gap.mini).scrubs(scrub, s.ref, edge, still = false, tap = false, starts = { it.y > size.height - 20.dp.toPx() }) { p.seek(it * p.length()) }
-        .pointerInput(s.ref) { var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { val to = if (x < -far) 1 else if (x > far) -1 else 0; if (to != 0) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); if (to > 0) p.next() else p.back() }; run.launch { slide.animateTo(0f, moves.settle()) } }, onDragCancel = { run.launch { slide.animateTo(0f, moves.settle()) } }) { c, by -> if (scrub.on) return@detectHorizontalDragGestures; c.consume(); x += by; run.follow { slide.snapTo(StageMath.rubber(x, far * 1.6f)) } } }) {
+    Box(modifier.fillMaxWidth().height(Gap.mini)
+        .pointerInput(s.ref) { var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { val to = if (x < -far) 1 else if (x > far) -1 else 0; if (to != 0) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); if (to > 0) p.next() else p.back() }; run.launch { slide.animateTo(0f, moves.settle()) } }, onDragCancel = { run.launch { slide.animateTo(0f, moves.settle()) } }) { c, by -> if (scrub.on) return@detectHorizontalDragGestures; c.consume(); x += by; run.follow { slide.snapTo(StageMath.rubber(x, far * 1.6f)) } } }
+        // The inner one is asked first: a finger that starts on the edge is for the time, and the swipe never hears of it.
+        .scrubs(scrub, s.ref, edge, still = false, tap = false, starts = { it.y > size.height - 20.dp.toPx() }) { p.seek(it * p.length()) }) {
         Row(Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction("Next song") { p.next(); true }, CustomAccessibilityAction("Previous song") { p.back(); true }, CustomAccessibilityAction("Forward 10 seconds") { go(10f); true }, CustomAccessibilityAction("Back 10 seconds") { go(-10f); true }) }.press(hold = { app.nav.show(Sheet.SongMenu(s)) }, holdName = "More", name = "Open the player, ${s.name}, ${s.by}", shape = RoundedCornerShape(Bend.card), give = 1f, run = onOpen).padding(start = 8.dp + Gap.cover + 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).graphicsLayer { translationX = slide.value; alpha = 1 - (kotlin.math.abs(slide.value) / (far * 1.8f)).coerceIn(0f, .8f) }) {
-                val at = scrub.at * p.length(); val line = if (scrub.on) words?.let { w -> w.lines.getOrNull(w.at(at + app.words.shift + app.settings.lyricsDelay))?.text } else null
+            Box(Modifier.weight(1f).clipToBounds()) { Column(Modifier.fillMaxWidth().graphicsLayer { translationX = slide.value; alpha = 1 - (kotlin.math.abs(slide.value) / (far * 1.8f)).coerceIn(0f, .8f) }) {
+                val at = scrub.at * p.length(); val line = if (scrub.on) words?.let { w -> w.lines.getOrNull(w.at(at + app.words.shift + app.settings.lyricsDelay))?.let { if (it.rest) "Music" else it.text } } else null
                 if (scrub.on) { Digits(clock(at.roundToInt()), type(17, FontWeight.Bold, Color.White, 20f)); Say(line ?: "of ${clock(p.length().roundToInt())}", type(13, color = Over.second)) }
                 else { Rolls(s.ref to s.name, Modifier.fillMaxWidth()) { Passing(it.second, type(15, FontWeight.SemiBold, Color.White, 20f), move = app.nav.deck == Deck.Closed && p.playing) }
-                    val under = if (p.trouble != null && p.outside == null) "Didn’t play" else if (p.waiting) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
-                    Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Over.second, line = 18f), move = false) } } }
+                    val under = if (p.trouble != null && p.outside == null) "Didn’t play" else if (slow) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
+                    Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Over.second, line = 18f), move = false) } } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
             val spot = remember { Spot() }
             Key(if (liked) "Saved. Choose playlists" else "Add to Liked songs", { if (!liked) Flight.light(spot); if (liked) app.nav.show(Sheet.SaveTo(listOf(s))) else { app.library.toggleLike(s); app.say("Added to Liked songs") { app.library.toggleLike(s) } } }) { Beat(liked) { Solid(if (liked) Ion.added else Ion.add, 24.dp, modifier = Modifier.spot(spot)) } }
