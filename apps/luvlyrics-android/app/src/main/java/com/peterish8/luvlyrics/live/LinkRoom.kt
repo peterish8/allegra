@@ -50,6 +50,11 @@ object RoomDecode {
     fun picks(o: JSONObject, me: String) = o.optJSONArray("picks").objects().mapNotNull { p -> p.optJSONObject("song")?.let(Song::fromSnapshot)?.let { RoomPick(it, p.optString("kind") == "shared", me in p.optJSONArray("forUserIds").strings()) } }
 }
 
+/** How long a LuvLink code is. */
+const val CODE = 8
+/** The code in what was typed or pasted: the code itself, however it is spaced, or the whole invite link with words around it. */
+fun codeIn(typed: String): String { val link = Regex("/join/([A-Za-z0-9]+)").find(typed)?.groupValues?.get(1); return (link ?: typed).uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(CODE) }
+
 /**
  * LuvLink: people listening to the same song at the same second, each on their own phone or all through one speaker. The server
  * keeps one anchor (docs/luvlink-contract.md); this class makes the phone's player follow it and turns every button into a
@@ -108,9 +113,10 @@ class LinkRoom(private val app: App) {
     /** Runs one thing the listener asked for, with one place for "busy" and for what went wrong. */
     fun run(what: suspend () -> Unit) { if (busy) return; app.scope.launch { busy = true; problem = null; try { if (withTimeoutOrNull(PATIENCE) { what(); true } == null) problem = "That took too long. Check your connection and try again." } catch (e: CancellationException) { throw e } catch (e: Refused) { problem = if (e.code == null || e.code == "offline") "That didn’t get through. Try again." else e.message } finally { busy = false } } }
 
-    fun create() = run { val o = app.live.ask("luvLink:createRoom", JSONObject().put("displayName", app.account.name ?: "Listener")) as JSONObject; code = o.optString("code"); enter(o.optString("roomId")) }
-    fun join(typed: String) = run { val c = typed.trim().uppercase(); val o = app.live.ask("luvLink:joinRoom", JSONObject().put("code", c).put("displayName", app.account.name ?: "Listener")) as JSONObject; code = c; enter(o.optString("roomId")) }
-    fun rejoin() { val r = left ?: return; code = box.getString("code:$meId", null); enter(r) }
+    private val myName get() = app.account.name?.trim()?.ifEmpty { null } ?: "Listener"
+    fun create() = run { val o = app.live.ask("luvLink:createRoom", JSONObject().put("displayName", myName)) as JSONObject; enter(o.optString("roomId"), o.optString("code")) }
+    fun join(typed: String) = run { val c = codeIn(typed); val o = app.live.ask("luvLink:joinRoom", JSONObject().put("code", c).put("displayName", myName)) as JSONObject; enter(o.optString("roomId"), c) }
+    fun rejoin() { val r = left ?: return; enter(r, box.getString("code:$meId", null)) }
     /** Out at once, whatever the network does; the server hears of it as soon as it can. A guest who left by mistake can go back in. */
     fun leave() {
         val r = id ?: return; val end = hosting; val back = code; exit(); busy = false; problem = null
@@ -119,8 +125,9 @@ class LinkRoom(private val app: App) {
     }
     fun forgetLeft() { left?.let { r -> app.scope.launch { runCatching { app.live.ask("luvLink:leaveRoom", JSONObject().put("roomId", r)) } } }; left = null; box.edit().remove("id:$meId").remove("code:$meId").apply() }
 
-    private fun enter(room: String) {
-        exit(); id = room; left = null; box.edit().putString("id:$meId", room).putString("code:$meId", code).apply()
+    /** [invite] is the code of this room. Leaving another one clears whatever code was there, so it is set after that. */
+    private fun enter(room: String, invite: String?) {
+        exit(); id = room; code = invite; left = null; box.edit().putString("id:$meId", room).putString("code:$meId", code).apply()
         val s = app.scope + SupervisorJob(); scope = s; val at = JSONObject().put("roomId", room); loop = app.player.ownRepeat; app.player.here { changeRepeat(Repeat.Off) }; app.player.outside = outside
         stops = listOf(
             app.live.watch("luvLink:getRoom", at) { v -> if (v == null) { if (id == room) { exit(); app.say("That LuvLink has ended") } } else { this.room = RoomDecode.room(v as JSONObject); follow() } },
@@ -172,7 +179,8 @@ class LinkRoom(private val app: App) {
         if (!output) { hold(); p.hush(); return }
         val song = a.song ?: return p.hush()
         hold(3_000)
-        if (p.ownSong?.ref == song.ref && p.sounding) p.here { follow(emptyList()) } else if (!load(song, a)) return
+        // A song that is here and only paused is not fetched again: going on after a pause has to be as quick as the pause was.
+        if (p.ownSong?.ref == song.ref && (p.sounding || p.loaded)) p.here { follow(emptyList()) } else if (!load(song, a)) return
         if (a.pending) { if (!r.speaker || r.leader == meId) call("reportReady", "trackEpoch" to a.track, "ready" to true); return }
         val now = anchor?.takeIf { !it.pending } ?: return; val at = now.position(time.now); hold()
         if (abs(p.ownPosition() - at) > .35) p.here { seek(at.toFloat()) }
@@ -211,7 +219,10 @@ class LinkRoom(private val app: App) {
     private suspend fun answer(cue: Cue) {
         val a = anchor
         when (cue) {
-            Cue.Play, Cue.Pause -> a?.song?.let { commit(it, a.entry, a.position(time.now), cue == Cue.Play) }
+            Cue.Play -> a?.song?.let { commit(it, a.entry, a.position(time.now), true) }
+            // Silence here does not wait for the server. When it says no, the room is followed again and the sound comes back.
+            Cue.Pause -> a?.song?.let { val at = a.position(time.now); hold(); if (output) app.player.hush(); anchor = a.copy(playing = false, pending = false, second = at)
+                try { commit(it, a.entry, at, false) } catch (e: Refused) { if (anchor?.sequence == a.sequence) anchor = a; follow(again = true); throw e } }
             is Cue.Seek -> a?.song?.let { commit(it, a.entry, cue.second, a.playing) }; Cue.Back -> a?.song?.let { commit(it, a.entry, 0.0, a.playing) }; Cue.Next -> next(natural = false)
             is Cue.Start -> {
                 if (cue.song.onPhone) return app.say("That song is only on this phone, so the room can’t hear it")

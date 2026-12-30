@@ -33,8 +33,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.core.countOf
+import com.peterish8.luvlyrics.live.CODE
 import com.peterish8.luvlyrics.live.LinkRoom
 import com.peterish8.luvlyrics.live.Person
+import com.peterish8.luvlyrics.live.codeIn
 
 /** Listening together. Before a room: start one or type a code. Inside: who is here, what is next, and one way out. */
 @Composable fun LuvLinkPage(p: Place, key: String) {
@@ -59,8 +61,8 @@ private fun invite(nav: Nav, r: LinkRoom) { r.invite?.let { nav.show(Sheet.Share
         if (!app.online) Notice("You’re offline. Rooms need a connection.")
         if (r.left != null) Column(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(10.dp)) { Say("You were in a LuvLink when the app closed.", Type.row, lines = 2); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Go back in", main = true, enabled = app.online) { r.rejoin() }; Pill("Leave it") { r.forgetLeft() } } }
         else if (arrived.isEmpty()) Box(Modifier.fillMaxWidth(), Alignment.Center) { Pill(if (r.busy) "One moment" else "Start a LuvLink", Modifier.padding(vertical = 8.dp), true, !r.busy && app.online) { r.create() } }
-        Section("Join with a code"); Entry(code, { code = it.copy(it.text.uppercase().filter { c -> c.isLetterOrDigit() }.take(12)) }, "Invite code") { if (code.text.length >= 4 && app.online) r.join(code.text) }
-        Pill(if (r.busy && arrived.isNotEmpty()) "Joining" else "Join", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), arrived.isNotEmpty(), code.text.length >= 4 && !r.busy && app.online) { r.join(code.text) }
+        Section("Join with a code"); Entry(code, { val c = codeIn(it.text); code = if (c.length == it.text.length) it.copy(c) else filled(c) }, "Invite code or link") { if (code.text.length == CODE && !r.busy && app.online) r.join(code.text) }
+        Pill(if (r.busy && code.text.length == CODE) "Joining" else "Join", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), code.text.length == CODE, code.text.length == CODE &&!r.busy && app.online) { r.join(code.text) }
     }
 }
 
