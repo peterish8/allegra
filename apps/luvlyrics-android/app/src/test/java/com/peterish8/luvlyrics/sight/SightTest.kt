@@ -65,6 +65,12 @@ class SightTest {
         val asks = listOf("Blinding Lights The Weeknd", "Blinding Lights"); val right = song("Blinding Lights", "The Weeknd"); val album = song("After Hours", "The Weeknd")
         val a = Verdict.of(listOf(Guess(album, .37f, hit(.87f), true, Album("1", "After Hours", "The Weeknd", "", "2020")), Guess(right, Verdict.text(right, asks), hit(.35f), Verdict.credited(right, asks)))); assertEquals(right, a.songs[0].song); assertTrue(a.sure)
     }
+    @Test fun `a song with the picture of a compilation gets the cover that is in the photo`() {
+        val right = song("Heat Waves", "Glass Animals").copy(artwork = "https://covers.test/skiing.jpg"); val album = song("Dreamland", "Glass Animals").copy(artwork = "https://covers.test/dreamland.jpg"); val other = song("Dreamland", "Somebody").copy(artwork = "https://covers.test/other.jpg")
+        fun answer(seen: Song) = Verdict.of(listOf(Guess(seen, .3f, hit(.85f), true, Album("1", "Dreamland", seen.artist, "", "2020")), Guess(right, 1f, hit(.35f), true)))
+        val a = answer(album); assertEquals(right.ref, a.songs[0].song.ref); assertEquals("https://covers.test/dreamland.jpg", a.songs[0].song.artwork); assertTrue(a.songs[0].cover >= Verdict.SAME); assertTrue(a.sure)
+        assertEquals("another artist's album says nothing about it", "https://covers.test/skiing.jpg", answer(other).songs[0].song.artwork)
+    }
     @Test fun `a second reading and single lines are asked for too`() {
         val asks = Print.asks(listOf(line("ETWOOD MAC", .4f, .2f, .054f), line("FUMOUS", .4f, .26f, .051f)), listOf(line("ETWOOD MAC", .4f, .2f, .054f), line("RUMOURS", .4f, .26f, .051f)))
         assertEquals("ETWOOD MAC FUMOUS", asks[0]); assertTrue("$asks", "RUMOURS" in asks); assertEquals(asks.size, asks.distinct().size)

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -58,11 +59,11 @@ object CoverSeek {
         // A few at a time: the likeliest words are answered first and a weak line is not choked.
         val line = Semaphore(4)
         suspend fun over() = lock.withLock { Verdict.of(all.values.toList()).let { it.sure && it.songs[0].album == null && it.songs[0].by } }
-        var failed = 0; coroutineScope { for (q in asks) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.search(q, 8) }; add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } }
+        var failed = 0; val whole = withTimeoutOrNull(PATIENCE) { for (q in asks) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.search(q, 8) }; add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } }
             // The sleeve of a record names the album and none of its songs.
             for (q in asks.take(5)) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.searchAlbums(q, 8) }; add(found.map { Song("album:${it.id}", it.name, it.artist, artwork = it.artwork) }, false, found); tell(false) } catch (_: ApiProblem) { } } }
         own.join()
-        val more = Verdict.again(all.values.toList(), asks, Latin::of); coroutineScope { for (q in more) launch { try { add(app.api.search(q, 8), false, told = asks + q); tell(false) } catch (_: ApiProblem) { } } }
+        val more = if (whole == null) emptyList() else Verdict.again(all.values.toList(), asks, Latin::of); withTimeoutOrNull(PATIENCE / 2) { for (q in more) launch { try { add(app.api.search(q, 8), false, told = asks + q); tell(false) } catch (_: ApiProblem) { } } }
         tell(true, asks.isNotEmpty() && failed == asks.size)
     }.flowOn(Dispatchers.Default)
 
@@ -89,4 +90,6 @@ object CoverSeek {
         else { fun read(o: BitmapFactory.Options) = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
             val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }; read(size); var n = 1; while (maxOf(size.outWidth, size.outHeight) / n > MOST) n *= 2; read(BitmapFactory.Options().apply { inSampleSize = n }) }
     private const val MOST = 1800
+    /** One slow answer must not keep a listener waiting: after this many ms it is decided with what is here. */
+    private const val PATIENCE = 10_000L
 }

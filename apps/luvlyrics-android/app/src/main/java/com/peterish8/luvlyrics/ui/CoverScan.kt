@@ -95,9 +95,9 @@ private fun Rect.part(f: Frame) = Rect(left + f.left * width, top + f.top * heig
     val app = LocalApp.current; val moves = LocalMoves.current; val view = LocalView.current; val image = remember(photo) { photo.asImageBitmap() }
     var seen by remember(photo) { mutableStateOf<Seen?>(null) }; LaunchedEffect(photo) { CoverSeek.look(app, photo).collect { seen = it } }
     val s = seen; val best = s?.answer?.songs?.firstOrNull(); val sure = s?.answer?.sure == true; var kept by remember(photo) { mutableStateOf<Guess?>(null) }
-    // The first sure answer stays: a later one must not swap the cover under a finger. One that was only read waits a moment, in case the same song comes with the cover of the photo.
-    val settled = sure && best != null && (s?.done == true || best.cover >= Verdict.SAME); val told = sure && best != null && best.album == null && best.by && best.text >= .97f; val latest by rememberUpdatedState(best)
-    LaunchedEffect(settled, told) { if ((settled || told) && kept == null) { if (!settled) delay(700); kept = latest; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
+    // The first sure answer stays: a later one must not swap the cover under a finger. One that was only read waits a moment, in case the same song comes with the cover of the photo, and an album waits for its songs.
+    val settled = sure && best != null && (s?.done == true || best.album == null && best.cover >= Verdict.SAME); val album = sure && best?.album != null; val told = sure && best != null && best.album == null && best.by && best.text >= .97f; val latest by rememberUpdatedState(best)
+    LaunchedEffect(settled, told, album) { if ((settled || told || album) && kept == null) { if (!settled) delay(if (told) 700 else 2_500); kept = latest; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
     val got = kept; val over = got != null || s?.done == true; val light = Glow.light(got?.song?.art(150)); val glow by animateFloatAsState(if (light != null) 1f else 0f, moves.fade(), label = "glow")
     val sweep = remember(photo) { Animatable(0f) }; val lit = remember(photo) { Animatable(0f) }; val rise = remember(photo) { Animatable(0f) }
     LaunchedEffect(over, moves.calm) { if (!over && !moves.calm) while (true) { sweep.snapTo(0f); sweep.animateTo(1f, tween(1_500, easing = LinearEasing)) } else sweep.snapTo(0f) }

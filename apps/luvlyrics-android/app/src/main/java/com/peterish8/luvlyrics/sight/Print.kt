@@ -71,5 +71,9 @@ object Verdict {
         val named = a.text >= .62f && a.cover >= SAME; val seen = a.cover >= CERTAIN && a.text >= .45f; val read = told(a)
         // Every song of an album has its cover. If no title was read, it is the album that was found and not one song of it.
         val album = a.album == null && next != null && a.cover >= SAME && abs(a.cover - next.cover) < .01f && a.text - next.text < .12f && a.song.name != next.song.name
-        return Answer(l.filter { g -> g.cover >= SAME || g.text >= .7f }, (named || seen || read) && !album) }
+        return Answer((listOf(dressed(a, l)) + l.drop(1)).filter { g -> g.cover >= SAME || g.text >= .7f }, (named || seen || read) && !album) }
+    /** Catalogs show some songs with the picture of a compilation. When the cover in the photo was found on the same artist's album, the song wears that one. */
+    private fun dressed(a: Guess, all: List<Guess>): Guess { if (!told(a) || a.album != null || a.cover >= SAME) return a
+        val real = all.filter { it.cover >= SAME && it.song.leadArtist.equals(a.song.leadArtist, true) }.maxByOrNull { it.cover } ?: return a
+        return Guess(a.song.copy(artwork = real.song.artwork), a.text, real.hit, a.by) }
 }
