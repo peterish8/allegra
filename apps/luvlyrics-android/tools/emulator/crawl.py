@@ -43,7 +43,7 @@ def root():
         n = phone.pick('^You and settings', ns)
         if n and phone.pick('^Jump back in~Made for you', ns) and not phone.pick('^Close~Close the player~Close more', ns): return True
         s = phone.pick('^Stream', ns)
-        if s and not phone.pick('^Close~Close more', ns): do('tap:^Stream'); do('tap:^Stream')
+        if s and not phone.pick('^Close~Close the player~Close more~Close up next', ns): do('tap:^Stream'); do('tap:^Stream')
         else: do('back:')
         time.sleep(.6)
     do('kill:'); do('open:'); time.sleep(2); return False
@@ -52,6 +52,7 @@ def go(route, down):
     for step in route:
         if do(step) in (None, 'out'): return False
         time.sleep(.35)
+    time.sleep(.7)  # a shelf that still slides would be missed
     for _ in range(down): phone.touch([(540, 1500, 0), (540, 800, 260), (540, 800, 330)]); time.sleep(.5)
     return True
 def here(sign): ns = nodes(3); return ns is not None and head(ns) == sign
