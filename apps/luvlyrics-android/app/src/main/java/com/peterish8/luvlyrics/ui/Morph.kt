@@ -26,7 +26,8 @@ class Lift(val id: String, private val app: App) {
     /** Opens [p] with the picture that was on show, at [art]. The picture gets one frame to say where it is before it leaves. */
     fun open(p: Place, art: String = "") { val nav = app.nav; nav.lifted[p.key] = Nav.Lifted(id, art); app.scope.launch(app.uiClock) { withFrameNanos { }; nav.push(p) } }
 }
-@Composable fun rememberLift(): Lift { val app = LocalApp.current; val id = rememberSaveable { java.util.UUID.randomUUID().toString() }; return remember(id) { Lift(id, app) } }
+/** [name] is for a place that is the only one of its kind on its page, such as a playlist in Library: it is found again however the page was rebuilt. */
+@Composable fun rememberLift(name: String? = null): Lift { val app = LocalApp.current; val made = rememberSaveable { java.util.UUID.randomUUID().toString() }; val id = name ?: made; return remember(id) { Lift(id, app) } }
 
 /** The touched end of the journey: [place] is what a tap here opens. */
 @Composable fun Modifier.leaves(lift: Lift, place: Place?): Modifier = if (place == null || LocalApp.current.nav.lifted[place.key]?.id != lift.id) this else travels(place.key)

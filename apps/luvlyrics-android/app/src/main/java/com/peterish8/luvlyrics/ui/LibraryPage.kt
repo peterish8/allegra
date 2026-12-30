@@ -147,10 +147,10 @@ private fun LazyListScope.starters(app: App, songs: List<Song>, across: Int, siz
 private fun LazyListScope.kept(app: App, says: String, all: List<Kept>, across: Int, size: Dp) { val grid = app.settings.libraryGrid
     item("how", "how") { Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Roll(says, type(13, FontWeight.SemiBold), Modifier.weight(1f)); IconKey(if (grid) Glyph.rows else Glyph.grid, if (grid) "Show as a list" else "Show as a grid", size = 20.dp) { app.settings.libraryGrid(!grid) } } }
     if (grid) items(all.chunked(across), { r -> r.first().key }, { "tiles" }) { r -> Row(Modifier.settles(this).padding(horizontal = Gap.gutter).padding(bottom = 18.dp), Arrangement.spacedBy(12.dp)) { for (k in r) Tile(app, k, size) } }
-    else items(all, { it.key }, { "row" }) { k -> val lift = rememberLift(); Line(k.title, k.under, { lift.open(k.to, k.art) }, Modifier.settles(this), hold = k.menu?.let { m -> { app.nav.show(m) } }, cover = { k.cover(Gap.cover, Modifier.leaves(lift, k.to)) }) {
+    else items(all, { it.key }, { "row" }) { k -> val lift = rememberLift("library:${k.key}"); Line(k.title, k.under, { lift.open(k.to, k.art) }, Modifier.settles(this), hold = k.menu?.let { m -> { app.nav.show(m) } }, cover = { k.cover(Gap.cover, Modifier.leaves(lift, k.to)) }) {
         if (k.offline) Icon(Glyph.download, 15.dp, Ink.faint); k.menu?.let { m -> IconKey(Glyph.more, "More for ${k.title}", color = Ink.faint) { app.nav.show(m) } } } }
 }
-@Composable private fun Tile(app: App, k: Kept, size: Dp) { val lift = rememberLift()
+@Composable private fun Tile(app: App, k: Kept, size: Dp) { val lift = rememberLift("library:${k.key}")
     Column(Modifier.width(size).press("${k.title}, ${k.under}", Bend.tile, hold = k.menu?.let { m -> { app.nav.show(m) } }, holdName = "More") { lift.open(k.to, k.art) }, Arrangement.spacedBy(2.dp), if (k.round) Alignment.CenterHorizontally else Alignment.Start) {
         k.cover(size, Modifier.leaves(lift, k.to)); Say(k.title, type(14, FontWeight.SemiBold, line = 18f, align = if (k.round) TextAlign.Center else TextAlign.Start), Modifier.padding(top = 8.dp), 2)
         Row(verticalAlignment = Alignment.CenterVertically) { if (k.offline) Icon(Glyph.download, 12.dp, Ink.soft, Modifier.padding(end = 4.dp)); Roll(k.under, type(12, color = Ink.soft)) } } }
