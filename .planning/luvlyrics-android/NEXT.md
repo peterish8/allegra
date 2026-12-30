@@ -1,5 +1,7 @@
 # Where the Kotlin LuvLyrics build stands
 
+Continuing? Start with `HANDOFF-2026-12-30-cloud.md`, then `DESIGN.md` and `IMPLEMENTATION-PLAN.md`. The plan replaces the short list below.
+
 Saved 2026-12-30. Phase 1 (writing the code) is done except the rows listed below. Phase 2 (testing and polish) is under way.
 Branch `feat/luvlyrics-android`, draft PR 185. The old app is untouched. EVIDENCE.md holds what was measured and where.
 
