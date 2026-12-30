@@ -158,6 +158,8 @@ object Glyph {
     /** Ask again: round once and on. */
     val again = p("M19 12a7 7 0 1 1-2.2-5.1M19.4 4.2v4h-4")
     val clock = p("M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M12 8v4.3l2.8 1.7"); val mic = p("M12 4a2.6 2.6 0 0 0-2.6 2.6v4.8a2.6 2.6 0 0 0 5.2 0V6.6A2.6 2.6 0 0 0 12 4ZM6.5 11.2a5.5 5.5 0 0 0 11 0M12 16.8V20")
+    /** Once more, for what did not work. The two arrows of [repeat] are the queue's. */
+    val again = p("M18.4 12.6a6.5 6.5 0 1 1-1.7-5M17.2 3.9v3.9h-3.9")
     /** Runs the predicted search: up and to the right, away from the text. */
     val run = p("M7.5 16.5 16.5 7.5M9 7.5h7.5V15"); val fill = p("M16.5 16.5 7.5 7.5M15 7.5H7.5V15")
     val share = p("M12 14.5V4M8 7.5 12 3.8l4 3.7M6 11.5v7.3h12v-7.3"); val trash = p("M5 7h14M9.5 7V4.8h5V7M7 7l.8 12.2h8.4L17 7"); val edit = p("M5 19l.8-3.6L15.6 5.6l2.8 2.8-9.8 9.8Z"); val hide = p("M4 4.5l16 15M9.7 6.4A8.6 8.6 0 0 1 12 6c4 0 7 3 8.4 6a13 13 0 0 1-2.6 3.6M6.7 8A13.4 13.4 0 0 0 3.6 12c1.4 3 4.4 6 8.4 6 1.2 0 2.3-.3 3.3-.7")

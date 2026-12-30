@@ -53,17 +53,17 @@ import kotlin.math.abs
     // The list follows the music, unless a finger is on it.
     LaunchedEffect(p.index) { if (!list.isScrollInProgress && p.index in rows.indices) list.animateScrollToItem((p.index - 1).coerceAtLeast(0)) }
     val drag = rememberDraggableState { by -> run.follow { pull.snapTo((pull.value + by).coerceAtLeast(0f)) } }
-    Column(modifier.onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = pull.value }.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).drawBehind { drawRect(Ink.raised); room(stage, .8f); drawRect(Color.Black, alpha = .28f); drawRect(Color.White, alpha = .05f) }
+    Column(modifier.onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = pull.value }.clip(RoundedCornerShape(topStart = Bend.sheet, topEnd = Bend.sheet)).drawBehind { drawRect(Ink.raised); room(stage, .8f); drawRect(Color.Black, alpha = .28f); drawRect(Color.White, alpha = .05f) }
         .draggable(drag, Orientation.Vertical, onDragStopped = { v -> if (v > 800 || pull.value > tall * .25f) { close(true) } else launch { pull.animateTo(0f, moves.open(), v) } })) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .35f)))
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Say("Playing from", type(13, color = Color.White.copy(alpha = .62f))); Say(p.from.ifEmpty { "Your music" }, type(17, FontWeight.Bold)) }
+            Column(Modifier.weight(1f)) { Say("Playing from", type(13, color = Color.White.copy(alpha = .78f))); Say(p.from.ifEmpty { "Your music" }, type(17, FontWeight.Bold)) }
             Box(Modifier.size(Gap.touch).semantics { contentDescription = "What plays next" }.press("What plays next", CircleShape, give = .9f) { app.nav.show(Sheet.QueueOptions) }, Alignment.Center) { Solid(Ion.options, 22.dp) }
             Row(Modifier.heightIn(min = 40.dp).press("Shuffle what plays next", CircleShape) { p.changeShuffle(!p.shuffle); app.say(if (p.shuffle) "Shuffled what plays next" else "Back in order") }.background(if (p.shuffle) Color.White else Color.White.copy(alpha = .14f)).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val c = if (p.shuffle) Ink.ground else Color.White; Solid(Ion.shuffle, 18.dp, c); Say("Shuffle", type(14, FontWeight.SemiBold, c)) }
         }
         LazyColumn(Modifier.weight(1f), list, PaddingValues(start = 8.dp, end = 8.dp, bottom = foot + 24.dp)) {
             itemsIndexed(rows, { _, x -> x.id }, { _, _ -> "song" }) { n, x -> Column(Modifier.animateItem()) {
-                if (x.auto && (n == 0 || !rows[n - 1].auto)) Say("Autoplay", type(13, color = Color.White.copy(alpha = .62f)), Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp))
+                if (x.auto && (n == 0 || !rows[n - 1].auto)) Say("Autoplay", type(13, color = Color.White.copy(alpha = .78f)), Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp))
                 QueueRow(x, n) } }
             if (p.upcoming.isEmpty()) item("none") { Empty("You’re all caught up", "This song can keep playing. Add songs from Stream or your Library to keep the music going.") }
         }
@@ -77,10 +77,10 @@ import kotlin.math.abs
     Row(Modifier.fillMaxWidth().height(64.dp).onSizeChanged { wide = it.width.toFloat() }.graphicsLayer { translationX = away.value; alpha = 1 - (abs(away.value) / wide).coerceIn(0f, 1f) }
         .then(if (here) Modifier else Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { v -> if (v < -900 || away.value < -wide * .4f) { away.animateTo(-wide, moves.settle(), v); drop() } else away.animateTo(0f, moves.settle(), v) }))
         .semantics { if (!here) customActions = listOf(CustomAccessibilityAction("Remove from up next") { drop(); true }) }
-        .press("${if (here) "Playing" else "Play"} ${x.song.name}, ${x.song.by}", RoundedCornerShape(14.dp), hold = { app.nav.show(Sheet.SongMenu(x.song)) }, holdName = "More", give = .985f) { if (here) p.toggle() else p.to(n) }
+        .press("${if (here) "Playing" else "Play"} ${x.song.name}, ${x.song.by}", RoundedCornerShape(Bend.card), hold = { app.nav.show(Sheet.SongMenu(x.song)) }, holdName = "More", give = .985f) { if (here) p.toggle() else p.to(n) }
         .background(if (here) Color.White.copy(alpha = .08f) else Color.Transparent).padding(start = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp), Alignment.Center) { Cover(x.song.art(150), 48.dp, corner = 8.dp); if (here) { Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .45f))); Bars(p.playing && !p.waiting) } }
-        Column(Modifier.weight(1f)) { Say(x.song.name, type(15, FontWeight.SemiBold, line = 19f)); Say(if (x.auto) app.autoplay.why[x.song.ref] ?: x.song.by else x.song.by, type(13, color = Color.White.copy(alpha = .6f), line = 17f), Modifier.padding(top = 2.dp)) }
+        Box(Modifier.size(48.dp), Alignment.Center) { Cover(x.song.art(150), 48.dp); if (here) { Box(Modifier.size(48.dp).clip(RoundedCornerShape(Bend.small)).background(Color.Black.copy(alpha = .45f))); Bars(p.playing && !p.waiting) } }
+        Column(Modifier.weight(1f)) { Say(x.song.name, type(15, FontWeight.SemiBold, line = 19f)); Say(if (x.auto) app.autoplay.why[x.song.ref] ?: x.song.by else x.song.by, type(13, color = Color.White.copy(alpha = .78f), line = 17f), Modifier.padding(top = 2.dp)) }
         if (n > p.index) Box(Modifier.reorder(x.id, { by -> val at = p.queue.indexOfFirst { it.id == x.id }; val to = at + by; if (at < 0 || to <= p.index || to > p.queue.lastIndex) false else { p.move(x.id, to); true } }, {}).padding(horizontal = 14.dp, vertical = 20.dp)) { Icon(Glyph.grip, 22.dp, Color.White.copy(alpha = .5f)) }
     }
 }

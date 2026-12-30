@@ -34,7 +34,7 @@ object Tricks {
             // A song the server does not have, alone in the queue.
             "dead" -> { app.settings.autoplay(false); app.autoplay.on = false; app.player.play(songs(app)[1].copy(ref = "saavn:nowhere", stream = "/api/stream/nowhere")) }
             "seek" -> app.player.seek(v.toFloat())
-            "next" -> app.player.next()
+            "next" -> { app.player.next(); if (v == "still") { app.player.pause(); app.player.seek(20f) } }
             "deck" -> app.nav.deck(Deck.valueOf(v))
             "go" -> app.nav.push(Place(Kind.valueOf(v.substringBefore('=')), v.substringAfter('=', ""), v.substringAfter('=', "")))
             // What stands in a page's place when it broke. The breaking itself is tried in ui/TroubleTest.kt.
