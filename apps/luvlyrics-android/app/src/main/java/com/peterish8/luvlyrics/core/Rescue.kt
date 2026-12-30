@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.view.Gravity
@@ -24,7 +25,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Writes down a crash and lets Android finish it as usual. One small file stays on this phone and is never sent anywhere.
+ * What goes wrong on screen stays on screen: when a page cannot be built, drawn or touched, [stay] opens a fresh room around the
+ * same player, and the music plays on. Any other crash is written down and Android finishes it as usual. One small file stays on
+ * this phone and is never sent anywhere.
  * Two crashes right after opening lead to [RescueActivity], so a bad saved screen cannot lock the listener out.
  */
 object Rescue {
@@ -33,6 +36,8 @@ object Rescue {
     const val RELEASES = "https://github.com/peterish8/allegra/releases/tag/luvlyrics-android-latest"
     private var installed = false
     private var opened = 0L
+    /** Set by the screen that is up: puts a fresh one in its place and says whether it could. */
+    var stay: (() -> Boolean)? = null
 
     fun install(context: Context) {
         opened = SystemClock.elapsedRealtime()
@@ -40,13 +45,34 @@ object Rescue {
         installed = true
         val app = context.applicationContext; val next = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-            runCatching {
-                val early = if (SystemClock.elapsedRealtime() - opened < EARLY_MS) early(read(app)) + 1 else 0
-                File(app.filesDir, FILE).writeText(report(e, early, System.currentTimeMillis(), BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT))
-            }
-            next?.uncaughtException(thread, e)
+            if (thread === Looper.getMainLooper().thread && held(app, e)) return@setDefaultUncaughtExceptionHandler goOn(app, thread, next)
+            write(app, e); next?.uncaughtException(thread, e)
         }
     }
+
+    /** True when the trouble was the screen's own and a fresh screen is on its way. Its details are kept as for a crash. */
+    internal fun held(app: Context, e: Throwable): Boolean {
+        if (e !is Exception || !(drawing(e) || drawing(Throwable()))) return false
+        if (!runCatching { stay?.invoke() == true }.getOrDefault(false)) return false
+        runCatching { File(app.filesDir, FILE).writeText(report(e, early(read(app)), System.currentTimeMillis(), BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT)) }
+        return true
+    }
+    /** Every way into a page (a frame, a touch, a key) goes through these classes. Their names are kept in the small build too, see proguard-rules.pro. */
+    private fun drawing(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(4).any { x -> x.stackTrace.any { it.className.startsWith("androidx.compose.ui.platform.") } }
+
+    /**
+     * A page that failed while it was put together is reported from inside the phone's running loop, so there is nothing to do.
+     * One that failed while it was laid out, drawn or touched has already left that loop: it is started again here, for good.
+     */
+    private fun goOn(app: Context, thread: Thread, next: Thread.UncaughtExceptionHandler?) {
+        if (Throwable().stackTrace.any { it.className == "android.os.Handler" && it.methodName == "dispatchMessage" }) return
+        while (true) try { Looper.loop(); return } catch (e: Throwable) { if (!held(app, e)) { write(app, e); next?.uncaughtException(thread, e); return } }
+    }
+
+    private fun write(app: Context, e: Throwable) { runCatching {
+        val early = if (SystemClock.elapsedRealtime() - opened < EARLY_MS) early(read(app)) + 1 else 0
+        File(app.filesDir, FILE).writeText(report(e, early, System.currentTimeMillis(), BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT))
+    } }
 
     private fun read(context: Context): String? = File(context.filesDir, FILE).let { f -> if (!f.exists()) null else runCatching { f.readText() }.getOrNull() }
 

@@ -56,6 +56,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Import: file, list, Spotify, old app | `data/ImportFile.kt`, `data/SongList.kt`, `data/SpotifyLink.kt`, `data/OldApp.kt`, `ui/ImportPage.kt`, `ui/ListFlow.kt` | `Library.bring` |
 | Widget and shortcuts | `widget/` | `Player` |
 | Updates, About, feedback | `update/Updates.kt`, `ui/UpdatesPage.kt`, `ui/AboutPage.kt`, `core/Feedback.kt` | `Updates` |
+| A page that breaks | `core/Rescue.kt` `held` (tells it from a crash, keeps the main thread going), `ui/Trouble.kt` (what is left out, "Try again") | `App.trouble` |
 | Crash rescue | `core/Rescue.kt` (own process) | `files/crash.txt`, never sent |
 | Player tools (volume, equalizer, ringtone) | `ui/PlayerTools.kt`, `core/PlayerBits.kt` | `Player` |
 

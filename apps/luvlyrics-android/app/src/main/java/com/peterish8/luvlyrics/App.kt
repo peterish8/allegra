@@ -61,6 +61,7 @@ import com.peterish8.luvlyrics.ui.Nav
 import com.peterish8.luvlyrics.ui.Note
 import com.peterish8.luvlyrics.ui.Sheet
 import com.peterish8.luvlyrics.ui.Tab
+import com.peterish8.luvlyrics.ui.Trouble
 import com.peterish8.luvlyrics.update.Updates
 import com.peterish8.luvlyrics.voice.Allegra
 import com.peterish8.luvlyrics.widget.Shortcuts
@@ -87,6 +88,7 @@ class App : Application(), SingletonImageLoader.Factory {
     val account by lazy { Account(this) }
     val api by lazy { Api { account } }
     val nav = Nav()
+    val trouble = Trouble()
     val db by lazy { Db.open(this) }
     val library by lazy { Library(db, scope, account.owner) }
     val sync by lazy { LibrarySync(scope, api, library) { account.owner } }

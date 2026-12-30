@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -107,8 +109,12 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
                     // Deeper comes in from the right over the page it came from; back uncovers that page again.
                     else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
                 }) { shown ->
-                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) { Page(shown.tab, shown.place, shown.key) } } }
+                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) {
+                    // A page that broke waits here until it is asked for again. It starts with nothing of what it held when it did.
+                    var hurt by remember { mutableStateOf(app.trouble.page == shown.key) }
+                    if (hurt) TroublePage { keep.removeState(shown.key); app.trouble.over(); hurt = false } else Page(shown.tab, shown.place, shown.key) } } }
             } }
+            LaunchedEffect(nav.key) { if (app.trouble.page != nav.key) app.trouble.over() }
             // Whatever scrolls up fades before it reaches the clock.
             // A page with its own picture up there does this itself.
             if (nav.top?.kind !in Pictured) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .94f), .6f to Color.Black.copy(alpha = .7f), 1f to Color.Transparent)))

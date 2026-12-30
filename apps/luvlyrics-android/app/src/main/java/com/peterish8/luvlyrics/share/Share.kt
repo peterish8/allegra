@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.peterish8.luvlyrics.App
+import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.text
@@ -62,7 +63,9 @@ class Share(private val app: App) {
             is Target.OneSong -> app.scope.launch { try { val s = find(t); if (s == null) app.say("This song isn’t in the catalog any more") else { app.player.play(s, "Shared with you"); nav.deck(Deck.Player) } } catch (e: ApiProblem) { app.say(e.text) } }
             is Target.Play -> { nav.open(Tab.Search); app.search.run(t.query) }
             is Target.Open -> when (t.place) { "player" -> nav.deck(Deck.Player); "search" -> nav.open(Tab.Search); "luvs" -> nav.open(Tab.Luvs); "stream" -> nav.open(Tab.Stream); "library", "playlists" -> nav.open(Tab.Library)
-                "blends" -> { nav.open(Tab.Library); nav.push(Place(Kind.Blends)) }; "import" -> { nav.open(Tab.Library); nav.push(Place(Kind.Import)) }; "settings" -> { nav.open(Tab.Stream); nav.push(Place(Kind.Settings)) } }
+                "blends" -> { nav.open(Tab.Library); nav.push(Place(Kind.Blends)) }; "import" -> { nav.open(Tab.Library); nav.push(Place(Kind.Import)) }; "settings" -> { nav.open(Tab.Stream); nav.push(Place(Kind.Settings)) }
+                // Only in a build that talks to the test server: a page that cannot be drawn, to see on a phone that the app outlives it.
+                "trip" -> if (BuildConfig.API_URL.startsWith("http://")) Song("saavn:trip", "Tripped", "Nobody").let { nav.push(Place(Kind.Mix, "", "Broken", listOf(it, it))) } }
         }
     }
 }

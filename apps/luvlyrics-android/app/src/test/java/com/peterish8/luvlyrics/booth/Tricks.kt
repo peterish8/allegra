@@ -26,6 +26,8 @@ object Tricks {
             "ray" -> { val (x, y) = v.split(",").map { it.toFloat() }; Flight.light(androidx.compose.ui.geometry.Offset(x, y)) }
             "deck" -> app.nav.deck(Deck.valueOf(v))
             "go" -> app.nav.push(Place(Kind.valueOf(v.substringBefore('=')), v.substringAfter('=', ""), v.substringAfter('=', "")))
+            // What stands in a page's place when it broke. The breaking itself is tried in ui/TroubleTest.kt.
+            "tripped" -> { app.nav.push(Place(Kind.valueOf(v))); app.trouble.met(app.nav) { } }
             "say" -> app.say(v)
             "undo" -> app.say(v) { }
             "wheel" -> app.settings.wheel(v == "1")
