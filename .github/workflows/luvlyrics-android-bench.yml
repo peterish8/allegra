@@ -46,7 +46,7 @@ jobs:
         run: |
           case "$KIND" in
             bench) r='[{"name":"quick","build":"quick","what":"launch frames sound offline search"}]';;
-            bench-full) r='[{"name":"quick","build":"quick","what":"launch frames"},{"name":"full","build":"full","what":"launch frames"}]';;
+            bench-full) r='[{"name":"both","build":"quick full full quick","what":"launch frames"}]';; # one machine and taking turns: two machines differ by half
             *) r='[{"name":"rough","build":"quick","what":"rough"},{"name":"monkey","build":"quick","what":"monkey"}]';;
           esac
           echo "runs=$r" >> "$GITHUB_OUTPUT"
@@ -100,7 +100,7 @@ jobs:
         env:
           WALK_OUT: ${{ github.workspace }}/bench
           WALK_HWUI: skiavk
-          BENCH_BUILD: ${{ matrix.build }}
+          BUILDS: ${{ matrix.build }}
           BENCH_COMMIT: ${{ github.event.pull_request.head.sha }}
           WHAT: ${{ matrix.what }}
         with:
@@ -112,11 +112,11 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -no-snapshot-save -skin 720x1600
-          script: bash apps/luvlyrics-android/tools/bench.sh apk/${{ matrix.build }}.apk apk/eye.apk $WHAT
+          script: n=0; for b in $BUILDS; do n=$((n + 1)); BENCH_BUILD="$b" WALK_OUT="$WALK_OUT/$n-$b" bash apps/luvlyrics-android/tools/bench.sh "apk/$b.apk" apk/eye.apk $WHAT; done
 
       - name: Show the table
         if: always()
-        run: cat bench/bench.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat bench/*/bench.md >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
