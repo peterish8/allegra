@@ -49,8 +49,9 @@ jobs:
         shell: bash
         run: |
           v=14-robolectric-10818077-i7; d=~/.m2/repository/org/robolectric/android-all-instrumented/$v; f=android-all-instrumented-$v; mkdir -p "$d"
-          for e in pom jar jar.sha512; do curl -sSf --retry 12 --retry-delay 8 --retry-all-errors -o "$d/$f.$e" "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$v/$f.$e"; done
-          echo "$(cat "$d/$f.jar.sha512")  $d/$f.jar" | sha512sum -c -
+          # Maven sends large files on to another address, so redirects are followed; what arrives has to be this exact file.
+          for e in pom jar; do curl -sSfL --proto '=https' --retry 12 --retry-delay 8 --retry-all-errors -w "$e: %{http_code}, %{num_redirects} redirects, %{size_download} bytes\n" -o "$d/$f.$e" "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$v/$f.$e"; done
+          echo "7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455  $d/$f.jar" | sha512sum -c -
 
       # One Gradle run, so nothing is compiled twice. --continue reports every failing part, not only the first.
       - name: Unit tests, lint and both builds
