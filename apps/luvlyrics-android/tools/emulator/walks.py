@@ -1,6 +1,6 @@
 """python walks.py c1 [c2 ...]   records chapters of the app walk with tour.py.   python walks.py --names   lists them all as JSON.
 A step is "what|seconds to keep after it|caption", see phone.py. Places given as numbers fit a 1080 x 2400 screen."""
-import json, pathlib, subprocess, sys
+import json, sys
 WALKS = {
     'c1': [
         'kill:|0.2|', 'open:|2.6|Opens straight into your music', 'tap:Playlists|0.9|Songs and playlists on one shelf', 'tap:Songs|0.9|',
@@ -60,7 +60,7 @@ WALKS = {
         'tap:Listening stats|2.6|Your listening, in the colours of your top song', 'swipe:540,1700,540,700,300|1.2|', 'back:|1|',
     ],
 }
-if sys.argv[1:] == ['--names']: print(json.dumps(sorted(WALKS))); sys.exit()
-tour = pathlib.Path(__file__).with_name('tour.py'); worst = 0
-for name in sys.argv[1:]: worst = max(worst, subprocess.run([sys.executable, str(tour), name, *WALKS[name]]).returncode)
-sys.exit(worst)
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--names']: print(json.dumps(list(WALKS))); sys.exit()
+    import phone; from tour import tour
+    phone.eye(); sys.exit(max(tour(name, WALKS[name]) for name in sys.argv[1:]))

@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# walk.sh app.apk chapter   installs the app on the running emulator and records one chapter from walks.py
+# walk.sh app.apk eye.apk chapter...   installs the app on the running emulator and records chapters from walks.py ("crawl:..." presses every button instead)
 # With LIVE=true the app talks to the real catalogue; otherwise tools/mock-api.mjs answers it.
 set -uo pipefail
-apk=$(realpath "$1"); cd "$(dirname "$0")"; export WALK_OUT="${WALK_OUT:-$PWD/../../build/walk}"; mkdir -p "$WALK_OUT"
+apk=$(realpath "$1"); eye=$(realpath "$2"); shift 2; cd "$(dirname "$0")"; export WALK_OUT="${WALK_OUT:-$PWD/../../build/walk}"; mkdir -p "$WALK_OUT"
 adb shell settings put system screen_off_timeout 1800000; adb shell settings put secure show_ime_with_hard_keyboard 0; adb shell svc power stayon true
+w=$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x); adb shell wm density $((w * 420 / 1080))
 # The first minute after a boot belongs to the system. A dialog of its own over the app would end the walk.
-adb shell settings put global hide_error_dialogs 1; adb shell settings put global window_animation_scale 0
+adb shell settings put global hide_error_dialogs 1; adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 1
+adb shell settings put secure immersive_mode_confirmations confirmed; adb shell cmd bluetooth_manager disable > /dev/null 2>&1
+for p in com.google.android.apps.youtube.music com.google.android.youtube com.google.android.apps.photos com.google.android.googlequicksearchbox; do adb shell pm disable-user --user 0 $p > /dev/null 2>&1; done
 if [ "${LIVE:-false}" != true ]; then
-  ffmpeg -v error -y -f lavfi -i "gradients=s=720x960:d=6:speed=0.03" -an -pix_fmt yuv420p "$WALK_OUT/canvas.mp4" 2>/dev/null || true
-  [ -s "$WALK_OUT/canvas.mp4" ] && export MOCK_CANVAS="$WALK_OUT/canvas.mp4"
+  [ -s "${WALK_CANVAS:-}" ] && export MOCK_CANVAS="$WALK_CANVAS"
   node ../mock-api.mjs > "$WALK_OUT/mock.txt" 2>&1 & sleep 1
 fi
-adb install -r -g "$apk" > /dev/null || exit 1
-python3 walks.py "$2"; code=$?
-adb logcat -d > "$WALK_OUT/$2.log.txt" 2>&1 || true
-adb shell dumpsys gfxinfo com.peterish8.luvlyrics.next > "$WALK_OUT/$2.gfx.txt" 2>&1 || true
-rm -f "$WALK_OUT/canvas.mp4"; exit $code
+adb install -r -g "$apk" > /dev/null && adb install -r -g "$eye" > /dev/null || exit 1
+# Wait until the phone has finished waking up, so that its own work is not mistaken for a slow app.
+for i in $(seq 30); do load=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${load:-9}" -lt 4 ] && break; sleep 2; done; echo "settled after $((i * 2)) s, load $load"
+python3 walks.py "$@"; code=$?
+adb logcat -d > "$WALK_OUT/log.txt" 2>&1 || true; grep -A18 'FATAL EXCEPTION' "$WALK_OUT/log.txt" | cut -c1-240 | head -60
+adb shell dumpsys gfxinfo com.peterish8.luvlyrics.next > "$WALK_OUT/gfx.txt" 2>&1 || true; grep -E 'Total frames|Janky frames:|th percentile' "$WALK_OUT/gfx.txt" | head -6
+exit $code
