@@ -108,6 +108,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     var online: () -> Boolean = { true }
     /** Another song took over. */
     var onTurn: (Song?) -> Unit = {}
+    /** The listener picked something to hear, here or for another device. */
+    var onPick: () -> Unit = {}
     /** The queue is about to run out, or has a new reason to be refilled. */
     var onNeed: () -> Unit = {}
     /** A room moves to the next song itself, so the end of one is only reported. */
@@ -217,7 +219,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     /** Plays [songs] from [at]. Choosing the song that is already playing keeps its place and changes only what follows. */
     fun play(songs: List<Song>, at: Int = 0, from: String = "", shuffled: Boolean = false) {
         if (songs.isEmpty()) return
-        val start = at.coerceIn(0, songs.lastIndex)
+        val start = at.coerceIn(0, songs.lastIndex); if (!direct) onPick()
         if (!direct) { val cue = Cue.Start(songs[start], if (shuffled) (songs - songs[start]).shuffled() else songs.drop(start + 1)); if (route(cue, from) || ask(cue)) return }
         val items = songs.map(::fresh); val same = !shuffled && songs[start].ref == current?.song?.ref && on
         source = from; mixed = false; original = items.map { it.id }; pauseAtEnd = false

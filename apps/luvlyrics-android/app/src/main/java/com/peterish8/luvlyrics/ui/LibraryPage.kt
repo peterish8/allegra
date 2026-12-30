@@ -74,7 +74,7 @@ private class Kept(val key: String, val title: String, val under: String, val to
 /** Everything the listener keeps, as covers they know by sight. The shelves lie side by side: the finger pulls the next one in. */
 @Composable fun LibraryPage(key: String) {
     val app = LocalApp.current; val nav = app.nav; val edges = LocalEdges.current; val moves = LocalMoves.current; val light = LocalLight.current; val run = rememberCoroutineScope()
-    val pages = rememberPagerState { Shelf.entries.size }; val chips = rememberLazyListState()
+    val pages = rememberPagerState(Shelf.entries.indexOfFirst { it.label == app.settings.libraryShelf }.coerceAtLeast(0)) { Shelf.entries.size }; val chips = rememberLazyListState()
     // The nearer shelf is the lit one, so the light changes under the finger and not after it.
     val now by remember { derivedStateOf { if (pages.isScrollInProgress) pages.targetPage else pages.currentPage } }
     fun go(to: Int) { run.launch { if (moves.calm) pages.scrollToPage(to) else pages.animateScrollToPage(to, animationSpec = moves.open()) } }

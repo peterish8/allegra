@@ -30,7 +30,7 @@ class Settings(context: Context) {
     fun autoplay(on: Boolean) { autoplay = on; put("autoplay", on) }
     /** 0 keeps to favourites, 1 looks for new things. It starts near what they know. */
     var adventure by mutableStateOf(p.getFloat("adventure", .3f)); private set
-    fun adventure(v: Float) { adventure = v.coerceIn(0f, 1f); put("adventure", adventure) }
+    fun adventure(v: Float) { adventure = if (v.isFinite()) v.coerceIn(0f, 1f) else .3f; put("adventure", adventure) }
     var languages by mutableStateOf(p.getString("languages", "").orEmpty().split(",").filter { it.isNotEmpty() }); private set
     fun languages(l: List<String>) { languages = l; put("languages", l.joinToString(",")) }
     /** Plays and searches shape the suggestions. Off means nothing new is kept. */
@@ -43,7 +43,7 @@ class Settings(context: Context) {
     fun lyricsCentred(on: Boolean) { lyricsCentred = on; put("lyricsCentred", on) }
     /** Seconds added to every song's clock for the words: above 0 shows them sooner. */
     var lyricsDelay by mutableStateOf(p.getFloat("lyricsDelay", 0f)); private set
-    fun lyricsDelay(v: Float) { lyricsDelay = v.coerceIn(-2f, 2f); put("lyricsDelay", lyricsDelay) }
+    fun lyricsDelay(v: Float) { lyricsDelay = if (v.isFinite()) v.coerceIn(-2f, 2f) else 0f; put("lyricsDelay", lyricsDelay) }
     /** Extra room between lines, in dp. */
     var lyricsSpacing by mutableStateOf(p.getInt("lyricsSpacing", 4)); private set
     fun lyricsSpacing(v: Int) { lyricsSpacing = v.coerceIn(0, 16); put("lyricsSpacing", lyricsSpacing) }
@@ -59,9 +59,10 @@ class Settings(context: Context) {
     /** The cover fills the top of the player. Off, it is a floating card. A tap on it switches. */
     var coverFull by mutableStateOf(p.getBoolean("coverFull", true)); private set
     fun coverFull(on: Boolean) { coverFull = on; put("coverFull", on) }
-    /** Covers that move, for the songs that have one. */
+    /** The click wheel in place of the buttons. */
     var wheel by mutableStateOf(p.getBoolean("wheel", false)); private set
     fun wheel(on: Boolean) { wheel = on; put("wheel", on) }
+    /** Covers that move, for the songs that have one. */
     var canvas by mutableStateOf(p.getBoolean("canvas", true)); private set
     fun canvas(on: Boolean) { canvas = on; put("canvas", on) }
     /** The colours the room was lit in when the app was last used. */
@@ -70,6 +71,12 @@ class Settings(context: Context) {
     /** The Library shows covers side by side. Off, it is a list. */
     var libraryGrid by mutableStateOf(p.getBoolean("libraryGrid", true)); private set
     fun libraryGrid(on: Boolean) { libraryGrid = on; put("libraryGrid", on) }
+    /** Which shelf the Library shows first, one of [SHELVES]. */
+    var libraryShelf by mutableStateOf(p.getString("libraryShelf", null)?.takeIf { it in SHELVES } ?: SHELVES[0]); private set
+    fun libraryShelf(name: String) { if (name in SHELVES) { libraryShelf = name; put("libraryShelf", name) } }
+    /** The player comes up by itself when a song is picked. Off, the listener stays on the page. */
+    var openPlayer by mutableStateOf(p.getBoolean("openPlayer", false)); private set
+    fun openPlayer(on: Boolean) { openPlayer = on; put("openPlayer", on) }
     /** The microphone in the search field. */
     var voiceButton by mutableStateOf(p.getBoolean("voiceButton", true)); private set
     fun voiceButton(on: Boolean) { voiceButton = on; put("voiceButton", on) }
@@ -111,18 +118,19 @@ class Settings(context: Context) {
     /** The choices a backup carries. Not the folder: another phone has no right to it. */
     fun json(): JSONObject = JSONObject().put("quality", quality.name).put("downloadQuality", downloadQuality.name).put("wifiOnly", wifiOnly).put("cacheMb", cacheMb).put("autoplay", autoplay)
         .put("adventure", adventure.toDouble()).put("languages", languages.joinToString(",")).put("learning", learning).put("lyricSize", lyricSize).put("lyricsCentred", lyricsCentred).put("stayOn", stayOn)
-        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("wheel", wheel).put("libraryGrid", libraryGrid).put("canvas", canvas)
+        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("wheel", wheel).put("libraryGrid", libraryGrid).put("canvas", canvas).put("libraryShelf", libraryShelf).put("openPlayer", openPlayer)
         .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage)
     fun restore(o: JSONObject) {
         QualityChoice.entries.firstOrNull { it.name == o.optString("quality") }?.let(::quality); QualityChoice.entries.firstOrNull { it.name == o.optString("downloadQuality") }?.let(::downloadQuality)
         wifiOnly(o.optBoolean("wifiOnly", wifiOnly)); o.optInt("cacheMb", cacheMb).takeIf { it in CACHE_MB }?.let(::cacheMb); autoplay(o.optBoolean("autoplay", autoplay)); adventure(o.optDouble("adventure", adventure.toDouble()).toFloat())
         if (o.has("languages")) languages(o.optString("languages").split(",").filter { it in LANGUAGES }); learning(o.optBoolean("learning", learning)); lyricSize(o.optInt("lyricSize", lyricSize)); lyricsCentred(o.optBoolean("lyricsCentred", lyricsCentred))
         lyricsDelay(o.optDouble("lyricsDelay", lyricsDelay.toDouble()).toFloat()); lyricsSpacing(o.optInt("lyricsSpacing", lyricsSpacing)); lyricsByWord(o.optBoolean("lyricsByWord", lyricsByWord)); lyricsFollow(o.optBoolean("lyricsFollow", lyricsFollow)); plainScroll(o.optBoolean("plainScroll", plainScroll)); voiceButton(o.optBoolean("voiceButton", voiceButton))
-        coverFull(o.optBoolean("coverFull", coverFull)); wheel(o.optBoolean("wheel", wheel)); libraryGrid(o.optBoolean("libraryGrid", libraryGrid)); canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
+        coverFull(o.optBoolean("coverFull", coverFull)); wheel(o.optBoolean("wheel", wheel)); libraryGrid(o.optBoolean("libraryGrid", libraryGrid)); canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); libraryShelf(o.optString("libraryShelf")); openPlayer(o.optBoolean("openPlayer", openPlayer)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
     }
 
     companion object {
         val SCALES = listOf(.85f, 1f, 1.15f, 1.3f)
+        val SHELVES = listOf("Playlists", "Songs", "Artists", "Albums")
         val CACHE_MB = listOf(100, 300, 1000, 3000)
         /** The names the catalog uses for its languages. */
         val LANGUAGES = listOf("english", "tamil", "hindi", "malayalam", "telugu", "kannada", "punjabi", "bengali", "marathi", "gujarati", "korean", "japanese", "spanish")

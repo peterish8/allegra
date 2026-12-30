@@ -58,6 +58,7 @@ import com.peterish8.luvlyrics.search.SearchSource
 import com.peterish8.luvlyrics.share.Share
 import com.peterish8.luvlyrics.taste.TasteStore
 import com.peterish8.luvlyrics.ui.Deck
+import com.peterish8.luvlyrics.ui.Kind
 import com.peterish8.luvlyrics.ui.Nav
 import com.peterish8.luvlyrics.ui.Note
 import com.peterish8.luvlyrics.ui.Sheet
@@ -167,6 +168,8 @@ class App : Application(), SingletonImageLoader.Factory {
         player.onHeard = { s, at -> if (library.learning) account.heard(api, s, at) }
         player.onListen = { l -> library.heard(l); autoplay.heard(l); taste.heard(l); brainz.heard(l); if (library.learning) account.listened(api, l) }
         player.onNeed = { if (!room.on && echo.role != Role.Guest) autoplay.fill() }; player.route = connect::route
+        // In the records room the needle has just come down: the page itself is the player there.
+        player.onPick = { if (settings.openPlayer && nav.top?.kind != Kind.Records) nav.deck(Deck.Player) }
         player.open()
         if (oldApp.waiting) scope.launch { oldApp.bring() }
         library.onChange = sync::changed; downloads.resume(); taste.start()
