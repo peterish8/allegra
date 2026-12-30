@@ -184,9 +184,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     /** Puts the last screen back. Reads one small file and touches nothing else. */
     fun restore() {
         if (restored || started) return
-        last.run(); val s = last.get()?.takeIf { it.owner == account.owner } ?: return
+        last.run(); val s = last.get()?.takeIf { it.of(account.owner) } ?: return
         restored = true
-        nav.restore(s.tab, s.stacks, s.spots, s.playerOpen && s.song != null)
+        nav.restore(s.tab, s.stacks, s.spots, if (s.song == null) Deck.Closed else s.deck)
         search.restore(s.query, s.from, s.to, s.searching, s.scope, s.songs, s.albums, s.answeredAt)
         s.song?.let { player.preview(it, s.second) }
     }
@@ -252,7 +252,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     /** Writes down what is on screen. Called whenever the app leaves the front, which is the last moment Android promises. */
     fun remember() {
         val s = Snapshot(account.owner, nav.tab, nav.stacks(), nav.spots(), search.query, search.field.selection.start, search.field.selection.end, search.open, search.filter,
-            search.songs, search.albums, System.currentTimeMillis(), player.ownSong, player.ownPosition(), nav.deck != Deck.Closed)
+            search.songs, search.albums, System.currentTimeMillis(), player.ownSong, player.ownPosition(), nav.deck)
         val answers = search.kept(); val who = account.owner
         scope.launch(disk) {
             runCatching { snapshots.save(s) }
@@ -262,7 +262,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
 
     /** Opens the sheet that explains an account, then asks Google. */
     fun signIn() { nav.show(Sheet.SignIn) }
-    fun signInAgreed() { scope.launch { account.signIn(); if (account.signedIn) { if (nav.sheet == Sheet.SignIn) nav.show(null); say("Signed in. Your music is on its way.") } } }
+    fun signInAgreed() { scope.launch { account.signIn(); if (account.signedIn) { if (nav.sheet == Sheet.SignIn) nav.show(null); remember(); say("Signed in. Your music is on its way.") } } }
     /** A page of the website, in the browser. */
     fun browse(path: String) { runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(if (path.startsWith("https:")) path else BuildConfig.API_URL + path)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { say("There is no browser to open this with") } }
 

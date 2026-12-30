@@ -97,9 +97,9 @@ class Nav {
         val now = lists.filterKeys { it.substringBefore('#') in live }.mapValues { (_, l) -> Spot(l.layoutInfo.visibleItemsInfo.firstOrNull { it.index == l.firstVisibleItemIndex }?.key as? String, l.firstVisibleItemIndex, l.firstVisibleItemScrollOffset) }
         return spots.filterKeys { it.substringBefore('#') in live } + now
     }
-    fun restore(tab: Tab, stacks: Map<Tab, List<Place>>, spots: Map<String, Spot>, playerOpen: Boolean) {
+    fun restore(tab: Tab, stacks: Map<Tab, List<Place>>, spots: Map<String, Spot>, deck: Deck) {
         if (moved) return
-        go(tab); stacks.forEach { (t, p) -> this.stacks.getValue(t).apply { clear(); addAll(p) } }; this.spots.putAll(spots); if (playerOpen) deck = Deck.Player
+        go(tab); stacks.forEach { (t, p) -> this.stacks.getValue(t).apply { clear(); addAll(p) } }; this.spots.putAll(spots); this.deck = deck
     }
     /** Another listener signed in or out. */
     fun reset() { Tab.entries.forEach { stacks.getValue(it).clear() }; lists.clear(); spots.clear(); deck = Deck.Closed; sheet = null; go(Tab.Stream); lifted.clear(); direction = 0 }
