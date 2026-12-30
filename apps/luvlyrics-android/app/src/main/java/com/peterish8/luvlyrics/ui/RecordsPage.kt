@@ -100,7 +100,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
  * slides from it onto the table, and the song starts when the needle is put down: further in on the record is further into the song.
  */
 @Composable fun RecordsPage(p: Place, key: String) {
-    val app = LocalApp.current; val nav = app.nav; val player = app.player; val moves = LocalMoves.current; val context = LocalContext.current; val view = LocalView.current; val run = rememberCoroutineScope(); val d = LocalDensity.current; val edges = LocalEdges.current; val measure = rememberTextMeasurer(40)
+    val room = LocalLight.current; val app = LocalApp.current; val nav = app.nav; val player = app.player; val moves = LocalMoves.current; val context = LocalContext.current; val view = LocalView.current; val run = rememberCoroutineScope(); val d = LocalDensity.current; val edges = LocalEdges.current; val measure = rememberTextMeasurer(40)
     val ready = app.library.liked != null; val songs = remember(ready, app.discover.forYou.isEmpty(), p.key) { p.songs.filter { it.art(500).isNotEmpty() }.distinctBy { it.ref }.ifEmpty { records(app) } }; val from = p.title.ifEmpty { "Your records" }
     if (songs.isEmpty()) { Column(Modifier.fillMaxSize()) { Head("Records"); Empty("No records yet", "Play or like a few songs and their covers fill this shelf.") }; return }
 
@@ -154,6 +154,8 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
             // The dark ends of the shelf.
             if (o < 1f) { val a = 1 - o.coerceIn(0f, 1f); drawRect(Brush.verticalGradient(0f to Color.Black, .55f to Color.Black.copy(alpha = .92f), 1f to Color.Transparent, startY = 0f, endY = top + u * .10f), alpha = a, size = Size(w, top + u * .10f)); val low = floor - u * .16f; drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = low, endY = floor + 6.dp.toPx()), Offset(0f, low), Size(w, h - low), alpha = a) }
             if (picked == null) return@Canvas
+            // The record lies in the room's light, which is up while it turns and low while it waits.
+            room.now?.let { l -> val a = q.coerceIn(0f, 1f) * room.power; val r = deck.radius * 1.62f; drawCircle(Brush.radialGradient(.45f to l.main.copy(alpha = .34f * a), .72f to l.other.copy(alpha = .12f * a), 1f to Color.Transparent, center = deck.disc, radius = r), r, deck.disc) }
             val away = ((q - .06f) / .5f).coerceIn(0f, 1f); val go = ((q - .38f) / .62f).coerceIn(0f, 1.1f); val a = art
             if (q > .001f) { val at = Offset(flat.x + (deck.disc.x - flat.x) * go - swap.value * w * 1.1f, flat.y + (deck.disc.y - flat.y) * go); val r = half * .96f + (deck.radius - half * .96f) * go; vinyl(at, r, spin, a, (q * 5).coerceAtMost(1f)) }
             if (away < 1f) { val y = eye + (picked - pos.value) * step; val k = o; val turned = if (moves.calm) 0f else -16f * sin(PI.toFloat() * k.coerceIn(0f, 1f)); val quad = Rack.mix(Rack.face(y, eye, w / 2, half), Rack.square(flat - Offset(away * away * w, 0f), half, turned), k); sleeve(sleeves[Rack.index(picked, songs.size)], quad, y, w / 2, half, thick, 1 - away * away * .5f, (1 - k * 3).coerceIn(0f, 1f), 0f) }
@@ -163,7 +165,7 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
         Row(Modifier.fillMaxWidth().padding(top = edges.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(Glyph.chevron, "Back") { if (slot != null) back() else nav.back() }; Say(if (p.title.isEmpty()) "Records" else p.title, type(16, FontWeight.SemiBold), Modifier.weight(1f)) }
         val shown = if (slot == null) songs[middle] else song
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, bottom = edges.bottom).height(148.dp), Arrangement.spacedBy(2.dp)) {
-            Say(shown.name, type(30, FontWeight.Bold, line = 36f)); Say(shown.by, type(22, color = Ink.text, line = 28f))
+            Roll(shown.name, type(30, FontWeight.Bold, line = 36f)); Roll(shown.by, type(22, color = Ink.soft, line = 28f))
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (slot == null) Pill("Take it out", main = true) { take(pos.value.roundToInt()) }
                 else { Pill(if (turning) "Pause" else if (mine) "Play on" else "Put the needle down", main = true) { touch() }; Pill("Back on the shelf") { back() } } }
