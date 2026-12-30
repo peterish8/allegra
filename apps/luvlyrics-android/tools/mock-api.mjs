@@ -137,7 +137,7 @@ const server = createServer(async (request, response) => {
     if (q.has('hold')) { const [text, ms] = q.get('hold').split(':'); if (Number(ms)) net.hold.set(fold(text), Number(ms)); else net.hold.clear(); }
     for (const key of ['kbps', 'rtt', 'loss']) if (q.has(key)) net[key] = Number(q.get(key));
     if (q.has('offline')) net.offline = q.get('offline') === '1';
-    response.end(JSON.stringify({ ...net, hold: [...net.hold] })); return;
+    response.writeHead(200, { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' }); response.end(JSON.stringify({ ...net, hold: [...net.hold] })); return;
   }
   if (path === '/__log') { response.end(JSON.stringify(log)); log = []; return; }
   if (net.offline) { request.socket.destroy(); return; }
