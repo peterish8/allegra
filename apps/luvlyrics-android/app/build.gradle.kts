@@ -36,13 +36,16 @@ android {
             isMinifyEnabled = !project.hasProperty("quick") // -Pquick: runs like a release and builds in a third of the time
             isShrinkResources = !project.hasProperty("quick")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Phones are one of these two. The reader of covers would weigh 23 MB more for computers that pretend to be one.
+            if (!project.hasProperty("quick")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             // Test builds only. The real key stays with the release workflow.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // Native code is packed, so the download is less than half as large.
+    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"; jniLibs.useLegacyPackaging = true }
     // The check on GitHub runs the whole of lint, so a release build does not run part of it again.
     lint { checkReleaseBuilds = false }
     testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all {
