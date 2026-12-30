@@ -330,7 +330,7 @@ Prefixes: `c/` = `src/components/`, `s/` = `src/screens/`.
 | DL-09 | Copy library to folder; stop using folder | `c/settings/DownloadsFolderRows.tsx:79-83` | libraryFolder | SAF files | folder grant may be lost | `services/folder/libraryFolder.test.ts`, Kotlin `saf/Id3Test.kt` | written: ui/SettingsPages.kt copy all / stop copying, existing |
 | DL-10 | Luvs "download all" from vault | `c/LuvsVaultModal.tsx:115` | downloadQueueStore | queue | needs network | none | partly written: vault "Download all" needs one line in ui/LuvsVault.kt (not mine) |
 | DL-11 | Song cache limit and clear | `c/settings/SongCacheSettings.tsx:47-49` | StreamCache | `stream_cache` prefs | current song kept | Kotlin `playback/CacheBudgetTest.kt` | written: ui/SettingsPages.kt cache limit and clear, existing |
-| DL-12 | Background cover and catalog backfill | `src/hooks/useCoverArtBackfill.ts`, `src/services/sync/catalogBackfill.ts` | jobs | cover, origin columns | retried later | `services/sync/catalogBackfill.test.ts` | partly written: covers are fetched with each download; no separate background backfill |
+| DL-12 | Background cover and catalog backfill | `src/hooks/useCoverArtBackfill.ts`, `src/services/sync/catalogBackfill.ts` | jobs | cover, origin columns | retried later | `services/sync/catalogBackfill.test.ts` | written: data/CoverFill.kt, started from App.start: missing pictures of saved, imported and downloaded songs, 40 a run, again after a week. CoverFillTest |
 
 ### 5.6 Stream, Luvs and radio
 

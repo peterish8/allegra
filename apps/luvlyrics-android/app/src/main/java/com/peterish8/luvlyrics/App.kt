@@ -23,6 +23,7 @@ import com.peterish8.luvlyrics.core.json
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.data.Api
 import com.peterish8.luvlyrics.data.Backup
+import com.peterish8.luvlyrics.data.CoverFill
 import com.peterish8.luvlyrics.data.Db
 import com.peterish8.luvlyrics.data.Discover
 import com.peterish8.luvlyrics.data.Downloads
@@ -119,6 +120,7 @@ class App : Application(), SingletonImageLoader.Factory {
     val luvs by lazy { LuvsFeed(scope, api, library, files, settings) }
     val downloads by lazy { Downloads(this, db, scope, settings) }
     val folder by lazy { Folder(this, settings) }
+    private val coverFill by lazy { CoverFill(db, api::songs, { api.search(it, 5) }, downloads::picture) }
     val words by lazy { WordsStore(scope, api, db) }
     val canvas by lazy { CanvasStore(scope) }
     val share by lazy { Share(this) }
@@ -175,6 +177,8 @@ class App : Application(), SingletonImageLoader.Factory {
         player.open()
         if (oldApp.waiting) scope.launch { oldApp.bring() }
         library.onChange = sync::changed; downloads.resume(); taste.start()
+        // Pictures that are missing are looked for once everything else has settled.
+        scope.launch { snapshotFlow { online }.collectLatest { if (it) { delay(15_000); coverFill.run({ online }) } } }
         scope.launch { snapshotFlow { settings.adventure }.drop(1).collect { autoplay.again() } }
         scope.launch { snapshotFlow { settings.wakeWord to inFront }.collect { (on, front) -> if (on && front) allegra.wake() else allegra.away() } }
         scope.launch { snapshotFlow { settings.quality }.collect { Link.choice = it; PlayService.rechoose(player.ownSong?.ref) } }
