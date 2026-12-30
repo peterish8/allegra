@@ -70,4 +70,16 @@ class SearchSessionTest {
         s.type("Leo"); assertEquals(listOf("Leo", "Badass Leo"), s.own.map { it.title }); assertEquals(listOf("Leona"), s.ownArtists.map { it.name }); assertEquals(listOf("Leo"), s.ownAlbums.map { it.name }); assertEquals(listOf(list), s.ownLists); assertTrue(source.asked.isEmpty())
         s.type("Leo n"); assertEquals(listOf(list), s.ownLists); assertTrue(s.ownArtists.isEmpty()); s.clear(); assertTrue(s.own.isEmpty() && s.ownLists.isEmpty())
     }
+
+    @Test fun `a song saved from its row stays in that row until the next letter`() = runTest {
+        val s = session(Script()); s.library = listOf(song("Leo")); s.type("Le"); assertEquals(listOf("Leo"), s.own.map { it.title })
+        s.library = listOf(song("Leo"), song("Leona")); assertEquals(listOf("Leo"), s.own.map { it.title })
+        s.library = listOf(song("Leona")); assertTrue(s.own.isEmpty()); s.library = listOf(song("Leo"), song("Leona")); assertEquals("undo puts it back", listOf("Leo"), s.own.map { it.title })
+        s.type("Leo"); assertEquals(setOf("Leo", "Leona"), s.own.map { it.title }.toSet())
+    }
+
+    @Test fun `a library that arrives late is found without another letter`() = runTest {
+        val s = session(Script()); s.type("Le"); s.library = listOf(song("Leo")); assertEquals(listOf("Leo"), s.own.map { it.title })
+        val late = com.peterish8.luvlyrics.data.Playlist("p", "Leo nights", null, null, 3, 600, false, 0); s.shelves = com.peterish8.luvlyrics.data.OwnShelves.of(s.library, emptyList(), listOf(late)); assertEquals(listOf(late), s.ownLists)
+    }
 }

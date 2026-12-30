@@ -62,10 +62,10 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     var prediction by mutableStateOf<String?>(null); private set
     /** Set by the screen's owner: this listener's past searches, newest first, and their library. */
     var searched: List<String> = emptyList()
-    var library: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) mine(query) }
-    var shelves = OwnShelves(); set(v) { field = v; if (query.isNotBlank()) mine(query) }
+    var library: List<Song> = emptyList(); set(v) { val first = field.isEmpty(); field = v; index = null; if (query.isNotBlank()) mine(query, first) }
+    var shelves = OwnShelves(); set(v) { val first = field.artists.isEmpty() && field.albums.isEmpty() && field.lists.isEmpty(); field = v; if (query.isNotBlank()) mine(query, first) }
     /** Music files on this phone that are not in the library. They are found here too. */
-    var phone: List<Song> = emptyList(); set(v) { field = v; index = null; if (query.isNotBlank()) mine(query) }
+    var phone: List<Song> = emptyList(); set(v) { field = v; index = null; placed = null; if (query.isNotBlank()) mine(query) }
 
     val query: String get() = this.field.text
     val typing: Boolean get() = open && query.isNotBlank()
@@ -154,10 +154,15 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
 
     private fun predict(q: String) { prediction = Prediction.of(q, searched, songs.take(8).flatMap { listOf(it.leadArtist, it.name) }) }
 
-    /** What the listener has that fits [q], best first. */
-    private fun mine(q: String) {
+    /** What of the listener's own is on screen for this query. */
+    private var placed: HashSet<String>? = null
+    /** What the listener has that fits [q], best first. A song saved from its row here stays in that row: with [anew] false nothing joins, things only leave and come back. */
+    private fun mine(q: String, anew: Boolean = true) {
         val all = index ?: (library + phone.filter { p -> library.none { it.ref == p.ref } }).map { Known(it, it.name, "${it.title} ${it.artist} ${it.album.orEmpty()}") }.also { index = it }
-        own = all.fitting(q).take(40); ownArtists = shelves.artists.fitting(q).take(12); ownAlbums = shelves.albums.fitting(q).take(12); ownLists = shelves.lists.fitting(q)
+        val here = if (anew) null else placed; fun stays(key: String) = here == null || key in here
+        own = all.fitting(q).filter { stays("s:${it.ref}") }.take(40); ownArtists = shelves.artists.fitting(q).filter { stays("a:${it.name}") }.take(12)
+        ownAlbums = shelves.albums.fitting(q).filter { stays("l:${it.id ?: it.name}") }.take(12); ownLists = shelves.lists.fitting(q).filter { stays("p:${it.id}") }
+        if (here == null) placed = HashSet<String>().apply { own.mapTo(this) { "s:${it.ref}" }; ownArtists.mapTo(this) { "a:${it.name}" }; ownAlbums.mapTo(this) { "l:${it.id ?: it.name}" }; ownLists.mapTo(this) { "p:${it.id}" } }
     }
 
     /* ---------- coming back ---------- */

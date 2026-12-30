@@ -72,7 +72,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** One song in any list. A tap plays it and stays here; a long press opens everything else. */
-@Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", end: (@Composable () -> Unit)? = null, play: () -> Unit) {
+@Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", add: Boolean = false, end: (@Composable () -> Unit)? = null, play: () -> Unit) {
     val app = LocalApp.current; val now = app.player.song?.ref == s.ref; val lost = SyncPlan.isPlaceholder(s); val away = out(s)
     val menu = { app.nav.show(Sheet.SongMenu(s, playlist)) }; val spot = remember { Spot() }
     Line(s.name, if (lost) "No longer in the catalog" else if (away) "Needs the internet · $under" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (away && !now) app.say("You’re offline, and ${s.name} isn’t on this phone") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier.semantics { customActions = if (lost) emptyList() else listOf(CustomAccessibilityAction(if (app.library.isLiked(s)) "Remove from Liked songs" else "Add to Liked songs") { val had = app.library.isLiked(s); app.say(if (had) "Removed from Liked songs" else "Added to Liked songs", app.library.toggleLike(s)); true },
@@ -83,8 +83,15 @@ import kotlinx.coroutines.flow.first
         }) { val coming = if (s.onPhone) null else app.downloads.of(s)
             if (coming != null) DownloadKey(s, coming)
             else if (s.ref in app.library.files) Icon(Glyph.download, 15.dp, Ink.faint)
+            if (add && !lost) AddKey(s)
             if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
 }
+
+/** A song that is new to you, put among your Liked songs in one touch. The key stays as a tick, and a second touch takes it back. */
+@Composable private fun AddKey(s: Song) { val app = LocalApp.current; val spot = remember { Spot() }; val on = app.library.isLiked(s)
+    val says = if (on) "Remove ${s.name} from Liked songs" else "Add ${s.name} to Liked songs"
+    Box(Modifier.size(44.dp, Gap.touch).semantics { contentDescription = says; if (on) stateDescription = "Liked" }.press(says, androidx.compose.foundation.shape.CircleShape, give = .86f) { if (!on) Flight.light(spot); val undo = app.library.toggleLike(s); app.say(if (on) "Removed from Liked songs" else "Added to Liked songs", undo) }, Alignment.Center) {
+        Beat(on) { Solid(if (on) Ion.added else Ion.add, 21.dp, if (on) Ink.text else Ink.soft, Modifier.spot(spot)) } } }
 
 /** The song can't be heard now: there is no connection, and it is neither downloaded nor still whole from the last time it played. */
 @Composable fun out(s: Song): Boolean { val app = LocalApp.current; if (app.online || s.onPhone || s.ref in app.library.files) return false
