@@ -39,7 +39,7 @@ Follow the plan from Stage 1 to Stage 9:
 
 For each change: say what the listener should feel, look at the reference, write the test for a bug first, build, open it on the emulator, look at the picture, fix it until it is right, commit, push.
 
-YOU MAY commit and push to this branch, update pull request 185, and use up to two helper agents with separate files.
+YOU MAY commit and push to this branch, update pull request 185, and use five or six helper agents at once with separate files.
 YOU MAY NOT, without my yes: merge, release, deploy, force-push, sign with the real key, change or delete the old app, touch real listener data, use anything paid.
 
 RULES

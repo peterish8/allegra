@@ -55,7 +55,7 @@ The style decisions with the owner's words are in `P/DESIGN.md`. The 28 product 
 | Update pull request 185 (one pull request for all of this) | Force-push, open more pull requests for the same work, touch pull request 164 |
 | Change the Kotlin app, its workflow and its notes | Delete or change the old app, sign with the real key |
 | Make the matching website and Windows changes that already belong to this branch | Touch real listener data, use paid services or paid AI |
-| Use up to two helper agents, each with its own files | Add session replay, or log what people say or listen to |
+| Use five or six helper agents at once, each with its own files (the owner, 2026-12-30; it replaces "two") | Add session replay, or log what people say or listen to |
 
 Order from the owner: "Kotlin first, then both": the Kotlin app, then Convex tests.
 

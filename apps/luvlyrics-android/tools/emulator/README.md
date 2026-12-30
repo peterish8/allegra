@@ -12,11 +12,15 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 cd tools/emulator
 python drive.py open: wait:1 list: "tap:Search" shot:search crash:
 bash sheet.sh search-sheet.jpg search
-bash chapters.sh c1 && python cut.py c1.mp4 c1
+python walks.py c1 && python cut.py c1.mp4 c1
 ```
 
 - `drive.py` runs steps. The steps are listed in `phone.py`: tap, hold, xy, swipe, turn (click wheel), text, del, back, home, open, kill, rot, wait, shot, list, crash.
-- `tour.py` records one chapter with captions. `chapters.sh` holds the chapters of the whole app. `cut.py` joins them at real speed.
+- `tour.py` records one chapter with captions. `walks.py` holds the chapters of the whole app. `cut.py` joins them at real speed.
 - A step whose target is missing prints NOT FOUND and the run ends with an error. That is a finding, not noise.
 - Nothing is tapped while another app is in front.
 - Clear the app first (`adb shell pm clear com.peterish8.luvlyrics.next`) only on an emulator you started.
+
+No emulator on this computer? Put the label `walk` (invented songs) or `walk-live` (the real catalogue, as a guest) on the pull request. GitHub then
+builds the app, records every chapter on its own emulator and keeps the pictures and films as artifacts (`luvlyrics-android-walk.yml`).
+For pictures without any emulator.

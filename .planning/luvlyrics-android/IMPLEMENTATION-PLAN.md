@@ -152,7 +152,7 @@ Write each cycle in `EVIDENCE.md`: date, commit, device, what was done, what was
 
 ## Stage 9: film, clean, hand over
 
-- [ ] Film the whole app: `chapters.sh c1 c5 c2 c3 c4 c7`, then `cut.py`. Earlier films show the old colours. Calm captions, one thing at a time. Look at one frame per second before showing it. Films stay out of git; upload them where the owner can open them and say where.
+- [ ] Film the whole app: `walks.py c1 c5 c2 c3 c4 c7`, then `cut.py`. Earlier films show the old colours. Calm captions, one thing at a time. Look at one frame per second before showing it. Films stay out of git; upload them where the owner can open them and say where.
 - [ ] Remove what is unused. Add the Kotlin gates (`./gradlew :app:testDebugUnitTest :app:lintDebug`) to the owner's cleanup skill if it is in the repo.
 - [ ] Update `CODEMAP.md`, `NEXT.md`, `EVIDENCE.md` and the ledger.
 - [ ] Pull request 185: what changed, where the test build is (artifact `luvlyrics-android-builds`), what the owner must try on a phone.
