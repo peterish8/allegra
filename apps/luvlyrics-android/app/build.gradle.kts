@@ -43,7 +43,13 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // The check on GitHub runs the whole of lint, so a release build does not run part of it again.
     lint { checkReleaseBuilds = false }
-    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxParallelForks = 3 } }
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all {
+        it.maxParallelForks = 3
+        // The booth draws real pages on this computer: tools/booth.sh. Shaders, blur and shadows need the hardware renderer.
+        it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        if (System.getenv("BOOTH") == null) it.exclude("**/booth/**")
+        System.getenv("BOOTH")?.let { steps -> it.inputs.property("booth", steps); it.outputs.upToDateWhen { false }; it.maxHeapSize = "2g"; it.testLogging.showStandardStreams = true }
+    } }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); optIn.add("androidx.media3.common.util.UnstableApi") } }
@@ -82,6 +88,8 @@ dependencies {
     testImplementation(libs.json)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.room.testing)
 }
