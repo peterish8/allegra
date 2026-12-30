@@ -1,6 +1,6 @@
 """Talks to one emulator or phone. ANDROID_SERIAL picks it (default emulator-5554), WALK_OUT is where files go (default build/walk).
 With the eye (eye/, started by walk.sh) looking takes milliseconds and touches are exact. Without it `uiautomator` does the same slowly."""
-import html, math, os, pathlib, re, shutil, socket, subprocess, time, urllib.request
+import html, math, os, pathlib, re, shutil, socket, subprocess, sys, time, urllib.request
 APP = 'com.peterish8.luvlyrics.next'; MAIN = APP + '/com.peterish8.luvlyrics.MainActivity'; PORT = 7801
 SERIAL = os.environ.get('ANDROID_SERIAL', 'emulator-5554')
 OUT = pathlib.Path(os.environ.get('WALK_OUT', pathlib.Path(__file__).resolve().parents[2] / 'build' / 'walk')); OUT.mkdir(parents=True, exist_ok=True)
@@ -8,10 +8,16 @@ SDK = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or ''
 ADB = shutil.which('adb') or shutil.which('adb', path=os.path.join(SDK, 'platform-tools')) or 'adb'
 touches = []  # (nanoseconds on the phone's clock, [(x, y, ms)]) of every finger, so the film can show it
 
-def adb(*a, limit=90):
-    try: return subprocess.run([ADB, '-s', SERIAL, *a], capture_output=True, timeout=limit).stdout
-    except subprocess.TimeoutExpired: print('adb gave no answer:', *a[:4]); return b''
-def shell(*a, limit=90): return adb('shell', *a, limit=limit).decode('utf8', 'replace')
+mute = 0
+def adb(*a, limit=60):
+    """Three questions in a row without an answer mean that the emulator itself has stopped. Nothing is learned by waiting for it."""
+    global mute
+    try: r = subprocess.run([ADB, '-s', SERIAL, *a], capture_output=True, timeout=limit).stdout; mute = 0; return r
+    except subprocess.TimeoutExpired:
+        mute += 1; print('adb gave no answer in', limit, 's:', *a[:4], flush=True)
+        if mute > 2: sys.exit('THE EMULATOR STOPPED ANSWERING. This says nothing about the app.')
+        return b''
+def shell(*a, limit=60): return adb('shell', *a, limit=limit).decode('utf8', 'replace')
 
 line = None
 def ask(what):
@@ -20,7 +26,7 @@ def ask(what):
     for _ in range(2):
         try:
             if line is None:
-                s = socket.create_connection(('127.0.0.1', PORT), 2); s.settimeout(20); line = s.makefile('rwb')
+                s = socket.create_connection(('127.0.0.1', PORT), 2); s.settimeout(12); line = s.makefile('rwb')
             line.write((what + '\n').encode()); line.flush(); out = []
             while (r := line.readline()) and r != b'.\n': out.append(r.decode('utf8', 'replace').rstrip('\n'))
             if r: return out
@@ -36,7 +42,7 @@ def eye():
     print('The eye did not open. Looking with uiautomator instead, which is slow.'); return False
 def now():
     """The phone's own clock in nanoseconds, the one its films are stamped with."""
-    a = ask('clock'); return int(a[0]) if a else int(float(shell('cat', '/proc/uptime').split()[0]) * 1e9)
+    a = ask('clock'); return int(a[0]) if a else int(float((shell('cat', '/proc/uptime').split() or [time.monotonic()])[0]) * 1e9)
 
 size = None
 def unit():

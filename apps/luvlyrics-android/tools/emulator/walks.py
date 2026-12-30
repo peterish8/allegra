@@ -60,7 +60,13 @@ WALKS = {
         'tap:Listening stats|2.6|Your listening, in the colours of your top song', 'swipe:540,1700,540,700,300|1.2|', 'back:|1|',
     ],
 }
+# The emulator each chapter runs on. TRIES are other kinds, compared with the label "walk-try".
+PHONE = {'api': 35, 'target': 'google_apis', 'cores': 4, 'gpu': 'swiftshader_indirect', 'skin': '720x1600'}
+TRIES = {'a34': {'api': 34, 'target': 'default'}, 'a35': {'target': 'default'}, 'a34-3cores': {'api': 34, 'target': 'default', 'cores': 3}, 'a34-swangle': {'api': 34, 'target': 'default', 'gpu': 'swangle_indirect'},
+         'a34-lavapipe': {'api': 34, 'target': 'default', 'gpu': 'lavapipe'}, 'a34-small': {'api': 34, 'target': 'default', 'skin': '540x1200'}, 'a33': {'api': 33, 'target': 'default'}, 'a35-small': {'skin': '540x1200', 'cores': 3}}
 if __name__ == '__main__':
     if sys.argv[1:] == ['--names']: print(json.dumps(list(WALKS))); sys.exit()
+    if sys.argv[1:2] == ['--phones']:
+        print(json.dumps([{**PHONE, **t, 'name': n, 'chapter': 'c4'} for n, t in TRIES.items()] if sys.argv[2:] == ['walk-try'] else [{**PHONE, 'name': n, 'chapter': n} for n in WALKS])); sys.exit()
     import phone; from tour import tour
-    phone.eye(); sys.exit(max(tour(name, WALKS[name]) for name in sys.argv[1:]))
+    phone.eye(); sys.exit(max([tour(name, WALKS[name]) for name in sys.argv[1:]]))

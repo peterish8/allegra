@@ -20,7 +20,7 @@ def tour(name, steps):
     for what, keep, cap in steps:
         if lost and what.startswith('back'): lost = False; continue  # nothing opened, so there is nothing to go back from
         if time.time() - t0 > 168: print('TIME UP at', what); missed.append('time up: ' + what); break
-        at = do(what)
+        print(f'  {time.time() - t0:5.1f} {what}', flush=True); at = do(what)
         if at == 'out': print('Another app is in front at', what); missed.append(what); break
         lost = at is None
         if lost: missed.append(what); continue
