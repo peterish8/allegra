@@ -111,11 +111,12 @@ private const val DAY = 86_400_000L
     else Column(look, Arrangement.spacedBy(8.dp)) { Box(Modifier.height(40.dp).fillMaxWidth().clearAndSetSemantics { }, Alignment.CenterStart) { art() }; words() }
 }
 
-/** Luvs: the cover of the next preview, large. Before there is one, a small stack of blank cards. */
+/** Luvs: the cover of the next preview, large. Before there is one, three covers picked for the listener, and without those a small stack of blank cards. */
 @Composable private fun LuvsTile(app: App, large: Boolean, modifier: Modifier, run: () -> Unit) {
-    val lane = app.luvs.lane; val next = lane?.let { it.songs.getOrNull(it.at + 1) ?: it.songs.getOrNull(it.at) }
+    val lane = app.luvs.lane; val next = lane?.let { it.songs.getOrNull(it.at + 1) ?: it.songs.getOrNull(it.at) }; val picked = if (next != null) emptyList() else app.discover.forYou.filter { it.artwork.isNotEmpty() }.distinctBy { it.artwork }.take(3)
     val title = "Luvs"; val under = next?.let { "Next: ${it.name}" } ?: "Songs picked for you"
     val art: @Composable (Modifier) -> Unit = { m -> if (next != null) BoxWithConstraints(m) { Cover(next.art(500), maxWidth, corner = 14.dp) }
+        else if (picked.size == 3) BoxWithConstraints(m, Alignment.Center) { val w = maxWidth; for (i in 2 downTo 0) Cover(picked[i].art(500), w * .62f, Modifier.graphicsLayer { rotationZ = (i * 11 - 8).toFloat(); translationX = (i - 1) * w.toPx() * .13f; shadowElevation = 6.dp.toPx(); shape = RoundedCornerShape(12.dp) }, 12.dp) }
         else Box(m.drawBehind { val w = size.width * .5f; val h = size.height * .66f; val x = (size.width - w) / 2; val y = (size.height - h) / 2; val r = CornerRadius(10.dp.toPx())
             for (i in 2 downTo 0) { val o = i * size.width * .09f; drawRoundRect(Color.White.copy(alpha = .16f - i * .045f), Offset(x + o - size.width * .08f, y - o * .4f), androidx.compose.ui.geometry.Size(w, h), r) }
             val s = size.width * .26f; glyph(Glyph.heart, Offset(x - size.width * .08f + (w - s) / 2, y + (h - s) / 2), s, Ink.text) }) }
