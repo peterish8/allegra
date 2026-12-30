@@ -85,7 +85,7 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
     val tall = heroHeight(art.isNotEmpty() || liked); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
     val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; val dark = remember { shade(*Melt) }; val top = remember { shade(0f to .5f, .28f to 0f) }
     // A hand of covers never has words on it, so there the head grows with a long title. A single picture takes them on its dark end.
-    val fan = tall * .47f; val clear = if (cards == null) 0.dp else LocalEdges.current.top + 52.dp + fan * 1.14f
+    val fan = tall * .52f; val clear = if (cards == null) 0.dp else LocalEdges.current.top + 52.dp + fan * 1.14f
     Box(Modifier.fillMaxWidth().then(if (cards != null) Modifier.heightIn(min = tall) else Modifier.height(tall)).clipToBounds(), Alignment.BottomCenter) {
         // Many pictures: a hand of them in the light of the first, which stands behind and not over.
         if (cards != null) Box(Modifier.matchParentSize().drawBehind { light?.let { l -> val k = (melt?.value ?: 1f) * lit; pool(lerp(Color.Black, l.main, .8f), Offset(size.width * .5f, size.height * .42f), size.width * .78f, size.height * .56f, 0f to .52f * k, .5f to .20f * k, 1f to 0f) } }.graphicsLayer { translationY = list.past(far) * .35f }) {

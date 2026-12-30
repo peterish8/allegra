@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -31,13 +32,15 @@ import kotlin.math.abs
  * Touching a card plays from that song.
  */
 @Composable fun Hand(page: String, art: String, first: String, songs: List<Song>, side: Dp, shut: () -> Float, modifier: Modifier = Modifier, play: (Song) -> Unit) {
-    val behind = remember(songs, art) { songs.filter { it.art(500).isNotEmpty() && it.art(500) != art }.distinctBy { it.art(500) }.take(6) }; val moves = LocalMoves.current; val corner = side * .13f
+    val behind = remember(songs, art) { songs.filter { it.art(500).isNotEmpty() && it.art(500) != art }.distinctBy { it.art(500) }.take(6) }; val moves = LocalMoves.current; val corner = side * .13f; val playing = LocalApp.current.player.song?.ref
     var been by rememberSaveable(page) { mutableStateOf(false) }; val open = remember { Animatable(if (been) 1f else 0f) }
     LaunchedEffect(behind.isNotEmpty()) { if (behind.isNotEmpty() && !been) { if (moves.calm) open.snapTo(1f) else { delay(200); open.animateTo(1f, spring(.66f, 150f)) }; been = true } }
     Box(modifier.fillMaxWidth().height(side), Alignment.Center) {
-        for (i in behind.indices.reversed()) { val s = behind[i]; val off = (i / 2 + 1) * if (i % 2 == 0) 1 else -1; val far = abs(off)
-            Box(Modifier.graphicsLayer { val k = open.value * (1 - shut()); val px = side.toPx(); rotationZ = off * 9.5f * k; translationX = off * px * .285f * k; translationY = far * far * px * .032f * k; val z = 1 - .075f * far; scaleX = z; scaleY = z }
-                .press("Play from ${s.name}, ${s.by}", RoundedCornerShape(corner)) { play(s) }) { Cover(s.art(500), side, corner = corner); Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .16f * far))) } }
+        // The card that plays stands a little out of the hand.
+        for (i in behind.indices.reversed()) { val s = behind[i]; val spot = remember { Spot() }; val up by animateFloatAsState(if (playing == s.ref) 1f else 0f, moves.settle(), label = "up"); val off = (i / 2 + 1) * if (i % 2 == 0) 1 else -1; val far = abs(off)
+            // Closed they are not there at all: the front one is still on its way, and a card waiting in its place would be another picture.
+            Box(Modifier.graphicsLayer { val k = open.value * (1 - shut()); val px = side.toPx(); alpha = (open.value * 9f).coerceIn(0f, 1f); rotationZ = off * 9.5f * k; translationX = off * px * .285f * k; translationY = (far * far * .032f * k - up * .11f * k) * px; val z = 1 - .075f * far; scaleX = z; scaleY = z }
+                .press("Play from ${s.name}, ${s.by}", RoundedCornerShape(corner)) { if (playing != s.ref) Flight.go(s.art(500), spot); play(s) }) { Cover(s.art(500), side, Modifier.spot(spot), corner); Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .16f * far))) } }
         // The front cover stands off the others by its own shadow.
         Box(Modifier.drawBehind { for (n in 1..14) { val g = n * 2.dp.toPx(); drawRoundRect(Color.Black, androidx.compose.ui.geometry.Offset(-g, -g * .5f), androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), androidx.compose.ui.geometry.CornerRadius(corner.toPx() + g), alpha = .055f) } }
             .then(if (songs.isEmpty()) Modifier else Modifier.press("Play", RoundedCornerShape(corner)) { play(songs.first()) })) { Cover(art, side, Modifier.lands(page), corner, first = first) }

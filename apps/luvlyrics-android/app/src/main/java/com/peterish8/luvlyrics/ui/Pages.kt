@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.delay
@@ -94,7 +95,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current
-    LaunchedEffect(app.online) { d.load() }; FindAgain(list, key); LaunchedEffect(app.account.signedIn, app.inFront, app.online) { if (app.inFront && app.online) d.lookAtCups(app.account.signedIn) }
+    LaunchedEffect(app.online) { d.load() }; FindAgain(list, key); LaunchedEffect(app.account.signedIn, app.inFront, app.online) { if (app.inFront && app.online) d.lookAtCups(app.account.signedIn) }; LaunchedEffect(app.started, app.account.owner) { if (app.started) app.cups.open() }
     // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
@@ -115,7 +116,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         if (d.forYou.isNotEmpty()) item("for", "shelf") { Chapter("Made", "for you") { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }; if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }
         // The records room, lit by what is on.
         (app.player.song ?: lib.recent.firstOrNull() ?: d.forYou.firstOrNull())?.let { s -> item("records", "records") { RecordsCard(s, app.player.playing, list, Modifier.padding(horizontal = Gap.gutter).padding(top = 40.dp)) { nav.push(Place(Kind.Records)) } } }
-        d.going?.let { c -> item("cup now", "cup now") { CupCard(c, Modifier.padding(horizontal = Gap.gutter).padding(top = 12.dp)) { nav.push(Place(Kind.WorldCup, c.id, c.name)) } } }
+        listOfNotNull(d.going, app.cups.going).maxByOrNull { it.updatedAt }?.let { c -> item("cup now", "cup now") { CupCard(c, app.cups.all.firstOrNull { it.id == c.id }?.cup()?.current?.sides.orEmpty().map { it.song }, Modifier.padding(horizontal = Gap.gutter).padding(top = 12.dp)) { nav.push(Place(Kind.WorldCup, c.id, c.name)) } } }
         if (d.artists.isNotEmpty()) item("artists", "shelf") { Chapter("Artists", "for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
         // The window holds up to a dozen. The rows under it are the ones after those, never the same songs again.
         if (d.trending.isNotEmpty()) { val n = d.trending.size; val from = when { n < 5 -> 0; n < 10 -> n; else -> minOf(12, n - 5) }; val window = from > 0; item("trend", "head") { Chapter("Popular", "now") { nav.push(Place(Kind.Mix, "", "Popular now", d.trending)) }; if (window) FlowCard(remember(d.trending) { d.trending.take(from) }, "Popular now", Modifier.padding(horizontal = Gap.gutter).padding(bottom = 8.dp)) }
@@ -129,11 +130,14 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     }
 }
 
-/** A World Cup that is not over: how far it is, and the way back into it. */
-@Composable private fun CupCard(c: CupLine, modifier: Modifier, open: () -> Unit) { val part = if (c.battles > 0) c.votes / c.battles.toFloat() else 0f; val light = LocalLight.current
-    Row(modifier.fillMaxWidth().press("Carry on with ${c.name}, ${c.votes} of ${c.battles} picked", RoundedCornerShape(Bend.sheet), give = .98f, run = open).background(Ink.card).rim(Bend.sheet).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(52.dp).drawBehind { val w = 3.dp.toPx(); drawCircle(Color.White.copy(alpha = .12f), style = Stroke(w)); drawArc(light.main, -90f, 360f * part, false, style = Stroke(w, cap = StrokeCap.Round)) }, Alignment.Center) { Solid(Ion.trophy, 22.dp) }
-        Column(Modifier.weight(1f)) { Say(c.name, type(17, FontWeight.Bold, line = 22f)); Say(listOfNotNull(c.round, "${c.votes} of ${c.battles} picked").joinToString(" · "), Type.meta, lines = 2) }; Icon(Glyph.forward, 18.dp, Ink.soft) } }
+/** A World Cup that is not over: the two that meet next lean into each other, and a ring says how far it is. One touch goes back into it. */
+@Composable private fun CupCard(c: CupLine, sides: List<Song>, modifier: Modifier, open: () -> Unit) { val part = if (c.battles > 0) c.votes / c.battles.toFloat() else 0f; val light = LocalLight.current; val next = sides.takeIf { it.size == 2 }
+    Row(modifier.fillMaxWidth().press("Carry on with ${c.name}, ${c.votes} of ${c.battles} picked${next?.let { ". Next: ${it[0].name} or ${it[1].name}" }.orEmpty()}", RoundedCornerShape(Bend.sheet), give = .98f, run = open).background(Ink.card).rim(Bend.sheet).padding(horizontal = 18.dp, vertical = 16.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+        if (next != null) Box(Modifier.size(96.dp, 64.dp)) { for (i in 0..1) Cover(next[i].art(150), 56.dp, Modifier.align(if (i == 0) Alignment.CenterStart else Alignment.CenterEnd).graphicsLayer { rotationZ = if (i == 0) -7f else 7f }) }
+        else Box(Modifier.size(52.dp).drawBehind { val w = 3.dp.toPx(); drawCircle(Color.White.copy(alpha = .12f), style = Stroke(w)); drawArc(light.main, -90f, 360f * part, false, style = Stroke(w, cap = StrokeCap.Round)) }, Alignment.Center) { Solid(Ion.trophy, 22.dp) }
+        Column(Modifier.weight(1f)) { Say(if (next != null) "Which one stays?" else c.name, type(17, FontWeight.Bold, line = 22f), lines = 2); Say(listOfNotNull(if (next != null) c.name else c.round, "${c.votes} of ${c.battles} picked").joinToString(" · "), Type.meta, lines = 2)
+            if (next != null) Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).drawBehind { val r = androidx.compose.ui.geometry.CornerRadius(size.height); drawRoundRect(Color.White.copy(alpha = .14f), cornerRadius = r); drawRoundRect(light.main, size = androidx.compose.ui.geometry.Size(size.width * part, size.height), cornerRadius = r) }) }
+        Icon(Glyph.forward, 18.dp, Ink.soft) } }
 
 /** The playlist's own picture, or its first song's. */
 @Composable fun PlaylistCover(id: String, cover: String?, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp = Bend.small, modifier: Modifier = Modifier) { val app = LocalApp.current
