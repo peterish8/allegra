@@ -179,8 +179,8 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
 
 /** A filter. The chosen one is lit in the colour of the song that plays, or of its part in Settings, and lights the black around it. */
 @Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val part = LocalTint.current; val c = if (part != Ink.text) part else Glow.light(LocalApp.current.player.song?.art(150))?.main ?: Color(0xFF9A9A9A); val lit by animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "lit")
-    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.drawBehind { halo(c, lit) }.press(text, CircleShape, role = Role.Tab, run = onClick).drawBehind { lamp(c, lit) }.padding(horizontal = 17.dp, vertical = 9.dp), Alignment.Center) {
+    val part = LocalTint.current; val room = LocalLight.current; val tinted = part != Ink.text; val lit by animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "lit")
+    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.drawBehind { halo(if (tinted) part else room.main, lit * if (tinted) 1f else room.breath) }.press(text, CircleShape, role = Role.Tab, run = onClick).drawBehind { lamp(if (tinted) part else room.main, lit) }.padding(horizontal = 17.dp, vertical = 9.dp), Alignment.Center) {
         Say(text, type(14, FontWeight.SemiBold, if (on) Color.White else Ink.soft)) }
 }
 /** What a lit pill throws on the black around it. */
@@ -218,6 +218,8 @@ object Glow {
     @Composable fun light(url: String?): Light? = of(url)?.let { Light(it, others[url] ?: it) }
     private val known = mutableStateMapOf<String, Color>(); private val order = ArrayDeque<String>()
     operator fun get(url: String?): Color? = url?.let { known[it] }
+    /** The light of [url] once its picture has been looked at, for things that are not drawn from composition. */
+    suspend fun seek(context: android.content.Context, url: String): Light? { if (url.isEmpty()) return null; load(context, url); return known[url]?.let { Light(it, others[url] ?: it) } }
     @Composable fun of(url: String?): Color? { val context = LocalContext.current; LaunchedEffect(url) { if (!url.isNullOrEmpty()) load(context, url) }; return get(url) }
     private suspend fun load(context: android.content.Context, url: String) {
         if (url in known) return

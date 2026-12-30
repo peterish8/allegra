@@ -111,10 +111,9 @@ val WheelTall = 292.dp
         Flow(songs, l.leaf, Modifier.fillMaxSize(), share = .60f, name = "Up next") { i -> if (i != at) p.to(i); l.end() } } }
 
 /** A stage for pages that need an account first: what the page is for, shown with light instead of words. */
-@Composable fun Lit(modifier: Modifier = Modifier, draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Glow.Light, Float) -> Unit) { val app = LocalApp.current; val calm = LocalMoves.current.calm; val s = app.player.song ?: app.library.recent.firstOrNull() ?: app.discover.forYou.firstOrNull()
-    val light = Glow.light(s?.art(150)) ?: Glow.Light(Color(0xFF8C8C8C), Color(0xFF606060)); val t = remember { Animatable(0f) }
+@Composable fun Lit(modifier: Modifier = Modifier, draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Glow.Light, Float) -> Unit) { val app = LocalApp.current; val calm = LocalMoves.current.calm; val room = LocalLight.current; val plain = Glow.Light(Color(0xFF8C8C8C), Color(0xFF606060)); val t = remember { Animatable(0f) }
     LaunchedEffect(calm, app.inFront) { if (!calm && app.inFront) while (true) t.animateTo(t.value + 1f, androidx.compose.animation.core.tween(6_000, easing = androidx.compose.animation.core.LinearEasing)) }
-    Box(modifier.fillMaxWidth().height(300.dp).drawBehind { draw(light, t.value) }) }
+    Box(modifier.fillMaxWidth().height(300.dp).drawBehind { draw(room.now ?: plain, t.value) }) }
 private fun wave(t: Float, by: Float = 0f) = sin((t + by) * 2 * Math.PI.toFloat())
 
 /** Two lights that drift into each other: two people's taste. */

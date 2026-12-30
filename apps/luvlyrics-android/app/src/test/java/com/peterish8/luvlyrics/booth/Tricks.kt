@@ -5,6 +5,7 @@ import com.peterish8.luvlyrics.core.Exit
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.play.Listen
 import com.peterish8.luvlyrics.ui.Deck
+import com.peterish8.luvlyrics.ui.Flight
 import com.peterish8.luvlyrics.ui.Kind
 import com.peterish8.luvlyrics.ui.Place
 
@@ -19,6 +20,10 @@ object Tricks {
                 all.take(14).forEach(lib::toggleLike); lib.save(all.take(20)); lib.create("night drive", all.drop(3).take(16)); lib.create("for amma", all.drop(8).take(5)); lib.create("gym", all.drop(12).take(9)); lib.create("மழை நேரம்", all.drop(1).take(3)); lib.create("a playlist with quite a long name for one row", all.drop(5).take(2)); lib.create("empty one") }
             "play" -> { val all = songs(app); app.player.play(all, v.toIntOrNull() ?: 0, "Made for you") }
             "pause" -> app.player.pause()
+            // Nothing makes a sound here, so songs end at once. This one starts over instead of making way, which a film needs.
+            "one" -> app.player.changeRepeat(com.peterish8.luvlyrics.play.Repeat.One)
+            // A light to the mini player from "x,y" on the screen, as a heart sends it.
+            "ray" -> { val (x, y) = v.split(",").map { it.toFloat() }; Flight.light(androidx.compose.ui.geometry.Offset(x, y)) }
             "deck" -> app.nav.deck(Deck.valueOf(v))
             "go" -> app.nav.push(Place(Kind.valueOf(v.substringBefore('=')), v.substringAfter('=', ""), v.substringAfter('=', "")))
             "say" -> app.say(v)

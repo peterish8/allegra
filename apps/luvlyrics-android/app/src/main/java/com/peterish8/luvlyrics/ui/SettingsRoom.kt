@@ -109,7 +109,7 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
     val found = sought(query, all, { it.name }) { "${it.words} ${it.part.title}" }.groupBy { it.part }
     // Back leaves the search first, unless the player or a sheet is on top and wants it.
     BackHandler(query.isNotEmpty() && app.nav.sheet == null && app.nav.deck == Deck.Closed) { query = "" }
-    val light = Glow.light(app.player.song?.art(150)); LazyColumn(Modifier.fillMaxSize().drawBehind { settingsGlow(light) }.imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
+    val light = LocalLight.current; LazyColumn(Modifier.fillMaxSize().drawBehind { settingsGlow(light.now) }.imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("Settings") }
         item("find") { Finder(query) { query = it } }
         if (query.isBlank()) {

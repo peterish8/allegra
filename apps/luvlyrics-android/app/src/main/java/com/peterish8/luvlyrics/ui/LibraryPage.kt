@@ -65,9 +65,9 @@ private class Kept(val key: String, val title: String, val under: String, val to
 
 /** Everything the listener keeps, as covers they know by sight. A swipe goes from one shelf to the next. */
 @Composable fun LibraryPage(key: String) {
-    val app = LocalApp.current; val lib = app.library; val nav = app.nav; val edges = LocalEdges.current; val moves = LocalMoves.current; var shelf by rememberSaveable { mutableStateOf(Shelf.Playlists) }; val light = Glow.light(app.player.song?.art(150))
+    val app = LocalApp.current; val lib = app.library; val nav = app.nav; val edges = LocalEdges.current; val moves = LocalMoves.current; var shelf by rememberSaveable { mutableStateOf(Shelf.Playlists) }; val light = LocalLight.current
     fun step(by: Int) { Shelf.entries.getOrNull(shelf.ordinal + by)?.let { shelf = it } }
-    Column(Modifier.fillMaxSize().drawBehind { headerGlow(light, 0f, edges.top.toPx()) }.pointerInput(Unit) { var far = 0f; detectHorizontalDragGestures({ far = 0f }, { if (far < -56.dp.toPx()) step(1) else if (far > 56.dp.toPx()) step(-1) }) { _, by -> far += by } }) {
+    Column(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) }.pointerInput(Unit) { var far = 0f; detectHorizontalDragGestures({ far = 0f }, { if (far < -56.dp.toPx()) step(1) else if (far > 56.dp.toPx()) step(-1) }) { _, by -> far += by } }) {
         Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f), Type.page)
             IconKey(Glyph.search, "Search your library") { app.search.narrow(Scope.Library); app.search.activate(); nav.open(Tab.Search) }; IconKey(Glyph.plus, "New playlist") { nav.show(Sheet.NewPlaylist()) } }
         LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) { items(Shelf.entries) { Chip(it.label, shelf == it) { shelf = it } } }

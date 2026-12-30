@@ -130,8 +130,10 @@ private val Side = 28.dp; private val Thumb = 46.dp
     // Built is not yet drawn, and the first drawing is the slow part: it is drawn a few times unseen, then put away again.
     val unseen by androidx.compose.runtime.produceState(false, warm) { if (warm) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; value = true; repeat(4) { androidx.compose.runtime.withFrameNanos { } }; value = false } }
 
-    val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
-    LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null; stage.show(a, moves.calm, by) }
+    val light = LocalLight.current; val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
+    LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null
+        // A cover that was thrown here is the one that lands: only then do the card and the light of the room turn, in the same breath.
+        val lit = Glow.seek(context, song.art(150)); val flown = Flight.landed(); launch { light.turn(lit, moves.calm); if (lit != null) set.light(lit) }; stage.show(a, moves.calm, by || flown) }
     // The covers next door are ready before a finger asks for them.
     val before = if (p.outside == null) p.queue.getOrNull(p.index - 1)?.song else null; val after = p.upcoming.firstOrNull()?.song
     LaunchedEffect(settled, before?.ref, after?.ref) { if (settled) { after?.let { Arts.load(context, it.art(500)) }; before?.let { Arts.load(context, it.art(500)) } } }
@@ -159,7 +161,7 @@ private val Side = 28.dp; private val Thumb = 46.dp
             val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(22.dp.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(side * (1 - k), 0f, w - side * (1 - k), lerp(mini, h, k)), CornerRadius(r))) } } }
         val drag = rememberDraggableState { by -> run.follow { open.snapTo((open.value - by / top0).coerceIn(0f, 1f)) } }
         // `size` in the layer is what the outline is made from, so reading `open` there redraws without laying anything out again.
-        Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k) + aside.value * 24.dp.toPx() + (1 - born.value) * 48.dp.toPx(); alpha = (1 - aside.value) * born.value.coerceIn(0f, 1f); this.shape = Grown(shape); clip = true }
+        Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k) + aside.value * 24.dp.toPx() + Flight.give.value.dp.toPx() * (1 - k) + (1 - born.value) * 48.dp.toPx(); alpha = (1 - aside.value) * born.value.coerceIn(0f, 1f); this.shape = Grown(shape); clip = true }
             .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
                 // Already open: a flick up lines up what plays next.
                 if (nav.deck == Deck.Player && open.value > .98f && v < -800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Queue); return@draggable }
@@ -167,7 +169,7 @@ private val Side = 28.dp; private val Thumb = 46.dp
                 // The spring starts at the speed the finger had.
                 launch { open.animateTo(if (to) 1f else 0f, moves.open(), -v / top0) }; if (to != (nav.deck != Deck.Closed)) nav.deck(if (to) Deck.Player else Deck.Closed)
             })
-            .drawBehind { drawRect(Ink.raised); room(stage, 1f); drawRect(Color.Black, alpha = .34f * (1 - open.value.coerceIn(0f, 1f))) }) {
+            .drawBehind { drawRect(Ink.raised); room(stage, 1f); drawRect(Color.Black, alpha = .34f * (1 - open.value.coerceIn(0f, 1f))); if (open.value < .01f) caught(spots.mini.center, size.width) }) {
             if (grown) {
                 val lit by remember { derivedStateOf { words.value > 0f } }
                 if (lit) FlowLight((stage.now?.tones ?: Tones.plain), p.playing, { words.value * open.value.coerceIn(0f, 1f) }, Modifier.fillMaxSize())
@@ -213,7 +215,6 @@ private val Side = 28.dp; private val Thumb = 46.dp
                 if (shown) Sideways(leafing.leaf, songs, p.index, Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f) * (1 - words.value) * (1 - line.value) }) }
             if (small) MiniRow(song, Modifier.padding(horizontal = 8.dp).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) }
         }
-        if (nav.deck == Deck.Closed) InFlight { spots.mini.translate(0f, top0) }
         PlayerExtras(song)
     }
 }

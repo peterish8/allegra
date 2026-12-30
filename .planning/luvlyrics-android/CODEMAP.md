@@ -7,7 +7,9 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 |---|---|---|
 | Start and last screen | `App.kt`, `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front |
 | Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
-| Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`), `ui/Flight.kt` (song cover to mini player) | `Nav.lifted`: which picture was touched and its address |
+| Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`) | `Nav.lifted`: which picture was touched and its address |
+| The one light of the app | `ui/Light.kt` (`RoomLight`, read as `LocalLight.current` **while drawing**: `now`, `main`, `power`, `breath`). `ui/PlayerSheet.kt` turns it when the song's cover lands | `RoomLight`, made in `ui/Room.kt`; its last colours in `data/Settings.kt` `light` |
+| Things that fly over the app | `ui/Flight.kt`. `val spot = remember { Spot() }` + `Modifier.spot(spot)` on what is touched, then `Flight.go(art, spot)` = cover to the mini player, `Flight.fly(art, spot.rect(), to)` = cover to another place, `Flight.light(spot)` = a short light to the mini player (hearts, "kept"), `Flight.light(spot, to)` = to a place of your own. Less motion is handled inside | `Flight`; drawn by `Overhead` in `ui/Room.kt` |
 | Colours, type, icons, movement | `ui/Look.kt` | `Ink`, `Type`, `Glyph`, `Moves` |
 | Rows, shelves, empty states, messages | `ui/Rows.kt`, `ui/Drag.kt` | `App.note` |
 | Search | `search/SearchSession.kt`, `search/Typeahead.kt`, `ui/SearchPage.kt` | `SearchSession` |

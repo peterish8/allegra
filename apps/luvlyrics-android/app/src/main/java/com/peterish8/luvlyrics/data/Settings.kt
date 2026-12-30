@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import com.peterish8.luvlyrics.play.QualityChoice
 import org.json.JSONObject
 
@@ -63,6 +64,9 @@ class Settings(context: Context) {
     fun wheel(on: Boolean) { wheel = on; put("wheel", on) }
     var canvas by mutableStateOf(p.getBoolean("canvas", true)); private set
     fun canvas(on: Boolean) { canvas = on; put("canvas", on) }
+    /** The colours the room was lit in when the app was last used. */
+    val light: com.peterish8.luvlyrics.ui.Glow.Light? get() = p.getString("light", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { (a, b) -> com.peterish8.luvlyrics.ui.Glow.Light(androidx.compose.ui.graphics.Color(a), androidx.compose.ui.graphics.Color(b)) }
+    fun light(l: com.peterish8.luvlyrics.ui.Glow.Light) = put("light", "${l.main.toArgb()},${l.other.toArgb()}")
     /** The Library shows covers side by side. Off, it is a list. */
     var libraryGrid by mutableStateOf(p.getBoolean("libraryGrid", true)); private set
     fun libraryGrid(on: Boolean) { libraryGrid = on; put("libraryGrid", on) }

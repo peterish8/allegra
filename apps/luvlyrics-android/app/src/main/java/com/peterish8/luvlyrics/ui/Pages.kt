@@ -74,7 +74,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView()
     LaunchedEffect(app.online) { d.load() }; FindAgain(list, key)
-    val light = Glow.light(app.player.song?.art(150))
+    val light = LocalLight.current
     // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
@@ -84,7 +84,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && available.y > 0) got += available.y; return Offset.Zero }
         override suspend fun onPreFling(available: Velocity): Velocity { if (got > far) refresh(); got = 0f; return Velocity.Zero }
     } }
-    LazyColumn(Modifier.fillMaxSize().nestedScroll(pull).semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }.drawBehind { headerGlow(light, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx()) }, list, PaddingValues(bottom = edges.bottom)) {
+    LazyColumn(Modifier.fillMaxSize().nestedScroll(pull).semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }.drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head", "head") { Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 12.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); RecentSwitch(recent, Modifier.padding(start = 4.dp)); Box(Modifier.weight(1f)); Logo() } }
         item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(Discover.MOODS, { it.first }) { (name, ask) -> Chip(name, false) { nav.push(Place(Kind.Mix, ask, name)) } } } }
         item("recent", "recent") { Column { Section("Jump back in"); RecentShelf(recent, remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } }, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }

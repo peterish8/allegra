@@ -49,8 +49,8 @@ private fun DrawScope.pool(c: Color, at: Offset, rx: Float, ry: Float, vararg st
     drawCircle(Brush.radialGradient(*stops.map { (x, a) -> x to c.copy(alpha = a) }.toTypedArray(), center = at, radius = rx), rx, at) }
 
 /** Two pools over the top fifth of Stream and Library. They leave with the header as the page scrolls. */
-fun DrawScope.headerGlow(light: Glow.Light?, scrolled: Float, top: Float) {
-    light ?: return; val body = maxOf(120.dp.toPx(), size.height * .2f) + top; val on = 1 - scrolled / body; if (on <= 0f) return
+fun DrawScope.headerGlow(light: Glow.Light?, scrolled: Float, top: Float, power: Float = 1f) {
+    if (light == null || power <= 0f) return; val body = maxOf(120.dp.toPx(), size.height * .2f) + top; val on = (1 - scrolled / body) * power; if (on <= 0f) return
     val tall = body * 1.6f; val out = 16.dp.toPx(); val w = size.width + 2 * out; fun at(x: Float, y: Float) = Offset(w * x - out, tall * y - scrolled)
     // A dark version of the cover's colour: at full strength it reads as paint.
     val a = lerp(Color.Black, light.main, .72f); val b = lerp(Color.Black, light.other, .72f)

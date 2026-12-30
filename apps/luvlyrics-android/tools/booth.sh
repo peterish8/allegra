@@ -7,4 +7,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."; export BOOTH_OUT="$(realpath -m "$1")" BOOTH="$2"; mkdir -p "$BOOTH_OUT"
 curl -sf --noproxy 127.0.0.1 http://127.0.0.1:9099/api/health > /dev/null || { echo "Start the mock server first: node tools/mock-api.mjs"; exit 1; }
-./gradlew :app:testDebugUnitTest --tests '*Booth' -PapiUrl=http://127.0.0.1:9099 --console=plain 2>&1 | grep -E '^e: |NOT FOUND|STEP FAILED|booth:|^\[|FAILED|error:|Exception|BUILD|went wrong|^> |at com.peterish8' | head -60
+./gradlew :app:testDebugUnitTest --tests '*Booth' -PapiUrl=http://127.0.0.1:9099 --console=plain 2>&1 | grep -E '^e: |NOT FOUND|STEP FAILED|booth:|^ *\[|FAILED|error:|Exception|BUILD|went wrong|^> |at com.peterish8' | head -60
