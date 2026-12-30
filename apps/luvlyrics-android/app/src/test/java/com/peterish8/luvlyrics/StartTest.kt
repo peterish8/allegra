@@ -33,6 +33,8 @@ class StartTest {
     private lateinit var sound: ServiceController<PlayService>
     @Before fun prepare() {
         Clock.wake()
+        // Another test of the same process may have woken it: it is one for the whole process, not one for each test's app.
+        for (one in listOf("sDelegatedInstance", "sDefaultInstance")) Class.forName("androidx.work.impl.WorkManagerImpl").getDeclaredField(one).apply { isAccessible = true }.set(null, null)
         app.settings.checkUpdates(false); sound = Robolectric.buildService(PlayService::class.java).create()
         shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, PlayService::class.java), sound.get().onBind(Intent("androidx.media3.session.MediaSessionService")))
     }
