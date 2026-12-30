@@ -12,7 +12,10 @@ sealed interface Target {
     data class Blend(val code: String) : Target
     data class Room(val code: String) : Target
     data class Echo(val code: String) : Target
-    data class Play(val query: String) : Target
+    /** Finds one song by its name and plays it, with its words in view when [words]. */
+    data class Play(val query: String, val words: Boolean = false) : Target
+    /** The player as it stands, on its [side]: "", "lyrics", "queue", "menu", "timer", "devices" or "together". */
+    data class Player(val side: String = "") : Target
     data class Open(val place: String) : Target
 }
 
@@ -21,6 +24,7 @@ object Links {
     const val ORIGIN = "https://allegravibe.vercel.app"
     private val HOSTS = setOf("allegravibe.vercel.app", "allegra.music")
     private val CODE = Regex("[abcdefghjkmnpqrstuvwxyz23456789]{6,12}")
+    private val SIDES = setOf("menu", "together", "queue", "timer", "devices")
     private val INVITE = Regex("[A-Za-z0-9_-]{4,64}")
 
     fun song(s: Song): String = "$ORIGIN/song/" + (if (s.onPhone) "find" else "${s.ref.substringBefore(':')}/${enc(s.ref.substringAfter(':'))}") +
@@ -33,7 +37,7 @@ object Links {
         val own = Regex("^(?:lyricflow|luvnext)://(.*)$", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.trimEnd('/')?.lowercase()
         if (own != null) return when {
             own == "blend/join" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Blend); own == "luvlink/join" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Room)
-            own == "together" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Echo); own == "play" -> query["q"]?.trim()?.take(200)?.ifEmpty { null }?.let(Target::Play); own == "player" -> Target.Open("player"); own.startsWith("open/") -> Target.Open(own.removePrefix("open/")); else -> null
+            own == "together" -> query["code"]?.takeIf(INVITE::matches)?.let(Target::Echo); own == "play" -> query["q"]?.trim()?.take(200)?.ifEmpty { null }?.let { Target.Play(it, query["lyrics"] == "1") }; own == "player" -> Target.Player(query["sheet"]?.lowercase()?.takeIf(SIDES::contains) ?: if (query["lyrics"] == "1") "lyrics" else ""); own.startsWith("open/") -> Target.Open(own.removePrefix("open/")); else -> null
         }
         val m = Regex("^https?://([^/]+)(/.*)?$", RegexOption.IGNORE_CASE).find(head) ?: return null
         if (m.groupValues[1].lowercase().removePrefix("www.") !in HOSTS) return null

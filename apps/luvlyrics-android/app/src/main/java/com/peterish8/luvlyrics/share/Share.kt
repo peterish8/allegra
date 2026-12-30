@@ -61,8 +61,16 @@ class Share(private val app: App) {
             is Target.Room -> { nav.open(Tab.Library); nav.push(Place(Kind.LuvLink, t.code)) }
             is Target.Echo -> { nav.open(Tab.Library); nav.push(Place(Kind.Echo, t.code)) }
             is Target.OneSong -> app.scope.launch { try { val s = find(t); if (s == null) app.say("This song isn’t in the catalog any more") else { app.player.play(s, "Shared with you"); nav.deck(Deck.Player) } } catch (e: ApiProblem) { app.say(e.text) } }
-            is Target.Play -> { nav.open(Tab.Search); app.search.run(t.query) }
-            is Target.Open -> when (t.place) { "player" -> nav.deck(Deck.Player); "search" -> nav.open(Tab.Search); "luvs" -> nav.open(Tab.Luvs); "stream" -> nav.open(Tab.Stream); "library", "playlists" -> nav.open(Tab.Library)
+            is Target.Play -> app.scope.launch {
+                val s = runCatching { app.api.search(t.query, 5) }.getOrNull()?.firstOrNull()
+                // Nothing by that name, or no network: Search takes the words over and says what it can.
+                if (s == null) { nav.open(Tab.Search); app.search.run(t.query) } else { app.player.play(s, "From a link"); nav.deck(if (t.words) Deck.Lyrics else Deck.Player) }
+            }
+            is Target.Player -> { val s = app.player.song
+                when { t.side == "together" -> nav.push(Place(Kind.LuvLink)); s == null -> app.say("Play a song first, then this link opens its player")
+                    t.side == "lyrics" -> nav.deck(Deck.Lyrics); t.side == "queue" -> nav.deck(Deck.Queue)
+                    else -> { nav.deck(Deck.Player); when (t.side) { "menu" -> nav.show(Sheet.SongMenu(s)); "timer" -> nav.show(Sheet.Sleep); "devices" -> nav.show(Sheet.Devices) } } } }
+            is Target.Open -> when (t.place) { "search" -> nav.open(Tab.Search); "luvs" -> nav.open(Tab.Luvs); "stream" -> nav.open(Tab.Stream); "library", "playlists" -> nav.open(Tab.Library)
                 "blends" -> { nav.open(Tab.Library); nav.push(Place(Kind.Blends)) }; "import" -> { nav.open(Tab.Library); nav.push(Place(Kind.Import)) }; "settings" -> { nav.open(Tab.Stream); nav.push(Place(Kind.Settings)) }
                 // Only in a build that talks to the test server: a page that cannot be drawn, to see on a phone that the app outlives it.
                 "trip" -> if (BuildConfig.API_URL.startsWith("http://")) Song("saavn:trip", "Tripped", "Nobody").let { nav.push(Place(Kind.Mix, "", "Broken", listOf(it, it))) } }
