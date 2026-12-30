@@ -156,7 +156,8 @@ export function createServices(options: ServiceOptions): AppServices {
           ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {})
         })
       : undefined);
-  const catalog = new CatalogService({ saavn, gaana, cache, ...(releaseAuthority ? { releaseAuthority } : {}) });
+  const itunes = new ItunesProvider({ ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  const catalog = new CatalogService({ saavn, gaana, cache, store: itunes, ...(releaseAuthority ? { releaseAuthority } : {}) });
   // With both set, listener data lives in Convex; otherwise it stays in memory.
   const convex = options.convexUrl && options.convexServerSecret
     ? new ConvexGateway({ url: options.convexUrl, serverSecret: options.convexServerSecret, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) })
@@ -215,7 +216,7 @@ export function createServices(options: ServiceOptions): AppServices {
     catalog,
     worldCups: new WorldCupService(catalog, () => auth.library, convex),
     stream,
-    artwork: new ArtworkService(new ItunesProvider({ ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) }), catalog, cache),
+    artwork: new ArtworkService(itunes, catalog, cache),
     lyrics: new LyricsService(new LrclibProvider({
       ...(options.lrclibApiUrl ? { baseUrl: options.lrclibApiUrl } : {}),
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {})

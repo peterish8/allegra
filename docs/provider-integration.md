@@ -49,6 +49,8 @@ images.find(i => i.quality === '500x500')   || images[images.length - 1]
 
 **9. iTunes 1000×1000:** `artworkUrl100.replace('100x100bb','1000x1000bb')`. Two-pass — raw query, then a cleaned one (strip parens/brackets/`ft|feat|official|video|audio|lyrics`), then Saavn's 500×500 as last resort.
 
+**9a. Covers come from the record a song was released on.** Saavn lists one row per licence, so a hit arrives with the cover of whatever playlist it was put on. Each `GET /api/search` asks the iTunes store once, beside Saavn (`country=IN`, 50 rows), and `catalog/officialCover.ts` gives a row the store's cover only when title, people, version and length (±4 s) all agree and the store's record is not itself a set ("Best of", "Ultimate …", Various Artists). MusicBrainz is asked only when the store does not know the top row. Apple allows roughly 20 requests a minute per address: two refusals stop asking for a minute, and search answers with Saavn's covers meanwhile.
+
 **10. Lyrics ladder:** LRCLIB `/get` (pass `duration` — it's the highest-signal cheap check) → LRCLIB `/search` → Lyrica and BetterLyrics fallback → interpolate plain text across the duration so the UI still scrolls.
 
 **11. Translation and recommendations stay free.** MyMemory is the keyless translation primary;

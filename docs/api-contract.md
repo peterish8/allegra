@@ -68,6 +68,9 @@ export interface LyricsPayload {
 `q` (required) · `limit`=20 · `page`=0
 `→ ApiResponse<{ results: UnifiedSong[]; source: 'Saavn'|'Gaana' }>`
 Empty results → `success: true` with `results: []`, **not** an error.
+`artwork` may be on Apple's image host as well as Saavn's: a song carries the cover of the record it was
+released on when the store knows it, never a playlist's by choice. When that record differs from the
+provider's, `album` names it and `albumId` is absent.
 Cache 1 h. Budget: <800 ms cold, <200 ms cached.
 
 ### `POST /api/ai/dj/turn`
