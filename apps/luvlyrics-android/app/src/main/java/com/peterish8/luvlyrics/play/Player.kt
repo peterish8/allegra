@@ -170,6 +170,17 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     /** The song that was in the mini player, drawn before anything has loaded. */
     fun preview(s: Song, second: Float) { if (list.isEmpty() && !touched) { list = listOf(Item("preview", s)); spot = 0; restoredSec = second } }
 
+    /** The queue the app before this one left on the phone, paused where it was. Not over a queue that is here, nor once a button has been pressed. */
+    fun adopt(songs: List<Song>, at: Int, second: Float) {
+        if (songs.isEmpty()) return; open()
+        val put = { m: MediaController -> if (!touched && m.mediaItemCount == 0) {
+            list = songs.map(::fresh); spot = at.coerceIn(0, songs.lastIndex); restoredSec = second
+            m.setMediaItems(list.map(::media), spot, (second * 1000).toLong()); sync(m); onTurn(current?.song); persist()
+        } }
+        // This app's own queue is read first, so it is known whether there is one.
+        c?.let(put) ?: run { later += put }
+    }
+
     /** Connects to the service. A queue that is still playing is taken over as it is; a stopped one comes back paused. */
     fun open() {
         if (opening) return; opening = true

@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.os.Looper
 import androidx.work.WorkManager
 import com.peterish8.luvlyrics.core.Rescue
+import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.play.PlayService
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,5 +49,12 @@ class StartTest {
         val asked = setOf("files", "snapshots", "settings", "account", "api", "db", "library", "player", "taste", "discover", "cups", "http")
         assertEquals("made before the first picture without a need", emptySet<String>(), at!! - asked)
         assertFalse("WorkManager waits for a job", WorkManager.isInitialized())
+
+        // The queue the old app left is taken up once this app knows that it has none of its own: paused, at its second.
+        fun pass() = repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS); c.get().window.decorView.draw(paper) }
+        val songs = listOf(Song("saavn:a", "First", "One", duration = 200), Song("saavn:b", "Second", "Two", duration = 200))
+        app.player.adopt(songs, 1, 42f); pass()
+        assertEquals(songs, app.player.queue.map { it.song }); assertEquals("Second", app.player.song?.name); assertEquals(42f, app.player.ownPosition(), .5f); assertFalse(app.player.playing)
+        app.player.adopt(listOf(songs[0]), 0, 0f); pass(); assertEquals("a queue that is here stays", 2, app.player.queue.size)
     }
 }

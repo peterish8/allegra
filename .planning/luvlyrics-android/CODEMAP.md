@@ -56,7 +56,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Music World Cup | `social/WorldCups.kt` (the account's Cups), `social/HomeCups.kt` (Cups on this phone, no account; `Bracket` = the rules, tested in `HomeCupsTest`), `ui/WorldCupPage.kt`, `ui/CupArena.kt` (`Arena`, `CupTree`, `Champion`, `Ear` = hear a song beside the queue) | server, or `App.cups` (`files/cups.json`); `App.cups.going` is the Cup to carry on with |
 | ListenBrainz | `brainz/ListenBrainz.kt`, `ui/BrainzPage.kt` | `ListenBrainz` |
 | Scanning a code | `share/LuvCode.kt` (rules and reader), `ui/ScanPage.kt` (camera, photo, what it stands for), drawn by `paint` in `ui/ShareSheet.kt` | none |
-| Import: file, list, Spotify, old app | `data/ImportFile.kt`, `data/SongList.kt`, `data/SpotifyLink.kt`, `data/OldApp.kt`, `ui/ImportPage.kt`, `ui/ListFlow.kt` | `Library.bring` |
+| Import: file, list, Spotify, old app | `data/ImportFile.kt`, `data/SongList.kt`, `data/SpotifyLink.kt`, `data/OldApp.kt`, `ui/ImportPage.kt`, `ui/ListFlow.kt` | `Library.bring`; the old app's queue goes to `Player.adopt`, its changed choices to `Settings`, its two caches are cleared last |
 | Widget and shortcuts | `widget/` | `Player` |
 | Updates, About, feedback | `update/Updates.kt`, `ui/UpdatesPage.kt`, `ui/AboutPage.kt`, `core/Feedback.kt` | `Updates` |
 | A page that breaks | `core/Rescue.kt` `held` (tells it from a crash, keeps the main thread going), `ui/Trouble.kt` (what is left out, "Try again") | `App.trouble` |

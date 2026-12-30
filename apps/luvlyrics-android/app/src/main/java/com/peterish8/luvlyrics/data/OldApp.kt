@@ -24,16 +24,21 @@ import java.io.IOException
 import java.time.Instant
 
 /**
- * What the React Native LuvLyrics left behind, for the build that is installed over it. Nothing of it is ever written, moved or
- * deleted: the databases are read from copies, and downloads stay where they are and are pointed at.
+ * What the React Native LuvLyrics left behind, for the build that is installed over it. Nothing the listener made is ever written,
+ * moved or deleted: the databases are read from copies, and downloads stay where they are and are pointed at. Its choices come along
+ * where the listener had made one, its queue comes back paused, and only its two caches are cleared once everything has arrived:
+ * songs it had streamed, up to 2 GB that this app cannot read and that Android may clear at any time.
  */
 class OldApp(private val context: Context, private val library: Library, private val settings: Settings) {
+    /** What was playing there: the songs, which one, its second and the name of the list. */
+    class Left(val songs: List<Song>, val at: Int, val second: Float)
     class Result(val songs: Int, val likes: Int, val playlists: Int, val problem: String? = null)
 
     private val database = File(context.filesDir, "SQLite/lyricflow.db")
     private val storage = context.getDatabasePath("RKStorage")
     private val state = context.getSharedPreferences("oldapp", Context.MODE_PRIVATE)
     private val turn = Mutex()
+    private var left: Left? = null
 
     var busy by mutableStateOf(false); private set
     var last by mutableStateOf<Result?>(null); private set
@@ -41,12 +46,16 @@ class OldApp(private val context: Context, private val library: Library, private
     val waiting: Boolean get() = !state.getBoolean("done", false) && database.exists()
 
     /** Safe to call again: the library only takes what it does not have yet. Done is written only once everything is found in it. */
-    suspend fun bring(): Result = turn.withLock {
+    suspend fun bring(resume: (Left) -> Unit = {}): Result = turn.withLock {
         busy = true
         try {
+            left = null
             val (result, kept) = withContext(Dispatchers.IO) { carry() }
-            // Settings are screen state, so they are set back on the caller's thread.
-            if (result.problem == null) { apply(kept); state.edit().putBoolean("done", true).apply() }
+            // Settings and the queue are screen state, so they are set back on the caller's thread.
+            if (result.problem == null) {
+                apply(kept); left?.let(resume); state.edit().putBoolean("done", true).apply()
+                withContext(Dispatchers.IO) { for (name in listOf("stream-cache", "luvs-http")) File(context.cacheDir, name).deleteRecursively() }
+            }
             last = result; result
         } finally { busy = false }
     }
@@ -95,6 +104,15 @@ class OldApp(private val context: Context, private val library: Library, private
         kept.stored("lyricflow-settings")?.let {
             if (it.has("lyricsSize")) settings.lyricSize(it.optInt("lyricsSize"))
             if (it.has("lyricsAlign")) settings.lyricsCentred(it.optString("lyricsAlign") == "center")
+            // Only what the listener had changed there. What was the old app's own idea stays this app's own idea.
+            if (!it.optBoolean("autoScrollPlainLyrics", true)) settings.plainScroll(false); if (!it.optBoolean("keepScreenOn", true)) settings.stayOn(false)
+            if (!it.optBoolean("autoQueueRefill", true)) settings.autoplay(false); if (!it.optBoolean("listeningStats", true)) settings.learning(false)
+            if (!it.optBoolean("hapticsEnabled", true)) settings.haptics(false); if (!it.optBoolean("canvasEnabled", true)) settings.canvas(false)
+            if (it.optString("reduceEffects") == "on") settings.lessMotion(true); it.text("libraryStartTab")?.takeIf { t -> t != "Songs" }?.let(settings::libraryShelf)
+            it.text("libraryHoldPlaylistId")?.let(settings::holdPlaylist); it.optJSONArray("widgetPinnedPlaylistIds").strings().takeIf { l -> l.isNotEmpty() }?.let(settings::pinned)
+            KEEP[it.optString("streamCacheLimitMb")]?.let(settings::cacheMb)
+            // The permission belongs to the app's name on this phone, so it outlives the change of app. Without it the folder means nothing.
+            it.text("downloadDirectoryUri")?.takeIf { f -> context.contentResolver.persistedUriPermissions.any { p -> "${p.uri}" == f && p.isWritePermission } }?.let(settings::folder)
         }
         val languages = kept.json("@reels_preferences")?.optJSONArray("preferredLanguages") ?: return
         val chosen = (0 until languages.length()).mapNotNull { i ->
@@ -179,7 +197,21 @@ class OldApp(private val context: Context, private val library: Library, private
             recent.mapIndexed { i, t -> SearchRow("", Words.key(t), t.trim(), now - i * 1000L, 1) }.filter { it.key.isNotEmpty() }
         }
         val follows = kept.stored("luvlyrics-followed-artists")?.optJSONArray("artists").objects().map { FollowRow("", it.optString("name"), it.text("thumbnail"), it.optLong("followedAt")) }.filter { it.name.isNotEmpty() }
+        left = optionally { queue(songs, ids) }
         return Crate(songs.values.toList(), likes.map { it.key to it.value }, lists, plays, searches, follows, lyrics.values.toList())
+    }
+
+    /** The queue as the old player last wrote it down. A song neither in the library nor in the catalog had a link that has long expired. */
+    private fun queue(songs: Map<String, SongRow>, ids: Map<String, String>): Left? {
+        val file = File(context.filesDir, "native-queue.json").takeIf { it.length() in 1..MOST } ?: return null
+        val o = JSONObject(file.readText()); if (o.optInt("v") != 1) return null
+        val at = o.optInt("index"); var here = 0; var same = false; val found = ArrayList<Song>()
+        o.optJSONArray("items").objects().take(LONGEST).forEachIndexed { i, x ->
+            val id = x.optString("id"); val ref = ids[id] ?: catalog(id.removePrefix("stream:"))
+            val s = ref?.let { songs[it]?.song() } ?: ref?.takeIf { catalog(it) != null }?.let { Song(it, x.optString("title"), x.optString("artist"), x.text("album"), null, x.optString("artworkUri").takeIf { a -> a.startsWith("https://") }.orEmpty(), stream(it), x.optString("durationSec").toIntOrNull() ?: 0) } ?: return@forEachIndexed
+            if (i <= at) { here = found.size; same = i == at }; found += s
+        }
+        return if (found.isEmpty()) null else Left(found, here, if (same) o.optLong("positionMs").coerceAtLeast(0) / 1000f else 0f)
     }
 
     /** One `songs` row under the identity the old app synced it as: its catalog ref, a phone file, or its own old id. */
@@ -233,6 +265,7 @@ class OldApp(private val context: Context, private val library: Library, private
 
     /** A table an older version never made, or one that is damaged, is left out; the rest still comes. */
     private inline fun optional(run: () -> Unit) { try { run() } catch (_: android.database.SQLException) { } catch (_: IllegalStateException) { } }
+    private inline fun <T> optionally(run: () -> T?): T? = try { run() } catch (_: org.json.JSONException) { null } catch (_: IOException) { null }
     private inline fun SQLiteDatabase.each(sql: String, vararg args: String, row: Cursor.() -> Unit) { rawQuery(sql, args).use { while (it.moveToNext()) it.row() } }
     private fun Cursor.str(name: String): String? = getColumnIndex(name).let { if (it < 0 || isNull(it)) null else getString(it) }
     private fun Cursor.long(name: String): Long = getColumnIndex(name).let { if (it < 0 || isNull(it)) 0L else getLong(it) }
@@ -244,6 +277,9 @@ class OldApp(private val context: Context, private val library: Library, private
 
     private companion object {
         const val CHUNK = 1000
+        const val MOST = 4L * 1024 * 1024; const val LONGEST = 2_000
+        /** The old app's sizes for streamed songs and the nearest here. 512 was its own choice, not the listener's. */
+        val KEEP = mapOf("128" to 100, "256" to 300, "1024" to 1000, "2048" to 3000)
         /** Less than this is not a song: a download that was cut off, or an error page saved as one. */
         const val SMALLEST = 16L * 1024
         val CATALOG = Regex("(saavn|gaana):([^:]+)", RegexOption.IGNORE_CASE)

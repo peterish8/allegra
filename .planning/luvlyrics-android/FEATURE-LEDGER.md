@@ -106,12 +106,12 @@ Quick picks persist in the SQLite `generated_playlists` table (`src/database/gen
 | Name | file:line | Content |
 |---|---|---|
 | prefs `luvs_prefs` / `luvs_prefs_v1` | `J/luvs/LuvsPrefs.kt:16,208` | Luvs |
-| prefs `stream_cache` / `limit_mb` | `J/playback/StreamCache.kt:21-22,42,52` | cache limit |
+| prefs `stream_cache` / `limit_mb` | `J/playback/StreamCache.kt:21-22,42,52` | cache limit; brought to the nearest size here when the listener had changed it (OldApp.kt `KEEP`) |
 | prefs `launch-guard` / `unhealthy-starts` | `J/recovery/LaunchGuard.kt:13-17` | crash counter |
 | prefs `luvlyrics_display` / `scale` | `J/startup/DisplayScale.kt:21-22,47` | display size |
 | prefs `performance` / `slowFrames` | `J/startup/FrameWatch.kt:21-22` | tier |
 | prefs `app-updater` / `work-id` | `J/modules/AppUpdaterModule.kt:21,34`, `J/recovery/RescueActivity.kt:121,141` | update work |
-| `files/native-queue.json` (+`.tmp`) | `J/services/PlaybackService.kt:310`, `J/playback/QueueStore.kt:29-32` | queue, position, shuffle, repeat |
+| `files/native-queue.json` (+`.tmp`) | `J/services/PlaybackService.kt:310`, `J/playback/QueueStore.kt:29-32` | queue, position, shuffle, repeat; brought by OldApp.kt `queue` as a paused queue in its played order |
 | `files/download-receipts/` | `J/workers/DownloadReceipt.kt:33,55` | finished downloads not yet in DB |
 | `files/ui-crash.txt` | `J/recovery/UiRecovery.kt:30,125` | last crash |
 | `files/updates/LuvLyrics.apk(.part)` | `J/workers/AppUpdateWorker.kt:18-20` | staged update |
@@ -119,7 +119,7 @@ Quick picks persist in the SQLite `generated_playlists` table (`src/database/gen
 | SAF folder `All songs/<Title>.mp3, .jpg, .json`, `Playlists/<name>/`, `playlists.json` | `src/services/folder/folderNames.ts:15-17`, `J/saf/SafLibrary.kt`, grant `src/services/folder/nativeFolderPort.ts:59-61` | survives uninstall; legacy name `Artist - Title` (`folderNames.ts:49`) |
 | `Ringtones/<title>` (MediaStore) | `J/modules/MainPlayerModule.kt:266-281` | ringtone |
 | `files/lyricflow-backup-<date>.json` | `src/utils/exportImport.ts` | export |
-| `cache/stream-cache`, `cache/luvs-http`, `cache/share_<ts>` | `J/playback/StreamCache.kt:20,34`, `J/luvs/SaavnClient.kt:34`, `src/components/library/useSongActions.tsx:122` | disposable |
+| `cache/stream-cache`, `cache/luvs-http`, `cache/share_<ts>` | `J/playback/StreamCache.kt:20,34`, `J/luvs/SaavnClient.kt:34`, `src/components/library/useSongActions.tsx:122` | disposable; the first two are cleared once everything has arrived |
 | WorkManager DB | library | pending downloads and update |
 
 ## 3. Upgrade hazards (same-id in-place upgrade)
@@ -137,7 +137,7 @@ Quick picks persist in the SQLite `generated_playlists` table (`src/database/gen
 | H9 | Widgets and pinned home-screen instances bind to receiver class names `.widget.NowPlaying` / `.widget.Playlist` | `AndroidManifest.xml:89-102` |
 | H10 | FileProvider authority `${applicationId}.updates` is also used by the rescue path | `AndroidManifest.xml:40-42`; `J/recovery/RescueActivity.kt:162` |
 | H11 | Backup rules include only SharedPreferences (minus SecureStore): database, AsyncStorage and downloads are not restored by Android backup. Changing the rules changes this | expo-secure-store `res/xml/secure_store_*.xml`, referenced at `AndroidManifest.xml:39` |
-| H12 | `native-queue.json` format must be read, or the saved queue and position are lost on first launch | `J/playback/QueueStore.kt:29-32` |
+| H12 | `native-queue.json` format must be read, or the saved queue and position are lost on first launch. Read since `OldApp.queue`, OldAppTest | `J/playback/QueueStore.kt:29-32` |
 | H13 | Permission set is guarded (no accessibility, notification listener, overlay, SMS); adding one blocks sideloads | `src/androidPermissions.test.ts` |
 
 ## 4. Playback ownership

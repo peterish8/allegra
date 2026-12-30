@@ -127,7 +127,7 @@ Learned the hard way:
 | Spotify sign-in returns only to `lyricflow://`, so it cannot finish in the side-by-side app | code | Needs the owner (Spotify settings) |
 | Updates page has no `luvlyrics-android-latest` release to read | GitHub | Needs the owner's release decision |
 | Feedback goes to the old app's server, a different one from the app's own | `Feedback.URL` | Same as the old app; keep |
-| Old queue file and stream-cache limit are not imported | code | Decide during cycle three |
+| Old queue file and stream-cache limit | done | Both come along (data/OldApp.kt), rehearsed in OldAppTest with 1,200 invented songs, stopped at every table |
 | Starting from the widget in the background is untried | none | Stage 3 |
 | Maven Central sometimes answers 429 to GitHub runners | run on `2a203bd5` | The workflow waits and tries once more |
 | `apps/mobile/src/database/db.ts`, about lines 64 to 82, may recreate the library when opening fails | read only, not confirmed | Old app. Report, do not change |

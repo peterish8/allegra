@@ -202,7 +202,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         // In the records room the needle has just come down: the page itself is the player there.
         player.onPick = { if (settings.openPlayer && nav.top?.kind != Kind.Records) nav.deck(Deck.Player) }
         player.open()
-        if (oldApp.waiting) scope.launch { oldApp.bring() }
+        if (oldApp.waiting) scope.launch { oldApp.bring { player.adopt(it.songs, it.at, it.second) } }
         library.onChange = sync::changed; downloads.resume(); taste.start()
         // Pictures that are missing are looked for once everything else has settled.
         scope.launch { snapshotFlow { online }.collectLatest { if (it) { delay(15_000); coverFill.run({ online }) } } }
