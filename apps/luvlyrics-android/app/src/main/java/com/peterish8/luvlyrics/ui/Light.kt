@@ -33,7 +33,9 @@ import kotlin.math.sin
     suspend fun turn(l: Glow.Light?, calm: Boolean, ms: Int = TURN) { if (l == to) return; from = if (power > .02f) now else null; to = l; k.snapTo(0f); if (calm) k.snapTo(1f) else k.animateTo(1f, tween(ms, easing = Standard)); from = null }
     /** The music plays or rests. */
     suspend fun rest(playing: Boolean, calm: Boolean) { level.animateTo(if (playing) 1f else .66f, if (calm) spring(1f, 900f) else spring(1f, 34f)) }
-    companion object { const val TURN = 1200 }
+    companion object { const val TURN = 1200
+        /** The light of a song without a picture: a quiet white, so nothing that is drawn with light goes missing. */
+        val Plain = Glow.Light(Color(0xFFA0A0A0), Color(0xFF6A6A6A)) }
 }
 val LocalLight = staticCompositionLocalOf { RoomLight(null) }
 

@@ -90,7 +90,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     if (more != null) IconKey(Glyph.forward, "See all, $strong $rest", color = Ink.soft, onClick = more) }
 
 /** The songs of "Jump back in". A tap on one of them never moves it: the row under a finger stays where it is until the page is opened again. */
-@Composable private fun steady(now: List<Song>): List<Song> { val kept = remember { arrayOf(emptyList<Song>()) }; val here = kept[0].take(6).map { it.ref }; if (here.isEmpty() || !now.take(6).all { it.ref in here }) kept[0] = now; return kept[0] }
+@Composable private fun steady(now: List<Song>): List<Song> { val kept = remember { arrayOf(emptyList<Song>()) }; if (kept[0].take(6).none { it.ref == now.firstOrNull()?.ref }) kept[0] = now; return kept[0] }
 
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current

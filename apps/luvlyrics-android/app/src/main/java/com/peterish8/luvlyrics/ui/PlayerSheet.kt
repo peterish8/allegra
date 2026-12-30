@@ -129,7 +129,7 @@ import kotlin.math.roundToInt
     val light = LocalLight.current; val bloom = remember { Animatable(1f) }; var heart by remember { mutableStateOf(Offset.Zero) }; val scrub = remember { Scrub() }; val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
     LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null
         // A cover that was thrown here is the one that lands: only then do the card and the light of the room turn, in the same breath.
-        val lit = Glow.seek(context, song.art(150)); val flown = Flight.landed(); launch { light.turn(lit, moves.calm); if (lit != null) set.light(lit) }; stage.show(a, moves.calm, by || flown) }
+        val lit = Glow.seek(context, song.art(150)); val flown = Flight.landed(); launch { light.turn(lit ?: RoomLight.Plain, moves.calm); if (lit != null) set.light(lit) }; stage.show(a, moves.calm, by || flown) }
     // The covers next door are ready before a finger asks for them.
     val before = if (p.outside == null) p.queue.getOrNull(p.index - 1)?.song else null; val after = p.upcoming.firstOrNull()?.song
     LaunchedEffect(settled, before?.ref, after?.ref) { if (settled) { after?.let { Arts.load(context, it.art(500)) }; before?.let { Arts.load(context, it.art(500)) } } }
