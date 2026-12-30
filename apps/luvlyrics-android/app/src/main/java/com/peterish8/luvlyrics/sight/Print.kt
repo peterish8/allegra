@@ -18,8 +18,8 @@ object Print {
     private val EDGE = Regex("""^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}!?.')\]]+$""")
 
     fun clean(t: String): String = t.replace('|', 'I').replace(TAIL, "").replace(EDGE, "").replace(Regex("\\s+"), " ").trim()
-    /** Lines that can be part of a name. */
-    fun useful(lines: List<Line>): List<Line> = lines.map { it.copy(text = clean(it.text)) }.filter { l -> val low = l.text.lowercase(); val plain = Words.of(l.text).joinToString(" "); l.text.count(Char::isLetterOrDigit) >= 2 && low !in LABELS && plain !in LABELS && !CLOCK.matches(l.text) && plain.isNotEmpty() }
+    /** Lines that can be part of a name. A label is small: "PLAY" across a whole cover is what it is called. */
+    fun useful(lines: List<Line>): List<Line> = lines.map { it.copy(text = clean(it.text)) }.filter { l -> val low = l.text.lowercase(); val plain = Words.of(l.text).joinToString(" "); l.text.count(Char::isLetterOrDigit) >= 2 && (l.at.height > .06f || low !in LABELS && plain !in LABELS) && !CLOCK.matches(l.text) && plain.isNotEmpty() }
 
     /**
      * What to ask the catalog, the likeliest first. The largest words are most often the title, and the line under or over them the
@@ -28,17 +28,20 @@ object Print {
     fun asks(lines: List<Line>, most: Int = 5): List<String> { val all = joined(useful(lines)).sortedByDescending { it.tall }; if (all.isEmpty()) return emptyList(); val out = LinkedHashSet<String>()
         for (big in all.take(3)) { val near = all.filter { it !== big && beside(big, it) }.sortedBy { abs(it.at.midY - big.at.midY) }; near.take(if (big === all[0]) 2 else 1).forEach { out.add("${big.text} ${it.text}") }; out.add(big.text) }
         // A cover with a few words is best asked for with all of them.
-        if (all.size in 2..4) { val whole = all.sortedBy { it.at.top }.joinToString(" ") { it.text }; if (whole.length < 70) { val l = out.toMutableList(); if (whole !in l) l.add(1, whole); return l.distinct().take(most) } }
+        if (all.size in 2..3) { val whole = all.sortedBy { it.at.top }.joinToString(" ") { it.text }; if (whole.length < 70) { val l = out.toMutableList(); if (whole !in l) l.add(1, whole); return l.distinct().take(most) } }
         return out.filter { it.length in 2..90 }.take(most) }
+    /** Fancy letters are read rightly at one size and wrongly at another, so a photo is read at two, [first] and [second], and both are asked. Then come single lines of a name that may be two. */
+    fun asks(first: List<Line>, second: List<Line>, most: Int = 9): List<String> { val a = asks(first); val b = asks(second, 3); val ones = (joined(useful(first)) + joined(useful(second))).filter { it.parts.size > 1 }.flatMap { it.parts }.filter { it.length > 3 }
+        return (a + b + ones).distinctBy { it.lowercase() }.take(most) }
 
     /** One under the other, close, and starting or centred at the same place. */
     private fun beside(a: Name, b: Name): Boolean { val gap = if (b.at.top >= a.at.midY) b.at.top - a.at.bottom else a.at.top - b.at.bottom; val tall = maxOf(a.tall, b.tall); return gap < tall * 2.4f && gap > -tall * .6f && (abs(a.at.left - b.at.left) < .12f || abs(a.at.midX - b.at.midX) < .12f) }
     private fun joined(lines: List<Line>): List<Name> { val left = lines.sortedBy { it.at.top }.map { Name(it.text, it.at, it.at.height) }.toMutableList(); val out = ArrayList<Name>()
         while (left.isNotEmpty()) { var one = left.removeAt(0); while (true) { val next = left.firstOrNull { it.tall / one.tall in .78f..1.28f && it.at.top - one.at.bottom in -one.tall * .5f..one.tall * .7f && (abs(it.at.left - one.at.left) < .06f || abs(it.at.midX - one.at.midX) < .06f) && one.text.length + it.text.length < 48 } ?: break
-            left.remove(next); one = Name("${one.text} ${next.text}", Frame(minOf(one.at.left, next.at.left), one.at.top, maxOf(one.at.right, next.at.right), next.at.bottom), one.tall) }; out.add(one) }
+            left.remove(next); one = Name("${one.text} ${next.text}", Frame(minOf(one.at.left, next.at.left), one.at.top, maxOf(one.at.right, next.at.right), next.at.bottom), one.tall, one.parts + next.parts) }; out.add(one) }
         return out }
     /** One or more lines that are one name. [tall] is the size of its letters, however many lines it takes. */
-    private class Name(val text: String, val at: Frame, val tall: Float)
+    private class Name(val text: String, val at: Frame, val tall: Float, val parts: List<String> = listOf(text))
 }
 
 /**
@@ -50,18 +53,23 @@ class Guess(val song: Song, val text: Float, val hit: Hit?, val by: Boolean = fa
 /** Weighs what was read against what was seen. */
 object Verdict {
     /** From here on it is the same cover, and here it surely is. */
-    const val SAME = .74f; const val CERTAIN = .86f
+    const val SAME = .69f; const val CERTAIN = .77f
     class Answer(val songs: List<Guess>, val sure: Boolean)
 
     /** Whether one of the people of [s] is named in the photo. */
     fun credited(s: Song, asks: List<String>, latin: (String) -> String = { it }): Boolean { val read = asks.flatMap { Words.of(latin(it)) }.toSet()
         return s.artist.split(", ", " & ").map { Words.of(latin(it)) }.any { name -> name.isNotEmpty() && name.all { w -> read.any { Near.alike(w, it) >= .82f } } } }
+    /** What to ask once more, when only a title was read: a cover that was seen says whose it is. Nothing when a song is found already. */
+    fun again(all: List<Guess>, asks: List<String>, latin: (String) -> String = { it }): List<String> { val now = of(all); if (now.sure && now.songs[0].album == null) return emptyList()
+        return all.filter { it.cover >= SAME }.sortedByDescending { it.cover }.distinctBy { it.song.leadArtist }.take(2).flatMap { g -> asks.take(4).filter { !credited(g.song, listOf(it), latin) }.take(2).map { "$it ${g.song.leadArtist}" } } }
     /** How well [s] fits any of the [asks]. Many songs share a title, so without its artist it is never quite the one. */
     fun text(s: Song, asks: List<String>, latin: (String) -> String = { it }) = (asks.maxOfOrNull { Near.fit(s, it, latin) } ?: 0f) * if (credited(s, asks, latin)) 1f else .8f
-    fun worth(g: Guess) = g.text * .5f + (if (g.cover >= SAME) .3f + g.cover * .4f else g.cover * .22f) - if (g.album != null) .04f else 0f
+    /** Its title and its artist were both read. That is worth more than any likeness: catalogs often show another cover than the one in the photo. */
+    private fun told(g: Guess) = g.by && g.text >= .9f
+    fun worth(g: Guess) = g.text * .5f + (if (told(g)) .35f else 0f) +(if (g.cover >= SAME) .3f + g.cover * .4f else g.cover * .22f) - if (g.album != null) .1f else 0f
     fun of(all: List<Guess>): Answer { val l = all.sortedByDescending(::worth); val a = l.firstOrNull() ?: return Answer(emptyList(), false); val next = l.getOrNull(1)
-        val named = a.text >= .62f && a.cover >= SAME; val seen = a.cover >= CERTAIN && a.text >= .45f; val read = a.by && a.text >= .9f
+        val named = a.text >= .62f && a.cover >= SAME; val seen = a.cover >= CERTAIN && a.text >= .45f; val read = told(a)
         // Every song of an album has its cover. If no title was read, it is the album that was found and not one song of it.
         val album = a.album == null && next != null && a.cover >= SAME && abs(a.cover - next.cover) < .01f && a.text - next.text < .12f && a.song.name != next.song.name
-        return Answer(l.filterIndexed { i, g -> g.cover >= SAME || g.text >= if (i == 0) .45f else .55f }, (named || seen || read) && !album) }
+        return Answer(l.filter { g -> g.cover >= SAME || g.text >= .7f }, (named || seen || read) && !album) }
 }

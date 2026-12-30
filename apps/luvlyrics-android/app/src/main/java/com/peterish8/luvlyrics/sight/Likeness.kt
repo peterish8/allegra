@@ -14,6 +14,10 @@ class Hit(val score: Float, val at: Frame)
 private fun even(v: FloatArray, cells: Int): FloatArray { for (c in 0..2) { var sum = 0f; for (i in 0 until cells) sum += v[i * 3 + c]; val mean = sum / cells; for (i in 0 until cells) v[i * 3 + c] -= mean }
     var all = 0f; for (x in v) all += x * x; val long = sqrt(all); if (long > 1e-4f) for (i in v.indices) v[i] /= long; return v }
 private fun dot(a: FloatArray, b: FloatArray): Float { var s = 0f; for (i in a.indices) s += a[i] * b[i]; return s }
+/** Only what is drawn in [v], [n] squares wide: each square against the ones around it. Soft light and dark, which any two dark pictures share, is gone. */
+private fun drawn(v: FloatArray, n: Int): FloatArray { val out = FloatArray(v.size)
+    for (j in 0 until n) for (i in 0 until n) for (k in 0..2) { var sum = 0f; var of = 0; for (y in maxOf(0, j - 1)..minOf(n - 1, j + 1)) for (x in maxOf(0, i - 1)..minOf(n - 1, i + 1)) { sum += v[(y * n + x) * 3 + k]; of++ }; out[(j * n + i) * 3 + k] = v[(j * n + i) * 3 + k] - sum / of }
+    return even(out, n * n) }
 
 /** Sums from the corner, so the average of any square of the picture costs four look-ups. */
 private class Sums(p: Pixels) { val w = p.w; val h = p.h; private val s = Array(3) { FloatArray((w + 1) * (h + 1)) }
@@ -27,8 +31,8 @@ private class Sums(p: Pixels) { val w = p.w; val h = p.h; private val s = Array(
         return even(out, n * n) } }
 
 /** What is kept of a cover to know it again: the whole of it seen coarsely, and once more finely. */
-class Trace(p: Pixels) { internal val coarse: FloatArray; internal val fine: FloatArray
-    init { val s = Sums(p); val side = minOf(p.w, p.h).toFloat(); val x = (p.w - side) / 2; val y = (p.h - side) / 2; coarse = s.look(x, y, side, ROUGH); fine = s.look(x, y, side, SHARP) }
+class Trace(p: Pixels) { internal val coarse: FloatArray; internal val fine: FloatArray; internal val drawn: FloatArray
+    init { val s = Sums(p); val side = minOf(p.w, p.h).toFloat(); val x = (p.w - side) / 2; val y = (p.h - side) / 2; coarse = s.look(x, y, side, ROUGH); fine = s.look(x, y, side, SHARP); drawn = drawn(fine, SHARP) }
     companion object { internal const val ROUGH = 8; internal const val SHARP = 16 } }
 
 /**
@@ -40,7 +44,7 @@ class Eye(p: Pixels) {
     private val sums = Sums(p); private val w = p.w.toFloat(); private val h = p.h.toFloat(); private val panes = ArrayList<Pane>()
     init { val most = minOf(w, h); var side = most; while (side >= most * .16f && side >= 14) { val step = maxOf(2f, side * .11f); var y = 0f; while (y <= h - side + .5f) { var x = 0f; while (x <= w - side + .5f) { panes.add(Pane(x, y, side, sums.look(x, y, side, Trace.ROUGH))); x += step }; y += step }; side *= .86f } }
 
-    /** The place that is most like [t], and how alike they are: 1 is the same picture, and about .8 is the same one in a poor photo. */
+    /** The place that is most like [t], and how alike they are: 1 is the same picture, and about .75 is the same one in a poor photo. */
     fun find(t: Trace): Hit { val best = arrayOfNulls<Pane>(KEEP); val how = FloatArray(KEEP) { -2f }
         for (p in panes) { val s = dot(p.look, t.coarse); if (s > how[KEEP - 1]) { var i = KEEP - 1; while (i > 0 && how[i - 1] < s) { how[i] = how[i - 1]; best[i] = best[i - 1]; i-- }; how[i] = s; best[i] = p } }
         var top = -1f; var x = 0f; var y = 0f; var side = minOf(w, h)
@@ -49,7 +53,9 @@ class Eye(p: Pixels) {
             while (step >= .8f) { var better = false; for ((dx, dy, ds) in TRIES) { val s = cs + ds * step * 1.4f; val a = cx + dx * step - (s - cs) / 2; val b = cy + dy * step - (s - cs) / 2; if (s < 10 || a < -s * .06f || b < -s * .06f || a + s > w + s * .06f || b + s > h + s * .06f) continue
                 val v = dot(sums.look(a, b, s, Trace.SHARP), t.fine); if (v > c + 1e-4f) { c = v; cx = a; cy = b; cs = s; better = true } }; if (!better) step /= 2 }
             if (c > top) { top = c; x = cx; y = cy; side = cs } }
-        return Hit(top.coerceAtLeast(0f), Frame((x / w).coerceIn(0f, 1f), (y / h).coerceIn(0f, 1f), ((x + side) / w).coerceIn(0f, 1f), ((y + side) / h).coerceIn(0f, 1f))) }
+        // Light and dark alone would take any dark cover for any dark phone, so what is drawn on it counts as much.
+        val both = (top + dot(drawn(sums.look(x, y, side, Trace.SHARP), Trace.SHARP), t.drawn)) / 2
+        return Hit(both.coerceIn(0f, 1f), Frame((x / w).coerceIn(0f, 1f), (y / h).coerceIn(0f, 1f), ((x + side) / w).coerceIn(0f, 1f), ((y + side) / h).coerceIn(0f, 1f))) }
 
     private companion object { const val KEEP = 5; val TRIES = listOf(Triple(1, 0, 0), Triple(-1, 0, 0), Triple(0, 1, 0), Triple(0, -1, 0), Triple(0, 0, 1), Triple(0, 0, -1)) }
 }

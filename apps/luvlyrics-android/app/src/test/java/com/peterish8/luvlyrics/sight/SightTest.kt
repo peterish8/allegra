@@ -55,6 +55,25 @@ class SightTest {
         val other = song("blinding lights", "The Ambient Home, lone girl"); val right = song("Blinding Lights", "The Weeknd")
         assertFalse(Verdict.of(listOf(g(other, .62f))).sure); val a = Verdict.of(listOf(g(other, .62f), g(right, .35f))); assertEquals(right, a.songs[0].song); assertTrue(a.sure)
     }
+    @Test fun `a cover that was seen says whose song it is when only the title was read`() {
+        val asks = listOf("Blinding Lights"); val other = Guess(song("blinding lights", "The Ambient Home, lone girl"), .8f, hit(.53f)); val album = Guess(song("After Hours", "The Weeknd"), .1f, hit(.87f), album = Album("1", "After Hours", "The Weeknd", "", "2020"))
+        assertEquals(listOf("Blinding Lights The Weeknd"), Verdict.again(listOf(other, album), asks)); val right = song("Blinding Lights", "The Weeknd"); val told = asks + "Blinding Lights The Weeknd"
+        val a = Verdict.of(listOf(other, album, Guess(right, Verdict.text(right, told), hit(.5f), Verdict.credited(right, told)))); assertEquals(right, a.songs[0].song); assertTrue(a.sure)
+        assertEquals(emptyList<String>(), Verdict.again(listOf(Guess(right, 1f, hit(.8f), true)), told))
+    }
+    @Test fun `a title and an artist that were read come before an album whose cover fits better`() {
+        val asks = listOf("Blinding Lights The Weeknd", "Blinding Lights"); val right = song("Blinding Lights", "The Weeknd"); val album = song("After Hours", "The Weeknd")
+        val a = Verdict.of(listOf(Guess(album, .37f, hit(.87f), true, Album("1", "After Hours", "The Weeknd", "", "2020")), Guess(right, Verdict.text(right, asks), hit(.35f), Verdict.credited(right, asks)))); assertEquals(right, a.songs[0].song); assertTrue(a.sure)
+    }
+    @Test fun `a second reading and single lines are asked for too`() {
+        val asks = Print.asks(listOf(line("ETWOOD MAC", .4f, .2f, .054f), line("FUMOUS", .4f, .26f, .051f)), listOf(line("ETWOOD MAC", .4f, .2f, .054f), line("RUMOURS", .4f, .26f, .051f)))
+        assertEquals("ETWOOD MAC FUMOUS", asks[0]); assertTrue("$asks", "RUMOURS" in asks); assertEquals(asks.size, asks.distinct().size)
+    }
+    @Test fun `words that were read badly on the cover do not push out the title under it`() {
+        val caption = listOf(line("Heat Waves", .2f, .62f, .030f), line("Glass Animals", .2f, .655f, .022f)); val asks = Print.asks(listOf(line("RASS AIALS", .2f, .2f, .078f), line("SRSAMMD", .3f, .5f, .054f)) + caption, listOf(line("DASS ANAS", .2f, .2f, .078f), line("SRGAMAD", .3f, .5f, .054f)) + caption)
+        assertTrue("$asks", "Heat Waves Glass Animals" in asks)
+    }
+    @Test fun `play is a button when it is small and a name when it is large`() { assertEquals(emptyList<String>(), Print.asks(listOf(line("Play", .4f, .8f, .02f)))); assertEquals(listOf("PLAY"), Print.asks(listOf(line("PLAY", .2f, .4f, .12f)))) }
     @Test fun `the sleeve of a record is its album, even when it was read badly`() {
         val asks = listOf("ETWOOD MAC RUMOURS", "RUMOURS", "ETWOOD MAC"); fun g(s: Song, cover: Float, album: Boolean = false) = Guess(s, Verdict.text(s, asks), hit(cover), Verdict.credited(s, asks), if (album) Album("1", s.title, s.artist, "", "1977") else null)
         val a = Verdict.of(listOf(g(song("Rumours", "Chinna, Manni Sandhu"), .3f), g(song("Rumours", "Fleetwood Mac"), .9f, true), g(song("Dreams", "Fleetwood Mac"), .9f)))

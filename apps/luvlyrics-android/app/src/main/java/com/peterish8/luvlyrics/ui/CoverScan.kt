@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +32,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -63,7 +62,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.sight.CoverSeek
 import com.peterish8.luvlyrics.sight.Frame
 import com.peterish8.luvlyrics.sight.Guess
@@ -97,9 +95,9 @@ private fun Rect.part(f: Frame) = Rect(left + f.left * width, top + f.top * heig
     val app = LocalApp.current; val moves = LocalMoves.current; val view = LocalView.current; val image = remember(photo) { photo.asImageBitmap() }
     var seen by remember(photo) { mutableStateOf<Seen?>(null) }; LaunchedEffect(photo) { CoverSeek.look(app, photo).collect { seen = it } }
     val s = seen; val best = s?.answer?.songs?.firstOrNull(); val sure = s?.answer?.sure == true; var kept by remember(photo) { mutableStateOf<Guess?>(null) }
-    // The first sure answer stays: a later one must not swap the cover under a finger. One that was only read waits until everything was asked.
-    val settled = sure && best != null && (s?.done == true || best.cover >= Verdict.SAME)
-    LaunchedEffect(settled) { if (settled && kept == null) { kept = best; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
+    // The first sure answer stays: a later one must not swap the cover under a finger. One that was only read waits a moment, in case the same song comes with the cover of the photo.
+    val settled = sure && best != null && (s?.done == true || best.cover >= Verdict.SAME); val told = sure && best != null && best.album == null && best.by && best.text >= .97f; val latest by rememberUpdatedState(best)
+    LaunchedEffect(settled, told) { if ((settled || told) && kept == null) { if (!settled) delay(700); kept = latest; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
     val got = kept; val over = got != null || s?.done == true; val light = Glow.light(got?.song?.art(150)); val glow by animateFloatAsState(if (light != null) 1f else 0f, moves.fade(), label = "glow")
     val sweep = remember(photo) { Animatable(0f) }; val lit = remember(photo) { Animatable(0f) }; val rise = remember(photo) { Animatable(0f) }
     LaunchedEffect(over, moves.calm) { if (!over && !moves.calm) while (true) { sweep.snapTo(0f); sweep.animateTo(1f, tween(1_500, easing = LinearEasing)) } else sweep.snapTo(0f) }
@@ -121,7 +119,7 @@ private fun Rect.part(f: Frame) = Rect(left + f.left * width, top + f.top * heig
                     val from = got.hit?.takeIf { it.score >= Verdict.SAME }?.let { fitted(photo.width, photo.height, Size(w, h)).part(it.at) } ?: Rect(Offset(w / 2 - px * .3f, h / 2 - px * .3f), Size(px * .6f, px * .6f))
                     Cover(got.song.art(500), side, Modifier.align(Alignment.Center).graphicsLayer { val k = rise.value; if (moves.calm) alpha = k else { val z = lerp(from.width / px, 1f, k); scaleX = z; scaleY = lerp(from.height / px, 1f, k); translationX = lerp(from.center.x - w / 2, 0f, k); translationY = lerp(from.center.y - h / 2, 0f, k); alpha = (k * 6).coerceIn(0f, 1f) }; shadowElevation = 24.dp.toPx() * k.coerceIn(0f, 1f); shape = RoundedCornerShape(Bend.card) }, Bend.card) } }
             Column(Modifier.fillMaxWidth().padding(top = 14.dp).semantics(!over) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                if (!over) { Say(if (s == null) "Reading the cover" else "Finding the song", Type.section.copy(textAlign = TextAlign.Center)); Say(s?.lines?.maxByOrNull { it.at.height }?.text?.let { "“$it”" } ?: "The photo stays on this phone.", Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 32.dp), 2) }
+                if (!over) { Say(if (s == null) "Reading the cover" else "Finding the song", Type.section.copy(textAlign = TextAlign.Center)); Say("The photo stays on this phone.",Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 32.dp), 2) }
                 else AnimatedVisibility(true, enter = fadeIn()) { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                     val rest = s?.answer?.songs.orEmpty().filter { it.song.ref != got?.song?.ref }.take(if (got != null) 4 else 6)
                     if (got != null) Won(got) else if (rest.isNotEmpty()) { Title("Is it one of these?", style = Type.page.copy(textAlign = TextAlign.Center)); Say("Touch the right one.", Type.meta) }

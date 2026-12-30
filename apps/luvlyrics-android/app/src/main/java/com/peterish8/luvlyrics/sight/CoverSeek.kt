@@ -25,13 +25,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import androidx.core.graphics.scale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.resume
 
 /** What is known about a photo so far. [offline] says the catalog could not be asked. */
@@ -46,16 +49,21 @@ object CoverSeek {
     private val traces = LruCache<String, Trace>(400)
 
     fun look(app: App, photo: Bitmap): Flow<Seen> = channelFlow {
-        val eye = async { Eye(photo.scaled(200)) }; val lines = Print.useful(read(photo)); val asks = Print.asks(lines); val all = LinkedHashMap<String, Guess>(); val lock = Mutex()
+        val eye = async { Eye(photo.scaled(200)) }; val lines = Print.useful(read(photo)); val all = LinkedHashMap<String, Guess>(); val lock = Mutex()
         suspend fun tell(done: Boolean, offline: Boolean = false) = lock.withLock { send(Seen(lines, Verdict.of(all.values.toList()), done, offline)) }
-        suspend fun add(songs: List<Song>, near: Boolean, albums: List<Album> = emptyList()) { val e = eye.await(); val new = weigh(app, e, songs, asks, near, albums); lock.withLock { for (g in new) { val k = (if (g.album != null) "album|" else "") + g.song.name.lowercase() + "|" + g.song.leadArtist.lowercase(); val was = all[k]; if (was == null || Verdict.worth(g) > Verdict.worth(was)) all[k] = g } } }
-        tell(false)
+        tell(false); val asks = Print.asks(lines, Print.useful(read(photo.scale((photo.width * .6f).toInt().coerceAtLeast(32), (photo.height * .6f).toInt().coerceAtLeast(32)))))
+        suspend fun add(songs: List<Song>, near: Boolean, albums: List<Album> = emptyList(), told: List<String> = asks) { val e = eye.await(); val new = weigh(app, e, songs, told, near, albums); lock.withLock { for (g in new) { val k = (if (g.album != null) "album|" else "") + g.song.name.lowercase() + "|" + g.song.leadArtist.lowercase(); val was = all[k]; if (was == null || Verdict.worth(g) > Verdict.worth(was)) all[k] = g } } }
         // The listener's own covers are here already, so a known song is there before the catalog answers, and without a network too.
         val own = launch { add(known(app), true); tell(false) }
-        var failed = 0; coroutineScope { for (q in asks) launch { try { val found = app.api.search(q, 8); add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } }
+        // A few at a time: the likeliest words are answered first and a weak line is not choked.
+        val line = Semaphore(4)
+        suspend fun over() = lock.withLock { Verdict.of(all.values.toList()).let { it.sure && it.songs[0].album == null && it.songs[0].by } }
+        var failed = 0; coroutineScope { for (q in asks) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.search(q, 8) }; add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } }
             // The sleeve of a record names the album and none of its songs.
-            for (q in asks.take(3)) launch { try { val found = app.api.searchAlbums(q, 8); add(found.map { Song("album:${it.id}", it.name, it.artist, artwork = it.artwork) }, false, found); tell(false) } catch (_: ApiProblem) { } } }
-        own.join(); tell(true, asks.isNotEmpty() && failed == asks.size)
+            for (q in asks.take(5)) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.searchAlbums(q, 8) }; add(found.map { Song("album:${it.id}", it.name, it.artist, artwork = it.artwork) }, false, found); tell(false) } catch (_: ApiProblem) { } } }
+        own.join()
+        val more = Verdict.again(all.values.toList(), asks, Latin::of); coroutineScope { for (q in more) launch { try { add(app.api.search(q, 8), false, told = asks + q); tell(false) } catch (_: ApiProblem) { } } }
+        tell(true, asks.isNotEmpty() && failed == asks.size)
     }.flowOn(Dispatchers.Default)
 
     private fun known(app: App): List<Song> = (app.library.recent.orEmpty() + app.library.liked.orEmpty() + app.library.songs.orEmpty() + app.discover.trending + app.discover.forYou).filter { it.artwork.isNotEmpty() }.distinctBy { it.art(150) }.take(160)
