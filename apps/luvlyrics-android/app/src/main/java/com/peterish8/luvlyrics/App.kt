@@ -126,7 +126,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     val downloads by lazy { Downloads(this, db, scope, settings) }
     val folder by lazy { Folder(this, settings) }
     private val coverFill by lazy { CoverFill(db, api::songs, { api.search(it, 5) }, downloads::picture) }
-    val words by lazy { WordsStore(scope, api, db) }
+    val words by lazy { WordsStore(scope, api, db, settings) }
     val canvas by lazy { CanvasStore(scope) }
     val thrift by lazy { com.peterish8.luvlyrics.canvas.Thrift(this) }
     val share by lazy { Share(this) }
@@ -203,7 +203,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         player.onPick = { if (settings.openPlayer && nav.top?.kind != Kind.Records) nav.deck(Deck.Player) }
         player.open()
         if (oldApp.waiting) scope.launch { oldApp.bring { player.adopt(it.songs, it.at, it.second) } }
-        library.onChange = sync::changed; downloads.resume(); taste.start()
+        library.onNew = { player.renew(it) }; library.onChange = sync::changed; downloads.resume(); taste.start()
         // Pictures that are missing are looked for once everything else has settled.
         scope.launch { snapshotFlow { online }.collectLatest { if (it) { delay(15_000); coverFill.run({ online }) } } }
         scope.launch { snapshotFlow { settings.adventure }.drop(1).collect { autoplay.again() } }

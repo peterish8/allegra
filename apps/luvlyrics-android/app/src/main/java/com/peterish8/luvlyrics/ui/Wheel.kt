@@ -125,7 +125,7 @@ const val LANDED = .012f
                 val ink = androidx.compose.ui.graphics.lerp(Color.White, Ink.ground, l.up.value.coerceIn(0f, 1f)); if (p.waiting && !l.on) Pulse() else if (p.trouble != null && p.outside == null && !l.on) Icon(Glyph.again, 32.dp, ink) else PlayMark(p.playing && !other, 34.dp, ink) }
         }
         val corner = Modifier.graphicsLayer { alpha = rest() }
-        Corner(Ion.speaker, if (app.connect.view.far) "Devices" else "Sound and player tools", corner.align(Alignment.BottomStart)) { if (app.connect.view.far) nav.show(Sheet.Devices) else PlayerTools.open = true }
+        Corner(Ion.speaker, if (app.connect.view.far) "Devices" else "Sound and player tools", corner.align(Alignment.BottomStart)) { if (app.connect.view.far) nav.show(Sheet.Devices) else nav.show(Sheet.Tools) }
         Corner(Ion.timer, "Sleep timer", corner.align(Alignment.BottomEnd), p.sleepLeft > 0 || p.pauseAtEnd) { nav.show(Sheet.Sleep) }
     }
 }

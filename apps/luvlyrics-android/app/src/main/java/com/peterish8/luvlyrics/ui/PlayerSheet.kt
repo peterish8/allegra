@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.Stable
@@ -112,7 +113,7 @@ import kotlin.math.roundToInt
     LaunchedEffect(nav.deck) {
         if (nav.deck != Deck.Lyrics) PlayerTools.fullLyrics = false
         // Closing keeps what was open until it is out of sight, so nothing changes under the falling sheet.
-        if (nav.deck == Deck.Closed) { PlayerTools.open = false; PlayerTools.ambient = false; kotlinx.coroutines.delay(320); words.snapTo(0f); line.snapTo(0f); return@LaunchedEffect }
+        if (nav.deck == Deck.Closed) { PlayerTools.ambient = false; kotlinx.coroutines.delay(320); words.snapTo(0f); line.snapTo(0f); return@LaunchedEffect }
         launch { words.animateTo(if (nav.deck == Deck.Lyrics) 1f else 0f, turn(520)) }; line.animateTo(if (nav.deck == Deck.Queue) 1f else 0f, moves.open())
     }
     val aside = remember { Animatable(0f) }; val put = nav.sheet == Sheet.Create && nav.deck == Deck.Closed; LaunchedEffect(put) { aside.animateTo(if (put) 1f else 0f, moves.settle()) }
@@ -218,7 +219,8 @@ import kotlin.math.roundToInt
             // On its side the phone is a window of covers.
             val sideways = wide && low; if (sideways && grown) { val songs = remember(p.queue) { p.queue.map { it.song } }; val shown by remember { derivedStateOf { words.value < .99f && line.value < .99f } }
                 if (shown) Sideways(leafing.leaf, songs, p.index, Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f) * (1 - words.value) * (1 - line.value) }) }
-            if (small) MiniRow(song, Modifier.padding(horizontal = 8.dp).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) }
+            // Two lines have to stand in it whole, so the largest letters stop growing here. The player itself lets them grow.
+            if (small) CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.35f))) { MiniRow(song, Modifier.padding(horizontal = 8.dp).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) } }
         }
         PlayerExtras(song)
     }
@@ -325,7 +327,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
             Column(Modifier.weight(1f).graphicsLayer { translationX = slide.value; alpha = 1 - (kotlin.math.abs(slide.value) / (far * 1.8f)).coerceIn(0f, .8f) }) {
                 val at = scrub.at * p.length(); val line = if (scrub.on) words?.let { w -> w.lines.getOrNull(w.at(at + app.words.shift + app.settings.lyricsDelay))?.text } else null
                 if (scrub.on) { Digits(clock(at.roundToInt()), type(17, FontWeight.Bold, Color.White, 20f)); Say(line ?: "of ${clock(p.length().roundToInt())}", type(13, color = Over.second)) }
-                else { Rolls(s, Modifier.fillMaxWidth()) { Passing(it.name, type(15, FontWeight.SemiBold, Color.White, 20f), move = app.nav.deck == Deck.Closed && p.playing) }
+                else { Rolls(s.ref to s.name, Modifier.fillMaxWidth()) { Passing(it.second, type(15, FontWeight.SemiBold, Color.White, 20f), move = app.nav.deck == Deck.Closed && p.playing) }
                     val under = if (p.trouble != null && p.outside == null) "Didn’t play" else if (p.waiting) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
                     Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Over.second, line = 18f), move = false) } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }

@@ -48,6 +48,9 @@ class Settings(context: Context) {
     var lyricsSpacing by mutableStateOf(p.getInt("lyricsSpacing", 4)); private set
     fun lyricsSpacing(v: Int) { lyricsSpacing = v.coerceIn(0, 16); put("lyricsSpacing", lyricsSpacing) }
     /** The sung line lights up word by word, not all at once. */
+    /** Words in other letters are shown in Latin ones. */
+    var latin by mutableStateOf(p.getBoolean("latin", false)); private set
+    fun latin(on: Boolean) { latin = on; put("latin", on) }
     var lyricsByWord by mutableStateOf(p.getBoolean("lyricsByWord", true)); private set
     fun lyricsByWord(on: Boolean) { lyricsByWord = on; put("lyricsByWord", on) }
     /** Timed words keep the sung line in view. */

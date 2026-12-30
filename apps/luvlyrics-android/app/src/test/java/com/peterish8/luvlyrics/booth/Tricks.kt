@@ -37,6 +37,8 @@ object Tricks {
             "saving" -> { val on = v == "1"; org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIsPowerSaveMode(on); app.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)) }
             // The room as it is that far into a sleep timer.
             "night" -> app.player.javaClass.getDeclaredMethod("setNight", Float::class.java).apply { isAccessible = true }.invoke(app.player, v.toFloat())
+            // Another cover for the song that plays, as if it had been picked: a number is a song of the catalogue.
+            "recover" -> { val s = app.player.song!!; app.say("Cover changed", app.library.cover(s, songs(app)[v.toInt()].art(500))) }
             "toggle" -> app.player.toggle()
             "seek" -> app.player.seek(v.toFloat())
             "next" -> { app.player.next(); if (v == "still") { app.player.pause(); app.player.seek(20f) } }

@@ -133,7 +133,8 @@ sealed interface Sheet {
     data object Join : Sheet
     /** A password for the backup at [uri]. */
     data class Seal(val uri: android.net.Uri, val making: Boolean) : Sheet
-    data class LyricsChoices(val song: Song) : Sheet
+    /** [take] gets the words that were picked; without it they are put in place at once. */
+    data class LyricsChoices(val song: Song, val take: ((org.json.JSONObject) -> Unit)? = null) : Sheet
     /** Lines of a song as a picture on its light, to look at and send. */
     data class Picture(val song: Song, val lines: List<String>) : Sheet
     /** [code] is what a scannable code would carry: "saavn:<id>", "list:<code>", or null when there is none. [art] lights it. */
@@ -142,6 +143,8 @@ sealed interface Sheet {
     data class AddSongs(val id: String) : Sheet
     data class SortBy(val options: List<com.peterish8.luvlyrics.data.Order>, val current: com.peterish8.luvlyrics.data.Order, val pick: (com.peterish8.luvlyrics.data.Order) -> Unit) : Sheet
     data class CoverPick(val song: Song) : Sheet
+    /** What the player can do besides playing. */
+    data object Tools : Sheet
     data class Versions(val song: Song) : Sheet
     data class DeleteSong(val song: Song) : Sheet
     /** One line of a pasted list: pick another match, or search it again. */

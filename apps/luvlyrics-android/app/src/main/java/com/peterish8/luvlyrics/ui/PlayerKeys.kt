@@ -73,8 +73,9 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Over.thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
         Column(Modifier.weight(1f)) {
-            Rolls(s, Modifier.fillMaxWidth().semantics { heading() }) { Passing(it.name, type(24, FontWeight.Bold, Color.White, 32f), Modifier.heightIn(min = 30.dp), seen) }
-            Rolls(s, Modifier.fillMaxWidth()) { x -> Box(Modifier.heightIn(min = 26.dp).press("Go to ${x.leadArtist}", CircleShape, enabled = !x.onPhone && x.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, x.leadArtist, x.leadArtist)) }, Alignment.CenterStart) { Passing(x.by, type(16, color = Over.second, line = 24f), move = seen) } }
+            Rolls(s.ref to s.name, Modifier.fillMaxWidth().semantics { heading() }) { Passing(it.second, type(24, FontWeight.Bold, Color.White, 32f), Modifier.heightIn(min = 30.dp), seen) }
+            // Only a new name moves: a new cover for the same song does not.
+            Rolls(s.copy(artwork = ""), Modifier.fillMaxWidth()) { x -> Box(Modifier.heightIn(min = 26.dp).press("Go to ${x.leadArtist}", CircleShape, enabled = !x.onPhone && x.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, x.leadArtist, x.leadArtist)) }, Alignment.CenterStart) { Passing(x.by, type(16, color = Over.second, line = 24f), move = seen) } }
         }
         Spacer(Modifier.width(6.dp))
         if (nav.deck != Deck.Queue) Round(if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", run = { if (nav.deck != Deck.Lyrics) nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = !PlayerTools.fullLyrics }) { Solid(if (PlayerTools.fullLyrics) Ion.shrink else Ion.grow, 19.dp) }
@@ -105,7 +106,7 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
         Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Over.quiet) }
         Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .14f)).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             val far = app.connect.view.far
-            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools", CircleShape) { if (far) nav.show(Sheet.Devices) else PlayerTools.open = true }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Over.quiet) }
+            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools", CircleShape) { if (far) nav.show(Sheet.Devices) else nav.show(Sheet.Tools) }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Over.quiet) }
             Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = .3f)))
             val left = if (p.sleepLeft > 0) clock((p.sleepLeft / 1000).toInt()) else if (p.pauseAtEnd) "End" else null
             Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Sleep timer"; stateDescription = if (p.pauseAtEnd) "Until the end of this song" else left?.let { "$it left" } ?: "Off" }.press("Sleep timer", CircleShape) { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Over.quiet); if (left != null) { val t = type(13, FontWeight.SemiBold, Color.White); if (p.pauseAtEnd) Say(left, t) else Digits(left, t) } }

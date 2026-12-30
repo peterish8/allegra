@@ -117,29 +117,6 @@ fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 
     }
 }
 
-/** Words the listener writes, pastes or corrects. Timed lines keep their [m:ss.xx] in front. */
-@Composable private fun LyricsEditor(s: Song?) {
-    val app = LocalApp.current; if (s == null) return Column { Head("Lyrics") }
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }; var shift by rememberSaveable { mutableStateOf(0) }; var ready by rememberSaveable { mutableStateOf(false) }; var was by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(s.ref) { if (!ready) { app.words.saved(s.ref)?.let { r -> was = Lyrics.text(JSONObject(r.body)); text = TextFieldValue(was); shift = r.shiftMs }; ready = true } }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Head("Edit lyrics") { Pill("Save", main = true, enabled = text.text.isNotBlank()) { app.words.choose(s, Lyrics.parse(text.text, "You"), shift); app.nav.back(); app.say("Lyrics saved") } }
-        Say("${s.name} · ${s.by}", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp))
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconKey(Glyph.back, "Words earlier by a tenth of a second") { shift += 100 }; Say(if (shift == 0) "In time" else "%+.1f s".format(shift / 1000f), Type.rowOn); IconKey(Glyph.skip, "Words later by a tenth of a second") { shift -= 100 }
-            Box(Modifier.weight(1f)); val t = app.player.takeIf { it.song?.ref == s.ref }
-            if (t != null) Pill("Stamp line") { text = stamp(text, t.position()) }; Box(Modifier.padding(4.dp)) { Pill("Find") { app.nav.show(Sheet.LyricsChoices(s)) } }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = LocalEdges.current.bottom)) { Entry(text, { text = it }, "Type or paste the words, one line each", lines = Int.MAX_VALUE); if (was.isNotEmpty()) Box(Modifier.padding(20.dp)) { Pill("Use the original again") { app.words.reset(s); app.nav.back() } } }
-    }
-}
-/** Puts the song's time in front of the line the cursor is on, and moves to the next one. */
-private fun stamp(v: TextFieldValue, at: Float): TextFieldValue {
-    val t = v.text; val from = t.lastIndexOf('\n', (v.selection.start - 1).coerceAtLeast(0)).let { if (v.selection.start == 0 || it < 0) 0 else it + 1 }; val to = t.indexOf('\n', from).let { if (it < 0) t.length else it }
-    val mark = "[%02d:%05.2f] ".format(java.util.Locale.US, at.toInt() / 60, at % 60); val line = mark + t.substring(from, to).replace(Regex("""^(\[\d+:\d+(?:[.:]\d+)?]\s*)+"""), "")
-    return TextFieldValue(t.replaceRange(from, to, line), androidx.compose.ui.text.TextRange((from + line.length + 1).coerceAtMost(t.length - (to - from) + line.length)))
-}
-
 /** A playlist somebody shared. It is theirs: saving makes a copy. */
 @Composable private fun SharedPage(p: Place, key: String) {
     val app = LocalApp.current; val run = rememberCoroutineScope(); val a = load("sh:${p.arg}") { app.share.shared(p.arg) }; val it = a.value
@@ -151,7 +128,7 @@ private fun stamp(v: TextFieldValue, at: Float): TextFieldValue {
 
 /* ---------- sheets ---------- */
 
-@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> Choices(s.song); is Sheet.Picture -> PictureSheet(s.song, s.lines); is Sheet.Share -> ShareSheet(s); Sheet.Devices -> DevicesSheet(); Sheet.QueueOptions -> QueueOptions(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
+@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> WordsSheet(s.song, s.take); is Sheet.Picture -> PictureSheet(s.song, s.lines); is Sheet.Share -> ShareSheet(s); Sheet.Tools -> ToolsSheet(); Sheet.Devices -> DevicesSheet(); Sheet.QueueOptions -> QueueOptions(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
 
 /** The first sign-in on a phone that already has music. Nothing is sent until one of these is chosen, and downloads are never touched. */
 @Composable private fun JoinSheet() {
@@ -161,11 +138,4 @@ private fun stamp(v: TextFieldValue, at: Float): TextFieldValue {
     Act(Glyph.plus, "Keep both", "Everything from this phone and your account, in both places", close = false) { app.join(Join.Both) }
     Act(Glyph.download, "Use my account’s library", "This phone’s likes and playlists are replaced. Songs saved on this phone stay.", close = false) { app.join(Join.Account) }
     Act(Glyph.phone, "Use this phone’s library", "Your account’s likes and playlists are replaced, on the website too", close = false) { app.nav.show(Sheet.Ask("Replace your account’s library?", if (known) "Your account loses ${count(there)} and takes this phone’s instead. This can’t be undone." else "Your account’s likes and playlists are replaced by this phone’s. This can’t be undone.", "Replace it") { app.join(Join.Phone) }) }
-}
-
-@Composable private fun Choices(s: Song) {
-    val app = LocalApp.current; val a = load("ly:${s.ref}") { app.api.lyricsChoices(s) }; val list = a.value; SheetTitle("Other lyrics", "Pick the words that fit this version of the song.")
-    if (list == null) { if (a.problem == null) Waiting(3) else Empty("This didn’t load", a.problem, "Try again", run = a.again) } else if (list.isEmpty()) Empty("Nothing else found", "You can write or paste the words yourself.")
-    else LazyColumn { items(list) { o -> val first = o.optJSONArray("lines").objects().map { it.optString("text") }.filter { it.isNotBlank() }.take(2).joinToString(" / "); Line(first, listOfNotNull(o.text("source"), if (o.optString("type") == "synced") "In time with the song" else "Words only").joinToString(" · "), { app.words.choose(s, o); app.nav.show(null); app.say("Lyrics changed") }) } }
-    if (app.words.of == s.ref && app.words.lyrics?.synced == true) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconKey(Glyph.back, "Words earlier") { app.words.nudge(s, .25f) }; Say("Words %+.2f s".format(app.words.shift), Type.meta); IconKey(Glyph.skip, "Words later") { app.words.nudge(s, -.25f) } }
 }

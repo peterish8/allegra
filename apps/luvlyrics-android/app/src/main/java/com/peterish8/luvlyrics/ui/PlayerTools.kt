@@ -47,7 +47,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import com.peterish8.luvlyrics.core.clock
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +76,6 @@ import kotlin.math.roundToInt
 
 /** Which of the player's extras is up. None of it is worth keeping once the app closes. */
 object PlayerTools {
-    var open by mutableStateOf(false)
     var ambient by mutableStateOf(false)
     /** Lyrics with the header and the controls put away. */
     var fullLyrics by mutableStateOf(false)
@@ -77,13 +83,12 @@ object PlayerTools {
 
 /** The extras, drawn over the player. */
 @Composable fun PlayerExtras(s: Song) {
-    if (PlayerTools.open) Tools(s)
     if (PlayerTools.ambient) Ambient(s)
 }
 
-@Composable private fun Tools(s: Song) {
-    val app = LocalApp.current; val p = app.player; val context = LocalContext.current; val close = { PlayerTools.open = false }
-    BackHandler(onBack = close)
+/** What the player can do besides playing: how it sounds, where it plays, who listens along. */
+@Composable fun ToolsSheet() {
+    val app = LocalApp.current; val p = app.player; val s = p.song ?: return; val context = LocalContext.current; val close = { app.nav.show(null) }
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     val most = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / most) }
@@ -91,32 +96,32 @@ object PlayerTools {
     // Ringtones need one extra permission; without it in the app there is nothing to offer.
     val mayRing = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(Manifest.permission.WRITE_SETTINGS) == true }.getOrDefault(false) }
     val tone = (app.library.files[s.ref] ?: s.url).takeIf { it.startsWith("content://media/") || (it.startsWith("file://") && Build.VERSION.SDK_INT >= 29) }
-    Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-        Box(Modifier.fillMaxSize().press("Close", RoundedCornerShape(0.dp), give = 1f, run = close).background(Color.Black.copy(alpha = .55f)))
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(.82f).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Ink.raised).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { SheetTitle("Sound and player", s.name) }; IconKey(Glyph.close, "Close", onClick = close) }
-            Slide("Phone volume", volume, "Quiet", "Loud", { "${(it * 100).roundToInt()}%" }) { volume = it; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * most).roundToInt(), 0) } }
-            Toggle("Click wheel", "Turn it to leaf through what plays next. The middle plays.", app.settings.wheel) { app.settings.wheel(it); if (it) close() }
-            Act(Glyph.moon, "Sleep timer", close = false) { close(); app.nav.show(Sheet.Sleep) }
-            if (p.outside == null) {
-                Step("Speed", p.speed) { p.changeTempo(it, p.pitch) }
-                Step("Pitch", p.pitch) { p.changeTempo(p.speed, it) }
-                if (p.speed != 1f || p.pitch != 1f) Act(Glyph.repeat, "Normal speed and pitch", close = false) { p.changeTempo(1f, 1f) }
-            }
-            Act(Glyph.devices, "Devices", "Play on another phone or computer", close = false) { close(); app.nav.show(Sheet.Devices) }
-            Act(Glyph.devices, "Sound output", "Speaker, headphones or Bluetooth", close = false) { if (!outputs(context)) app.say("Choose the output from the phone’s volume panel") }
-            if (p.outside?.away != true) Act(Glyph.settings, "Equalizer", "The phone’s own sound effects", close = false) {
-                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, PlayService.audioSession).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                runCatching { equalizer.launch(intent) }.onFailure { app.say("This phone has no equalizer") }
-            }
-            if (p.outside == null) PlayService.reload?.let { reload -> Act(Glyph.repeat, "Reload this song", "Fetches the sound again from where you are", close = false) { close(); reload() } }
-            Act(Glyph.clock, "Ambient mode", "A dark clock with the song and its words", close = false) { close(); PlayerTools.ambient = true }
-            if (mayRing && tone != null) Act(Glyph.mic, "Set as ringtone", close = false) {
-                if (!Settings.System.canWrite(context)) {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }
-                    app.say("Allow LuvLyrics to change system settings, then tap this again")
-                } else { close(); app.scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { ringtone(app, tone, s.name) }.isSuccess }; app.say(if (ok) "${s.name} is your ringtone now" else "Couldn’t set this as the ringtone") } }
-            }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { SheetTitle("Sound and player", s.name)
+        Say("Phone volume", Type.row, Modifier.padding(start = 20.dp, top = 6.dp).clearAndSetSemantics { })
+        Slide("Phone volume", volume, "Quiet", "Loud", { "${(it * 100).roundToInt()}%" }) { volume = it; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * most).roundToInt(), 0) } }
+        Toggle("Click wheel", "Turn it to leaf through what plays next. The middle plays.", app.settings.wheel) { app.settings.wheel(it); if (it) close() }
+        Act(Glyph.moon, "Sleep timer", if (p.sleepLeft > 0) "${clock((p.sleepLeft / 1000).toInt())} left" else if (p.pauseAtEnd) "Until the end of this song" else "", on = p.sleepLeft > 0 || p.pauseAtEnd, close = false) { app.nav.show(Sheet.Sleep) }
+        if (p.outside == null) {
+            Step("Speed", p.speed) { p.changeTempo(it, p.pitch) }
+            Step("Pitch", p.pitch) { p.changeTempo(p.speed, it) }
+            if (p.speed != 1f || p.pitch != 1f) Act(Glyph.repeat, "Normal speed and pitch", close = false) { p.changeTempo(1f, 1f) }
+        }
+        Act(Glyph.devices, "Devices", "Play on another phone or computer", close = false) { app.nav.show(Sheet.Devices) }
+        Act(Glyph.link, "LuvLink", if (app.together) "You’re listening together" else "Listen together in sync", on = app.together) { app.nav.push(Place(Kind.LuvLink)) }
+        Act(Glyph.words, "Lyrics", "Find others, write or time them", close = false) { app.nav.show(Sheet.LyricsChoices(s)) }
+        Act(Glyph.disc, "Change cover", close = false) { app.nav.show(Sheet.CoverPick(s)) }
+        Act(Glyph.devices, "Sound output", "Speaker, headphones or Bluetooth", close = false) { if (!outputs(context)) app.say("Choose the output from the phone’s volume panel") }
+        if (p.outside?.away != true) Act(Glyph.settings, "Equalizer", "The phone’s own sound effects", close = false) {
+            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, PlayService.audioSession).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            runCatching { equalizer.launch(intent) }.onFailure { app.say("This phone has no equalizer") }
+        }
+        if (p.outside == null) PlayService.reload?.let { reload -> Act(Glyph.repeat, "Reload this song", "Fetches the sound again from where you are", close = false) { close(); reload() } }
+        Act(Glyph.clock, "Ambient mode", "A dark clock with the song and its words", close = false) { close(); app.nav.deck(Deck.Player); PlayerTools.ambient = true }
+        if (mayRing && tone != null) Act(Glyph.mic, "Set as ringtone", close = false) {
+            if (!Settings.System.canWrite(context)) {
+                runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                app.say("Allow LuvLyrics to change system settings, then tap this again")
+            } else { close(); app.scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { ringtone(app, tone, s.name) }.isSuccess }; app.say(if (ok) "${s.name} is your ringtone now" else "Couldn’t set this as the ringtone") } }
         }
     }
 }
@@ -125,10 +130,12 @@ object PlayerTools {
 @Composable private fun Step(name: String, value: Float, set: (Float) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = Gap.row).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Say(name, Type.row, Modifier.weight(1f))
     fun to(by: Int) = set((((value * 20).roundToInt() + by) / 20f).coerceIn(.5f, 2f))
-    Pill("−", enabled = value > .5f) { to(-1) }
+    Nudge("−", "$name down", value > .5f) { to(-1) }
     Say("${(value * 100).roundToInt()}%", Type.row.copy(textAlign = TextAlign.Center), Modifier.widthIn(min = 68.dp))
-    Pill("+", enabled = value < 2f) { to(1) }
+    Nudge("+", "$name up", value < 2f) { to(1) }
 }
+
+@Composable private fun Nudge(sign: String, name: String, enabled: Boolean, run: () -> Unit) = Box(Modifier.size(Gap.touch).alpha(if (enabled) 1f else .4f).semantics { contentDescription = name }.press(name, CircleShape, enabled, run = run), Alignment.Center) { Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.control).rim(100.dp), Alignment.Center) { Say(sign, type(18, FontWeight.SemiBold), Modifier.clearAndSetSemantics { }) } }
 
 /** Android's own output picker. False when this phone has no way to open one. */
 private fun outputs(context: Context): Boolean {

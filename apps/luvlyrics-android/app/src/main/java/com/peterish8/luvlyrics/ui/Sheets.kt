@@ -113,7 +113,7 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         if (!s.onPhone) Act(Glyph.share, "Share") { app.share.song(s) }
         Act(Glyph.library, if (saved) "Remove from Library" else "Save to Library", on = saved) { app.say(if (saved) "Removed from Library" else "Saved to Library", lib.save(listOf(s), !saved)) }
         if (app.player.ownSong?.ref == s.ref && app.player.outside == null) Act(Glyph.clock, "Speed and pitch", close = false) { nav.show(Sheet.Tempo) }
-        if (app.player.song?.ref == s.ref) { Act(Glyph.repeat, "Repeat", when (app.player.repeat) { Repeat.Off -> "Off"; Repeat.All -> "All songs"; Repeat.One -> "This song" }, on = app.player.repeat != Repeat.Off, close = false) { app.player.cycleRepeat() }; Act(Glyph.settings, "Sound and player", "Volume, speed, equalizer, ambient mode") { nav.deck(Deck.Player); PlayerTools.open = true } }
+        if (app.player.song?.ref == s.ref) { Act(Glyph.repeat, "Repeat", when (app.player.repeat) { Repeat.Off -> "Off"; Repeat.All -> "All songs"; Repeat.One -> "This song" }, on = app.player.repeat != Repeat.Off, close = false) { app.player.cycleRepeat() }; Act(Glyph.settings, "Sound and player", "Volume, speed, equalizer, ambient mode", close = false) { nav.show(Sheet.Tools) } }
         // What is done once to a song, if ever, stands behind one row that says what it holds.
         var more by remember { mutableStateOf(false) }; val moves = LocalMoves.current
         // What was opened comes into sight by itself.
@@ -123,7 +123,7 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         androidx.compose.animation.AnimatedVisibility(more, enter = androidx.compose.animation.fadeIn(moves.fade()) + if (moves.calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(moves.open(), Alignment.Top), exit = androidx.compose.animation.fadeOut(moves.fade()) + if (moves.calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(moves.open(), Alignment.Top)) { Column {
             Act(Glyph.edit, "Edit details", close = false) { nav.show(Sheet.EditSong(s)) }
             Act(Glyph.disc, "Change cover", close = false) { nav.show(Sheet.CoverPick(s)) }
-            Act(Glyph.words, "Edit lyrics") { nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }
+            Act(Glyph.words, "Lyrics", "Find others, write or time them", close = false) { nav.show(Sheet.LyricsChoices(s)) }
             if (!s.onPhone) Act(Glyph.repeat, "Find another version", "Another language or recording, in its place", close = false) { nav.show(Sheet.Versions(s)) }
             Act(Glyph.settings, "Song details", close = false) { nav.show(Sheet.Details(s)) }
             if (here || s.onPhone) Act(Glyph.share, "Share the audio file") { shareAudio(app, s) }

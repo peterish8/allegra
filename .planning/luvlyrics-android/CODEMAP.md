@@ -21,11 +21,15 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Which quality to stream | `play/Quality.kt`, `play/Link.kt` | `Link`, chosen once per song |
 | Autoplay and radio | `play/Autoplay.kt`, `core/Radio.kt` | `Autoplay` |
 | Listening records | `play/Ear.kt`, `account/Tell.kt` | `Library` (plays), account |
-| Mini player and player | `ui/PlayerSheet.kt`, `ui/Stage.kt` (covers, blurred room, geometry), `ui/Flow.kt` (light behind lyrics), `ui/UpNext.kt`, `ui/Ion.kt` (filled icons) | `Nav.deck` + `Player`; `Stage` holds the picture on show |
+| Mini player and player | `ui/PlayerSheet.kt`, `ui/Stage.kt` (covers, blurred room, geometry), `ui/Flow.kt` (light behind lyrics), `ui/PlayerKeys.kt` (title, buttons, play mark), `ui/Scrub.kt` (the time under a finger), `ui/Roll.kt` (`Passing`, `Rolls`, `Digits`: text that moves), `ui/UpNext.kt`, `ui/Drag.kt` (`Haul`: rows that step aside), `ui/Ion.kt` (filled icons) | `Nav.deck` + `Player`; `Stage` holds the picture on show |
 | Moving covers | `canvas/CanvasStore.kt` (lookup), `canvas/CanvasMatch.kt` (rules), `canvas/CanvasVideo.kt` (silent loop and its colours) | `App.canvas`; setting `canvas` |
 | Familiar and Discover | `play/QueueMix.kt`, `ui/UpNext.kt` | `Player.lineUp` |
 | Jump back in | `ui/Recent.kt` | `RecentView`: one number for the switch and the shelf |
-| Lyrics | `core/Lyrics.kt`, `data/WordsStore.kt`, `ui/Words.kt` | `WordsStore` |
+| Lyrics | `core/Lyrics.kt` (lines, breaks), `core/Script.kt` (other letters in Latin ones), `data/WordsStore.kt`, `ui/Words.kt` (the page, word light), `ui/Glide.kt` (how the lines travel; the list itself is always at rest), `ui/VersePicture.kt` (lines as a picture) | `WordsStore`; `Settings.latin` |
+| Writing and timing lyrics | `ui/LyricsEditor.kt` (`LyricsEditor`, `WordsSheet`; open with `app.write(song)`), `core/Score.kt` (lines with times, undo) | `Score` until it is left, then `WordsStore` |
+| Sound that stops, songs that fail | `play/Mend.kt` (what to do, pure), `play/Player.kt` (`nurse`), `play/PlayService.kt` (`Patient`), the note in `ui/PlayerKeys.kt` (`Halt`) | `Player.trouble` |
+| Sleep timer and the calm night | `play/Player.kt` (`sleepIn`, `night`), `play/QueueMath.kt` (`fade`, `dusk`), light: `ui/Light.kt` `rest`, `ui/PlayerSheet.kt` | `Player.night` |
+| Moving covers and when they rest | `canvas/CanvasStore.kt`, `canvas/CanvasVideo.kt`, `canvas/Thrift.kt` | `App.thrift` |
 | Library, playlists, likes | `data/Library.kt`, `data/Db.kt`, `ui/Pages.kt`, `ui/Sheets.kt` | `Library` over Room |
 | Account sync | `data/LibrarySync.kt`, `data/SyncPlan.kt` | `LibrarySync`, outbox table |
 | Sign-in | `account/Account.kt` | `Account` |
@@ -61,7 +65,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Updates, About, feedback | `update/Updates.kt`, `ui/UpdatesPage.kt`, `ui/AboutPage.kt`, `core/Feedback.kt` | `Updates` |
 | A page that breaks | `core/Rescue.kt` `held` (tells it from a crash, keeps the main thread going), `ui/Trouble.kt` (what is left out, "Try again") | `App.trouble` |
 | Crash rescue | `core/Rescue.kt` (own process) | `files/crash.txt`, never sent |
-| Player tools (volume, equalizer, ringtone) | `ui/PlayerTools.kt`, `core/PlayerBits.kt` | `Player` |
+| Player tools (volume, equalizer, ringtone) | `ui/PlayerTools.kt` (`Sheet.Tools`), `core/PlayerBits.kt` | `Player` |
 
 Tools: `tools/mock-api.mjs` (test server with slow and offline modes), `tools/launch-bench.ps1` (paired cold starts).
 
