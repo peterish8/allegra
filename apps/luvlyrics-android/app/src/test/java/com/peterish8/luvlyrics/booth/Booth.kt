@@ -124,7 +124,8 @@ class Booth {
             hit.distinctBy { it.boundsInRoot }.getOrNull(i)?.let { return it.boundsInRoot.center } }
         return null }
 
-    private fun shot(name: String) = save(File(out, "$name.png"), 1f)
+    /** Pictures fade in from the first time they are really drawn, and here that is only when one is taken: so the first is thrown away. */
+    private fun shot(name: String) { val to = File(out, "$name.png"); save(to, .1f); Thread.sleep(200); pass(64); save(to, 1f) }
     private fun save(to: File, scale: Float) { val w = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window ?: rule.activity.window; val v = w.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val done = CountDownLatch(1)
         PixelCopy.request(w, b, { done.countDown() }, Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS)
         val small = if (scale == 1f) b else Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true); to.outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 90, it) } }
