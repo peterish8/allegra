@@ -36,7 +36,8 @@ import kotlin.math.abs
     val behind = remember(songs, art) { songs.filter { it.art(500).isNotEmpty() && it.art(500) != art }.distinctBy { it.art(500) }.take(6) }; val moves = LocalMoves.current; val corner = side * .13f; val playing = LocalApp.current.player.song?.ref
     var been by rememberSaveable(page) { mutableStateOf(false) }; val open = remember { Animatable(if (been) 1f else 0f) }
     LaunchedEffect(behind.isNotEmpty()) { if (behind.isNotEmpty() && !been) { if (moves.calm) open.snapTo(1f) else { delay(200); open.animateTo(1f, spring(.66f, 150f)) }; been = true } }
-    Box(modifier.fillMaxWidth().height(side), Alignment.Center) {
+    // With an uneven number behind it the hand would lean to one side, so the whole of it moves back to the middle.
+    val odd = behind.size % 2 == 1; Box(modifier.fillMaxWidth().height(side).graphicsLayer { if (odd) translationX = -side.toPx() * .13f * open.value * (1 - shut()) }, Alignment.Center) {
         // The card that plays stands a little out of the hand.
         for (i in behind.indices.reversed()) { val s = behind[i]; val spot = remember { Spot() }; val up by animateFloatAsState(if (playing == s.ref) 1f else 0f, moves.settle(), label = "up"); val off = (i / 2 + 1) * if (i % 2 == 0) 1 else -1; val far = abs(off)
             // Closed they are not there at all: the front one is still on its way, and a card waiting in its place would be another picture.

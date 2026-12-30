@@ -47,6 +47,8 @@ object Tricks {
             // Covers nearly white, yellow and lime: played, and in a playlist called "bright".
             "brights" -> { val all = listOf("fff", "fff04a", "c8ff3d", "ffe9f2").mapIndexed { i, c -> val f = java.io.File(app.filesDir, "bright$i.svg"); f.writeText("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 500'><rect width='500' height='500' fill='#$c'/><circle cx='330' cy='180' r='90' fill='#000' opacity='.12'/><rect x='60' y='330' width='380' height='14' fill='#000' opacity='.1'/></svg>")
                 songs(app)[i].copy(ref = "saavn:bright$i", artwork = "file://${f.path}") }; app.library.create("bright", all); app.player.play(all, v.toIntOrNull() ?: 0, "bright") }
+            // A playlist of so many songs, opened: "hand:1". "hand:0" has songs without a picture.
+            "hand" -> { val n = v.toInt(); val all = songs(app).distinctBy { it.artwork }; app.nav.push(Place(Kind.Mix, "", if (n == 0) "No covers" else "$n in the hand", if (n == 0) all.take(3).map { it.copy(ref = it.ref + "x", artwork = "") } else all.take(n))) }
             "backing" -> app.nav.backing = v.toFloat()
             "added" -> { val p = app.library.playlists!!.first { it.name == v }; val s = songs(app)[4]; app.say("Added to ${p.name}", com.peterish8.luvlyrics.ui.Sight(p.id, p.name, from = androidx.compose.ui.geometry.Rect(700f, 500f, 820f, 620f), flies = s.art(150))) { } }
             "share" -> (app.player.song ?: songs(app).first()).let { app.share.song(it.copy(ref = "saavn:aRZbUYD7")) } // the invented songs have no code of their own
