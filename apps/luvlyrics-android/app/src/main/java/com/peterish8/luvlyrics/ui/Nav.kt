@@ -71,6 +71,8 @@ class Nav {
     fun show(s: Sheet?) { sheet = s }
     fun deck(d: Deck) { moved = true; deck = d }
 
+    /** How far a finger has pulled "back" while something lies over the page, 0 to 1. The side bar and the cards lean with it and return if it is let go. */
+    var backing by androidx.compose.runtime.mutableFloatStateOf(0f)
     val canGoBack get() = sheet != null || deck != Deck.Closed || stack.isNotEmpty() || tab != Tab.Stream
     fun back() {
         moved = true
@@ -118,6 +120,8 @@ sealed interface Sheet {
     data object Create : Sheet
     /** The menu under the listener's picture, see MeCard. */
     data object Me : Sheet
+    /** The card under the app's mark: what is new. See NewsCard. */
+    data object News : Sheet
     data object Sleep : Sheet
     data object Tempo : Sheet
     data object Devices : Sheet

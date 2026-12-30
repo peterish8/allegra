@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.dp
 @Composable fun Bar(foot: Dp) {
     val app = LocalApp.current; val nav = app.nav; val more = nav.sheet == Sheet.Create; var tapped by remember { mutableLongStateOf(0L) }
     Column(Modifier.fillMaxSize(), Arrangement.Bottom) {
-        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 96.dp).background(Brush.verticalGradient(0f to Color.Transparent, .25f to Color(0x26000000), .55f to Color(0x8C000000), .8f to Color(0xD9000000), 1f to Color.Black)), Alignment.BottomCenter) {
+        // The page sinks slowly behind the mini player and is gone where the menu's own signs begin, so no word of it stands behind a label.
+        Box(Modifier.fillMaxWidth().height(foot + Gap.nav + 96.dp).drawBehind { val menu = 96.dp.toPx(); fun at(y: Dp) = ((menu + y.toPx()) / size.height).coerceIn(0f, 1f)
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, at((-64).dp) to Color.Black.copy(alpha = .14f), at((-32).dp) to Color.Black.copy(alpha = .42f), at((-10).dp) to Color.Black.copy(alpha = .80f), at(0.dp) to Color.Black.copy(alpha = .96f), at(9.dp) to Color.Black, 1f to Color.Black)) }, Alignment.BottomCenter) {
             Row(Modifier.padding(bottom = foot).widthIn(max = 520.dp).fillMaxWidth().height(Gap.nav).selectableGroup(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 for (t in Tab.bar) {
                     val on = nav.lit == t && !more
@@ -63,7 +65,7 @@ import androidx.compose.ui.unit.dp
                         val now = android.os.SystemClock.uptimeMillis(); val twice = now - tapped < 320; tapped = now
                         // Twice on Stream goes straight to searching.
                         if (twice && t == Tab.Stream) { nav.open(Tab.Search); app.search.summon() } else if (nav.open(t)) app.toTop()
-                    }) { when (t) { Tab.Stream -> if (on) Ion.radio else Ion.radioLine; Tab.Search -> if (on) Ion.search else Ion.searchLine; else -> if (on) Ion.library else Ion.libraryLine } }
+                    }) { full -> when (t) { Tab.Stream -> if (full) Ion.radio else Ion.radioLine; Tab.Search -> if (full) Ion.search else Ion.searchLine; else -> if (full) Ion.library else Ion.libraryLine } }
                 }
                 Box(Modifier.weight(1f).height(Gap.nav).semantics { contentDescription = if (more) "Close more" else "More" }.press(if (more) "Close more" else "More", give = .92f) { nav.show(if (more) null else Sheet.Create) }, Alignment.Center) {
                     // The dots become the way to close what they opened.
@@ -75,15 +77,18 @@ import androidx.compose.ui.unit.dp
         }
     }
 }
-@Composable private fun Place(label: String, on: Boolean, modifier: Modifier, icon: () -> Path) = Column(modifier.height(Gap.nav), Arrangement.Center, Alignment.CenterHorizontally) {
-    val c = if (on) Ink.text else Ink.soft; Box(Modifier.size(56.dp, 28.dp), Alignment.Center) { Solid(icon(), 24.dp, c) }; Say(label, type(12, if (on) FontWeight.SemiBold else FontWeight.Normal, c, 16f), Modifier.padding(top = 2.dp)) }
+/** One place in the menu. The filled sign grows out of the outlined one, so the eye sees which place was left and which one came. */
+@Composable private fun Place(label: String, on: Boolean, modifier: Modifier, icon: (Boolean) -> Path) = Column(modifier.height(Gap.nav), Arrangement.Center, Alignment.CenterHorizontally) {
+    val moves = LocalMoves.current; val k = remember { Animatable(if (on) 1f else 0f) }; LaunchedEffect(on) { k.animateTo(if (on) 1f else 0f, moves.settle()) }; val shown = { k.value.coerceIn(0f, 1f) }
+    Box(Modifier.size(56.dp, 28.dp), Alignment.Center) { Solid(icon(false), 24.dp, Ink.soft, Modifier.graphicsLayer { alpha = 1 - shown() }); Solid(icon(true), 24.dp, Ink.text, Modifier.graphicsLayer { alpha = shown(); val s = .7f + .3f * k.value; scaleX = s; scaleY = s }) }
+    Say(label, type(12, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Ink.text else Ink.soft, 16f), Modifier.padding(top = 2.dp)) }
 
 /** What More opens: a card resting on the bar. The bar stays, and the mini player steps aside for it. */
 @Composable fun MoreCard(foot: Dp) {
     val nav = LocalApp.current.nav; val open = nav.sheet == Sheet.Create; val k = remember { Animatable(0f) }; val moves = LocalMoves.current; LaunchedEffect(open) { k.animateTo(if (open) 1f else 0f, moves.open()) }
     if (!open && k.value == 0f) return
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .62f * k.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { nav.show(null) } }, Alignment.BottomCenter) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = foot + Gap.nav + 12.dp).widthIn(max = 496.dp).fillMaxWidth().graphicsLayer { val s = .92f + .08f * k.value; scaleX = s; scaleY = s; alpha = k.value.coerceIn(0f, 1f); translationY = (1 - k.value) * 60.dp.toPx(); transformOrigin = TransformOrigin(.88f, 1f) }
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = foot + Gap.nav + 12.dp).widthIn(max = 496.dp).fillMaxWidth().graphicsLayer { val s = .92f + .08f * k.value; scaleX = s; scaleY = s; alpha = k.value.coerceIn(0f, 1f); translationY = (1 - k.value) * 60.dp.toPx() + nav.backing * 28.dp.toPx(); transformOrigin = TransformOrigin(.88f, 1f) }
             .clip(RoundedCornerShape(Bend.sheet)).background(Ink.raised).rim(Bend.sheet).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "More" }.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Title("More", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), type(19, FontWeight.Bold, line = 25f))
             Entry(Ion.trophy, "Music World Cup", "Pick a winner, one matchup at a time") { nav.push(Place(Kind.WorldCup)) }

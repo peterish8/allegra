@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlinx.coroutines.launch
 import android.provider.Settings
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
@@ -90,7 +91,8 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
         val lean = remember { Animatable(0f) }
         // Back follows the finger, and lets go of nothing until it is really meant.
         PredictiveBackHandler(nav.canGoBack) { swipe ->
-            try { swipe.collect { if (nav.sheet == null && nav.deck == Deck.Closed && !still) lean.snapTo(it.progress) }; nav.back(); lean.snapTo(0f) } catch (e: CancellationException) { lean.animateTo(0f, moves.settle()); throw e }
+            fun rest() { if (nav.backing > 0f) clock.launch { Animatable(nav.backing).animateTo(0f, moves.open()) { nav.backing = value } } }
+            try { swipe.collect { if (still) return@collect; if (nav.sheet != null) nav.backing = it.progress else if (nav.deck == Deck.Closed) lean.snapTo(it.progress) }; nav.back(); rest(); lean.snapTo(0f) } catch (e: CancellationException) { rest(); clock.launch { lean.animateTo(0f, moves.settle()) }; throw e }
         }
         Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !still)) {
             val behind = rememberBehind()
@@ -120,8 +122,11 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             if (nav.top?.kind !in Pictured) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .94f), .6f to Color.Black.copy(alpha = .7f), 1f to Color.Transparent)))
             }
             MoreCard(foot)
-            Bar(foot)
-            PlayerSheet(foot, rise)
+            // What lies under a sheet, the side bar or a card is not read out either. The menu stays while More rests on it.
+            fun quiet(yes: Boolean) = if (yes) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
+            Box(quiet(nav.sheet != null && nav.sheet != Sheet.Create)) { Bar(foot) }
+            Box(quiet(nav.sheet != null)) { PlayerSheet(foot, rise) }
+            NewsCard()
             SideBar()
             if (app.started) EchoRequest()
             SheetHost()
