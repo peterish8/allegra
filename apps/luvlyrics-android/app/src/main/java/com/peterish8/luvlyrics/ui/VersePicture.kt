@@ -14,6 +14,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -73,7 +74,7 @@ class VersePicture(context: Context, private val song: Song, private val lines: 
     /** The largest size at which the words fill their part of the picture and no more. */
     private fun fit(): List<StaticLayout> { val room = tall - TOP - FOOT; var size = 116f; while (true) { val l = lines.map { lay(it, size) }; gap = size * .34f; if (l.sumOf { it.height } + gap * (l.size - 1) <= room || size <= 40f) return l; size -= 4f } }
     private fun lay(text: String, size: Float): StaticLayout { val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; textSize = size; typeface = bold; letterSpacing = -.02f }
-        return StaticLayout.Builder.obtain(text, 0, text.length, p, WIDE - 2 * SIDE).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(size * .10f, 1f).setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).build() }
+        return StaticLayout.Builder.obtain(text, 0, text.length, p, WIDE - 2 * SIDE).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(size * .10f, 1f).setIncludePad(false).setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).build() }
 
     fun draw(c: Canvas, light: Float) { val w = WIDE.toFloat(); val h = tall.toFloat()
         flow.fill(light, colors); soft.setPixels(flow.px, 0, Flow.W, 0, 0, Flow.W, Flow.H); pen.shader = null; pen.alpha = 255
