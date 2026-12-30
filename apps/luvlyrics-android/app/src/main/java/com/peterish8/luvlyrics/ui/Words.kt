@@ -2,6 +2,7 @@ package com.peterish8.luvlyrics.ui
 
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -121,16 +122,16 @@ import kotlinx.coroutines.launch
             LaunchedEffect(now, left, set.lyricsFollow, room, anchor, verse.on, scrub.on) { if (dragged || !lyrics.synced || now < 0 || verse.on || (!scrub.on && (!set.lyricsFollow || System.currentTimeMillis() - left < 3_500))) return@LaunchedEffect; follow(list, now, with(density) { (AFAR + room * anchor).toPx() }, glide, calm) }
             LaunchedEffect(glide.trips) { glide.run() }
             // The list is a little taller than what shows of it, so a row that glides away or in is there for the whole way.
-            LazyColumn(Modifier.fillMaxWidth().layout { m, c -> val more = AFAR.roundToPx(); val it = m.measure(c.copy(minHeight = c.maxHeight + 2 * more, maxHeight = c.maxHeight + 2 * more)); layout(it.width, c.maxHeight) { it.place(0, -more) } }, list, PaddingValues(start = 28.dp, end = 28.dp, top = AFAR + if (lyrics.synced) room * anchor else 24.dp, bottom = AFAR + room * (1 - anchor))) {
+            LazyColumn(Modifier.fillMaxWidth().layout { m, c -> val more = AFAR.roundToPx(); val it = m.measure(c.copy(minHeight = c.maxHeight + 2 * more, maxHeight = c.maxHeight + 2 * more)); layout(it.width, c.maxHeight) { it.place(0, -more) } }, list, PaddingValues(start = 14.dp, end = 14.dp, top = AFAR + if (lyrics.synced) room * anchor else 24.dp, bottom = AFAR + room * (1 - anchor))) {
                 itemsIndexed(lyrics.lines) { i, l -> val gap = 9.dp + set.lyricsSpacing.dp / 2; val chosen = verse.on && i in verse.lines
                     val base = Modifier.fillMaxWidth().graphicsLayer { translationY = glide.of(i) }.semantics { if (chosen) stateDescription = "Chosen" }
                         // Chosen lines that touch are one piece of light, round only at its ends.
-                        .drawBehind { if (chosen) { val up = if (i == verse.from) 0f else 40.dp.toPx(); val down = if (i == verse.to) 0f else 40.dp.toPx(); clipRect(-14.dp.toPx(), 0f, size.width + 14.dp.toPx(), size.height) { drawRoundRect(Color.White, Offset(-14.dp.toPx(), -up), Size(size.width + 28.dp.toPx(), size.height + up + down), CornerRadius(Bend.card.toPx()), alpha = .16f) } } }
+                        .drawBehind { if (chosen) { val up = if (i == verse.from) 0f else 40.dp.toPx(); val down = if (i == verse.to) 0f else 40.dp.toPx(); clipRect { drawRoundRect(Color.White, Offset(0f, -up), Size(size.width, size.height + up + down), CornerRadius(Bend.card.toPx()), alpha = .16f) } } }
                         .press(if (verse.on) (if (chosen) "Leave out: ${l.text}" else "Choose: ${l.text}") else if (lyrics.synced) "Go to: ${l.text}" else l.text, RoundedCornerShape(Bend.small), enabled = !(verse.on && l.rest), hold = if (l.rest) null else ({ picture(i) }), holdName = "Make a picture of this line", give = .985f) {
-                        if (verse.on) verse.touch(i) else if (lyrics.synced) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) } }
+                        if (verse.on) verse.touch(i) else if (lyrics.synced) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) } }.padding(horizontal = 14.dp)
                     if (lyrics.synced) Box(base.heightIn(min = Gap.touch).padding(vertical = gap), Alignment.CenterStart) { SungLine(l, i - now, centred, dragged || verse.on || System.currentTimeMillis() - left < 3_500, { lyrics.rested(i, time()) }, time) }
                     else BasicText(l.text, base.padding(vertical = 7.dp), type((set.lyricSize * .84f).roundToInt(), FontWeight.SemiBold, Color.White, set.lyricSize * 1.18f, if (centred) TextAlign.Center else TextAlign.Start)) }
-                item { FlowRow(Modifier.graphicsLayer { translationY = glide.of(lyrics.lines.size) }.padding(top = 28.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { if (w.foreign) Pill(if (set.latin) "Original letters" else "Latin letters") { w.latin(!set.latin) }; Pill("Other lyrics") { app.nav.show(Sheet.LyricsChoices(s)) }; Pill("Edit", icon = Glyph.edit) { app.write(s) }; Pill("Make a picture", icon = Glyph.share) { picture(now.coerceAtLeast(0).let { n -> (n..lyrics.lines.lastIndex).firstOrNull { !lyrics.lines[it].rest } ?: lyrics.lines.indexOfFirst { !it.rest } }); run.launch { list.animateScrollToItem(verse.from.coerceAtLeast(0)) } } }; if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", type(13, color = Over.second), Modifier.padding(top = 12.dp), 2) }
+                item { FlowRow(Modifier.graphicsLayer { translationY = glide.of(lyrics.lines.size) }.padding(start = 14.dp, end = 14.dp, top = 28.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { if (w.foreign) Pill(if (set.latin) "Original letters" else "Latin letters") { w.latin(!set.latin) }; Pill("Other lyrics") { app.nav.show(Sheet.LyricsChoices(s)) }; Pill("Edit", icon = Glyph.edit) { app.write(s) }; Pill("Make a picture", icon = Glyph.share) { picture(now.coerceAtLeast(0).let { n -> (n..lyrics.lines.lastIndex).firstOrNull { !lyrics.lines[it].rest } ?: lyrics.lines.indexOfFirst { !it.rest } }); run.launch { list.animateScrollToItem(verse.from.coerceAtLeast(0)) } } }; if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", type(13, color = Over.second), Modifier.padding(start = 14.dp, top = 12.dp), 2) }
             }
         }
         val near = LocalDensity.current; val away by remember(lyrics) { derivedStateOf { val at = now; lyrics.synced && at >= 0 && list.layoutInfo.run { val afar = with(near) { AFAR.toPx() };  visibleItemsInfo.none { it.index == at && it.offset + it.size > viewportStartOffset + afar && it.offset < viewportEndOffset - afar } } } }
@@ -172,24 +173,32 @@ private fun rest(far: Int, reading: Boolean) = when { far == 0 -> 1f; reading ->
     val sweeping = l.sung.isNotEmpty() && set.lyricsByWord
     val p = LocalApp.current.player; var frame by remember { mutableLongStateOf(0L) }; var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
     if (on && sweeping) LaunchedEffect(p.playing) { if (p.playing) while (true) withFrameNanos { frame = it } }
+    // A word that is held is written on its own, so the light around it is not cut by the next one.
+    val pen = rememberTextMeasurer(8); val held = remember(l, style, sweeping) { if (!sweeping) emptyMap() else { var from = 0; HashMap<Int, TextLayoutResult>().also { m -> l.sung.forEachIndexed { i, w -> val bit = l.text.substring(from, w.end); if (w.to - w.from > HELD) m[i] = pen.measure(bit.trim(), style.copy(textAlign = TextAlign.Start), softWrap = false); from = w.end } } } }
     BasicText(l.text, Modifier.fillMaxWidth().graphicsLayer { alpha = if (sweeping) 1f else bright; val k = if (calm) 1f else .955f + .045f * here.value; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(if (centred) .5f else 0f, .5f) }
-        .drawWithContent { val t = laid; if (!sweeping || t == null || t.layoutInput.text.text != l.text) return@drawWithContent drawContent(); if (!on && here.value < .004f) return@drawWithContent drawText(t, Color.White, alpha = bright); frame; sung(t, l, if (on) time() else Float.MAX_VALUE, bright, .64f - .14f * here.value, if (calm) 0f else here.value) }, style, onTextLayout = { laid = it })
+        .drawWithContent { val t = laid; if (!sweeping || t == null || t.layoutInput.text.text != l.text) return@drawWithContent drawContent(); if (!on && here.value < .004f) return@drawWithContent drawText(t, Color.White, alpha = bright); frame; sung(t, l, held, if (on) time() else Float.MAX_VALUE, bright, .64f - .14f * here.value, if (calm) 0f else here.value) }, style, onTextLayout = { laid = it })
 }
 /** Draws every word on its own: [lit] is how strong a sung one is and [wait] one that is still to come. [here] is 1 while the line is the one being sung. */
-private fun DrawScope.sung(t: TextLayoutResult, l: Lyric, now: Float, lit: Float, wait: Float, here: Float) { var from = 0; val soft = 13.dp.toPx(); val high = 2.6.dp.toPx() * here
-    for (w in l.sung) { val end = w.end.coerceAtMost(t.layoutInput.text.length); if (end <= from) continue; val k = ((now - w.from) / (w.to - w.from).coerceAtLeast(.05f)).coerceIn(0f, 1f); val held = w.to - w.from
+private fun DrawScope.sung(t: TextLayoutResult, l: Lyric, held: Map<Int, TextLayoutResult>, now: Float, lit: Float, wait: Float, here: Float) { var from = 0; val soft = 13.dp.toPx(); val high = 2.6.dp.toPx() * here
+    l.sung.forEachIndexed { n, w -> val end = w.end.coerceAtMost(t.layoutInput.text.length); if (end <= from) return@forEachIndexed; val k = ((now - w.from) / (w.to - w.from).coerceAtLeast(.05f)).coerceIn(0f, 1f)
+        // The edge of the light is soft and runs a little ahead of the voice.
+        fun light(x: Float) = Brush.horizontalGradient(listOf(Color.White.copy(alpha = lit), Color.White.copy(alpha = wait)), x - soft * .5f, x + soft * 1.5f)
+        val own = held[n]; val first = t.layoutInput.text.text.let { x -> var c = from; while (c < end && x[c] == ' ') c++; c }
+        if (own != null && k > 0f && k < 1f && t.getLineForOffset(first) == t.getLineForOffset(end - 1)) { val row = t.getLineForOffset(first); val x = t.getHorizontalPosition(first, true); val glow = .55f * kotlin.math.sin(Math.PI.toFloat() * k) * here
+            translate(x, t.getLineBaseline(row) - own.firstBaseline - high * Standard.transform((k * 1.6f).coerceAtMost(1f))) { drawText(own, light(own.size.width * k), shadow = if (glow > .02f) Shadow(Color.White.copy(alpha = glow), Offset.Zero, 11.dp.toPx()) else Shadow.None) }
+            from = end; return@forEachIndexed }
         // A long word can stand on two rows.
         var a = from; while (a < end) { val row = t.getLineForOffset(a); val b = minOf(end, t.getLineEnd(row)); val x0 = t.getHorizontalPosition(a, true); val x1 = if (b >= t.getLineEnd(row)) maxOf(t.getLineRight(row), x0) else t.getHorizontalPosition(b, true)
-            val part = if (end - from == b - a) k else ((k * (end - from) - (a - from)) / (b - a)).coerceIn(0f, 1f); val rise = -high * Standard.transform((part * 1.6f).coerceAtMost(1f)); val room = 14.dp.toPx() * if (held > 1.2f) 1f else .1f
-            clipRect(x0 - if (part > 0f && part < 1f && held > 1.2f) room else .5f, t.getLineTop(row) - if (t.lineCount == 1) room else high, x1 + if (part > 0f && part < 1f && held > 1.2f) room else .5f, t.getLineBottom(row) + if (t.lineCount == 1) room else 0f) { translate(0f, rise) {
-                if (part >= 1f) drawText(t, Color.White, alpha = lit) else if (part <= 0f) drawText(t, Color.White, alpha = wait)
-                else { val x = x0 + (x1 - x0) * part; val glow = if (held > 1.2f) .55f * kotlin.math.sin(Math.PI.toFloat() * part) * here else 0f
-                    // The edge of the light is soft and runs a little ahead of the voice.
-                    drawText(t, Brush.horizontalGradient(listOf(Color.White.copy(alpha = lit), Color.White.copy(alpha = wait)), x - soft * .5f, x + soft * 1.5f), shadow = if (glow > .02f) Shadow(Color.White.copy(alpha = glow), Offset.Zero, 11.dp.toPx()) else null) } } }
+            val part = if (end - from == b - a) k else ((k * (end - from) - (a - from)) / (b - a)).coerceIn(0f, 1f)
+            clipRect(x0 - .5f, t.getLineTop(row) - high, x1 + .5f, t.getLineBottom(row)) { translate(0f, -high * Standard.transform((part * 1.6f).coerceAtMost(1f))) {
+                if (part >= 1f) drawText(t, Color.White, alpha = lit, shadow = Shadow.None) else if (part <= 0f) drawText(t, Color.White, alpha = wait, shadow = Shadow.None) else drawText(t, light(x0 + (x1 - x0) * part), shadow = Shadow.None) } }
             a = b }
         from = end }
     // What nobody timed at the end of a line, such as a bracket, waits with it.
     if (from < t.layoutInput.text.length) { val row = t.getLineForOffset(from); clipRect(t.getHorizontalPosition(from, true), t.getLineTop(row), size.width, size.height) { drawText(t, Color.White, alpha = if (now >= (l.sung.lastOrNull()?.to ?: 0f)) lit else wait) } } }
+
+/** Seconds from which a word counts as held. */
+private const val HELD = 1.2f
 
 /** Nobody sings here. Three lights fill one after another for as long as it really lasts, and step forward just before the voice comes back. */
 @Composable private fun Rest(on: Boolean, over: () -> Float, bright: () -> Float) { val p = LocalApp.current.player; val calm = LocalMoves.current.calm; var frame by remember { mutableLongStateOf(0L) }; val here = remember { Animatable(if (on) 1f else 0f) }; val moves = LocalMoves.current

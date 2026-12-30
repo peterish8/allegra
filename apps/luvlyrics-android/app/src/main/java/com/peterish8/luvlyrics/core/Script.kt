@@ -25,12 +25,16 @@ object Script {
         if (w.any(::indic)) { s = Normalizer.normalize(s, Normalizer.Form.NFC); val last = w.trimEnd { !it.isLetter() && !indic(it) }; val tail = w.length - last.length
             if (last.count(Char::isLetter) > 1 && last.isNotEmpty() && silent(last.last()) && s.dropLast(tail).endsWith("a")) s = s.dropLast(tail + 1) + s.takeLast(tail)
             s = if (w.any { it in '\u0B80'..'\u0BFF' }) TAMIL.fold(s) { t, (a, b) -> a.replace(t, b) } else SOUNDS.take(3).fold(s) { t, (a, b) -> t.replace(a, b) }
-            s = SOUNDS.drop(3).fold(s) { t, (a, b) -> t.replace(a, b) }; s = LONG_END.replace(s) { it.value.dropLast(1) } }
+            s = SOUNDS.drop(3).fold(s) { t, (a, b) -> t.replace(a, b) }; s = LONG_END.replace(s) { it.value.dropLast(1) }
+            // Hindi and its neighbours: a hum at the end is an n, and an "a" between two spoken vowels falls silent.
+            if (w.any(::silent)) { s = HUM.replace(s, "n"); s = END_I.replace(s, "i"); s = END_U.replace(s, "u"); while (true) { val at = generateSequence(QUIET.find(s)) { QUIET.find(s, it.range.first + 1) }.lastOrNull() ?: break; val a = at.groups[1]!!.range.last + 1; s = s.removeRange(a, a + 1) } } }
         return synchronized(ascii) { ascii.transliterate(s) } }
     // The scholars' letters and how they are typed. "ch" goes first, or the h of "c" would be doubled.
     private val SOUNDS = listOf("ch" to "chh", "c" to "ch", "chhh" to "chh", "ś" to "sh", "ṣ" to "sh", "ḻ" to "zh", "ñ" to "n", "ṅ" to "n", "ā" to "aa", "ī" to "ee", "ū" to "oo", "r̥" to "ri")
     /** Tamil writes one letter for a hard and a soft sound. Which one it is follows from its neighbours. */
-    private val TAMIL = "aāiīuūeēoō".let { v -> listOf("ñc" to "nj", "(^|(?<=[$v]))c(?!c)" to "s", "cc" to "ch", "ṅk" to "ng", "(?<=[$v])k(?=[$v])" to "g", "mp" to "mb", "(?<=[$v])p(?=[$v])" to "b", "ṇṭ" to "nd", "(?<=[$v])ṭ(?=[$v])" to "d", "ṉṟ" to "ndr", "ṟṟ" to "tr",
+    private val TAMIL = "aāiīuūeēoō".let { v -> listOf("ñc" to "nj", "(^|(?<=[$v]))c(?!c)" to "s", "cc" to "ch", "[ṅṇṉ]k" to "ng", "(?<=[$v])k(?=[$v])" to "g", "mp" to "mb", "(?<=[$v])p(?=[$v])" to "b", "ṇṭ" to "nd", "(?<=[$v])ṭ(?=[$v])" to "d", "ṉṟ" to "ndr", "ṟṟ" to "tr",
         "(?<=n)t" to "dh", "tt" to "th", "(?<=[$v])t(?=[$v])" to "dh", "^t(?!h)" to "th", "ṭṭ" to "tt").map { (a, b) -> Regex(a) to b } }
+    private val HUM = Regex("[ṁṃm̐](?=[^\\p{L}\\p{M}]*$)"); private val END_I = Regex("(?<=.)ee(?=[^\\p{L}]*$)"); private val END_U = Regex("(?<=.)oo(?=[^\\p{L}]*$)")
+    private val QUIET = "(?:[bcdgjkptḍṭs]h|[bcdfgjklmnpqrstvyzḍṭṛ]\u0331?)".let { c -> Regex("(?<=[aeiouēō])($c)a(?=$c[aeiouēō])") }
     private val LONG_END = Regex("aa(?=[^\\p{L}]*$)")
 }

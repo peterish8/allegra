@@ -109,9 +109,11 @@ import kotlin.math.roundToInt
     fun turn(ms: Int): AnimationSpec<Float> = if (moves.calm) snap() else tween(ms, easing = Morph)
     val words = remember { Animatable(if (nav.deck == Deck.Lyrics) 1f else 0f) }; val line = remember { Animatable(if (nav.deck == Deck.Queue) 1f else 0f) }
     val full = remember { Animatable(if (set.coverFull) 1f else 0f) }; val bare = remember { Animatable(0f) }
+    val flat = LocalConfiguration.current.screenHeightDp < 480
     LaunchedEffect(nav.deck != Deck.Closed) { open.animateTo(if (nav.deck == Deck.Closed) 0f else 1f, moves.open()) }
     LaunchedEffect(nav.deck) {
-        if (nav.deck != Deck.Lyrics) PlayerTools.fullLyrics = false
+        // A phone on its side has room for the words or for the buttons; the words come first and one button brings the rest back.
+        PlayerTools.fullLyrics = nav.deck == Deck.Lyrics && (PlayerTools.fullLyrics || flat)
         // Closing keeps what was open until it is out of sight, so nothing changes under the falling sheet.
         if (nav.deck == Deck.Closed) { PlayerTools.ambient = false; kotlinx.coroutines.delay(320); words.snapTo(0f); line.snapTo(0f); return@LaunchedEffect }
         launch { words.animateTo(if (nav.deck == Deck.Lyrics) 1f else 0f, turn(520)) }; line.animateTo(if (nav.deck == Deck.Queue) 1f else 0f, moves.open())
@@ -120,7 +122,7 @@ import kotlin.math.roundToInt
     // The first song brings the player up from the bar. One that was restored is simply there.
     LaunchedEffect(Unit) { born.animateTo(1f, moves.open()) }
     // The wheel takes the place of the buttons while the big cover is up. Words and queue have the plain buttons.
-    val squat = LocalConfiguration.current.let { it.screenHeightDp < 640 || it.screenWidthDp > 700 }; val round = remember { Animatable(if (set.wheel && !squat) 1f else 0f) }; val leafing = remember { Leafing() }; val wheeled = set.wheel && !squat && nav.deck != Deck.Lyrics && nav.deck != Deck.Queue
+    val squat = LocalConfiguration.current.let { it.screenHeightDp < 640 || (it.screenWidthDp > 700 && it.screenWidthDp > it.screenHeightDp) }; val round = remember { Animatable(if (set.wheel && !squat) 1f else 0f) }; val leafing = remember { Leafing() }; val wheeled = set.wheel && !squat && nav.deck != Deck.Lyrics && nav.deck != Deck.Queue
     LaunchedEffect(wheeled) { if (!wheeled) leafing.end(); round.animateTo(if (wheeled) 1f else 0f, moves.open()) }
     LaunchedEffect(set.coverFull) { full.animateTo(if (set.coverFull) 1f else 0f, moves.open()) }
     LaunchedEffect(PlayerTools.fullLyrics) { bare.animateTo(if (PlayerTools.fullLyrics) 1f else 0f, turn(460)) }
@@ -148,13 +150,14 @@ import kotlin.math.roundToInt
     LaunchedEffect(settled, song.ref, video, app.online) { if (settled && video && app.online && !song.onPhone) app.canvas.want(song) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val wide = maxWidth > 700.dp; val low = maxHeight < 600.dp
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val wide = maxWidth > 700.dp && maxWidth > maxHeight; val column = minOf(maxWidth, 640.dp); val low = maxHeight < 600.dp
         val side = with(d) { 8.dp.toPx() }; val mini = with(d) { Gap.mini.toPx() }; val top0 = h - with(d) { (foot + Gap.nav + 8.dp).toPx() } - mini; val inset = LocalEdges.current.top
         // The controls' own measurements, so the thumbnail lands on the title row and the queue opens just under the play button.
-        val panelTop = h * .5f; val under = maxOf(foot, 16.dp); val b = remember(d) { Body(d, words, line, round, bare, scrub) }; b.at(h, wide, under)
+        // On its side a phone gives the list the whole height, and the buttons step back for it.
+        val panelTop = if (wide && low) with(d) { (inset + 14.dp).toPx() } else h * .5f; val under = maxOf(foot, 16.dp); val b = remember(d) { Body(d, words, line, round, bare, scrub) }; b.at(h, wide, under)
         val spots = remember(w, h, wide, d, foot, inset) { Spots(w, h, d, wide, inset, foot, mini, side) }
         fun put(shift: Float = 0f): Rect { val stageAt = StageMath.mix(spots.card.inflate(-spots.card.width * .05f * (1 - breath.value)), spots.hero, full.value).translate(shift, 0f)
-            val dock = if (wide) stageAt else with(d) { Rect(Offset(Over.side.toPx(), h - b.tall + b.titleAt + (b.titleTall - Over.thumb.toPx()) / 2 + b.up()), Size(Over.thumb.toPx(), Over.thumb.toPx())) }
+            val dock = if (wide) stageAt else with(d) { Rect(Offset((w - column.toPx()) / 2 + Over.side.toPx(), h - b.tall + b.titleAt + (b.titleTall - Over.thumb.toPx()) / 2 + b.up()), Size(Over.thumb.toPx(), Over.thumb.toPx())) }
             val k = open.value.coerceIn(0f, 1f); val wd = words.value; val wx = if (wide) wd else lerp(wd, wd * wd * wd, full.value); val to = StageMath.mix(stageAt, dock, wd).let { Rect(lerp(stageAt.left, dock.left, wx), it.top, lerp(stageAt.right, dock.right, wx), it.bottom) }; val r = StageMath.mix(spots.mini, to, k)
             // A cover that will fill the player reaches both sides first and then grows down, so no strip of it stands beside the room.
             val far = full.value * (1 - words.value) * if (wide) 0f else 1f; if (far <= 0f || k >= 1f) return r; val x = lerp(k, 1 - (1 - k) * (1 - k) * (1 - k), far); return Rect(lerp(spots.mini.left, to.left, x), r.top, lerp(spots.mini.right, to.right, x), r.bottom) }
@@ -182,7 +185,7 @@ import kotlin.math.roundToInt
             }
             // The one cover, and while a finger moves it, the one beside it.
             Box(Modifier.fillMaxSize().drawBehind {
-                val s = stage.shift.value; val at = put(s * (1 - words.value)); val m = melt(); val c = corner(); val still = 1f - moving.up.value * seen().coerceIn(0f, 1f); val dim = (1 - .86f * line.value * (1 - words.value)) * StageMath.swiped(if (m > 0) s else 0f, size.width) * still
+                val s = stage.shift.value; val at = put(s * (1 - words.value)); val m = melt(); val c = corner(); val still = 1f - moving.up.value * seen().coerceIn(0f, 1f); val dim = (1 - (if (wide) 0f else .86f) * line.value * (1 - words.value)) * StageMath.swiped(if (m > 0) s else 0f, size.width) * still
                 val leaving = stage.last; val now = stage.now; val title = h - b.tall + b.titleAt + b.up() - b.sink * bare.value; val lean = 1f + .045f * breath.value * full.value * open.value.coerceIn(0f, 1f) * (1 - words.value)
                 if (now == null) { drawRoundRect(Ink.control, at.topLeft, at.size, CornerRadius(c), alpha = 1 - m); glyph(Glyph.disc, Offset(at.center.x - at.width * .2f, at.center.y - at.width * .2f), at.width * .4f, Ink.faint, .5f); return@drawBehind }
                 if (leaving != null && stage.cover.value < 1f) cover(leaving, at, c, m, dim * (1 - stage.cover.value * stage.cover.value), title, lean)
@@ -204,16 +207,16 @@ import kotlin.math.roundToInt
             // While it is only prepared it has no place, so it draws nothing and nothing can touch or read it.
             if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown || unseen) x.place(0, 0) } }.rehearsed(unseen, top0) { stage.now?.let { cover(it, spots.hero, 0f, 1f, 1f, h * .6f) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
                 val reading by remember { derivedStateOf { words.value > .01f } }
-                if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (b.tall - 40.dp.toPx()) + b.sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
+                if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.align(Alignment.TopCenter).width(column)).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (b.tall - 40.dp.toPx()) + b.sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
                     .graphicsLayer { alpha = ((words.value - .66f) / .34f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() }, scrub)
-                Controls(b, song, wheeled, Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f)) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
+                Controls(b, song, wheeled, Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).then(if (wide) Modifier.fillMaxWidth(.52f) else Modifier.width(column)).graphicsLayer { if (wide && low) alpha = 1 - line.value.coerceIn(0f, 1f) }) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
                 val turning by remember { derivedStateOf { round.value > .001f } }; val leafed by remember { derivedStateOf { leafing.up.value > .001f } }
                 if (turning) { val songs = remember(p.queue) { p.queue.map { it.song } }
                     if (leafed) { Box(Modifier.fillMaxWidth().height(with(d) { (h * .62f).toDp() }).graphicsLayer { alpha = leafing.up.value * .9f }.background(Brush.verticalGradient(0f to Color.Black, .72f to Color.Black, 1f to Color.Transparent))); Leaves(leafing, songs, p.index, Modifier.fillMaxWidth().padding(top = inset + 40.dp).height(with(d) { (h * .40f).toDp() })) }
-                    Wheel(leafing, songs, p.index, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = under + 6.dp), { round.value }) { b.play() - with(d) { h - (under + 6.dp + WheelTall / 2).toPx() } } }
+                    Wheel(leafing, songs, p.index, Modifier.align(Alignment.BottomCenter).width(column).padding(start = 14.dp, end = 14.dp, bottom = under + 6.dp), { round.value }) { b.play() - with(d) { h - (under + 6.dp + WheelTall / 2).toPx() } } }
                 val lined by remember { derivedStateOf { line.value > .001f } }
-                if (lined) UpNext(stage, Modifier.align(if (wide) Alignment.TopEnd else Alignment.TopCenter).fillMaxWidth(if (wide) .52f else 1f).fillMaxHeight().padding(top = with(d) { panelTop.toDp() }).graphicsLayer { translationY = (1 - line.value) * (h - panelTop) }, foot) { v -> run.launch { nav.deck(if (v) Deck.Player else Deck.Queue) } }
-                Halt(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f).padding(horizontal = 20.dp).layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { x.place(0, -(b.tall - 32.dp.toPx()).roundToInt()) } }.graphicsLayer { translationY = b.up() - b.sink * bare.value })
+                if (lined) UpNext(stage, Modifier.align(if (wide) Alignment.TopEnd else Alignment.TopCenter).then(if (wide) Modifier.fillMaxWidth(.52f) else Modifier.width(column)).fillMaxHeight().padding(top = with(d) { panelTop.toDp() }).graphicsLayer { translationY = (1 - line.value) * (h - panelTop) }, foot) { v -> run.launch { nav.deck(if (v) Deck.Player else Deck.Queue) } }
+                Halt(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).then(if (wide) Modifier.fillMaxWidth(.52f) else Modifier.width(column)).padding(horizontal = 20.dp).layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { x.place(0, -(b.tall - 32.dp.toPx()).roundToInt()) } }.graphicsLayer { translationY = b.up() - b.sink * bare.value })
                 Top(Modifier.align(Alignment.TopCenter).padding(top = inset)) { nav.deck(Deck.Closed) }
             }
             // On its side the phone is a window of covers.
@@ -244,7 +247,7 @@ private typealias Turn = Animatable<Float, androidx.compose.animation.core.Anima
 /** The song, its time and the buttons. Opening the player does not build them again: nothing here depends on which view is open except what says so itself. */
 @Composable private fun Controls(b: Body, song: Song, wheeled: Boolean, modifier: Modifier, loved: (Offset) -> Unit) { val top = with(LocalDensity.current) { 40.dp.toPx() }; val room = with(LocalDensity.current) { (Over.thumb + 12.dp).toPx() }
     Column(modifier.onSizeChanged { b.tall = it.height.toFloat() }.graphicsLayer { translationY = b.up() }
-        .drawBehind { if (!b.wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), size = Size(size.width, size.height + b.lift * b.line.value + b.raise * b.round.value), alpha = .28f * (1 - b.words.value)) }.padding(start = Over.side, end = Over.side, top = 40.dp, bottom = b.under + 14.dp)) {
+        .drawBehind { if (!b.wide) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = size.height), Offset(-size.width, 0f), Size(size.width * 3, size.height + b.lift * b.line.value + b.raise * b.round.value), alpha = .28f * (1 - b.words.value)) }.padding(start = Over.side, end = Over.side, top = 40.dp, bottom = b.under + 14.dp)) {
         TitleRow(song, { if (b.wide) 0f else b.words.value }, Modifier.onPlaced { b.titleAt = it.positionInParent().y + top; b.titleTall = it.size.height.toFloat() }.graphicsLayer { alpha = 1 - b.scrub.up.value.coerceIn(0f, 1f) }, loved)
         Seek(song, b.scrub, Modifier.padding(top = 15.dp), { room * if (b.wide) 0f else b.words.value })
         Transport(Modifier.padding(top = 18.dp).onPlaced { b.playEnd = it.positionInParent().y + it.size.height + top }.graphicsLayer { alpha = 1 - b.bare.value }.gone(wheeled), { (1 - b.round.value * 1.6f).coerceIn(0f, 1f) }, { if (b.round.value > LANDED) 0f else 1f })
