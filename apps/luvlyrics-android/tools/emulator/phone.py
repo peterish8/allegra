@@ -143,7 +143,7 @@ def do(what):
         if n is None or n == 'out': return n
         x, y = n.mid
         if k == 'tap': at = touch([(x, y, 0)], raw=True)
-        elif k == 'hold': at = touch([(x, y, 0)], 650, raw=True)
+        elif k == 'hold': at = touch([(x, y, 0)], 1100, raw=True)  # a phone without a graphics chip may be busy for half of that
         elif k == 'twice': at = touch([(x, y, 0)], raw=True); time.sleep(.05); touch([(x, y, 0)], raw=True)
         else: dx, dy, ms = (float(i) for i in by.split(',')); u = unit(); at = touch([(x, y, 0), (x + dx * u, y + dy * u, ms)], raw=True)  # drag:Name>dx,dy,ms
     elif k == 'maybe': return at if (nodes() and pick(v, nodes() or []) is None) else do('tap:' + v)  # a thing that may be there or not

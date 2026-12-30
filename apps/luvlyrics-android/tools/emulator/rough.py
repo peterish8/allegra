@@ -61,6 +61,9 @@ def rough():
             if not ok or nodes(3) is None: bad.append(page)
             if name == 'No network': print('     offline,', page + ':', ' | '.join(phone.names())[:260])
         tell(name + ': nine pages open', not bad, ', '.join(bad)); steps(*off)
+    # The very first start without a network, which comes back a little later: the page has to fill by itself.
+    for after in (.4, 1.5, 6):
+        do('air:1'); time.sleep(3); shell('pm', 'clear', APP); do('open:'); time.sleep(after); do('air:0'); time.sleep(15); ns = phone.names(); tell(f'First start, the network comes back after {after} s', 'Made for you' in ns or 'Popular now' in ns, 'still says “You’re offline”' if any('offline' in n for n in ns) else '')
     done()
 def home():
     from crawl import root

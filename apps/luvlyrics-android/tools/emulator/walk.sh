@@ -18,6 +18,7 @@ adb install -r -g "$apk" > /dev/null && adb install -r -g "$eye" > /dev/null || 
 [ -n "${WALK_HWUI:-}" ] && adb shell setprop debug.hwui.renderer "$WALK_HWUI"
 # Wait until the phone has finished waking up, so that its own work is not mistaken for a slow app.
 for i in $(seq 30); do load=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${load:-9}" -lt 4 ] && break; sleep 2; done; echo "settled after $((i * 2)) s, load $load"
+for i in $(seq 20); do adb shell dumpsys connectivity | grep -c '&VALIDATED' > /dev/null && break; sleep 2; done; echo "on the network after $((i * 2)) s"
 python3 walks.py "$@"; code=$?
 timeout 10 "$(type -P adb)" shell true || { echo "the emulator hangs, its busiest threads:"; top -H -b -n 1 | sed -n 1,25p; exit 3; }
 adb logcat -d > "$WALK_OUT/log.txt" 2>&1 || true; [ "${LIVE:-false}" = true ] && grep -v MessagingApp "$WALK_OUT/log.txt" | grep -E "ExoPlaybackException|PlaybackException|UnknownHost|SocketTimeout|Response code|HttpDataSource" | cut -c1-260 | sort | uniq -c | sort -rn | head -12
