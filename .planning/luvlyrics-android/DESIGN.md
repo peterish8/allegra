@@ -58,7 +58,7 @@ All values live in `ui/Look.kt`. Do not write a colour, corner or movement anywh
 | Glow of the chosen thing (`halo`, `lamp`) | The chosen filter only | If two things glow, one is wrong |
 | Room light (`headerGlow`, `settingsGlow`) | Top of pages | Fades as you scroll |
 | Light from below (`dawn`) | Listening stats | Only there, so it stays special |
-| Burning edge (`ember`, a runtime shader) | "Put on a record" card | Android 13 and newer; older phones get a still light. It rests when off screen |
+| Burning edge (`ember`, a runtime shader) | the frame of the Scan page | Android 13 and newer; older phones get a still light. It rests when off screen |
 | Soft melt (`Art.haze`) | Under the title in Now Playing | The cover dissolves into the page. No hard edge anywhere |
 | Moving wash (`WashLight`, `ui/Flow.kt`) | Behind lyrics and player | Slow. Stops when paused, off screen or with less motion |
 | Frosted glass (`frosted`, `Strip`) | Messages, button strips, notes over pictures | Clear, never a dark veil. Not on every surface |
