@@ -132,10 +132,10 @@ import kotlinx.coroutines.launch
 }
 /** The wait, on the field itself: a light in the colour of the song that plays runs along the lower edge. An answer that is quick never shows it. With less motion it stands still. */
 @Composable private fun Modifier.asking(on: Boolean): Modifier {
-    val calm = LocalMoves.current.calm; val c = Glow.light(LocalApp.current.player.song?.art(150))?.main ?: Ink.soft; val lit = remember { Animatable(0f) }; val run = remember { Animatable(0f) }
+    val calm = LocalMoves.current.calm; val room = LocalLight.current; val lit = remember { Animatable(0f) }; val run = remember { Animatable(0f) }
     LaunchedEffect(on) { if (on) { delay(180); lit.animateTo(1f, spring(1f, 300f)) } else lit.animateTo(0f, spring(1f, 500f)) }
     LaunchedEffect(on, calm) { if (on && !calm) { delay(180); while (true) { run.snapTo(0f); run.animateTo(1f, tween(1_300, easing = FastOutSlowInEasing)) } } }
-    return drawBehind { val k = lit.value; if (k <= .01f) return@drawBehind; val r = size.width * .34f; val x = if (calm) size.width / 2 else -r + run.value * (size.width + 2 * r)
+    return drawBehind { val k = lit.value; if (k <= .01f) return@drawBehind; val c = room.main; val r = size.width * .34f; val x = if (calm) size.width / 2 else -r + run.value * (size.width + 2 * r)
         withTransform({ scale(1f, .16f, androidx.compose.ui.geometry.Offset(x, size.height)) }) { drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0f to c.copy(alpha = .85f * k), .4f to c.copy(alpha = .30f * k), 1f to androidx.compose.ui.graphics.Color.Transparent, center = androidx.compose.ui.geometry.Offset(x, size.height), radius = r), r, androidx.compose.ui.geometry.Offset(x, size.height)) } }
 }
 /** The letters [whole] adds after [typed], or null when they do not line up letter for letter. */
