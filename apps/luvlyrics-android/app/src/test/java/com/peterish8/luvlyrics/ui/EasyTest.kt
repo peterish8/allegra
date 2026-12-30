@@ -46,6 +46,8 @@ import java.util.concurrent.TimeUnit
 abstract class Easy(private val large: Boolean, private val bright: Boolean = false) {
     private val speaker: org.robolectric.android.controller.ServiceController<com.peterish8.luvlyrics.play.PlayService>
     init { songs = JSONArray(File("../tools/fixtures/library.json").readText()).let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Song("saavn:" + getString("id"), if (i == 0) "Paper Lantern Sky over the Harbour on a Very Long Night" else getString("title"), getString("artist"), getString("album"), "al-" + getString("album").hashCode(), if (!bright) "" else "file://" + cover(COVERS[i % 3], 500), "/api/stream/x", getInt("durationSec"), "english") } } }
+        // The drawing library looks this class up the first time it is needed. From a thread of its own that failed now and then and took the whole test process with it.
+        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.IntBuffer.allocate(1))
         offline(); speaker = sound(); if (large) { RuntimeEnvironment.setQualifiers("w360dp-h740dp-normal-long-notround-any-420dpi-keyshidden-nonav"); RuntimeEnvironment.setFontScale(2f) } else RuntimeEnvironment.setQualifiers("w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav")
         File(RuntimeEnvironment.getApplication().filesDir, "discover.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("languages", "").put("trending", songs.take(14).json()).put("forYou", songs.drop(6).take(14).json()).put("more", songs.drop(12).take(12).json()).put("faces", JSONObject().put(songs[0].leadArtist, "").put(songs[9].leadArtist, "")).toString()) }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
