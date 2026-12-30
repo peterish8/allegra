@@ -14,7 +14,7 @@ data class Ranked(val name: String, val song: Song, val seconds: Double, val pla
  * heard, a play is thirty seconds, a skip is leaving before thirty, and every credited artist gets the whole time.
  */
 class Stats(val span: Span, val from: Long, val to: Long, val seconds: Double, val plays: Int, val songs: List<Ranked>, val artists: List<Ranked>, val songCount: Int, val artistCount: Int, val change: Double?, val ranked: Boolean,
-    val daily: List<Pair<Long, Double>>, val average: Double, val clock: DoubleArray, val weekdays: DoubleArray, val streak: Int, val longest: Int, val finished: Double, val skipped: Double, val newSongs: Int, val newArtists: Int, val best: Pair<Long, Double>?, val highlight: Pair<Ranked, Boolean>?, val weeks: List<Pair<Long, Double>>) {
+    val daily: List<Pair<Long, Double>>, val average: Double, val clock: DoubleArray,val streak: Int, val longest: Int, val finished: Double, val skipped: Double, val newSongs: Int, val newArtists: Int, val best: Pair<Long, Double>?, val highlight: Pair<Ranked, Boolean>?, val weeks: List<Pair<Long, Double>>) {
     val empty get() = seconds < 1
     /** Which part of the day they are, and the loudest hour of it. Per hour of its window, or the longest window would always win. */
     private val kind: Pair<String, Int>? get() = if (clock.sum() <= 0) null else listOf("Early bird" to (5..9).toList(), "Daytime listener" to (10..16).toList(), "Evening listener" to (17..21).toList(), "Night owl" to listOf(22, 23, 0, 1, 2, 3, 4)).maxBy { (_, h) -> h.sumOf { clock[it] } / h.size }.let { (n, h) -> n to h.maxBy { clock[it] } }
@@ -55,14 +55,14 @@ class Stats(val span: Span, val from: Long, val to: Long, val seconds: Double, v
             // A streak looks at every day there is: changing the range must not break it.
             val days = everyDay.filterValues { it >= 60 }.keys.sorted(); var run = 0; var longest = 0; var last: Long? = null
             for (d in days) { run = if (last != null && back(d, 1) == last) run + 1 else 1; longest = maxOf(longest, run); last = d }
-            val clock = DoubleArray(24); val week = DoubleArray(7); for (e in here) { cal.timeInMillis = e.at; clock[cal.get(Calendar.HOUR_OF_DAY)] += e.heardSec; week[(cal.get(Calendar.DAY_OF_WEEK) + 5) % 7] += e.heardSec }
+            val clock = DoubleArray(24); for (e in here) { cal.timeInMillis = e.at; clock[cal.get(Calendar.HOUR_OF_DAY)] += e.heardSec }
             val firstSong = HashMap<String, Long>(); val firstArtist = HashMap<String, Long>(); for (e in all) { firstSong.putIfAbsent(e.song.id, e.at); creditedArtists(e.song.artist).forEach { firstArtist.putIfAbsent(artistKey(it), e.at) } }
             val length = ((today - from) / DAY.toDouble()).let { Math.round(it).toInt() } + 1; val shown = length.coerceIn(1, 31)
             val fresh = span != Span.All
             // The top song has a tile already, so the highlight is another one: a new find, or one they kept coming back to.
             val others = topSongs.drop(1); val found = if (fresh) others.firstOrNull { it.plays >= 2 && (firstSong[it.song.id] ?: 0) >= from } else null; val again = others.filter { it.plays >= 3 }.maxWithOrNull(compareBy({ it.plays }, { it.seconds }))
             return Stats(span, from, now, seconds, here.count { it.heardSec >= PLAY }, topSongs.take(50), topArtists.take(50), bySong.size, byArtist.size, if (before == null || pastSeconds < 60) null else (seconds - pastSeconds) / pastSeconds, before != null && pastSeconds >= 60,
-                (shown - 1 downTo 0).map { back(today, it).let { d -> d to (perDay[d] ?: 0.0) } }, seconds / length.coerceAtLeast(1), clock, week, if (last != null && (last == today || last == back(today, 1))) run else 0, longest,
+                (shown - 1 downTo 0).map { back(today, it).let { d -> d to (perDay[d] ?: 0.0) } }, seconds / length.coerceAtLeast(1), clock, if (last != null && (last == today || last == back(today, 1))) run else 0, longest,
                 if (here.isEmpty()) 0.0 else here.count { it.exit == Exit.Ended }.toDouble() / here.size, if (here.isEmpty()) 0.0 else here.count { it.exit == Exit.Skipped && it.heardSec < 30 }.toDouble() / here.size,
                 if (fresh) bySong.keys.count { (firstSong[it] ?: 0) >= from } else bySong.size, if (fresh) byArtist.keys.count { (firstArtist[it] ?: 0) >= from } else byArtist.size, perDay.maxByOrNull { it.value }?.toPair(),
                 (found?.let { it to true } ?: again?.let { it to false }), (0..7).map { w -> val s = back(today, 6 + 7 * w); val e = if (w == 0) now + 1 else back(today, 7 * w - 1); s to all.filter { it.at in s until e }.sumOf { it.heardSec } }.filter { it.first + 7 * DAY > first })

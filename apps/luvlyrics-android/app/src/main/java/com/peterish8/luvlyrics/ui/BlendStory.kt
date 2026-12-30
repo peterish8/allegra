@@ -58,7 +58,6 @@ import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.countOf
 import com.peterish8.luvlyrics.social.BlendDetail
 import com.peterish8.luvlyrics.social.BlendText
-import com.peterish8.luvlyrics.social.Blends
 import com.peterish8.luvlyrics.social.Member
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt

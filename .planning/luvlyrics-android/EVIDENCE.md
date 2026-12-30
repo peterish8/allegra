@@ -36,3 +36,22 @@ Device: AVD Luv_Room, Android 15 (API 35), 1080 × 2400, on the build computer. 
 | Old library comes along | 9daa52d, cloud computer | unit tests with invented databases, 1,200 songs, stopped at 8 tables | nothing lost, nothing twice | as expected | 1 | Pass | `OldAppTest` | real library (needs owner) |
 
 Check cycles: none of the three is finished. The handoff, section 3, says how far each one is.
+
+## 31 December, on the PC
+
+The emulator is Android on x86_64 with the PC's graphics card. Songs come from the live catalogue; the library holds invented ones.
+
+| Outcome and question | What was done | Observed | Result |
+|---|---|---|---|
+| Pause and Play answer at once | `Pause` and `Play` touched 5 times each on a real song, until Android says so | Pause 77 to 160 ms, Play 75 to 281 ms | Pass on the emulator |
+| Scan a cover: three made-up photos of a phone showing a player | Heat Waves, Blinding Lights, Hukum chosen from the photos | the right song on the last code; about 4 s, but the first scan after a start took more than 9 s | Pass on the emulator |
+| Scan a cover: fancy lettering | photos of Rumours and Play | "ETWOOD MAC" and "AY" were read, nothing was found, and the page says so | Known limit |
+| Scan a cover: nothing in it | an empty photo | says there were no words | Pass |
+| Scan a cover: the camera button, real light, a real phone | | | Not tried |
+| Cover likeness | 84 real covers against 6 photos | right ones .79 to .87; others below .61, except two nearly empty covers (.77) which also need their words | Pass, on the computer |
+| Cards of a playlist | swiped both ways | the card lies in the middle (it lay at the edge before, `HandTest`) | Pass |
+| Stream pulled down and touched on its way back | | goes back up, asks once (`PullTest`) | Pass |
+| First song in Luvs | opened after a fresh start | within 5 s; before, about 25 s, because it waited for the slowest source | Pass on the emulator |
+| Release build, shrunk | scanned two covers, played, opened stats and Luvs | as expected, no crash | Pass on the emulator, through arm translation |
+
+With software graphics the emulator itself crashed four times on the scan page. With `-gpu host` it did not.
