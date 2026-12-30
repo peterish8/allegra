@@ -31,6 +31,6 @@ import kotlin.math.roundToInt
         }
         if (v.ready && v.devices.none { !c.isMe(it) }) Say("Open Allegra on a computer or another phone with the same account and it appears here.", Type.meta, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), 3)
         (problem ?: v.problem)?.let { Say(it, Type.meta.copy(color = Ink.danger), Modifier.padding(horizontal = 20.dp, vertical = 8.dp), 3) }
-        Act(Glyph.edit, "Rename this phone", c.myName) { app.nav.push(Place(Kind.Settings)) }
+        Act(Glyph.edit, "Rename this phone", c.myName) { app.nav.push(Place(Kind.Settings, Part.Phone.name)) }
     }
 }

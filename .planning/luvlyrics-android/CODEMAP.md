@@ -6,7 +6,8 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Feature | Files | Who owns the state |
 |---|---|---|
 | Start and last screen | `App.kt`, `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front |
-| Getting around | `ui/Nav.kt`, `ui/Room.kt` | `Nav`: one stack per tab, player deck, one sheet |
+| Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
+| Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`), `ui/Flight.kt` (song cover to mini player) | `Nav.lifted`: which picture was touched and its address |
 | Colours, type, icons, movement | `ui/Look.kt` | `Ink`, `Type`, `Glyph`, `Moves` |
 | Rows, shelves, empty states, messages | `ui/Rows.kt`, `ui/Drag.kt` | `App.note` |
 | Search | `search/SearchSession.kt`, `search/Typeahead.kt`, `ui/SearchPage.kt` | `SearchSession` |
@@ -15,7 +16,10 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Which quality to stream | `play/Quality.kt`, `play/Link.kt` | `Link`, chosen once per song |
 | Autoplay and radio | `play/Autoplay.kt`, `core/Radio.kt` | `Autoplay` |
 | Listening records | `play/Ear.kt`, `account/Tell.kt` | `Library` (plays), account |
-| Mini player and player | `ui/PlayerSheet.kt` | `Nav.deck` + `Player` |
+| Mini player and player | `ui/PlayerSheet.kt`, `ui/Stage.kt` (covers, blurred room, geometry), `ui/Flow.kt` (light behind lyrics), `ui/UpNext.kt`, `ui/Ion.kt` (filled icons) | `Nav.deck` + `Player`; `Stage` holds the picture on show |
+| Moving covers | `canvas/CanvasStore.kt` (lookup), `canvas/CanvasMatch.kt` (rules), `canvas/CanvasVideo.kt` (silent loop and its colours) | `App.canvas`; setting `canvas` |
+| Familiar and Discover | `play/QueueMix.kt`, `ui/UpNext.kt` | `Player.lineUp` |
+| Jump back in | `ui/Recent.kt` | `RecentView`: one number for the switch and the shelf |
 | Lyrics | `core/Lyrics.kt`, `data/WordsStore.kt`, `ui/Words.kt` | `WordsStore` |
 | Library, playlists, likes | `data/Library.kt`, `data/Db.kt`, `ui/Pages.kt`, `ui/Sheets.kt` | `Library` over Room |
 | Account sync | `data/LibrarySync.kt`, `data/SyncPlan.kt` | `LibrarySync`, outbox table |
@@ -24,6 +28,7 @@ No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the fi
 | Music on the phone | `data/PhoneMusic.kt`, `ui/MorePages.kt` | MediaStore |
 | Sharing and links | `share/Links.kt`, `share/Share.kt`, `ui/ShareSheet.kt` | none |
 | Choices | `data/Settings.kt` | `Settings` |
+| Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/SettingsPages.kt` (shared controls, profile, privacy, backup) | page state; values in `Settings` |
 | Luvs | `luvs/LuvsFeed.kt`, `luvs/LuvsPlayer.kt`, `luvs/Vault.kt`, `ui/LuvsPage.kt`, `ui/LuvsVault.kt` | `LuvsFeed`, `Vault` (`files/luvs-vault.json`) |
 | Suggestions, moods, learning | `taste/Book.kt`, `taste/Moods.kt`, `taste/TasteStore.kt` | `TasteStore` |
 | Stats | `core/Stats.kt`, `ui/StatsPages.kt` | none, worked out from plays |

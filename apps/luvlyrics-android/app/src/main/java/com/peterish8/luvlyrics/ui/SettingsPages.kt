@@ -1,6 +1,5 @@
 package com.peterish8.luvlyrics.ui
 
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,19 +23,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,14 +53,11 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.countOf
 import com.peterish8.luvlyrics.data.ApiProblem
 import com.peterish8.luvlyrics.data.Settings
-import com.peterish8.luvlyrics.play.PlayService
-import com.peterish8.luvlyrics.play.QualityChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,20 +69,20 @@ import java.io.IOException
 /** On or off, with the whole row as the target. */
 @Composable fun Toggle(text: String, under: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = set).heightIn(min = Gap.row).padding(horizontal = Gap.gutter, vertical = 10.dp).graphicsLayer { alpha = if (enabled) 1f else .45f }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Say(text, Type.row, lines = 2); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 3) }
-    val moves = LocalMoves.current; val x by animateFloatAsState(if (on) 1f else 0f, moves.settle(), label = "switch")
-    Box(Modifier.size(46.dp, 28.dp).drawBehind { drawRoundRect(if (on) Ink.text else Ink.control, cornerRadius = CornerRadius(size.height / 2)); val r = size.height / 2 - 4.dp.toPx(); drawCircle(if (on) Ink.ground else Ink.faint, r, Offset(size.height / 2 + (size.width - size.height) * x, size.height / 2)) })
+    val moves = LocalMoves.current; val tint = LocalTint.current; val x by animateFloatAsState(if (on) 1f else 0f, moves.settle(), label = "switch")
+    Box(Modifier.size(46.dp, 28.dp).drawBehind { drawRoundRect(if (on) tint else Color.White.copy(alpha = .14f), cornerRadius = CornerRadius(size.height / 2)); val r = size.height / 2 - 4.dp.toPx(); drawCircle(if (on) Ink.ground else Ink.soft, r, Offset(size.height / 2 + (size.width - size.height) * x, size.height / 2)) })
 }
 @Composable fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).then(if (on) Modifier.background(Ink.text) else Modifier.border(1.5.dp, Ink.faint, RoundedCornerShape(6.dp))), Alignment.Center) { if (on) Icon(Glyph.tick, 18.dp, Ink.ground) }
 @OptIn(ExperimentalLayoutApi::class) @Composable fun <T> Choice(text: String, under: String, all: List<Pair<T, String>>, on: (T) -> Boolean, set: (T) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 10.dp)) {
     Say(text, Type.row); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 3); FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for ((v, n) in all) Chip(n, on(v)) { set(v) } } }
 /** A line between two ends. Dragging shows at once and saves when let go. */
 @Composable fun Slide(name: String, value: Float, left: String, right: String, words: (Float) -> String, set: (Float) -> Unit) {
-    var held by remember { mutableFloatStateOf(-1f) }; val now = if (held >= 0) held else value
+    var held by remember { mutableFloatStateOf(-1f) }; val now = if (held >= 0) held else value; val tint = LocalTint.current
     Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 4.dp)) {
         Box(Modifier.fillMaxWidth().height(Gap.touch).semantics { contentDescription = name; stateDescription = words(now); progressBarRangeInfo = ProgressBarRangeInfo(now, 0f..1f, 9); setProgress { set(it.coerceIn(0f, 1f)); true } }
             .pointerInput(Unit) { detectTapGestures { set((it.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) { detectHorizontalDragGestures({ held = (it.x / size.width).coerceIn(0f, 1f) }, { if (held >= 0) set(held); held = -1f }, { held = -1f }) { c, _ -> held = (c.position.x / size.width).coerceIn(0f, 1f) } }
-            .drawBehind { val h = 4.dp.toPx(); val y = size.height / 2; drawRoundRect(Ink.control, Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2)); drawRoundRect(Ink.text, Offset(0f, y - h / 2), Size(size.width * now, h), CornerRadius(h / 2)); drawCircle(Ink.text, 9.dp.toPx(), Offset((size.width * now).coerceIn(9.dp.toPx(), size.width - 9.dp.toPx()), y)) })
+            .drawBehind { val h = 4.dp.toPx(); val y = size.height / 2; drawRoundRect(Ink.control, Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2)); drawRoundRect(tint, Offset(0f, y - h / 2), Size(size.width * now, h), CornerRadius(h / 2)); drawCircle(tint, 9.dp.toPx(), Offset((size.width * now).coerceIn(9.dp.toPx(), size.width - 9.dp.toPx()), y)) })
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(left, Type.meta); Say(words(now), Type.meta.copy(color = Ink.text)); Say(right, Type.meta) } }
 }
 /** A way deeper in. */
@@ -112,46 +104,6 @@ private fun name(l: String) = l.replaceFirstChar(Char::uppercase)
         if (app.joining != null) item("join") { Go("Choose how your music joins your account", "Nothing syncs until you do") { nav.show(Sheet.Join) } }
         if (a.signedIn) item("out") { Column(Modifier.padding(Gap.gutter), Arrangement.spacedBy(12.dp)) { Say(app.sync.problem ?: if (app.sync.syncing) "Syncing" else "Your library is in sync", Type.meta, lines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Sync now", enabled = app.online && !app.sync.syncing) { app.sync.kick() }; Pill("Sign out") { nav.show(Sheet.Ask("Sign out?", "Your likes and playlists stay in your account and leave this phone. Downloads and settings stay here.", "Sign out") { run.launch { app.signOut(); app.say("Signed out") } }) } } } }
-    }
-}
-
-@Composable fun SettingsPage(key: String) {
-    val app = LocalApp.current; val s = app.settings; val run = app.scope; val nav = app.nav
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { app.folder.use(uri); run.launch { val n = app.folder.copyAll(app.library.downloaded, app.library.files); app.say(if (n > 0) "Copied ${countOf(n, "song")} to the folder" else "New downloads are copied there") } } }
-    var emptied by remember { mutableStateOf(0) }; val held by produceState(0L, emptied) { value = withContext(Dispatchers.IO) { runCatching { PlayService.cacheBytes(app) }.getOrDefault(0L) } }
-    LazyColumn(Modifier.fillMaxSize(), nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
-        item("head") { Head("Settings") }
-        // The numbers are the places of the groups below, in the order they are written.
-        item("jump") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(listOf("Sound" to 2, "Playing" to 3, "Lyrics" to 4, "Voice" to 5, "Shortcuts" to 6, "More" to 9)) { (label, at) -> Chip(label, false) { run.launch(app.uiClock) { nav.list(key).animateScrollToItem(at) } } } } }
-        item("sound") { Group("Sound and data") {
-            Choice("Streaming quality", if (s.quality == QualityChoice.Auto) "Follows your connection. A change comes with the next song." else "The next song uses this.", QualityChoice.entries.map { it to it.label }, { it == s.quality }) { s.quality(it) }
-            Choice("Download quality", "", QualityChoice.entries.filter { it != QualityChoice.Auto }.map { it to it.label }, { it == s.downloadQuality }) { s.downloadQuality(it) }
-            Toggle("Download on Wi-Fi only", "Downloads wait when you’re on mobile data", s.wifiOnly) { s.wifiOnly(it) }
-            Choice("Keep recent songs", "Songs you play stay here for a while, so hearing them again uses no data. ${sizeOf(held)} used. A new size counts from the next start.", Settings.CACHE_MB.map { it to if (it >= 1000) "${it / 1000} GB" else "$it MB" }, { it == s.cacheMb }) { s.cacheMb(it) }
-            Act(Glyph.trash, "Clear recent songs", "Downloads stay", close = false) { run.launch { withContext(Dispatchers.IO) { PlayService.clearCache(app) }; emptied++; app.say("Cleared") } }
-            Act(Glyph.download, if (app.folder.allowed) "Change the downloads folder" else "Also save downloads to a folder", if (app.folder.allowed) "Downloads are copied to ${Uri.parse(s.folder).lastPathSegment?.substringAfterLast(':').orEmpty()}" else "A second copy other apps can play", close = false) { runCatching { folder.launch(null) }.onFailure { app.say("This phone has no folder picker") } }
-            if (s.folder != null) Act(Glyph.close, "Stop copying", "Files already in the folder stay", close = false) { app.folder.stop() } } }
-        item("play") { Group("Playing") {
-            Toggle("Keep playing similar songs", "When your own songs run out", s.autoplay) { s.autoplay(it) }
-            Toggle("Cover fills the player", "Off, it floats as a card. Tapping the cover switches too.", s.coverFull) { s.coverFull(it) }; Toggle("Moving covers", "Plays a silent loop for songs that have one. Their name and artist are looked up in public libraries.", s.canvas) { s.canvas(it) }
-            Toggle("Keep the screen on", "While the player is open", s.stayOn) { s.stayOn(it) }; Toggle("Vibration", "Small ticks when you hold or move something", s.haptics) { s.haptics(it) }; Toggle("Less motion", "Things appear instead of moving", s.lessMotion) { s.lessMotion(it) }
-            Choice("Display size", "", Settings.SCALES.map { it to when (it) { .85f -> "Small"; 1f -> "Normal"; 1.15f -> "Large"; else -> "Largest" } }, { it == s.scale }) { s.scale(it) } } }
-        item("words") { Group("Lyrics") { Slide("Lyrics size", (s.lyricSize - 16) / 24f, "Small", "Large", { "${16 + (it * 24).toInt()}" }) { s.lyricSize(16 + (it * 24).toInt()) }; Say("The words will look like this", type(s.lyricSize, androidx.compose.ui.text.font.FontWeight.Bold), Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 2); Toggle("Centre the lines", "", s.lyricsCentred) { s.lyricsCentred(it) }
-            Toggle("Light up word by word", "Off lights the whole line at once", s.lyricsByWord) { s.lyricsByWord(it) }
-            Choice("Line spacing", "", listOf(0 to "Tight", 4 to "Normal", 12 to "Airy"), { it == s.lyricsSpacing }) { s.lyricsSpacing(it) }
-            Choice("Lyrics timing", "For words that run late or early on every song", listOf(-1f to "1 s later", -.5f to "½ s later", 0f to "As written", .5f to "½ s sooner", 1f to "1 s sooner"), { it == s.lyricsDelay }) { s.lyricsDelay(it) }
-            Toggle("Follow the song", "Keeps the sung line in view", s.lyricsFollow) { s.lyricsFollow(it) }
-            Toggle("Scroll lyrics without timing", "Moves them steadily through the song", s.plainScroll) { s.plainScroll(it) }
-            Act(Glyph.repeat, "Reset lyrics settings", "", close = false) { s.lyricSize(24); s.lyricsCentred(false); s.lyricsByWord(true); s.lyricsSpacing(4); s.lyricsDelay(0f); s.lyricsFollow(true); s.plainScroll(true); app.say("Lyrics are back to how they started") } } }
-        item("voice") { Group("Allegra") {
-            Toggle("Microphone in search", "Say a song and it plays", s.voiceButton) { s.voiceButton(it) }
-            Choice("Allegra listens for", "Tamil and Hindi also work in English letters", listOf("en" to "English and mixed", "ta" to "தமிழ்", "hi" to "हिन्दी"), { it == s.voiceLanguage }) { s.voiceLanguage(it) }
-            Toggle("Answer out loud", "A few words after the music has started", s.spokenReplies) { s.spokenReplies(it) }
-            val permit = LocalPermit.current; if (app.allegra.wakeAble) Toggle("Listen for “Allegra”", "Only while the app is open. The sound stays on this phone. Uses more battery.", s.wakeWord) { on -> if (!on) s.wakeWord(false) else permit(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) s.wakeWord(true) else app.say("LuvLyrics isn’t allowed to use the microphone") } } } }
-        item("hold") { val lists = app.library.playlists.orEmpty(); Group("Library tab") { if (lists.isEmpty()) Say("Make a playlist and you can open it by holding the Library tab.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 2) else Choice("Hold Library to open", "One playlist, straight away", listOf("" to "Nothing") + lists.take(20).map { it.id to it.name }, { it == s.holdPlaylist }) { s.holdPlaylist(it) } } }
-        item("widget") { val lists = app.library.playlists.orEmpty(); if (lists.isNotEmpty()) Group("Home screen widget") { Choice("Playlists on the widget", "Up to four", lists.take(20).map { it.id to it.name }, { it in s.pinned }) { id -> if (id in s.pinned) s.pinned(s.pinned - id) else if (s.pinned.size < 4) s.pinned(s.pinned + id) else app.say("Four is the most. Take one off first.") } } }
-        item("name") { Group("This phone") { var n by remember { mutableStateOf(filled(s.deviceName)) }; Say("Its name on your other devices", Type.row, Modifier.padding(horizontal = Gap.gutter)); Entry(n, { n = it; s.deviceName(it.text) }, android.os.Build.MODEL) } }
-        item("more") { Group("More") { Go("ListenBrainz", app.brainz.name?.let { "Connected as $it" } ?: "Keep a public record of what you play") { nav.push(Place(Kind.Brainz)) }; Go("Suggestions and privacy", "Learning, history, backup") { nav.push(Place(Kind.Privacy)) }; Go("Updates", "Version ${BuildConfig.VERSION_NAME}") { nav.push(Place(Kind.Updates)) }; Go("About", "Who made it, and where to report a problem") { nav.push(Place(Kind.About)) }; Go("Terms", "") { app.browse("/terms") }; Go("Privacy policy", "") { app.browse("/privacy") } } }
     }
 }
 

@@ -163,17 +163,18 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
     Row(modifier.defaultMinSize(minHeight = Gap.touch).alpha(if (enabled) 1f else .4f).press(text, CircleShape, enabled, run = onClick).background(if (main) Ink.text else Ink.control).padding(horizontal = 20.dp, vertical = 12.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { val c = if (main) Ink.ground else Ink.text; if (icon != null) Icon(icon, 18.dp, c, fill = icon === Glyph.play); Say(text, Type.action.copy(color = c)) }
 
-/** A filter. The chosen one is white. */
+/** A filter. The chosen one is white, or the colour of its part in Settings. */
 @Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, RoundedCornerShape(12.dp), role = Role.Tab, run = onClick).background(if (on) Ink.text else Color.White.copy(alpha = .09f)).padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center) {
+    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.press(text, RoundedCornerShape(12.dp), role = Role.Tab, run = onClick).background(if (on) LocalTint.current else Color.White.copy(alpha = .09f)).padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center) {
         Say(text, type(14, FontWeight.SemiBold, if (on) Ink.ground else Ink.text)) }
 
 /** Artwork, or a quiet disc while it loads or when there is none. */
-@Composable fun Cover(url: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = 6.dp, round: Boolean = false, glyph: Path = Glyph.disc) {
+@Composable fun Cover(url: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = 6.dp, round: Boolean = false, glyph: Path = Glyph.disc, first: String = url) {
     val shape = if (round) CircleShape else RoundedCornerShape(corner)
     Box(modifier.size(size).clip(shape).background(Ink.raised), Alignment.Center) {
         Icon(if (round) Glyph.person else glyph, size * .42f, Ink.faint.copy(alpha = .5f))
-        if (url.isNotEmpty()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        // [first] is a copy that is already in memory, often a smaller one. It stands there until this one is ready.
+        val context = LocalContext.current; if (url.isNotEmpty()) AsyncImage(remember(url, first) { ImageRequest.Builder(context).data(url).placeholderMemoryCacheKey(first).build() }, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
