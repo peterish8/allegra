@@ -63,9 +63,9 @@ import androidx.compose.ui.unit.dp
             Row(Modifier.padding(bottom = foot).widthIn(max = 520.dp).fillMaxWidth().height(Gap.nav).selectableGroup(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 for (t in Tab.bar) {
                     val on = nav.lit == t && !more
-                    // Holding Library opens the playlist chosen in Settings. With none chosen, a hold is an ordinary press.
+                    // Holding Search opens it with the keyboard up. Holding Library opens the playlist chosen in Settings. With none chosen, a hold is an ordinary press.
                     val held = if (t != Tab.Library || app.settings.holdPlaylist.isEmpty()) null else app.library.playlists?.firstOrNull { it.id == app.settings.holdPlaylist }
-                    Place(t.label, on, Modifier.weight(1f).semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f, hold = held?.let { p -> { nav.open(Tab.Library); nav.push(Place(Kind.Playlist, p.id, p.name)) } }, holdName = held?.let { "Open ${it.name}" }) {
+                    Place(t.label, on, Modifier.weight(1f).semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f, hold = if (t == Tab.Search) { { nav.open(Tab.Search); app.search.summon() } } else held?.let { p -> { nav.open(Tab.Library); nav.push(Place(Kind.Playlist, p.id, p.name)) } }, holdName = if (t == Tab.Search) "Type now" else held?.let { "Open ${it.name}" }) {
                         val now = android.os.SystemClock.uptimeMillis(); val twice = now - tapped < 320; tapped = now
                         // Twice on Stream goes straight to searching.
                         if (twice && t == Tab.Stream) { nav.open(Tab.Search); app.search.summon() } else if (nav.open(t)) app.toTop()
