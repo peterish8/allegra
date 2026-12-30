@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -83,18 +84,18 @@ class Booth {
             "tap", "hold" -> { val at = find(v) ?: return false; press(at, if (k == "tap") 48 else 700) }
             "maybe" -> find(v)?.let { press(it, 48) }
             // to:name scrolls until it stands well above the menu
-            "to" -> { val h = root().fetchSemanticsNode().size.height; for (i in 0..14) { val at = find(v); if (at != null && at.y < h * .74f && at.y > h * .1f) return true; val by = if (at != null) 260 else 900; drag("540,1500,540,${1500 - by},260") { }; pass(rest + 300) }; return false }
+            "to" -> { val h = root().fetchSemanticsNode().size.height; var was: Offset? = null; for (i in 0..26) { val at = find(v); if (at != null && (at.y < h * .74f && at.y > h * .1f || at == was)) return true; was = at; val by = if (at != null) 260 else 900; drag("540,1500,540,${1500 - by},260") { }; pass(rest + 300) }; return false }
+            "end" -> repeat(v.toIntOrNull() ?: 6) { drag("540,1500,540,500,90") { }; pass(300) }
             "drag" -> { val (name, by) = v.split(">"); val at = find(name) ?: return false; val (x, y, ms) = by.split(",").map { it.toFloat() }; val u = unit; drag("${at.x / u},${at.y / u},${at.x / u + x},${at.y / u + y},$ms") { }; pass(rest) }
-            "turn" -> { val to = v.toInt(); val u = unit; val step = if (to > 0) 6 else -6; fun at(a: Int) = Offset(540 * u + 235 * u * kotlin.math.cos(Math.toRadians(a - 60.0)).toFloat(), 1937 * u + 235 * u * kotlin.math.sin(Math.toRadians(a - 60.0)).toFloat())
+            // turn:degrees round the click wheel, or turn:x,y,radius,from,to,ms for any other circle, 0 at the right
+            "turn" -> if (',' in v) { round(v) { }; pass(rest) } else { val to = v.toInt(); val u = unit; val step = if (to > 0) 6 else -6; fun at(a: Int) = Offset(540 * u + 235 * u * kotlin.math.cos(Math.toRadians(a - 60.0)).toFloat(), 1937 * u + 235 * u * kotlin.math.sin(Math.toRadians(a - 60.0)).toFloat())
                 land(at(0).x, at(0).y); root().performTouchInput { down(at(0)) }; for (a in 0..to step step) { root().performTouchInput { moveTo(at(a), 16) }; trace(at(a).x, at(a).y); pass(32) }; root().performTouchInput { up() }; pass(rest) }
             "del" -> { rule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString(typed().dropLast(v.toInt()))) }; pass(rest) }
             "look", "open", "kill", "home", "net", "air", "big", "still", "size", "crash", "say" -> { }
             "xy" -> { val (x, y) = v.split(",").map { it.toFloat() * unit }; press(Offset(x, y), 48) }
             // swipe:x1,y1,x2,y2,ms,hold   hold is how long the finger rests first   the last frame can be kept with "film" around it
             "swipe" -> { drag(v) { }; pass(rest) }
-            // turn:x,y,radius,from,to,ms   a finger that goes round, in degrees, 0 at the right
-            "turn" -> { round(v) { }; pass(900) }
-            "text" -> if (reel == null) { rule.onNode(hasSetTextAction()).performTextInput(v); pass(1_200) } else for (c in v) { rule.onNode(hasSetTextAction()).performTextInput("$c"); pass(150) }
+            "text" -> if (reel == null) { rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(v); pass(1_200) } else for (c in v) { rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("$c"); pass(150) }
             "clear" -> { rule.onNode(hasSetTextAction()).performTextClearance(); pass(600) }
             "back" -> { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(rest) }
             "wait" -> pass((v.toFloat() * 1000).toLong())

@@ -45,10 +45,12 @@ public class Eye extends Instrumentation {
         if (all.isEmpty()) { AccessibilityNodeInfo root = ui.getRootInActiveWindow(); if (root != null) walk(root, 1, out, 0); }
     }
     private static String flat(CharSequence t) { return t == null ? "" : t.toString().replace('\t', ' ').replace('\n', ' '); }
+    /** What a screen reader says a double tap will do. */
+    private static CharSequence does(AccessibilityNodeInfo n) { for (AccessibilityNodeInfo.AccessibilityAction a : n.getActionList()) if (a.getId() == AccessibilityNodeInfo.ACTION_CLICK) return a.getLabel(); return null; }
     private void walk(AccessibilityNodeInfo n, int window, PrintWriter out, int deep) {
         Rect r = new Rect(); n.getBoundsInScreen(r);
         String can = (n.isClickable() ? "c" : "") + (n.isLongClickable() ? "l" : "") + (n.isScrollable() ? "s" : "") + (n.isEditable() ? "e" : "") + (n.isEnabled() ? "" : "d") + (n.isHeading() ? "h" : "") + (n.isSelected() ? "S" : "") + (n.isChecked() ? "C" : "") + (n.isVisibleToUser() ? "" : "x");
-        out.println(window + "\t" + n.getPackageName() + "\t" + can + "\t" + r.left + "," + r.top + "," + r.right + "," + r.bottom + "\t" + flat(n.getText()) + "\t" + flat(n.getContentDescription()) + "\t" + flat(n.getStateDescription()) + "\t" + n.getClassName());
+        out.println(window + "\t" + n.getPackageName() + "\t" + can + "\t" + r.left + "," + r.top + "," + r.right + "," + r.bottom + "\t" + flat(n.getText()) + "\t" + flat(n.getContentDescription()) + "\t" + flat(n.getStateDescription()) + "\t" + n.getClassName() + "\t" + flat(does(n)));
         if (deep < 60) for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) walk(c, window, out, deep + 1); }
     }
     /** Answers when the finger landed, in nanoseconds since the phone started: the clock the film uses too. */

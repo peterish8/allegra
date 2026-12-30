@@ -53,9 +53,9 @@ def unit():
 
 class Seen:
     """One thing on screen. can: c = can be tapped, l = held, s = scrolls, e = typed in, d = off, h = heading, S = selected, C = ticked, x = hidden behind something."""
-    def __init__(s, window, pkg, can, box, text, desc, state, kind): s.window, s.pkg, s.can, s.box, s.text, s.desc, s.state, s.kind = window, pkg, can, box, text, desc, state, kind
+    def __init__(s, window, pkg, can, box, text, desc, state, kind, does=''): s.window, s.pkg, s.can, s.box, s.text, s.desc, s.state, s.kind, s.does = window, pkg, can, box, text, desc, state, kind, does  # does = what a double tap is said to do
     @property
-    def name(s): return s.desc or s.text
+    def name(s): return s.desc or s.text or s.does
     @property
     def mid(s): return (s.box[0] + s.box[2]) // 2, (s.box[1] + s.box[3]) // 2
 def screen(v):
@@ -65,7 +65,7 @@ def screen(v):
 def everything():
     a = ask('nodes')
     if a is not None:
-        rows = [r.split('\t') for r in a]; return [Seen(r[0], r[1], r[2], list(map(int, r[3].split(','))), r[4], r[5], r[6], r[7]) for r in rows if len(r) == 8]
+        rows = [r.split('\t') for r in a]; return [Seen(r[0], r[1], r[2], list(map(int, r[3].split(','))), r[4], r[5], r[6], r[7], r[8]) for r in rows if len(r) == 9]
     x = ''
     for _ in range(4):
         x = adb('exec-out', 'uiautomator', 'dump', '/dev/tty').decode('utf8', 'replace')
@@ -91,8 +91,8 @@ def pick(name, ns):
     """'Play#1' is the second one, 'Calm~Drive' the first of these that is there, '^Play' only the exact words."""
     for one in name.split('~'):
         t, _, i = one.partition('#'); exact = t.startswith('^'); t = t.lstrip('^')
-        hit = [n for n in ns if t in (n.text, n.desc)]
-        if not hit and not exact: hit = [n for n in ns if t.lower() in (n.text + '|' + n.desc).lower()]
+        hit = [n for n in ns if t in (n.text, n.desc)] or [n for n in ns if t == n.does]
+        if not hit and not exact: hit = [n for n in ns if t.lower() in (n.text + '|' + n.desc + '|' + n.does).lower()]
         seen, one_each = set(), []
         for n in hit:
             if n.mid not in seen: seen.add(n.mid); one_each.append(n)
@@ -144,13 +144,16 @@ def do(what):
         n = find(v)
         if n is None or n == 'out': return n
     elif k == 'to':  # scrolls until it can be seen well above the menu
-        w, h = unit() * 1080, size[1]
-        for i in range(14):
+        unit(); h = size[1]; was = None  # at the end of a page it cannot come higher, and that is fine
+        for i in range(26):
             ns = nodes(); n = pick(v, ns or [])
             if ns is None: return 'out'
-            if n and h * .12 < n.mid[1] < h * .74: return at
+            if n and (h * .12 < n.mid[1] < h * .74 or n.mid == was): return at
+            was = n and n.mid
             touch([(540, 1500, 0), (540, 1500 - (260 if n else 900), 260), (540, 1500 - (260 if n else 900), 330)]); time.sleep(.45)
         print('NOT FOUND by scrolling', v); return None
+    elif k == 'end':  # flicks to the foot of a long page
+        for _ in range(int(v or 6)): touch([(540, 1500, 0), (540, 500, 90)]); time.sleep(.3)
     elif k == 'sys':  # something outside the app: a permission question or the system's list of apps
         for _ in range(20):
             n = pick(v, everything())
@@ -164,7 +167,9 @@ def do(what):
         for c in v: shell('input', 'text', '%s' if c == ' ' else "'" + c + "'")
     elif k == 'del': shell('input', 'keyevent', *['67'] * int(v or 1))
     elif k == 'key': shell('input', 'keyevent', v)
-    elif k == 'back': shell('input', 'keyevent', '4')
+    elif k == 'back':
+        shell('input', 'keyevent', '4'); time.sleep(.25)
+        if not any(n.pkg == APP for n in everything()): time.sleep(.5); print('back left the app' if not any(n.pkg == APP for n in everything()) else '', end='\n'); shell('am', 'start', '-W', '-n', MAIN)
     elif k == 'home': shell('input', 'keyevent', '3')
     elif k == 'open':
         shell('am', 'start', '-W', '-n', MAIN)

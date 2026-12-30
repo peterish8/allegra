@@ -21,11 +21,10 @@ def start():
         time.sleep(.2)
     return int(n[1]) if n else None, int(m[1] or 0) * 1000 + int(m[2]) if m else None, state[1] if state else '?'
 def launch():
-    for name, times, before in (('Cold start', 30, lambda: shell('am', 'force-stop', APP)), ('Warm start (the page was closed, the app was not)', 10, lambda: shell('input', 'keyevent', '3'))):
-        if times == 10: shell('settings', 'put', 'global', 'always_finish_activities', '1')
+    for name, times, before in (('Cold start', 30, lambda: shell('am', 'force-stop', APP)), ('Back from the home screen', 10, lambda: shell('input', 'keyevent', '3'))):
         got = []
         for _ in range(times): before(); time.sleep(1.5); got.append(start()); time.sleep(1.2)
-        shell('settings', 'put', 'global', 'always_finish_activities', '0'); kinds = ', '.join(f'{sum(g[2] == k for g in got)} {k}' for k in sorted({g[2] for g in got}))
+        kinds = ', '.join(f'{sum(g[2] == k for g in got)} {k}' for k in sorted({g[2] for g in got}))
         say(name + ', first picture', [g[0] for g in got], note=kinds)
         if times == 30: say(name + ', fully drawn', [g[1] for g in got])
 
@@ -57,7 +56,7 @@ def sound():
     for kbps in (0, 256, 128, 64):
         got = []; net(f'kbps={kbps}&rtt={0 if not kbps else 80}')
         for name in ('Glass Orchard', 'Dheemi Si Dhoop', 'Kanavu Thottam', 'Nilavin Paadal', 'Dil Ka Darwaza'):
-            do('kill:'); do('open:'); do('tap:Search'); do('xy:400,325'); do('text:' + name.split()[0].lower()); hit = find(name, 25)
+            do('kill:'); do('open:'); do('tap:Search'); do('tap:^Search songs, artists and albums'); do('text:' + name.split()[0].lower()); hit = find(name, 25)
             if not hasattr(hit, 'mid'): got.append(None); continue
             time.sleep(1.5); hit = find(name, 3); at = touch([(*hit.mid, 0)], raw=True) / 1e6; res = None; until = time.time() + 40
             while time.time() < until:
@@ -80,7 +79,7 @@ def offline():
 def search():
     word = 'anirudhh'; lat = []; wrong = []; net('hold=ani:1500'); net('hold=anir:1100'); net('hold=anirud:700')
     for turn in range(3):
-        do('kill:'); do('open:'); do('tap:Search'); do('xy:400,325'); time.sleep(1); typed = ''
+        do('kill:'); do('open:'); do('tap:Search'); do('tap:^Search songs, artists and albums'); time.sleep(1); typed = ''
         for step in list(word) + ['<'] * 2:
             t = now(); do('del:1') if step == '<' else shell('input', 'text', step); typed = typed[:-1] if step == '<' else typed + step
             if len(typed) < 3: continue

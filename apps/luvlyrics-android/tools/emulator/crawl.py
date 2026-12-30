@@ -3,10 +3,10 @@ The walks show the app; this proves it. It needs the invented server, because it
 import json, re, sys, time
 import phone
 from phone import APP, OUT, adb, died, do, everything, net, nodes, shell
-SONG = 'Paper Lantern Sky'; PLAYER = ['tap:Stream', 'to:Made for you', f'tap:{SONG}', 'wait:1.5', 'tap:Open the player', 'wait:1.2']
+SONG = 'Paper Lantern Sky'; PLAYER = ['tap:Stream', 'to:Made for you', f'tap:{SONG}', 'wait:1.5', 'maybe:Open the player', 'wait:1.2']
 ME = ['tap:You and settings', 'wait:.6']; MORE = ['tap:More', 'wait:.6']; SET = ME + ['tap:Settings and privacy', 'wait:.8']
 PAGES = {
-    'home': {'Stream': ['tap:Stream'], 'Mood': ['tap:Stream', 'tap:Calm', 'wait:1.5'], 'Search': ['tap:Search'], 'Search answers': ['tap:Search', 'xy:400,325', 'text:pap', 'wait:1.5'], 'Song menu': ['tap:Stream', f'hold:{SONG}', 'wait:.8'],
+    'home': {'Stream': ['tap:Stream'], 'Mood': ['tap:Stream', 'tap:Calm', 'wait:1.5'], 'Search': ['tap:Search'], 'Search answers': ['tap:Search', 'tap:^Search songs, artists and albums', 'text:pap', 'wait:1.5'], 'Song menu': ['tap:Stream', f'hold:{SONG}', 'wait:.8'],
              'Artist': ['tap:Search', 'to:Anirudh Kestrel', 'tap:Anirudh Kestrel', 'wait:1.5'], 'Records': ['tap:Stream', 'to:Open the shelf', 'tap:Open the shelf', 'wait:1.5'], 'Side bar': ME},
     'library': {'Library': ['tap:Library'], 'Library songs': ['tap:Library', 'tap:^Songs'], 'Library albums': ['tap:Library', 'tap:^Albums'], 'Library artists': ['tap:Library', 'tap:^Artists'], 'Playlist': ['tap:Library', 'tap:^Playlists', 'tap:night drive', 'wait:1.5'],
                 'Playlist menu': ['tap:Library', 'tap:^Playlists', 'tap:night drive', 'wait:1.5', 'tap:More for night drive', 'wait:.6'], 'Liked songs': ['tap:Library', 'tap:^Playlists', 'tap:Liked songs', 'wait:1.5'], 'Downloads': ME + ['tap:Downloads', 'wait:1'], 'Import': ME + ['tap:Import', 'wait:1'], 'Stats': ME + ['tap:Listening stats', 'wait:1.5'], 'Scan': ME + ['tap:Scan a code', 'wait:1']},
@@ -90,7 +90,7 @@ def crawl(page, route):
 def main(group):
     import rough; phone.eye(); rough.fenced(); adb('logcat', '-c'); do('kill:'); do('open:'); time.sleep(5)
     # A small library to press in: a playlist with songs, some liked ones.
-    for s in ['tap:More', 'tap:Playlist', 'wait:.6', 'text:night drive', 'tap:Create', 'wait:1.2', 'tap:Stream', 'tap:Stream', 'to:Made for you', f'hold:{SONG}', 'wait:.8', 'tap:Add to playlist', 'wait:.6', 'tap:night drive', 'wait:.6', f'hold:{SONG}', 'wait:.8', 'tap:Add to Liked songs', 'wait:.6']: do(s)
+    for s in ['tap:More', 'tap:Playlist', 'wait:.6', 'text:night drive', 'tap:Create', 'wait:1.2', 'tap:Stream', 'tap:Stream', 'to:Made for you', f'hold:{SONG}', 'wait:.8', 'tap:Add to playlist~^Playlist', 'wait:.6', 'tap:night drive', 'wait:.6', f'hold:{SONG}', 'wait:.8', 'tap:Add to Liked songs~^Like', 'wait:.6']: do(s)
     t = time.time()
     for page, route in PAGES[group].items():
         if time.time() - t > 780: bad.append(f'no time left for {page}'); print('TIME UP before', page); break
