@@ -26,7 +26,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/stays"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.LuvLyrics"
         android:usesCleartextTraffic="${cleartext}">
@@ -36,7 +36,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -56,13 +55,27 @@
                 <data android:pathPrefix="/luvlink/join/" />
             </intent-filter>
         </activity>
+        <!-- The icon opens the app under the old app's name for its screen. A home screen remembers an icon by that name, so after an
+             update the icon stays where the listener put it. -->
+        <activity-alias android:name="com.lyricflow.app.MainActivity" android:targetActivity=".MainActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
         <service android:name=".play.PlayService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
-        <receiver android:name=".widget.SongWidget" android:exported="false" android:label="@string/app_name">
+        <receiver android:name=".widget.SongWidget" android:exported="false" android:label="${appLabel}">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/song_widget" />
+        </receiver>
+        <!-- The two widgets of the old app, for those who have one on their home screen. They show this app's widget and are not offered to anyone new. -->
+        <receiver android:name="com.lyricflow.app.widget.NowPlaying" android:enabled="${replaces}" android:exported="false" android:label="${appLabel}">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/song_widget_kept" />
+        </receiver>
+        <receiver android:name="com.lyricflow.app.widget.Playlist" android:enabled="${replaces}" android:exported="false" android:label="${appLabel}">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/song_widget_kept" />
         </receiver>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />

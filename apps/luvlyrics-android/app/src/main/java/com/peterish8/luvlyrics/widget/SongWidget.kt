@@ -31,6 +31,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.lyricflow.app.widget.NowPlaying
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.MainActivity
 import com.peterish8.luvlyrics.R
@@ -57,7 +58,7 @@ import java.io.File
  * The home screen widget. Its buttons come here as broadcasts, so they work when the app's process is gone: the broadcast
  * starts it, the saved queue is put back through [com.peterish8.luvlyrics.play.Player], and only then is the button obeyed.
  */
-class SongWidget : AppWidgetProvider() {
+open class SongWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action !in ACTIONS) return super.onReceive(context, intent)
@@ -109,6 +110,8 @@ object WidgetSync {
     /** What the app holds right now. A null part has not loaded yet. */
     private data class Seen(val ref: String?, val title: String, val artist: String, val art: String, val playing: Boolean, val liked: Boolean?, val pins: List<Pin>?)
 
+    /** This app's widget, and the old app's two for those who placed one before the update. */
+    private val KINDS = listOf(SongWidget::class.java, NowPlaying::class.java, com.lyricflow.app.widget.Playlist::class.java)
     private const val PREFS = "widget"
     private const val COVER = "widget-cover.png"
     private const val EDGE = 256
@@ -152,7 +155,7 @@ object WidgetSync {
     /** Draws every widget there is from what was last kept. */
     suspend fun draw(app: App) = turn.withLock {
         val manager = AppWidgetManager.getInstance(app) ?: return@withLock
-        val ids = manager.getAppWidgetIds(ComponentName(app, SongWidget::class.java))
+        val ids = KINDS.flatMap { manager.getAppWidgetIds(ComponentName(app, it)).toList() }.toIntArray()
         if (ids.isEmpty()) return@withLock
         val art = read(app).art; val cover = cover(app, art)
         // Read again: the song may have changed, or been cleared, while its cover loaded.

@@ -25,7 +25,9 @@ android {
         buildConfigField("String", "CONVEX_URL", "\"$convexUrl\"")
         // Plain http is only ever the test server on this computer.
         manifestPlaceholders["cleartext"] = apiUrl.startsWith("http://").toString()
-        val scheme = if (appId == "com.lyricflow.app") "lyricflow" else "luvnext"
+        // Installed over the LuvLyrics people have, it answers to that one's name, links, icon and widgets.
+        val replaces = appId == "com.lyricflow.app"; val scheme = if (replaces) "lyricflow" else "luvnext"
+        manifestPlaceholders["appLabel"] = if (replaces) "LuvLyrics" else "LuvLyrics Next"; manifestPlaceholders["replaces"] = replaces.toString()
         manifestPlaceholders["linkScheme"] = scheme
         buildConfigField("String", "LINK_SCHEME", "\"$scheme\"")
     }

@@ -92,4 +92,14 @@ class SongWidgetTest {
                     if (x is TextView) assertTrue("$w x $h at $text: ${x.text} is ${x.layout.height} high in ${x.height}", x.layout.height <= x.height + 1)
                     if (x.isClickable) assertFalse("$w x $h: a button without a name", x.contentDescription.isNullOrEmpty()) } } }
     }
+
+    @Test fun `the icon and the widgets of the app before this one stay where they were`() {
+        val open = app.packageManager.getLaunchIntentForPackage(app.packageName)!!; assertEquals("com.lyricflow.app.MainActivity", open.component!!.className)
+        assertEquals(MainActivity::class.java.name, app.packageManager.getActivityInfo(open.component!!, 0).targetActivity)
+        left(songs[0]); val manager = shadowOf(android.appwidget.AppWidgetManager.getInstance(app))
+        for (kind in listOf(com.lyricflow.app.widget.NowPlaying::class.java, com.lyricflow.app.widget.Playlist::class.java)) {
+            val id = manager.createWidget(kind, R.layout.widget_strip); pass(400)
+            assertEquals("First", manager.getViewFor(id).findViewById<android.widget.TextView>(R.id.widget_title).text.toString())
+        }
+    }
 }
