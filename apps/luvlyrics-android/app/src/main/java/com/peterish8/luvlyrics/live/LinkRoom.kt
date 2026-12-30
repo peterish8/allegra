@@ -106,12 +106,17 @@ class LinkRoom(private val app: App) {
     private fun command() = "ll-${UUID.randomUUID()}"
 
     /** Runs one thing the listener asked for, with one place for "busy" and for what went wrong. */
-    fun run(what: suspend () -> Unit) { if (busy) return; app.scope.launch { busy = true; problem = null; try { what() } catch (e: CancellationException) { throw e } catch (e: Refused) { problem = if (e.code == null || e.code == "offline") "That didn’t get through. Try again." else e.message } finally { busy = false } } }
+    fun run(what: suspend () -> Unit) { if (busy) return; app.scope.launch { busy = true; problem = null; try { if (withTimeoutOrNull(PATIENCE) { what(); true } == null) problem = "That took too long. Check your connection and try again." } catch (e: CancellationException) { throw e } catch (e: Refused) { problem = if (e.code == null || e.code == "offline") "That didn’t get through. Try again." else e.message } finally { busy = false } } }
 
     fun create() = run { val o = app.live.ask("luvLink:createRoom", JSONObject().put("displayName", app.account.name ?: "Listener")) as JSONObject; code = o.optString("code"); enter(o.optString("roomId")) }
     fun join(typed: String) = run { val c = typed.trim().uppercase(); val o = app.live.ask("luvLink:joinRoom", JSONObject().put("code", c).put("displayName", app.account.name ?: "Listener")) as JSONObject; code = c; enter(o.optString("roomId")) }
     fun rejoin() { val r = left ?: return; code = box.getString("code:$meId", null); enter(r) }
-    fun leave() = run { if (hosting) call("closeRoom") else call("leaveRoom"); exit() }
+    /** Out at once, whatever the network does; the server hears of it as soon as it can. A guest who left by mistake can go back in. */
+    fun leave() {
+        val r = id ?: return; val end = hosting; val back = code; exit(); busy = false; problem = null
+        app.say(if (end) "The LuvLink has ended. Your music carries on." else "You left the LuvLink", if (end || back == null) null else ({ join(back) }))
+        app.scope.launch { try { app.live.ask(if (end) "luvLink:closeRoom" else "luvLink:leaveRoom", JSONObject().put("roomId", r)) } catch (e: Refused) { if (end) app.say("The room may still be open for the others. It closes by itself soon.") } }
+    }
     fun forgetLeft() { left?.let { r -> app.scope.launch { runCatching { app.live.ask("luvLink:leaveRoom", JSONObject().put("roomId", r)) } } }; left = null; box.edit().remove("id:$meId").remove("code:$meId").apply() }
 
     private fun enter(room: String) {
@@ -146,6 +151,7 @@ class LinkRoom(private val app: App) {
 
     /* ---------- following the room ---------- */
 
+    private val PATIENCE = 20_000L
     private var known = false
     private var seen: List<Any?>? = null
     private fun follow(again: Boolean = false) {
