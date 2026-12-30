@@ -52,7 +52,7 @@ import kotlin.math.abs
     LaunchedEffect(Unit) { list.scrollToItem((p.index - 1).coerceAtLeast(0)) }
     // The list follows the music, unless a finger is on it.
     LaunchedEffect(p.index) { if (!list.isScrollInProgress && p.index in rows.indices) list.animateScrollToItem((p.index - 1).coerceAtLeast(0)) }
-    val drag = rememberDraggableState { by -> run.launch { pull.snapTo((pull.value + by).coerceAtLeast(0f)) } }
+    val drag = rememberDraggableState { by -> run.follow { pull.snapTo((pull.value + by).coerceAtLeast(0f)) } }
     Column(modifier.onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = pull.value }.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).drawBehind { drawRect(Ink.raised); room(stage, .8f); drawRect(Color.Black, alpha = .28f); drawRect(Color.White, alpha = .05f) }
         .draggable(drag, Orientation.Vertical, onDragStopped = { v -> if (v > 800 || pull.value > tall * .25f) { close(true) } else launch { pull.animateTo(0f, moves.open(), v) } })) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .35f)))
@@ -73,7 +73,7 @@ import kotlin.math.abs
 @Composable private fun QueueRow(x: Item, n: Int) {
     val app = LocalApp.current; val p = app.player; val here = n == p.index; val away = remember { Animatable(0f) }; val run = rememberCoroutineScope(); var wide by remember { mutableFloatStateOf(1f) }; val moves = LocalMoves.current
     val drop = { if (x.auto) app.autoplay.drop(x.song); p.remove(x.id)?.let { app.say("Removed ${x.song.name}", it) } }
-    val drag = rememberDraggableState { by -> run.launch { away.snapTo((away.value + by).coerceAtMost(0f)) } }
+    val drag = rememberDraggableState { by -> run.follow { away.snapTo((away.value + by).coerceAtMost(0f)) } }
     Row(Modifier.fillMaxWidth().height(64.dp).onSizeChanged { wide = it.width.toFloat() }.graphicsLayer { translationX = away.value; alpha = 1 - (abs(away.value) / wide).coerceIn(0f, 1f) }
         .then(if (here) Modifier else Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { v -> if (v < -900 || away.value < -wide * .4f) { away.animateTo(-wide, moves.settle(), v); drop() } else away.animateTo(0f, moves.settle(), v) }))
         .semantics { if (!here) customActions = listOf(CustomAccessibilityAction("Remove from up next") { drop(); true }) }

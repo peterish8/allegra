@@ -121,11 +121,16 @@ private val Side = 28.dp; private val Thumb = 46.dp
     LaunchedEffect(PlayerTools.fullLyrics) { bare.animateTo(if (PlayerTools.fullLyrics) 1f else 0f, turn(460)) }
     val grown by remember { derivedStateOf { open.value > .001f } }; val small by remember { derivedStateOf { open.value < .5f } }; val settled by remember { derivedStateOf { open.value > .98f } }
 
+    // The big player is built once the app is quiet, not under the finger that opens it for the first time.
+    val warm by androidx.compose.runtime.produceState(false) { kotlinx.coroutines.delay(1_500); value = true }
+
     val stage = remember { Stage() }; val moving = remember { Moving() }; var carried by remember { mutableStateOf<String?>(null) }; val url = song.art(500)
     LaunchedEffect(url) { val a = Arts.load(context, url); val by = carried == url; carried = null; stage.show(a, moves.calm, by) }
     // The covers next door are ready before a finger asks for them.
     val before = if (p.outside == null) p.queue.getOrNull(p.index - 1)?.song else null; val after = p.upcoming.firstOrNull()?.song
     LaunchedEffect(settled, before?.ref, after?.ref) { if (settled) { after?.let { Arts.load(context, it.art(500)) }; before?.let { Arts.load(context, it.art(500)) } } }
+    // Asked for while the cover is still being looked at, so the words are there when their button is touched.
+    LaunchedEffect(settled, song.ref) { if (settled) app.words.want(song) }
     val video = set.canvas && set.quality != QualityChoice.Low && !moves.calm
     LaunchedEffect(settled, song.ref, video, app.online) { if (settled && video && app.online && !song.onPhone) app.canvas.want(song) }
 
@@ -145,7 +150,7 @@ private val Side = 28.dp; private val Thumb = 46.dp
 
         val shape = remember(w, h, side, mini) { object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
             val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(12.dp.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(side * (1 - k), 0f, w - side * (1 - k), lerp(mini, h, k)), CornerRadius(r))) } } }
-        val drag = rememberDraggableState { by -> run.launch { open.snapTo((open.value - by / top0).coerceIn(0f, 1f)) } }
+        val drag = rememberDraggableState { by -> run.follow { open.snapTo((open.value - by / top0).coerceIn(0f, 1f)) } }
         // `size` in the layer is what the outline is made from, so reading `open` there redraws without laying anything out again.
         Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k) + aside.value * 24.dp.toPx() + (1 - born.value) * 48.dp.toPx(); alpha = (1 - aside.value) * born.value.coerceIn(0f, 1f); this.shape = Grown(shape); clip = true }
             .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
@@ -176,7 +181,8 @@ private val Side = 28.dp; private val Thumb = 46.dp
             }
             if (nav.deck == Deck.Player && !small) Touch(song, stage, before, after, spots, Modifier.fillMaxWidth().height(with(d) { (h * .56f).toDp() }).padding(top = inset + 48.dp)) { carried = it }
 
-            if (grown) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
+            // While it is only prepared it has no place, so it draws nothing and nothing can touch or read it.
+            if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown) x.place(0, 0) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
                 val reading by remember { derivedStateOf { words.value > .01f } }
                 if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (tall - 40.dp.toPx()) + sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
                     .graphicsLayer { alpha = ((words.value - .3f) / .7f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
@@ -214,7 +220,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
     var hop by remember { mutableStateOf<Pair<Int, Float>?>(null) }; val puff = remember { Animatable(0f) }; val most = with(LocalDensity.current) { 120.dp.toPx() }
     LaunchedEffect(hop) { if (hop != null) { puff.snapTo(1f); puff.animateTo(0f, tween(520, easing = Standard)); hop = null } }
     fun there(x: Float) = if (x < 0) after != null else before != null
-    val drag = rememberDraggableState { by -> raw += by; run.launch { stage.shift.snapTo(if (there(raw)) raw else StageMath.rubber(raw, most)) } }
+    val drag = rememberDraggableState { by -> raw += by; run.follow { stage.shift.snapTo(if (there(raw)) raw else StageMath.rubber(raw, most)) } }
     Box(modifier.onSizeChanged { wide = it.width.coerceAtLeast(1) }.draggable(drag, Orientation.Horizontal, onDragStarted = { raw = stage.shift.value }, onDragStopped = { v ->
         val go = there(raw) && StageMath.commits(raw, v, wide.toFloat())
         if (!go) { if (!there(raw)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); stage.shift.animateTo(0f, spring(.95f, 320f), v); return@draggable }
@@ -231,7 +237,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
 /** The handle that closes the player, and what is special about this listening: another device, or other people. */
 @Composable private fun Top(modifier: Modifier, close: () -> Unit) { val app = LocalApp.current; val p = app.player; val nav = app.nav
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.width(96.dp).height(32.dp).press("Close the player", RoundedCornerShape(16.dp), run = close).padding(top = 6.dp), Alignment.TopCenter) { Box(Modifier.size(38.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .55f))) }
+        Box(Modifier.width(96.dp).height(32.dp).semantics { contentDescription = "Close the player" }.press("Close", RoundedCornerShape(16.dp), run = close).padding(top = 6.dp), Alignment.TopCenter) { Box(Modifier.size(38.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .55f))) }
         val away = p.outside?.takeIf { it.away }
         if (app.together) Badge(if (app.room.on && app.room.people.size > 1) "Listening together · ${app.room.people.size}" else "Listening together") { nav.push(Place(Kind.LuvLink)) }
         else if (away != null) Badge("Playing on ${away.name}") { nav.show(Sheet.Devices) }
@@ -247,7 +253,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
         Column(Modifier.weight(1f)) {
-            val still = if (calm) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 5000, repeatDelayMillis = 5000, velocity = 24.dp)
+            val still = if (calm || nav.deck == Deck.Closed) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 5000, repeatDelayMillis = 5000, velocity = 24.dp)
             Box(Modifier.heightIn(min = 30.dp).then(still), Alignment.CenterStart) { Title(s.name, style = type(24, FontWeight.Bold, Color.White, 30f)) }
             Box(Modifier.heightIn(min = 24.dp).press("Go to ${s.leadArtist}", enabled = !s.onPhone && s.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }, Alignment.CenterStart) { Say(s.by, type(16, color = Color.White.copy(alpha = .86f), line = 22f)) }
         }
@@ -276,10 +282,10 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
         Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Quiet) }
         Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .14f)).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             val far = app.connect.view.far
-            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().press(if (far) "Devices" else "Sound and player tools") { if (far) nav.show(Sheet.Devices) else PlayerTools.open = true }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Quiet) }
+            Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools") { if (far) nav.show(Sheet.Devices) else PlayerTools.open = true }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Quiet) }
             Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = .3f)))
             val left = if (p.sleepLeft > 0) clock((p.sleepLeft / 1000).toInt()) else if (p.pauseAtEnd) "End" else null
-            Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { stateDescription = left?.let { "$it left" } ?: "Off" }.press("Sleep timer") { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Quiet); if (left != null) Say(left, type(13, FontWeight.SemiBold)) }
+            Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Sleep timer"; stateDescription = left?.let { "$it left" } ?: "Off" }.press("Sleep timer") { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Quiet); if (left != null) Say(left, type(13, FontWeight.SemiBold)) }
         }
         Box(Modifier.size(48.dp).semantics { contentDescription = "Lyrics"; stateDescription = if (on) "On" else "Off" }.press(null, CircleShape, give = .86f, hold = { nav.show(Sheet.LyricsChoices(s)) }, holdName = "Choose other lyrics") {
             val t = android.os.SystemClock.uptimeMillis(); taps = if (t - tapped < 320) taps + 1 else 1; tapped = t

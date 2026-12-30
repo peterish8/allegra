@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -78,7 +79,7 @@ object Arts {
     private fun room(b: Bitmap, wide: Float, tall: Float): Bitmap {
         val w = StageMath.ROOM; val h = max(1, (tall * w / wide).roundToInt()); val c = StageMath.crop(b.width, b.height, w.toFloat(), h.toFloat())
         val cut = Bitmap.createBitmap(b, c.left.roundToInt(), c.top.roundToInt(), c.width.roundToInt().coerceIn(1, b.width), c.height.roundToInt().coerceIn(1, b.height)); val small = Bitmap.createScaledBitmap(cut, w, h, true)
-        val px = IntArray(w * h); small.getPixels(px, 0, w, 0, 0, w, h); StageMath.blur(px, w, h, ceil(StageMath.BLUR * w / wide).toInt())
+        val px = IntArray(w * h); small.getPixels(px, 0, w, 0, 0, w, h); StageMath.blur(px, w, h, ceil(StageMath.BLUR * w / wide).toInt()); for (i in px.indices) px[i] = StageMath.calm(px[i])
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 }
@@ -91,6 +92,11 @@ object StageMath {
 
     /** The centre of a picture that fills [w] by [h] without stretching. */
     fun crop(iw: Int, ih: Int, w: Float, h: Float): Rect { val r = w / h; return if (iw.toFloat() / ih > r) { val cw = ih * r; Rect(Offset((iw - cw) / 2, 0f), Size(cw, ih.toFloat())) } else { val ch = iw / r; Rect(Offset(0f, (ih - ch) / 2), Size(iw.toFloat(), ch)) } }
+
+    /** The same colour, no brighter than white words can be read on (4.5 to 1). Darker colours are left alone. */
+    fun calm(c: Int): Int { val l = light(c); if (l <= READ) return c; val k = (READ / l).toDouble().pow(1 / 2.2).toFloat(); return (255 shl 24) or ((c shr 16 and 255) * k).toInt().shl(16) or ((c shr 8 and 255) * k).toInt().shl(8) or ((c and 255) * k).toInt() }
+    fun light(c: Int): Float { fun one(v: Int): Double { val x = v / 255.0; return if (x <= .04045) x / 12.92 else ((x + .055) / 1.055).pow(2.4) }; return (.2126 * one(c shr 16 and 255) + .7152 * one(c shr 8 and 255) + .0722 * one(c and 255)).toFloat() }
+    private const val READ = .17f
 
     /** Three box passes, close to a true Gaussian. The edges repeat themselves, so nothing darkens toward them. */
     fun blur(px: IntArray, w: Int, h: Int, r: Int) { if (r < 1) return; val out = IntArray(px.size)

@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 @Composable fun SheetHost() {
     val app = LocalApp.current; val nav = app.nav; val moves = LocalMoves.current; val run = rememberCoroutineScope(); var shown by remember { mutableStateOf<Sheet?>(null) }; val p = remember { Animatable(0f) }; var tall by remember { mutableFloatStateOf(1200f) }
     val own = nav.sheet == Sheet.Create || nav.sheet == Sheet.Me; LaunchedEffect(nav.sheet) { if (nav.sheet != null && !own) { shown = nav.sheet; p.animateTo(1f, moves.open()) } else { p.animateTo(0f, moves.open()); shown = null } }
-    val s = shown ?: return; val drag = rememberDraggableState { by -> run.launch { p.snapTo((p.value - by / tall).coerceIn(0f, 1f)) } }
+    val s = shown ?: return; val drag = rememberDraggableState { by -> run.follow { p.snapTo((p.value - by / tall).coerceIn(0f, 1f)) } }
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .6f * p.value.coerceIn(0f, 1f)) }.semantics { contentDescription = "Close" }.pointerInput(Unit) { detectTapGestures { nav.show(null) } })
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().imePadding().onSizeChanged { tall = it.height.toFloat().coerceAtLeast(1f) }.graphicsLayer { translationY = (1 - p.value) * tall }.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(Ink.raised)

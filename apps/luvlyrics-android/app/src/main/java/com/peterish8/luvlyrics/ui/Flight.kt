@@ -14,16 +14,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 
 /** Where a cover is on the screen, asked only at the moment it is touched. */
 class Spot { private var at: LayoutCoordinates? = null
     internal fun put(c: LayoutCoordinates) { at = c }
     /** Null once it has scrolled away: then nothing flies. */
-    fun rect(): Rect? = at?.takeIf { it.isAttached }?.boundsInRoot()?.takeIf { it.width > 0 && it.height > 0 } }
+    fun rect(): Rect? = at?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }?.takeIf { it.width > 0 && it.height > 0 } }
 fun Modifier.spot(s: Spot) = onPlaced(s::put)
 
 /** The way a touched song takes to the player. Whatever list it was in, its cover is the one that lands there. */

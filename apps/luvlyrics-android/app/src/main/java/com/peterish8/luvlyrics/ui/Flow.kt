@@ -42,7 +42,7 @@ class Flow {
     }
     companion object { const val W = 40; const val H = 56
         private val X = floatArrayOf(.22f, .80f, .55f, .15f); private val Y = floatArrayOf(.30f, .45f, .85f, .88f); private val SX = floatArrayOf(.23f, .19f, .29f, .17f); private val SY = floatArrayOf(.31f, .27f, .21f, .25f); private val PH = floatArrayOf(0f, 1.9f, 3.7f, 5.1f)
-        fun colors(t: Tones) = intArrayOf(ColorUtils.blendARGB(t.main, android.graphics.Color.BLACK, .55f), t.other, t.main, ColorUtils.blendARGB(t.light, t.main, .35f)) }
+        fun colors(t: Tones) = intArrayOf(ColorUtils.blendARGB(t.main, android.graphics.Color.BLACK, .55f), t.other, t.main, ColorUtils.blendARGB(t.light, t.main, .35f)).also { for (i in it.indices) it[i] = StageMath.calm(it[i]) } }
 }
 
 /** [Flow] on the screen. It eases up to its pace, down to a stop on pause, and across to the next song's colours. */

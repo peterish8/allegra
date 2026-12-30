@@ -1,5 +1,8 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.getValue
@@ -25,3 +28,9 @@ fun Modifier.reorder(key: String, step: (Int) -> Boolean, drop: () -> Unit): Mod
                 while (past > row / 2) { past -= row; if (go(1)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) else break }
                 while (past < -row / 2) { past += row; if (go(-1)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) else break } } }
 }
+
+/**
+ * Puts a finger's movement into an animation at once and in order. Started a moment later instead, the last movement could land
+ * after the finger was lifted and stop the animation that finishes the gesture, half-way.
+ */
+fun CoroutineScope.follow(move: suspend () -> Unit) { launch(start = CoroutineStart.UNDISPATCHED) { move() } }

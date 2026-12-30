@@ -65,7 +65,7 @@ class RecentView(val at: Animatable<Float, androidx.compose.animation.core.Anima
 /** Up to six of each, side by side on one track. A swipe moves the track and the switch together, and the shelf takes the height of what it shows. */
 @Composable fun RecentShelf(v: RecentView, songs: List<Song>, lists: List<Playlist>, liked: Int) {
     val app = LocalApp.current; val moves = LocalMoves.current; val run = rememberCoroutineScope(); val wide = remember { floatArrayOf(1f) }
-    val drag = rememberDraggableState { by -> run.launch { v.at.snapTo((v.at.value - by / wide[0]).coerceIn(0f, 1f)) } }
+    val drag = rememberDraggableState { by -> run.follow { v.at.snapTo((v.at.value - by / wide[0]).coerceIn(0f, 1f)) } }
     Layout({
         Tiles(if (songs.isEmpty()) "Songs you play will show up here." else null, Modifier.graphicsLayer { alpha = 1 - v.at.value }, songs.take(6).map { s -> { m -> val spot = remember { Spot() }; Tile(s.name, m, app.player.song?.ref == s.ref, { app.nav.show(Sheet.SongMenu(s)) }, { Flight.go(s.art(150), spot); app.player.play(songs, songs.indexOf(s), "Recently played") }) { Cover(s.art(150), 48.dp, Modifier.spot(spot)) } } })
         val own = (if (liked > 0) listOf(null) else emptyList()) + lists.sortedByDescending { it.updatedAt }.take(if (liked > 0) 5 else 6)

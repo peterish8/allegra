@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.App
 import kotlinx.coroutines.CancellationException
@@ -86,7 +87,8 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
         }
         Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !still)) {
             val keep = rememberSaveableStateHolder()
-            @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize()) { val floor = this
+            // A page under the player or a sheet is not read out and cannot be stepped into.
+            @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().then(if (nav.deck == Deck.Closed && nav.sheet == null) Modifier else Modifier.clearAndSetSemantics { })) { val floor = this
             AnimatedContent(Shown(nav.tab, nav.top, nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
                 transitionSpec = {
                     val d = nav.direction

@@ -98,6 +98,8 @@ private val globe = PathParser().parsePathString("M12 4.5a7.5 7.5 0 1 0 0 15a7.5
     val lane = feed.lane; val song = lane?.songs?.getOrNull(lane.at); val next = lane?.songs?.getOrNull(lane.at + 1)
     fun leftBehind(w: Watch?, moved: Boolean) { if (w != null) judge(w.heard, w.length, moved)?.let { feed.heard(w.song, it) } }
 
+    // The music that was on when Luvs opened comes back when the listener leaves for another place, not when the app closes.
+    val was = remember { app.player.playing }; DisposableEffect(Unit) { onDispose { if (was && app.nav.tab != Tab.Luvs && !app.player.playing) app.player.toggle() } }
     LaunchedEffect(Unit) { app.player.pause(); snapshotFlow { app.player.playing }.collect { if (it) preview.pause() } }
     LaunchedEffect(app.library.liked, app.online) { feed.start() }
     LaunchedEffect(app.library.hidden) { feed.prune() }

@@ -31,8 +31,8 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = !project.hasProperty("quick") // -Pquick: runs like a release and builds in a third of the time
+            isShrinkResources = !project.hasProperty("quick")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Test builds only. The real key stays with the release workflow.
             signingConfig = signingConfigs.getByName("debug")

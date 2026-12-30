@@ -71,7 +71,7 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
             Say(listOfNotNull(s.change?.let { c -> val p = Math.round(c * 100); if (p == 0L) "About the same as before" else if (p > 0) "$p% more than before" else "${-p}% less than before" }, "about ${lengthWords(s.average)} a day").joinToString(" · "), Type.meta, lines = 2) } }
         item("days") { Chart("Minutes a day", s.daily.map { it.second }, s.daily.first().first.let { date(it) }, s.daily.last().first.let { date(it) }, s.daily.joinToString { "${date(it.first)}: ${lengthWords(it.second)}" }) }
         item("tiles") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
-            s.artists.firstOrNull()?.let { a -> Tile("Top artist", a.name, lengthWords(a.seconds), a.song.art(300), Modifier.weight(1f), true) { nav.push(Place(Kind.Artist, a.name, a.name)) } }
+            s.artists.firstOrNull()?.let { a -> Tile("Top artist", a.name, lengthWords(a.seconds), app.discover.face(a.name) ?: a.song.art(300), Modifier.weight(1f), true) { nav.push(Place(Kind.Artist, a.name, a.name)) } }
             s.songs.firstOrNull()?.let { t -> Tile("Top song", t.name, countOf(t.plays, "play"), t.song.art(300), Modifier.weight(1f)) { app.player.play(t.song, "Your listening") } } } }
         s.highlight?.let { (r, new) -> item("high") { Line(r.name, if (new) "New to you, and you played it ${r.plays} times" else "You keep coming back to this", { app.player.play(r.song, "Your listening") }, cover = { Cover(r.song.art(150), Gap.cover) }) } }
         item("as", "h") { Section("Top artists", more = { nav.push(Place(Kind.StatsTop, "artists:${span.name}", "Top artists")) }) }; itemsIndexed(s.artists.take(5), { _, r -> "a:${r.name}" }) { i, r -> Rank(i, r, s.ranked, true, Place(Kind.Artist, r.name, r.name)) }
@@ -94,7 +94,7 @@ private fun date(ms: Long, form: String = "d MMM") = SimpleDateFormat(form, Loca
     }
 }
 
-@Composable private fun Rank(i: Int, r: Ranked, moved: Boolean, artist: Boolean, to: Place? = null, run: () -> Unit = {}) { val app = LocalApp.current; val lift = rememberLift(); val art = r.song.art(150)
+@Composable private fun Rank(i: Int, r: Ranked, moved: Boolean, artist: Boolean, to: Place? = null, run: () -> Unit = {}) { val app = LocalApp.current; val lift = rememberLift(); val art = (if (artist) app.discover.face(r.name) else null) ?: r.song.art(150)
     val move = if (!moved) "" else if (r.before == null) "New" else (r.before - i - 1).let { if (it > 0) "Up $it" else if (it < 0) "Down ${-it}" else "" }
     Line(r.name, listOf(if (artist) countOf(r.plays, "play") else r.song.by, lengthWords(r.seconds)).joinToString(" · "), { if (to != null) lift.open(to, art) else run() }, hold = if (artist) null else { { app.nav.show(Sheet.SongMenu(r.song)) } }, cover = { Say("${i + 1}", Type.rowOn, Modifier.width(24.dp)); Cover(art, Gap.cover, Modifier.leaves(lift, to), round = artist) }) { if (move.isNotEmpty()) Say(move, Type.meta, Modifier.padding(horizontal = 12.dp)) } }
 @Composable private fun Fact(a: String, b: String) = Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 9.dp), Arrangement.spacedBy(12.dp)) { Say(a, Type.row, Modifier.weight(1f)); Say(b, Type.row.copy(color = Ink.soft)) }

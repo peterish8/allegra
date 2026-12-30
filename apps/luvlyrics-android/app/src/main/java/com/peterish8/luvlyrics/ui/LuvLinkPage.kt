@@ -38,7 +38,7 @@ import com.peterish8.luvlyrics.live.Person
 /** Listening together. Before a room: start one or type a code. Inside: who is here, what is next, and one way out. */
 @Composable fun LuvLinkPage(p: Place, key: String) {
     val app = LocalApp.current; val r = app.room; val edges = LocalEdges.current
-    LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(top = edges.top, bottom = edges.bottom)) {
+    LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = edges.bottom)) {
         item("head") { Head("LuvLink") { if (r.on && r.invite != null) IconKey(Glyph.share, "Share the invite") { invite(app.nav, r) } } }
         r.problem?.let { item("problem") { Say(it, Type.row, Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 3) } }
         if (!app.account.signedIn) item("guest") { Empty("Listen together", "The same song at the same second, wherever you both are. You need an account so the room knows who is there.", "Sign in") { app.signIn() } }

@@ -103,7 +103,7 @@ private enum class Slide { Together, Match, Change, Shared, Top, End }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(onDragStart = { pulling = true },
                         onDragEnd = { pulling = false; if (pull.value > 120.dp.toPx()) onClose() else run.launch { pull.animateTo(0f, moves.settle()) } },
-                        onDragCancel = { pulling = false; run.launch { pull.animateTo(0f, moves.settle()) } }) { c, by -> c.consume(); val to = (pull.value + by).coerceAtLeast(0f); run.launch { pull.snapTo(to) } }
+                        onDragCancel = { pulling = false; run.launch { pull.animateTo(0f, moves.settle()) } }) { c, by -> c.consume(); val to = (pull.value + by).coerceAtLeast(0f); run.follow { pull.snapTo(to) } }
                 }
                 .pointerInput(slides.size) {
                     detectTapGestures(onPress = { held = true; tryAwaitRelease(); held = false }, onLongPress = { }, onTap = { go(if (it.x < size.width / 3) -1 else 1) })

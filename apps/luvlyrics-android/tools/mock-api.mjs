@@ -142,6 +142,9 @@ const server = createServer(async (request, response) => {
   log.push({ at: Date.now(), path, q: q.get('q') ?? undefined, range: request.headers.range });
   try {
     if (path === '/api/health') return void response.end(JSON.stringify({ ok: true, version: 'mock' }));
+    // The mood pages ask in plain words that are in no title here, so each one gets its own handful.
+    const mood = /calm|road trip|party|lofi|sad|romantic|workout|devotional/.exec(fold(q.get('q') ?? q.get('query') ?? ''));
+    if (mood && path === '/api/search') return ok(response, { results: songs.filter((_, i) => (i + mood[0].length) % 4 === 0), source: 'Saavn' });
     if (path === '/api/search' || path === '/api/search/suggest') {
       const query = q.get('q') ?? ''; const late = net.hold.get(fold(query)); if (late) await wait(late);
       return ok(response, { results: find(query, Number(q.get('limit') ?? 20)), source: 'Saavn' });
