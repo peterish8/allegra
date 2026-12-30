@@ -83,7 +83,7 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
  * the dark end. The picture is the one that was touched to come here: it grows into this place, and only then does the black rise.
  */
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false, hand: List<Song>? = null, waiting: Boolean = false, play: (Song) -> Unit = {}) {
+@Composable fun Hero(page: String, art: String, first: String, title: String, lines: List<String>, list: LazyListState, glyph: Path, liked: Boolean = false, hand: List<Song>? = null, waiting: Boolean = false, about: (@Composable () -> Unit)? = null, play: (Song) -> Unit = {}) {
     val cards = if (art.isEmpty() && !waiting) null else hand; val light = if (cards == null || art.isEmpty()) null else Glow.light(art)
     val lit by animateFloatAsState(if (light != null) 1f else 0f, tween(500), label = "lit")
     val tall = heroHeight(art.isNotEmpty() || liked || waiting); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
@@ -102,7 +102,10 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
             else if (liked) Icon(glyph, 44.dp, Color.White, Modifier.align(Alignment.Center), fill = true)
         }
         Column(Modifier.fillMaxWidth().onSizeChanged { if (cards == null) words = it.height }.padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); for (l in if (waiting && lines.all { it.isEmpty() }) listOf(" ") else lines) if (l.isNotEmpty()) Say(l, type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center), lines = 2) }
+            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); val said = type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center)
+            // With more to tell, the count and the button that tells it stand on one line.
+            if (about != null) Row(Modifier.heightIn(min = Gap.touch), Arrangement.Center, Alignment.CenterVertically) { val l = lines.filter { it.isNotEmpty() }.joinToString(" · "); if (l.isNotEmpty()) Say(l, said, Modifier.weight(1f, false).padding(end = 2.dp), 2); about() }
+            else for (l in if (waiting && lines.all { it.isEmpty() }) listOf(" ") else lines) if (l.isNotEmpty()) Say(l, said, lines = 2) }
     }
 }
 

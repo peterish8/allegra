@@ -8,6 +8,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.delay
@@ -123,13 +124,11 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     Box(Modifier.fillMaxSize().nestedScroll(pull).drawBehind { val by = pulled.value; headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset - by * 1.5f, edges.top.toPx(), light.power * (1 + .5f * (by / far).coerceAtMost(1.2f))) }) {
     val drawn by remember { derivedStateOf { pulled.value > 1f } }; if (drawn) Box(Modifier.fillMaxWidth().padding(top = edges.top).height(48.dp).graphicsLayer { val k = (pulled.value / far - .2f) / .4f; alpha = k.coerceIn(0f, 1f); translationY = pulled.value * .5f - 24.dp.toPx() }, Alignment.Center) { Roll(if (!app.online) "You’re offline" else if (caught) "Let go for fresh picks" else "Pull for fresh picks", type(13, FontWeight.SemiBold, if (caught) Ink.text else Ink.soft)) }
     LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pulled.value }.semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }, list, PaddingValues(bottom = edges.bottom)) {
-        item("head", "head") { Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 12.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); RecentSwitch(recent, Modifier.padding(start = 4.dp)); Box(Modifier.weight(1f)); Logo() } }
+        item("head", "head") { StreamHead(recent, edges.top) { nav.push(Place(Kind.Records)) } }
         item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(moods, { it.first }) { (name, ask) -> Chip(name, asked == name) { asked = name; nav.push(Place(Kind.Mix, ask, name)) } } } }
         if (new) item("recent", "first") { Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = 28.dp, bottom = 12.dp).semantics(mergeDescendants = true) { heading() }) { Say("Start", type(44, FontWeight.Bold, line = 46f)); Say("anywhere", type(44, line = 48f)); Say("Touch a cover and it plays. What you play waits for you here.", Type.meta, Modifier.padding(top = 10.dp), 3) } }
         else item("recent", "recent") { Column { Chapter("Jump", "back in", top = 14.dp); if (lib.liked == null && songs.size < 6) RecentPlaces() else RecentShelf(recent, songs, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }
         if (d.forYou.isNotEmpty()) item("for", "shelf") { Chapter("Made", "for you") { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }; if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }
-        // The records room, lit by what is on.
-        (app.player.song ?: lib.recent.firstOrNull() ?: d.forYou.firstOrNull())?.let { s -> item("records", "records") { RecordsCard(s, app.player.playing, list, Modifier.padding(horizontal = Gap.gutter).padding(top = 40.dp)) { nav.push(Place(Kind.Records)) } } }
         listOfNotNull(d.going, app.cups.going).maxByOrNull { it.updatedAt }?.let { c -> item("cup now", "cup now") { CupCard(c, app.cups.all.firstOrNull { it.id == c.id }?.cup()?.current?.sides.orEmpty().map { it.song }, Modifier.padding(horizontal = Gap.gutter).padding(top = 12.dp)) { nav.push(Place(Kind.WorldCup, c.id, c.name)) } } }
         if (d.artists.isNotEmpty()) item("artists", "shelf") { Chapter("Artists", "for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
         // The window holds up to a dozen. The rows under it are the ones after those, never the same songs again.
@@ -142,6 +141,21 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
             Pill("Play something for me", Modifier.padding(top = 20.dp).spot(from), icon = Glyph.shuffle) { val s = d.forYou.filter { it.ref != app.player.song?.ref }.random(); Flight.go(s.art(150), from); app.player.play(d.forYou, d.forYou.indexOf(s), "Made for you", shuffled = true) } } }
         if (d.trending.isEmpty() && d.forYou.isEmpty()) item("none") { if (d.problem != null) Empty(d.problem!!, "Songs you downloaded still play.", if (lib.downloaded.isEmpty()) "Try again" else "Open downloads") { if (lib.downloaded.isEmpty()) d.load(true) else nav.push(Place(Kind.Downloads)) } else Column { Chapter("Made", "for you"); MosaicPlaces("Getting today’s music") } }
     }
+    }
+}
+
+/** A record half out of its sleeve. */
+private val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6 0 0 1 0 12M17 12v.01").toPath()
+
+/**
+ * The top of Stream: you, songs or playlists, your records, and the app's mark. Where the words are too large for one line,
+ * the switch takes a line of its own instead of pushing something off the screen.
+ */
+@Composable private fun StreamHead(recent: RecentView, top: androidx.compose.ui.unit.Dp, records: () -> Unit) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; val two = 240 + 100 * LocalDensity.current.fontScale > wide
+    Column(Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 8.dp, end = 12.dp)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); if (!two) RecentSwitch(recent, Modifier.padding(start = 4.dp)); if (!two) IconKey(Shelved, "Your records", Modifier.padding(start = 4.dp), onClick = records); Box(Modifier.weight(1f)); if (two) IconKey(Shelved, "Your records", onClick = records); Logo() }
+        if (two) RecentSwitch(recent, Modifier.padding(start = 8.dp, bottom = 4.dp))
     }
 }
 
@@ -167,7 +181,11 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         Kind.Releases -> ReleasesScreen(p, key)
         Kind.Album -> { val a = load("l:${p.arg}") { app.api.album(p.arg) }; Songs(key, a.value?.name ?: p.title, a.value?.let { listOfNotNull(it.artist.ifBlank { null }, it.year).joinToString(" · ") }.orEmpty(), a.value?.artwork.orEmpty(), a.value?.songs, a.problem, a.again, numbered = true) }
         Kind.Playlist -> { val it by remember(p.arg) { lib.playlist(p.arg) }.collectAsState(null); val songs by remember(p.arg) { lib.songsOf(p.arg) }.collectAsState(null)
-            Songs(key, it?.name ?: p.title, it?.description.orEmpty(), it?.cover ?: songs?.firstOrNull()?.art(500).orEmpty(), songs, playlist = p.arg, empty = "Pick songs from your library or search everywhere.", menu = { app.nav.show(Sheet.PlaylistMenu(p.arg)) }) }
+            // What somebody wrote about the list is behind the small "i", so the head stays name and count.
+            val told = it?.description?.takeIf(String::isNotBlank)
+            val about: (@Composable () -> Unit)? = if (told == null) null else ({ val list = app.nav.list(key)
+                InfoButton("About this playlist", it?.name ?: p.title, told, listOfNotNull(songs?.let { s -> lengthOf(s.size, s.sumOf { x -> x.duration }) }, it?.updatedAt?.takeIf { at -> at > 0 }?.let { at -> "Last changed ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(at))}" }), { list.isScrollInProgress }) })
+            Songs(key, it?.name ?: p.title, "", it?.cover ?: songs?.firstOrNull()?.art(500).orEmpty(), songs, playlist = p.arg, empty = "Pick songs from your library or search everywhere.", menu = { app.nav.show(Sheet.PlaylistMenu(p.arg)) }, about = about) }
         Kind.Liked -> Songs(key, "Liked songs", "", lib.liked?.firstOrNull()?.art(500).orEmpty(), lib.liked, empty = "Tap the heart on a song and it lands here.")
         Kind.Mix, Kind.QuickPicks -> if (p.kind == Kind.QuickPicks) Songs(key, "Made for you", "Picked from what you play", app.discover.forYou.firstOrNull()?.art(500).orEmpty(), app.discover.forYou, fresh = { app.discover.load(true); app.say("Looking for new ones", Busy({ app.discover.loading }) { app.discover.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) }, extra = { saveMix(app, "Made for you", app.discover.forYou) })
             else if (p.arg.isEmpty()) Songs(key, p.title, "", p.songs.firstOrNull()?.art(500).orEmpty(), p.songs, extra = { saveMix(app, p.title, p.songs) })
@@ -201,7 +219,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
 @Composable private fun Wait(problem: String?, again: () -> Unit) { if (problem == null) Waiting() else Empty("This didn’t load", problem, "Try again", run = again) }
 
 /** A list of songs with a head: an album, a playlist, a mix. The cover's own light runs down behind it into the page. */
-@Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, fresh: (() -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
+@Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, fresh: (() -> Unit)? = null, about: (@Composable () -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
     val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key); val came = rememberArrival(key, songs != null); val calm = LocalMoves.current.calm
     val (order, sortBy) = order(playlist ?: key, Order.Custom)
     val added by remember(playlist) { playlist?.let(app.library::addedIn) ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
@@ -218,7 +236,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
         item("head", "head") { Column {
             Hero(page, pic, from.ifEmpty { pic }, title, listOf(under, if (shown.isNullOrEmpty()) "" else lengthOf(shown.size, shown.sumOf { it.duration })), list, if (liked) Glyph.heart else Glyph.disc, liked,
                 // An album is one picture. A playlist or a mix is many, so it opens as a hand of its covers.
-                hand = if (liked || numbered) null else shown.orEmpty(), waiting = shown == null && problem == null && !liked, play = { s -> shown?.let { app.player.play(it, it.indexOf(s).coerceAtLeast(0), title) } })
+                hand = if (liked || numbered) null else shown.orEmpty(), waiting = shown == null && problem == null && !liked, about = about, play ={ s -> shown?.let { app.player.play(it, it.indexOf(s).coerceAtLeast(0), title) } })
             if (finding) Entry(typed, { typed = it }, "Find in this list", true)
             // The buttons keep their place too. They wake up with the songs.
             if (shown == null && problem == null && playlist == null) Strip(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)) { Pill("Play", main = true, enabled = false, icon = Glyph.play) { }; IconKey(Glyph.shuffle, "Shuffle", enabled = false) { }; IconKey(Glyph.download, "Download", enabled = false) { }; if (fresh != null) IconKey(Glyph.again, "Find other songs", enabled = false) { } }

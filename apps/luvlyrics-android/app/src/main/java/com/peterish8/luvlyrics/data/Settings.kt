@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.toArgb
 import com.peterish8.luvlyrics.play.QualityChoice
 import org.json.JSONObject
 
+/** The three ways the Library shows what is kept, in the order its button goes through them. */
+enum class LibraryView { Two, Three, List }
+
 /** This phone's choices. They belong to the phone, so signing out keeps them. Every one of them changes something real. */
 class Settings(context: Context) {
     private val p = context.getSharedPreferences("play", Context.MODE_PRIVATE)
@@ -71,9 +74,9 @@ class Settings(context: Context) {
     /** The colours the room was lit in when the app was last used. */
     val light: com.peterish8.luvlyrics.ui.Glow.Light? get() = p.getString("light", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { (a, b) -> com.peterish8.luvlyrics.ui.Glow.Light(androidx.compose.ui.graphics.Color(a), androidx.compose.ui.graphics.Color(b)) }
     fun light(l: com.peterish8.luvlyrics.ui.Glow.Light) = put("light", "${l.main.toArgb()},${l.other.toArgb()}")
-    /** The Library shows covers side by side. Off, it is a list. */
-    var libraryGrid by mutableStateOf(p.getBoolean("libraryGrid", true)); private set
-    fun libraryGrid(on: Boolean) { libraryGrid = on; put("libraryGrid", on) }
+    /** How the Library lays out covers. Somebody who had chosen the list before there were three ways keeps the list. */
+    var libraryView by mutableStateOf(pick("libraryView", if (p.getBoolean("libraryGrid", true)) LibraryView.Two else LibraryView.List)); private set
+    fun libraryView(v: LibraryView) { libraryView = v; put("libraryView", v.name) }
     /** Which shelf the Library shows first, one of [SHELVES]. */
     var libraryShelf by mutableStateOf(p.getString("libraryShelf", null)?.takeIf { it in SHELVES } ?: SHELVES[0]); private set
     fun libraryShelf(name: String) { if (name in SHELVES) { libraryShelf = name; put("libraryShelf", name) } }
@@ -124,14 +127,17 @@ class Settings(context: Context) {
     /** The choices a backup carries. Not the folder: another phone has no right to it. */
     fun json(): JSONObject = JSONObject().put("quality", quality.name).put("downloadQuality", downloadQuality.name).put("wifiOnly", wifiOnly).put("cacheMb", cacheMb).put("autoplay", autoplay)
         .put("adventure", adventure.toDouble()).put("languages", languages.joinToString(",")).put("learning", learning).put("lyricSize", lyricSize).put("lyricsCentred", lyricsCentred).put("stayOn", stayOn)
-        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("wheel", wheel).put("libraryGrid", libraryGrid).put("canvas", canvas).put("libraryShelf", libraryShelf).put("openPlayer", openPlayer)
+        .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("wheel", wheel).put("libraryView", libraryView.name).put("libraryGrid", libraryView != LibraryView.List).put("canvas", canvas).put("libraryShelf", libraryShelf).put("openPlayer", openPlayer)
         .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage)
     fun restore(o: JSONObject) {
         QualityChoice.entries.firstOrNull { it.name == o.optString("quality") }?.let(::quality); QualityChoice.entries.firstOrNull { it.name == o.optString("downloadQuality") }?.let(::downloadQuality)
         wifiOnly(o.optBoolean("wifiOnly", wifiOnly)); o.optInt("cacheMb", cacheMb).takeIf { it in CACHE_MB }?.let(::cacheMb); autoplay(o.optBoolean("autoplay", autoplay)); adventure(o.optDouble("adventure", adventure.toDouble()).toFloat())
         if (o.has("languages")) languages(o.optString("languages").split(",").filter { it in LANGUAGES }); learning(o.optBoolean("learning", learning)); lyricSize(o.optInt("lyricSize", lyricSize)); lyricsCentred(o.optBoolean("lyricsCentred", lyricsCentred))
         lyricsDelay(o.optDouble("lyricsDelay", lyricsDelay.toDouble()).toFloat()); lyricsSpacing(o.optInt("lyricsSpacing", lyricsSpacing)); lyricsByWord(o.optBoolean("lyricsByWord", lyricsByWord)); lyricsFollow(o.optBoolean("lyricsFollow", lyricsFollow)); plainScroll(o.optBoolean("plainScroll", plainScroll)); voiceButton(o.optBoolean("voiceButton", voiceButton))
-        coverFull(o.optBoolean("coverFull", coverFull)); wheel(o.optBoolean("wheel", wheel)); libraryGrid(o.optBoolean("libraryGrid", libraryGrid)); canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); libraryShelf(o.optString("libraryShelf")); openPlayer(o.optBoolean("openPlayer", openPlayer)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
+        coverFull(o.optBoolean("coverFull", coverFull)); wheel(o.optBoolean("wheel", wheel)); 
+        // A backup from before there were three views only says grid or list.
+        LibraryView.entries.firstOrNull { it.name == o.optString("libraryView") }?.let(::libraryView) ?: if (o.has("libraryGrid")) libraryView(if (o.optBoolean("libraryGrid", true)) libraryView.takeIf { it != LibraryView.List } ?: LibraryView.Two else LibraryView.List) else Unit
+        canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); libraryShelf(o.optString("libraryShelf")); openPlayer(o.optBoolean("openPlayer", openPlayer)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
     }
 
     companion object {
