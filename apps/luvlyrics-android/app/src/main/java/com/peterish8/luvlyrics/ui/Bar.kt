@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,15 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +32,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,25 +79,6 @@ import androidx.compose.ui.unit.dp
     Box(Modifier.size(56.dp, 28.dp), Alignment.Center) { Solid(icon(false), 24.dp, Ink.soft, Modifier.graphicsLayer { alpha = 1 - shown() }); Solid(icon(true), 24.dp, Ink.text, Modifier.graphicsLayer { alpha = shown(); val s = .7f + .3f * k.value; scaleX = s; scaleY = s }) }
     // The menu's words grow with the listener's text up to a third more: past that four places no longer fit side by side.
     val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.34f))) { Say(label, type(12, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Ink.text else Ink.soft, 16f), Modifier.padding(top = 2.dp)) } }
-
-/** What More opens: a card resting on the bar. The bar stays, and the mini player steps aside for it. */
-@Composable fun MoreCard(foot: Dp) {
-    val nav = LocalApp.current.nav; val open = nav.sheet == Sheet.Create; val k = remember { Animatable(0f) }; val moves = LocalMoves.current; LaunchedEffect(open) { k.animateTo(if (open) 1f else 0f, moves.open()) }
-    if (!open && k.value == 0f) return
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .62f * k.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { nav.show(null) } }, Alignment.BottomCenter) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = foot + Gap.nav + 12.dp).widthIn(max = 496.dp).fillMaxWidth().graphicsLayer { val s = .92f + .08f * k.value; scaleX = s; scaleY = s; alpha = k.value.coerceIn(0f, 1f); translationY = (1 - k.value) * 60.dp.toPx() + nav.backing * 28.dp.toPx(); transformOrigin = TransformOrigin(.88f, 1f) }
-            .clip(RoundedCornerShape(Bend.sheet)).background(Ink.raised).rim(Bend.sheet).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "More" }.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            Title("More", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), type(19, FontWeight.Bold, line = 25f))
-            Entry(Ion.trophy, "Music World Cup", "Pick a winner, one matchup at a time") { nav.push(Place(Kind.WorldCup)) }
-            Entry(Ion.heartLine, "Luvs", "Swipe through songs picked for your taste") { nav.open(Tab.Luvs) }
-            Entry(Ion.notes, "Playlist", "Make a playlist of your songs") { nav.show(Sheet.NewPlaylist()) }
-            Entry(Ion.merge, "Blend", "Mix your taste with a friend’s") { nav.push(Place(Kind.Blends)) }
-            Entry(Ion.people, "LuvLink", "Listen together in sync") { nav.push(Place(Kind.LuvLink)) }
-        }
-    }
-}
-@Composable private fun Entry(icon: Path, title: String, under: String, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).press(title, RoundedCornerShape(Bend.card), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.control), Alignment.Center) { Solid(icon, 20.dp) }; Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f)); Say(under, Type.meta, lines = 2) } }
 
 /** Who is listening, at the top left of Stream, Search and Library. It opens their side of the app. */
 @Composable fun Me(modifier: Modifier = Modifier) { val app = LocalApp.current; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
