@@ -8,6 +8,12 @@ import com.peterish8.luvlyrics.core.strings
 import com.peterish8.luvlyrics.core.text
 import com.peterish8.luvlyrics.data.Api
 import com.peterish8.luvlyrics.data.ApiProblem
+import com.peterish8.luvlyrics.restore.SafeFiles
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -53,16 +59,44 @@ object BlendText {
     }
 }
 
+/**
+ * What each Blend was when it was last seen, on this phone and for this listener only. The server may have to build a day's Blend
+ * before it answers, which takes seconds; the page opens with this at once and the new one takes its place.
+ */
+class BlendShelf(private val files: SafeFiles, private val scope: CoroutineScope, private val disk: CoroutineDispatcher, private val owner: () -> String) {
+    private var who: String? = null; private var list: JSONArray? = null; private val of = LinkedHashMap<String, JSONObject>()
+    /** Read once, off the main thread. Later calls return at once. */
+    suspend fun open() { val me = owner(); if (who == me) return
+        val o = withContext(disk) { files.read(FILE)?.takeIf { it.optString("owner") == me } }; if (owner() != me || who == me) return
+        who = me; list = o?.optJSONArray("list"); of.clear(); o?.optJSONObject("of")?.let { a -> for (k in a.keys()) a.optJSONObject(k)?.let { of[k] = it } } }
+    fun all(): JSONArray? = list.takeIf { who == owner() }
+    fun one(id: String): JSONObject? = of[id].takeIf { who == owner() }
+    fun keep(l: JSONArray) { if (who != owner()) return; list = l; val ids = l.objects().map { it.optString("id") }.toSet(); of.keys.retainAll(ids); save() }
+    fun keep(id: String, o: JSONObject) { if (who != owner()) return; of.remove(id); of[id] = o; while (of.size > 6) of.remove(of.keys.first()); save() }
+    fun drop(id: String) { of.remove(id); list?.let { l -> list = JSONArray().also { a -> l.objects().filter { it.optString("id") != id }.forEach(a::put) } }; if (who == owner()) save() }
+    /** Signed out: nothing of it stays. */
+    fun forget() { who = null; list = null; of.clear(); scope.launch(disk) { files.drop(FILE) } }
+    private fun save() { val me = who; val l = list; val all = of.toMap(); scope.launch(disk) { if (who == me) runCatching { files.write(FILE, JSONObject().put("owner", me).putOpt("list", l).put("of", JSONObject().also { o -> all.forEach { (k, v) -> o.put(k, v) } }).toString()) } } }
+    private companion object { const val FILE = "blends.json" }
+}
+
 /** Blend over Allegra's API (docs/api-contract.md, "Blend"). Every call throws [ApiProblem] with words to show. */
-class Blends(private val api: Api) {
+class Blends(private val api: Api, private val shelf: BlendShelf? = null) {
+    /** The lists and Blends as they were last seen, without asking anyone. */
+    fun lastList(): List<Blend>? = shelf?.all()?.objects()?.map(::blend)
+    fun last(id: String): BlendDetail? = shelf?.one(id)?.let(::detail)
+    suspend fun open() { shelf?.open() }
+    fun forget() { shelf?.forget() }
+    /** Asks for the Blends that are not from today yet while the listener still looks at their list, so the one they tap is there. */
+    suspend fun ahead(l: List<Blend>) { for (b in l.filter { it.count >= 2 }.take(3)) if (last(b.id)?.summary?.today != true) try { get(b.id) } catch (_: ApiProblem) { return } }
     private suspend fun obj(path: String, body: JSONObject? = null, own: Boolean = true) =
         api.ask(path, body = body, own = own) as? JSONObject ?: throw ApiProblem(500, "That didn’t load. Try again.")
     private fun consent() = JSONObject().put("consent", JSONObject().put("policyVersion", Account.POLICY))
     private fun at(id: String) = "/api/blends/${api.seg(id)}"
 
-    suspend fun list(): List<Blend> = (api.ask("/api/blends", own = true) as? org.json.JSONArray).objects().map(::blend)
+    suspend fun list(): List<Blend> { open(); return (api.ask("/api/blends", own = true) as? JSONArray).also { if (it != null) shelf?.keep(it) }.objects().map(::blend) }
     suspend fun create(): Blend = blend(obj("/api/blends", consent()))
-    suspend fun leave(id: String) { api.ask("${at(id)}/leave", body = JSONObject(), own = true) }
+    suspend fun leave(id: String) { api.ask("${at(id)}/leave", body = JSONObject(), own = true); shelf?.drop(id) }
     /** The live join link. */
     suspend fun invite(id: String): String {
         val o = obj("${at(id)}/invite", JSONObject().put("regenerate", false)); val url = o.optString("url")
@@ -72,8 +106,9 @@ class Blends(private val api: Api) {
     suspend fun preview(code: String): Invite = obj("/api/blend-invites/${api.seg(code)}", own = false).let { Invite(it.optString("inviterName"), it.optBoolean("full")) }
     suspend fun accept(code: String): Blend = blend(obj("/api/blend-invites/${api.seg(code)}/accept", consent()))
 
-    suspend fun get(id: String): BlendDetail {
-        val o = obj(at(id)); val members = o.optJSONArray("members").objects().map(::member); val pairs = o.optJSONArray("pairs").objects()
+    suspend fun get(id: String): BlendDetail { open(); val o = try { obj(at(id)) } catch (e: ApiProblem) { if (e.code == 404) shelf?.drop(id); throw e }; shelf?.keep(id, o); return detail(o) }
+    private fun detail(o: JSONObject): BlendDetail {
+        val members = o.optJSONArray("members").objects().map(::member); val pairs = o.optJSONArray("pairs").objects()
         val tracks = o.optJSONArray("tracks").objects().mapNotNull { t ->
             t.optJSONObject("song")?.let(Song::fromSnapshot)?.let { BlendTrack(it, t.optJSONArray("for").strings(), t.optString("kind") == "discovery") }
         }

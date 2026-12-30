@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 
 private val centred get() = Type.meta.copy(textAlign = TextAlign.Center)
 
-@Composable private fun rememberBlends(): Blends { val app = LocalApp.current; return remember { Blends(app.api) } }
+@Composable private fun rememberBlends(): Blends = LocalApp.current.blends
 
 /** Initials on a disc. Never a photo. */
 @Composable private fun Disc(m: Member, size: Dp) =
@@ -86,7 +86,9 @@ private fun words(e: ApiProblem) = if (e.offline) "Connect to the internet and t
     var asking by remember(owner) { mutableStateOf(false) }; var busy by remember(owner) { mutableStateOf(false) }; var failed by remember(owner) { mutableStateOf<String?>(null) }
     val signedIn = app.account.signedIn
     val loaded = load("blends:$owner") { if (signedIn) blends.list() else emptyList<Blend>() }
-    val all = loaded.value
+    // What they were last time is there at once; the answer takes its place.
+    var last by remember(owner) { mutableStateOf(blends.lastList()) }; LaunchedEffect(owner) { if (signedIn) { blends.open(); last = blends.lastList() } }
+    val all = loaded.value ?: last; LaunchedEffect(loaded.value) { loaded.value?.let { blends.ahead(it) } }
     val create: () -> Unit = {
         busy = true; failed = null
         run.launch {
@@ -122,17 +124,20 @@ internal suspend fun invite(app: App, blends: Blends, id: String) {
 
 @Composable fun BlendPage(p: Place, key: String) {
     val app = LocalApp.current; val blends = rememberBlends(); val owner = app.account.owner; val signedIn = app.account.signedIn
-    var detail by remember(owner, p.arg) { mutableStateOf<BlendDetail?>(null) }; var problem by remember(owner, p.arg) { mutableStateOf<String?>(null) }
+    var detail by remember(owner, p.arg) { mutableStateOf(if (signedIn) blends.last(p.arg) else null) }; var problem by remember(owner, p.arg) { mutableStateOf<String?>(null) }
     var gone by remember(owner, p.arg) { mutableStateOf(false) }; var turn by remember { mutableStateOf(0) }
     var filter by rememberSaveable(owner) { mutableStateOf<String?>(null) }; var reveal by remember(owner, p.arg) { mutableStateOf(false) }
     LaunchedEffect(owner, p.arg, turn, app.online) {
         if (!signedIn) return@LaunchedEffect
+        // Building a new day takes the server seconds. Until then the page is what it was when it was last open.
+        if (detail == null) { blends.open(); detail = blends.last(p.arg) }
         // While another member's build is in flight the server sends the old one, so look again a few times.
         val waits = ArrayDeque(listOf(4_000L, 8_000L, 15_000L))
         while (true) {
             try {
                 val d = blends.get(p.arg)
-                if (d.ready && firstLook(app, owner, d)) reveal = true
+                // It opens an empty page and never covers songs that are already being read.
+                if (d.ready && firstLook(app, owner, d) && detail == null) reveal = true
                 detail = d; problem = null; gone = false
                 if (!d.stale || d.members.size < 2) break
             } catch (e: ApiProblem) { gone = e.code == 404; problem = words(e); break }

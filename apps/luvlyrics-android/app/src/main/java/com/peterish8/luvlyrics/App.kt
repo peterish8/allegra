@@ -60,6 +60,8 @@ import com.peterish8.luvlyrics.restore.SnapshotStore
 import com.peterish8.luvlyrics.search.SearchSession
 import com.peterish8.luvlyrics.search.SearchSource
 import com.peterish8.luvlyrics.share.Share
+import com.peterish8.luvlyrics.social.BlendShelf
+import com.peterish8.luvlyrics.social.Blends
 import com.peterish8.luvlyrics.taste.TasteStore
 import com.peterish8.luvlyrics.ui.Deck
 import com.peterish8.luvlyrics.ui.Glyph
@@ -113,6 +115,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     val allegra by lazy { Allegra(this) }
     /** Music World Cups played on this phone, without an account. */
     val cups by lazy { com.peterish8.luvlyrics.social.HomeCups(scope, files, { library.owner }, { name, songs -> library.create(name, songs) }) }
+    val blends by lazy { Blends(api, BlendShelf(files, scope, disk) { account.owner }) }
     val backup by lazy { Backup(this, library, settings, taste) }
     val search by lazy {
         SearchSession(scope, object : SearchSource {
@@ -271,7 +274,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         val who = account.owner
         // A deleted account has nowhere to send the last changes.
         if (told) sync.sync(); room.stop(); connect.stop(); live.close(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
-        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json"); files.drop("luvs-vault.json") }; cups.forget()
+        withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json"); files.drop("luvs-vault.json") }; cups.forget(); blends.forget()
         brainz.disconnect(); if (echo.role != Role.None) echo.leave(); joining = null
         account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who); WidgetSync.clear(this)
     }

@@ -153,7 +153,7 @@ private enum class Slide { Together, Match, Change, Shared, Top, End }
                                 Words("That’s your Blend"); Big("Press play and hear it together.")
                                 Pill("Play", Modifier.fillMaxWidth(), main = true, enabled = songs.isNotEmpty(), icon = Glyph.play) { play(0); onClose() }
                                 // The share sheet lives in the window underneath, so the story closes first.
-                                Pill("Invite a friend", Modifier.fillMaxWidth(), icon = Glyph.share) { onClose(); app.scope.launch { invite(app, Blends(app.api), d.id) } }
+                                Pill("Invite a friend", Modifier.fillMaxWidth(), icon = Glyph.share) { onClose(); app.scope.launch { invite(app, app.blends, d.id) } }
                             }
                         }
                     }
