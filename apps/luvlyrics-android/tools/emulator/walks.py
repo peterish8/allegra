@@ -1,72 +1,54 @@
 """python walks.py c1 [c2 ...]   records chapters of the app walk with tour.py.   python walks.py --names   lists them all as JSON.
-A step is "what|seconds to keep after it|caption", see phone.py. Places given as numbers fit a 1080 x 2400 screen."""
+A step is "what|seconds to keep after it|caption", see phone.py. Places given as numbers fit a 1080 x 2400 screen. A chapter is filmed in at most 170 s."""
 import json, sys
+# What comes before 'film' gets the app ready and is not in the film.
+READY = ['kill:', 'open:', 'wait:4']; S = 'Paper Lantern Sky'
+LIST = ['tap:More', 'tap:Playlist', 'wait:.6', 'text:night drive', 'tap:Create', 'wait:1', 'tap:^Stream', 'tap:^Stream']
+def put(*songs): return [x for s in songs for x in (f'to:{s}', f'hold:{s}', 'wait:.7', 'tap:Add to playlist', 'wait:.5', 'tap:night drive', 'wait:.4')]
+def ME(what): return ['tap:You and settings|.9|', f'tap:{what}|1.6|']
 WALKS = {
-    'c1': [
-        'kill:|0.2|', 'open:|2.6|Opens straight into your music', 'tap:Playlists|0.9|Songs and playlists on one shelf', 'tap:Songs|0.9|',
-        'swipe:800,560,250,560,220|1|Or swipe the shelf', 'swipe:250,560,800,560,220|1|',
-        'tap:Paper Lantern Sky (Acoustic)~Monsoon Ticket|1.6|The song’s cover flies to the player', 'xy:350,2090|2.6|The card grows into Now Playing',
-        'swipe:850,700,200,700,180|1.8|Swipe the cover for the next song', 'look:|3.2|Covers that move, and light the room',
-        'xy:540,700|1.2|Tap: the cover becomes a card', 'xy:540,700|1.2|', 'tap:Add to Liked songs|1|Like',
-        'tap:Lyrics|4.5|The cover steps aside for the words', 'tap:Full screen lyrics|3|Full screen words', 'tap:Leave full screen|1.2|',
-        'tap:Lyrics|1.2|', 'tap:Up next|1.4|Up next', 'tap:Shuffle|1.2|', 'tap:What plays next|1.2|Familiar, Discover, Autoplay', 'tap:Discover|1.6|',
-        'back:|1|', 'tap:Sound and player tools|1.4|Sound and player', 'back:|1|', 'tap:Sleep timer|1.3|Sleep timer', 'back:|1|',
-        'tap:More for|1.4|Everything about a song', 'back:|1|', 'swipe:540,900,540,2000,220|1.3|Pull down to put it away',
-    ],
-    'c2': [
-        'open:|0.6|', 'tap:Stream|0.8|', 'swipe:540,1700,540,700,300|0.6|', 'swipe:540,1500,540,1100,300|0.8|',
-        'tap:Anirudh Kest|1.9|The artist you touch becomes the page', 'tap:Follow|1|Follow', 'swipe:540,1700,540,900,250|0.8|', 'tap:2026|1.8|Album',
-        'tap:Play|1.2|', 'back:|1.3|And back where it came from', 'back:|1.3|', 'tap:Search|1.2|Search', 'tap:Made for you|1.8|', 'back:|1.2|',
-        'tap:Drive|1.8|Moods', 'back:|1.2|', 'xy:400,325|1.3|The field rises to type', 'text:pap|1.6|Answers while you type', 'text:er|1.2|',
-        'del:3|1.2|Going back is instant', 'tap:Albums|1.2|', 'tap:All|0.8|', 'tap:Paper Lantern Sky|1.6|Play without leaving Search',
-        'tap:Cancel|1.2|', 'tap:Library|1.4|Library, as covers', 'tap:Liked songs|1.7|Liked songs open from their cover', 'back:|1.2|',
-        'tap:Show as a list|1.1|Or as a list', 'tap:Show as a grid|1.1|', 'swipe:900,1500,200,1500,160|1.2|Swipe between shelves',
-        'swipe:900,1500,200,1500,160|1.2|', 'tap:The Quiet Meridian|1.6|', 'back:|1.1|', 'tap:Albums|0.9|', 'tap:Playlists|0.8|',
-    ],
-    'c3': [
-        'open:|0.6|', 'tap:More|1.2|More', 'tap:Playlist|1.1|Make a playlist', 'text:night drive|0.8|', 'tap:Create|1.8|', 'back:|1.1|',
-        'tap:Stream|0.8|', 'hold:Paper Lantern Sky|1.2|Hold a song for its menu', 'tap:Add to playlist|1.2|', 'tap:night drive|1.2|', 'back:|0.8|',
-        'tap:Playlists|1.2|It shows up in Jump back in', 'tap:night drive|1.8|', 'back:|1.1|', 'tap:More|1|', 'tap:Luvs|3|Luvs',
-        'swipe:540,1300,540,500,180|2.6|Swipe for the next one', 'tap:More|1|', 'tap:Music World Cup|1.4|Music World Cup', 'back:|1|', 'tap:More|0.9|',
-        'tap:Blend|1.4|Blend', 'back:|1|', 'tap:More|0.9|', 'tap:LuvLink|1.4|LuvLink', 'back:|1|',
-        'tap:Stream|1|The music comes back when you leave Luvs',
-    ],
-    'c4': [
-        'open:|0.6|', 'tap:Stream|0.8|', 'tap:You and settings|1.6|Your side of the app', 'swipe:700,1200,60,1200,200|1|Swipe it away',
-        'tap:You and settings|0.9|', 'tap:Listening stats|2|Listening stats', 'swipe:540,1700,540,700,300|1|', 'back:|1|', 'tap:You and settings|0.9|',
-        'tap:Downloads|1.2|Downloads', 'back:|0.9|', 'tap:You and settings|0.9|', 'tap:Import from Spotify|1.2|Bring your music in', 'back:|0.9|',
-        'tap:You and settings|0.9|', 'tap:Settings and privacy|1.6|Settings, in colour', 'swipe:200,640,980,640,900|1.6|Drag for newer music',
-        'swipe:980,640,330,640,700|1.2|', 'tap:Playing|1.6|Each part opens where it stands', 'tap:Moving covers|1|', 'tap:Moving covers|0.8|',
-        'tap:Playing|1|', 'tap:Find a setting|0.8|Search finds the real control', 'text:lyrics size|2|', 'back:|1|', 'back:|0.9|',
-        'tap:You and settings|0.9|', 'tap:About LuvLyrics|1.3|About', 'back:|0.9|', 'tap:App updates|1.4|The mark opens your updates', 'back:|0.9|',
-        'tap:You and settings|0.9|', 'tap:Devices|1.4|Devices live here now', 'back:|0.9|', 'tap:Search|0.9|', 'tap:Ask Allegra|1.6|Ask Allegra',
-        'back:|1|', 'home:|1|', 'open:|1.6|Comes back where you left it',
-    ],
-    'c5': [
-        'open:|0.6|', 'tap:Stream|0.8|', 'swipe:540,1700,540,900,300|0.6|', 'swipe:540,1700,540,1350,300|1.6|Lit by the song that is on',
-        'tap:Open the shelf|2|The records room', 'swipe:540,1500,540,700,180|2.2|Flick through your covers', 'swipe:540,700,540,1300,300|1.6|',
-        'tap:Take it out|3.2|Take one out', 'swipe:945,1240,715,1230,1200|3.6|Put the needle down and it plays',
-        'swipe:715,1230,660,1215,700|2|Further in is further into the song', 'xy:350,2090|2|The page rides on the player', 'back:|1.6|',
-        'tap:Back on the shelf|2|', 'back:|1.2|', 'tap:Stream|0.8|', 'tap:Stream|1|', 'swipe:540,600,540,1500,250|0.2|',
-        'swipe:540,600,540,1500,250|3|Pull for fresh picks',
-    ],
-    'c7': [
-        'open:|0.6|', 'tap:Stream|0.8|', 'tap:Calm|2.4|A mood opens like a hand of covers', 'swipe:540,1500,540,1100,300|0.9|',
-        'swipe:540,1100,540,1500,300|1|', 'tap:Play|1.4|', 'xy:350,2065|1.8|', 'tap:Sound and player tools|1.2|',
-        'tap:Click wheel|2|Switch on the click wheel', 'turn:170|1.4|Turn it to leaf through what plays next',
-        'xy:540,1937|2.4|The middle plays the one in front', 'xy:540,1712|1.8|Up for the queue', 'back:|1.2|', 'xy:540,2165|2.2|Down for the words',
-        'back:|1.2|', 'rot:1|2|Turn the phone: a window of covers', 'swipe:1700,540,900,540,160|1.8|', 'rot:0|1.8|', 'tap:Sound and player tools|1|',
-        'tap:Click wheel|1.4|', 'back:|1|', 'swipe:540,900,540,2000,220|1.2|', 'tap:You and settings|0.9|',
-        'tap:Listening stats|2.6|Your listening, in the colours of your top song', 'swipe:540,1700,540,700,300|1.2|', 'back:|1|',
-    ],
+    'open': READY + ['film', 'home:|.8|', 'kill:|.3|', 'open:|3|Straight into your music', 'shot:stream', 'tap:Playlists|1.1|Songs and playlists share one shelf', 'tap:Songs|1|',
+        'swipe:800,560,250,560,220|1|', 'swipe:250,560,800,560,220|1|', 'swipe:540,1700,540,900,320|1.2|Made for you', 'swipe:540,1700,540,900,320|1.4|', 'shot:stream-2', 'swipe:540,1700,540,900,320|1.4|', 'shot:stream-3',
+        'swipe:540,1700,540,900,320|1.2|', 'shot:stream-4', 'tap:^Stream|1.6|Tap Stream to go back up', 'tap:See all|1.8|', 'shot:made-for-you', 'back:|1.2|', 'swipe:540,600,540,1500,250|3|Pull for fresh picks'],
+    'moods': READY + ['film', 'tap:Calm|2.6|A mood opens like a hand of covers', 'shot:mood', 'swipe:540,1500,540,1000,300|1.2|', 'swipe:540,1000,540,1500,300|1.2|', 'tap:^Shuffle|2|', 'back:|1.4|', 'tap:Drive|2.2|', 'tap:Find in this list|1|', 'text:pa|1.4|Find a song in any list', 'back:|.8|', 'back:|1.2|',
+        'to:Popular now|1|', 'swipe:800,1200,250,1200,260|1.4|Popular now', 'swipe:800,1200,250,1200,260|1.4|', 'shot:popular'],
+    'records': READY + ['film', 'to:Open the shelf|1.6|Lit by the song that is on', 'shot:record-card', 'tap:Open the shelf|2.2|The records room', 'shot:records', 'swipe:540,1500,540,700,180|2|Flick through your covers', 'swipe:540,700,540,1300,300|1.6|',
+        'tap:Take it out|3|Take one out', 'shot:record', 'swipe:945,1240,715,1230,1200|3.6|Put the needle down and it plays', 'maybe:Put the needle down|2|', 'shot:record-playing', 'swipe:715,1230,660,1215,700|2|Further in is further into the song', 'tap:Back on the shelf|2|', 'back:|1.4|'],
+    'search': READY + ['film', 'tap:Search|1.6|Search', 'shot:search', 'xy:400,325|1.2|The field rises to type', 'text:pap|1.6|Answers while you type', 'text:er|1.2|', 'shot:search-answers', 'del:3|1.4|Going back is instant', 'tap:Songs|1.2|', 'tap:Albums|1.4|', 'shot:search-albums', 'tap:Artists|1.2|', 'tap:^All|1|',
+        f'tap:{S}|2|Play without leaving Search', 'del:2|.6|', 'text:zzzz|2|', 'shot:search-nothing', 'tap:Cancel|1.2|', 'to:Anirudh Kestrel|.6|', 'tap:Anirudh Kestrel|2.2|The artist you touch becomes the page', 'shot:artist', 'tap:Follow|1.2|', 'swipe:540,1700,540,900,250|1|', 'tap:2026|2|Album', 'shot:album', 'back:|1.3|And back where it came from', 'back:|1.3|',
+        'tap:Ask Allegra|2|Ask Allegra', 'shot:allegra', 'back:|1|'],
+    'library': READY + LIST + put(S, 'Glass Orchard') + ['film', 'tap:Library|1.6|Library, as covers', 'shot:library', 'tap:Show as a list|1.4|Or as a list', 'shot:library-list', 'tap:Show as a grid|1.2|', 'swipe:900,1500,200,1500,160|1.4|Swipe between shelves', 'shot:library-songs', 'swipe:900,1500,200,1500,160|1.4|', 'shot:library-artists', 'swipe:900,1500,200,1500,160|1.4|', 'shot:library-albums', 'tap:^Playlists|1|',
+        'tap:Recently changed~Sort|1.2|', 'back:|.8|', 'tap:Search your library|1.2|', 'text:nig|1.2|', 'back:|.6|', 'maybe:Cancel|.8|', 'tap:night drive|2.2|A playlist opens from its cover', 'shot:playlist'],
+    'playlist': READY + LIST + put(S, 'Glass Orchard', 'Dheemi Si Dhoop') + ['tap:Library', 'tap:^Playlists', 'film', 'tap:night drive|2.2|', 'shot:playlist-hand', 'tap:Add songs|1.4|Add songs from anywhere', 'text:mon|2|', 'tap:Monsoon Ticket|1|', 'shot:add-songs', 'tap:Done|1.2|', 'tap:^Sort~Your order|1.2|Sort', 'shot:sort', 'tap:Title~Name|1.4|', 'tap:More for night drive|1.4|Everything a playlist can do', 'shot:playlist-menu', 'tap:Edit name|1.4|', 'text: 2|.8|', 'tap:Save|1.4|', 'tap:Shuffle|2|',
+        'tap:More for night drive|1.2|', 'to:Delete playlist|.8|', 'tap:Delete playlist|1.6|Deleting asks nothing: it can be undone', 'shot:undo', 'tap:Undo|1.6|'],
+    'menu': READY + LIST + ['film', f'hold:{S}|1.6|Hold a song for its menu', 'shot:song-menu', 'tap:Add to Liked songs|1.4|Like', f'hold:{S}|1|', 'tap:Play next|1.4|', f'hold:{S}|1|', 'tap:Add to playlist|1.4|', 'shot:add-to-playlist', 'tap:night drive|1|', 'back:|.8|', f'hold:{S}|1|', 'tap:^Download|1.6|Keep it on this phone', f'hold:{S}|1|', 'to:Share|.8|', 'tap:^Share|1.8|Share it as a code', 'shot:share', 'back:|1|',
+        f'hold:{S}|1|', 'to:Find another version|.8|', 'tap:Find another version|2.4|The same song in another recording', 'shot:versions', 'back:|1|', f'hold:{S}|1|', 'to:Song details|.8|', 'tap:Song details|1.6|', 'shot:details', 'back:|1|', f'hold:{S}|1|', 'to:Edit details|.8|', 'tap:Edit details|1.6|', 'shot:edit-song', 'back:|1|', f'hold:{S}|1|', 'to:Hide this song|.8|', 'tap:Hide this song|1.4|', 'tap:Undo|1.2|'],
+    'player': READY + ['film', f'tap:{S}|1.8|The song’s cover flies to the player', 'tap:Open the player|2.6|The card grows into Now Playing', 'shot:player', 'swipe:850,700,200,700,180|2|Swipe the cover for the next song', 'swipe:200,700,850,700,180|1.8|', 'look:|2.6|Covers that move, and light the room', 'shot:player-moving', 'xy:540,700|1.4|Tap: the cover becomes a card', 'shot:player-card', 'xy:540,700|1.4|',
+        'tap:Add to Liked songs|1.2|Like', 'tap:^Pause|1.4|', 'tap:^Play|1.2|', 'tap:Next song|1.6|', 'tap:Previous song|1.6|', 'swipe:250,1668,700,1668,500|1.4|Drag to any second', 'tap:Sleep timer|1.4|Sleep timer', 'shot:sleep', 'tap:10 minutes|1.4|', 'tap:More for|1.4|', 'shot:player-menu', 'back:|1|', 'swipe:540,900,540,2000,220|1.4|Pull down to put it away'],
+    'tools': READY + [f'tap:{S}', 'wait:1.5', 'tap:Open the player', 'wait:1.5', 'film', 'tap:Sound and player tools|1.6|Sound and player', 'shot:player-tools', 'tap:^+|.8|Speed', 'tap:^+|.8|', 'tap:^−|.8|', 'tap:^−|.8|', 'to:Ambient mode|.6|', 'tap:Ambient mode|3|A dark clock with the song and its words', 'shot:ambient', 'back:|1.4|', 'maybe:Sound and player tools|1|', 'tap:Click wheel|2|The click wheel', 'maybe:^Close|1|', 'shot:wheel', 'turn:170|1.4|Turn it to leaf through what plays next',
+        'xy:540,1937|2.4|The middle plays the one in front', 'xy:540,1712|1.8|Up for the queue', 'back:|1.2|', 'xy:540,2165|2.2|Down for the words', 'back:|1.2|', 'rot:1|2.4|Turn the phone: a window of covers', 'shot:sideways', 'swipe:1700,540,900,540,160|1.8|', 'rot:0|2|', 'tap:Sound and player tools|1.2|', 'tap:Click wheel|1.4|'],
+    'words': READY + [f'tap:{S}', 'wait:1.5', 'tap:Open the player', 'wait:1.5', 'film', 'tap:^Lyrics|4|The cover steps aside for the words', 'shot:lyrics', 'tap:Go to:#2|2|Tap a line to go there', 'tap:Full screen lyrics|3|Full screen words', 'shot:lyrics-full', 'tap:Leave full screen|1.4|', 'swipe:540,1300,540,500,300|1|', 'to:Other lyrics|.8|', 'tap:Other lyrics|2|Other sources', 'shot:lyrics-sources', 'back:|1|', 'to:^Edit|.6|', 'tap:^Edit|2|Edit the words', 'shot:lyrics-editor', 'back:|1.2|'],
+    'queue': READY + [f'tap:{S}', 'wait:1.5', 'tap:Open the player', 'wait:1.5', 'film', 'tap:Up next|1.8|Up next', 'shot:up-next', 'tap:Shuffle|1.6|', 'tap:Shuffle|1.4|', 'drag:Move>0,-190,700|1.4|Drag to change the order', 'tap:What plays next|1.6|What comes after', 'shot:what-plays-next', 'tap:Discover|2|Only songs you have not heard', 'maybe:What plays next|1.2|', 'tap:Familiar|1.8|', 'maybe:^Close|1|', 'swipe:540,1700,540,1000,300|1.4|', 'shot:autoplay', 'back:|1.2|', 'back:|1.2|'],
+    'luvs': READY + ['film', 'tap:More|1.4|More', 'shot:more', 'tap:Luvs|3|Luvs: songs to swipe', 'shot:luvs', 'swipe:540,1300,540,500,180|3|', 'swipe:540,1300,540,500,180|3|', 'tap:Like~Add to Liked songs|1.4|', 'tap:Full song|2|', 'shot:luvs-2', 'back:|1.2|', 'tap:More|1.2|', 'tap:Music World Cup|1.8|Music World Cup', 'shot:world-cup', 'tap:Popular today|1|', 'tap:Start with|2.4|', 'shot:world-cup-round'],
+    'friends': READY + ['film', 'tap:More|1.2|', 'tap:Blend|1.8|One list from two people’s taste', 'shot:blend', 'back:|1.2|', 'tap:More|1|', 'tap:LuvLink|1.8|Listen together', 'shot:luvlink', 'to:Echo rooms|.4|', 'tap:Echo rooms|1.8|', 'shot:echo', 'back:|1|', 'back:|1|', 'tap:You and settings|1.4|Your side of the app', 'shot:side-bar', 'swipe:700,1200,60,1200,200|1.2|Swipe it away'] + ME('Devices') + ['shot:devices', 'back:|1|', 'tap:You and settings|1|', 'tap:Sign in|1.8|', 'shot:sign-in', 'back:|1|'],
+    'mine': READY + [f'tap:{S}', 'wait:45', 'tap:Pause', 'film'] + ME('Listening stats') + ['shot:stats', 'swipe:540,1700,540,700,300|1.4|Your listening, in the colours of your top song', 'shot:stats-2', 'back:|1|'] + ME('Downloads') + ['shot:downloads', 'back:|1|'] + ME('Import') + ['shot:import', 'tap:A list of songs|1.4|Paste a list of titles', 'shot:import-list', 'back:|1|', 'back:|1|'] + ME('Scan a code') + ['shot:scan', 'back:|1|'] + ME('About LuvLyrics') + ['shot:about', 'swipe:540,1700,540,900,300|1.2|', 'shot:about-2', 'back:|1|', 'tap:App updates|1.6|The mark opens your updates', 'shot:updates', 'back:|1|'],
+    'settings': READY + ['film'] + ME('Settings and privacy') + ['shot:settings', 'swipe:200,640,980,640,900|1.8|Drag for newer music', 'swipe:980,640,330,640,700|1.2|', 'tap:Sound and data|1.6|Each part opens where it stands', 'shot:settings-sound', 'to:Playing|.4|', 'tap:^Playing|1.6|', 'shot:settings-playing', 'to:^Lyrics|.4|', 'tap:^Lyrics|1.6|', 'shot:settings-lyrics', 'to:^Allegra|.4|', 'tap:^Allegra|1.4|', 'shot:settings-allegra', 'to:Look and touch|.4|', 'tap:^Look and touch|1.6|', 'shot:settings-look',
+        'to:^Suggestions and privacy|.4|', 'tap:^Suggestions and privacy|1.6|', 'shot:settings-suggestions', 'to:^Library and widget|.4|', 'tap:^Library and widget|1.4|', 'shot:settings-library', 'to:^This phone|.4|', 'tap:^This phone|1.4|', 'shot:settings-phone', 'swipe:540,700,540,1900,200|.6|', 'swipe:540,700,540,1900,200|.6|', 'swipe:540,700,540,1900,200|.8|', 'tap:Find a setting|.9|Search finds the real control', 'text:lyrics size|2|', 'shot:settings-search', 'back:|1|', 'maybe:Cancel|.8|', 'to:Learning, history|.4|', 'maybe:^Suggestions and privacy|1|', 'maybe:Learning, history|1.8|', 'shot:privacy'],
+    'offline': READY + [f'tap:{S}', 'wait:8', 'film', 'air:1|2.5|No network: the song plays on', 'shot:offline-stream', 'tap:Search|1.4|', 'xy:400,325|1|', 'text:gla|2|', 'shot:offline-search', 'tap:Cancel|1|', 'tap:Library|1.2|', 'tap:^Stream|1|', 'tap:Calm|2.5|', 'shot:offline-mood', 'air:0|5|And back', 'maybe:Try again|2.4|', 'shot:online-again', 'back:|1|'],
+    'large': ['big:2.0', 'kill:', 'open:', 'wait:4', 'film', 'look:|1.4|The largest text', 'shot:large-stream', f'tap:{S}|1.8|', 'tap:Open the player|2|', 'shot:large-player', 'tap:^Lyrics|2|', 'shot:large-lyrics', 'back:|1|', 'back:|1|', 'tap:Search|1.4|', 'shot:large-search', 'tap:Library|1.4|', 'shot:large-library', 'tap:You and settings|1.4|', 'shot:large-side-bar', 'tap:Settings and privacy|1.6|', 'shot:large-settings', 'back:|1|', 'big:1.0|1|'],
+    'still': ['still:1', 'kill:', 'open:', 'wait:4', 'film', 'look:|1|Less motion: things arrive, nothing travels', 'tap:Calm|1.4|', 'shot:still-mood', 'back:|1|', f'tap:{S}|1.2|', 'tap:Open the player|1.4|', 'shot:still-player', 'swipe:850,700,200,700,180|1.4|', 'tap:Up next|1.2|', 'back:|1|', 'back:|1|', 'tap:More|1|', 'back:|1|', 'still:0|1|'],
+    'tablet': ['size:1080x1728@240', 'kill:', 'open:', 'wait:4', 'film', 'look:|1.4|A tablet', 'shot:tablet-stream', f'tap:{S}|1.8|', 'tap:Open the player|2|', 'shot:tablet-player', 'back:|1.2|', 'tap:Library|1.4|', 'shot:tablet-library', 'tap:Search|1.4|', 'shot:tablet-search', 'rot:1|2|', 'shot:tablet-sideways', 'rot:0|1.4|'],
 }
 # The emulator each chapter runs on. TRIES are other kinds, compared with the label "walk-try".
-PHONE = {'api': 35, 'target': 'google_apis', 'cores': 4, 'gpu': 'swiftshader_indirect', 'skin': '720x1600'}
-TRIES = {'a34': {'api': 34, 'target': 'default'}, 'a35': {'target': 'default'}, 'a34-3cores': {'api': 34, 'target': 'default', 'cores': 3}, 'a34-swangle': {'api': 34, 'target': 'default', 'gpu': 'swangle_indirect'},
-         'a34-lavapipe': {'api': 34, 'target': 'default', 'gpu': 'lavapipe'}, 'a34-small': {'api': 34, 'target': 'default', 'skin': '540x1200'}, 'a33': {'api': 33, 'target': 'default'}, 'a35-small': {'skin': '540x1200', 'cores': 3}}
+PHONE = {'api': 34, 'target': 'default', 'cores': 4, 'gpu': 'lavapipe', 'skin': '720x1600', 'hwui': ''}
+TRIES = {'lavapipe': {}, 'lavapipe-small': {'skin': '540x1200'}, 'lavapipe-vulkan': {'hwui': 'skiavk'}, 'swangle': {'gpu': 'swangle_indirect'}, 'swangle-small': {'gpu': 'swangle_indirect', 'skin': '540x1200'}, 'swangle-vulkan': {'gpu': 'swangle_indirect', 'hwui': 'skiavk'},
+         'swiftshader': {'gpu': 'swiftshader_indirect'}, 'lavapipe-35': {'api': 35}}
+PRESS = ['home', 'library', 'player', 'settings', 'parts']  # crawl.py: every button there is, with the label "walk-press"
 if __name__ == '__main__':
     if sys.argv[1:] == ['--names']: print(json.dumps(list(WALKS))); sys.exit()
+    if sys.argv[1:2] == ['--steps']: print('\n'.join(WALKS[sys.argv[2]])); sys.exit()
     if sys.argv[1:2] == ['--phones']:
-        print(json.dumps([{**PHONE, **t, 'name': n, 'chapter': 'c4'} for n, t in TRIES.items()] if sys.argv[2:] == ['walk-try'] else [{**PHONE, 'name': n, 'chapter': n} for n in WALKS])); sys.exit()
+        print(json.dumps([{**PHONE, **t, 'name': n, 'chapter': 'settings'} for n, t in TRIES.items()] if sys.argv[2:] == ['walk-try'] else [{**PHONE, 'name': n, 'chapter': 'press:' + n} for n in PRESS] if sys.argv[2:] == ['walk-press'] else [{**PHONE, 'name': n, 'chapter': n} for n in WALKS])); sys.exit()
+    if sys.argv[1].startswith('press:'): import crawl; sys.exit(crawl.main(sys.argv[1][6:]))
     import phone; from tour import tour
     phone.eye(); sys.exit(max([tour(name, WALKS[name]) for name in sys.argv[1:]]))

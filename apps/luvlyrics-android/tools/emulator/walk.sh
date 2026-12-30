@@ -15,6 +15,7 @@ if [ "${LIVE:-false}" != true ]; then
   node ../mock-api.mjs > "$WALK_OUT/mock.txt" 2>&1 & sleep 1
 fi
 adb install -r -g "$apk" > /dev/null && adb install -r -g "$eye" > /dev/null || exit 1
+[ -n "${WALK_HWUI:-}" ] && adb shell setprop debug.hwui.renderer "$WALK_HWUI"
 # Wait until the phone has finished waking up, so that its own work is not mistaken for a slow app.
 for i in $(seq 30); do load=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${load:-9}" -lt 4 ] && break; sleep 2; done; echo "settled after $((i * 2)) s, load $load"
 python3 walks.py "$@"; code=$?

@@ -16,6 +16,12 @@ def smooth(at, touched):
 
 def tour(name, steps):
     steps = [(s.split('|') + ['', ''])[:3] for s in steps]; marks = []; missed = []; lost = False; phone.touches.clear()
+    if ('film', '', '') in [tuple(s) for s in steps]:
+        i = steps.index(['film', '', '']); print(f'getting ready for {name}, {i} steps', flush=True)
+        for what, keep, _ in steps[:i]:
+            if do(what) is None: missed.append('before the film: ' + what)
+            time.sleep(float(keep or .4))
+        steps = steps[i + 1:]; phone.touches.clear()
     rec = subprocess.Popen([ADB, '-s', SERIAL, 'shell', 'screenrecord', '--bit-rate', '12000000', '--time-limit', '178', '/sdcard/walk.mp4']); t0 = time.time(); began = phone.now(); time.sleep(1.2)
     for what, keep, cap in steps:
         if lost and what.startswith('back'): lost = False; continue  # nothing opened, so there is nothing to go back from

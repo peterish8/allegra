@@ -2,7 +2,7 @@ name: Walk through LuvLyrics for Android
 
 # Photographs and films the Kotlin app on an emulator, for people without one. It runs only when it is asked for: put the label
 # "walk" (invented songs from tools/mock-api.mjs), "walk-live" (the real catalogue, as a guest) or "walk-try" (one chapter on several kinds
-# of emulator, to find the one that draws best) on the pull request.
+# of emulator, to find the one that draws best) or "walk-press" (every button there is, pressed once) on the pull request.
 # It publishes nothing. Pictures of the real catalogue show real covers, so they are kept for one day only.
 
 on:
@@ -83,6 +83,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      max-parallel: 10
       matrix:
         include: ${{ fromJSON(needs.build.outputs.phones) }}
     steps:
@@ -107,6 +108,7 @@ jobs:
         env:
           CHAPTER: ${{ matrix.chapter }}
           WALK_OUT: ${{ github.workspace }}/walk
+          WALK_HWUI: ${{ matrix.hwui }}
           WALK_CANVAS: ${{ github.workspace }}/apk/canvas.mp4
         with:
           api-level: ${{ matrix.api }}
@@ -132,7 +134,7 @@ jobs:
   film:
     name: Join the film
     needs: [build, walk]
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.event.label.name != 'walk-try' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && !contains(fromJSON('["walk-try", "walk-press"]'), github.event.label.name) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

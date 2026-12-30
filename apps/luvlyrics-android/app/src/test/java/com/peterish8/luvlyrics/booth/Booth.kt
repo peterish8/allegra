@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.geometry.Offset
@@ -44,13 +45,29 @@ class Booth {
 
     init { System.getenv("BOOTH_PHONE")?.let { RuntimeEnvironment.setQualifiers(it) } ?: RuntimeEnvironment.setQualifiers("w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav") ; System.getenv("BOOTH_TEXT")?.let { RuntimeEnvironment.setFontScale(it.toFloat()) }
         if (System.getenv("BOOTH") != null) sound() }
+    /** A reel keeps every 60th of a second of a whole walk, for a smooth film: tools/reel.sh. A picture is 5 MB, so few may wait to be written. */
+    private val reel = System.getenv("BOOTH_REEL")?.let { File(it).apply { mkdirs() } }; private var shots = -1; private val every = System.getenv("BOOTH_EVERY")?.toInt() ?: 1; private var rest = 900L; private val pens = java.util.concurrent.ThreadPoolExecutor(2, 2, 1, TimeUnit.MINUTES, java.util.concurrent.ArrayBlockingQueue(4), java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy())
+     private val fingers = org.json.JSONArray(); private var finger: org.json.JSONArray? = null
+    private val sec get() = shots / 60.0; private val unit get() = root().fetchSemanticsNode().size.width / 1080f
+    private fun land(x: Float, y: Float) { if (shots >= 0) { finger = org.json.JSONArray(); fingers.put(org.json.JSONArray().put(sec).put(finger)); trace(x, y) } }
+    private fun trace(x: Float, y: Float) { finger?.let { f -> f.put(org.json.JSONArray().put(x.toDouble()).put(y.toDouble()).put(((sec - fingers.getJSONArray(fingers.length() - 1).getDouble(0)) * 1000).toInt())) } }
     @Before fun open() { assumeTrue("BOOTH is not set", System.getenv("BOOTH") != null) }
 
     /** Lets [ms] of the app's own time pass, frame by frame, while real work (network, files) gets real time to finish. */
-    private fun pass(ms: Long, each: ((Int) -> Unit)? = null) { var at = 0L; var i = 0; while (at < ms) { rule.mainClock.advanceTimeByFrame(); at += 16; if (each != null) each(i++) else if (at % 32 == 0L) Thread.sleep(12); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) } }
+    private fun pass(ms: Long, each: ((Int) -> Unit)? = null) { var at = 0L; var i = 0; while (at < ms) { rule.mainClock.advanceTimeByFrame(); at += 16; if (shots >= 0) { if (shots % every == 0) snap() else shots++ }; if (each != null) each(i++) else if (at % 32 == 0L) Thread.sleep(12); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) } }
+
+    private fun snap() { val w = rule.activity.window; val v = w.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val done = CountDownLatch(1); val to = File(reel, "%06d.jpg".format(shots / every)).also { shots++ }
+        PixelCopy.request(w, b, { done.countDown() }, Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); done.await(5, TimeUnit.SECONDS); pens.execute { to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } }
+    /** The steps of tools/emulator/walks.py, one a line: "what|seconds to keep after it|caption". Everything before "film" is not kept. */
+    private fun film(lines: List<String>): Int { var missed = 0; val marks = org.json.JSONArray(); rest = 0
+        val from = lines.indexOf("film"); lines.forEachIndexed { i, line -> if (i == from) { shots = 0; return@forEachIndexed }; val (what, keep, words) = (line.split("|") + listOf("", "")).take(3); val at = sec
+            val ok = try { act(what.substringBefore(':'), what.substringAfter(':', "")) } catch (e: Throwable) { println("STEP FAILED $what: ${e.message?.lineSequence()?.firstOrNull()}"); false }
+            if (!ok) { missed++; println("NOT FOUND $what") } else { pass(((keep.toFloatOrNull() ?: if (i < from) .5f else 1.2f) * 1000).toLong()); if (i > from) marks.put(org.json.JSONArray().put(at).put(sec).put(words)) } }
+        pens.shutdown(); pens.awaitTermination(60, TimeUnit.SECONDS); File(reel, "reel.json").writeText(org.json.JSONObject().put("width", root().fetchSemanticsNode().size.width).put("marks", marks).put("touches", fingers).toString()); return missed }
 
     @Test fun walk() {
         rule.mainClock.autoAdvance = false; pass(2_500)
+        if (reel != null) { val missed = film(File(System.getenv("BOOTH")!!).readLines().filter { it.isNotBlank() }); println("booth: $missed missed, $shots pictures"); return }
         var missed = 0
         for (step in System.getenv("BOOTH")!!.split(";").map { it.trim() }.filter { it.isNotEmpty() }) {
             val k = step.substringBefore(':'); val v = step.substringAfter(':', "")
@@ -61,16 +78,24 @@ class Booth {
 
     private fun act(k: String, v: String): Boolean {
         when (k) {
-            "tap", "hold" -> { val at = find(v) ?: return false; root().performTouchInput { down(at) }; pass(if (k == "tap") 48 else 700); root().performTouchInput { up() }; pass(900) }
-            "xy" -> { val (x, y) = v.split(",").map { it.toFloat() }; root().performTouchInput { down(Offset(x, y)) }; pass(48); root().performTouchInput { up() }; pass(900) }
+            "tap", "hold" -> { val at = find(v) ?: return false; press(at, if (k == "tap") 48 else 700) }
+            "maybe" -> find(v)?.let { press(it, 48) }
+            // to:name scrolls until it stands well above the menu
+            "to" -> { val h = root().fetchSemanticsNode().size.height; for (i in 0..14) { val at = find(v); if (at != null && at.y < h * .74f && at.y > h * .1f) return true; val by = if (at != null) 260 else 900; drag("540,1500,540,${1500 - by},260") { }; pass(rest + 300) }; return false }
+            "drag" -> { val (name, by) = v.split(">"); val at = find(name) ?: return false; val (x, y, ms) = by.split(",").map { it.toFloat() }; val u = unit; drag("${at.x / u},${at.y / u},${at.x / u + x},${at.y / u + y},$ms") { }; pass(rest) }
+            "turn" -> { val to = v.toInt(); val u = unit; val step = if (to > 0) 6 else -6; fun at(a: Int) = Offset(540 * u + 235 * u * kotlin.math.cos(Math.toRadians(a - 60.0)).toFloat(), 1937 * u + 235 * u * kotlin.math.sin(Math.toRadians(a - 60.0)).toFloat())
+                land(at(0).x, at(0).y); root().performTouchInput { down(at(0)) }; for (a in 0..to step step) { root().performTouchInput { moveTo(at(a), 16) }; trace(at(a).x, at(a).y); pass(32) }; root().performTouchInput { up() }; pass(rest) }
+            "del" -> { rule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString(typed().dropLast(v.toInt()))) }; pass(rest) }
+            "look", "open", "kill", "home", "net", "air", "big", "still", "size", "crash", "say" -> { }
+            "xy" -> { val (x, y) = v.split(",").map { it.toFloat() * unit }; press(Offset(x, y), 48) }
             // swipe:x1,y1,x2,y2,ms   the last frame can be kept with "film" around it
-            "swipe" -> { drag(v) { }; pass(900) }
-            "text" -> { rule.onNode(hasSetTextAction()).performTextInput(v); pass(1_200) }
+            "swipe" -> { drag(v) { }; pass(rest) }
+            "text" -> if (reel == null) { rule.onNode(hasSetTextAction()).performTextInput(v); pass(1_200) } else for (c in v) { rule.onNode(hasSetTextAction()).performTextInput("$c"); pass(150) }
             "clear" -> { rule.onNode(hasSetTextAction()).performTextClearance(); pass(600) }
-            "back" -> { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(900) }
+            "back" -> { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(rest) }
             "wait" -> pass((v.toFloat() * 1000).toLong())
             "rot" -> { RuntimeEnvironment.setQualifiers(if (v == "1") "+land" else "+port"); pass(900) }
-            "shot" -> shot(v)
+            "shot" -> if (reel == null) shot(v) else save(File(reel, "$v.png"), 1f)
             // film:name|frames|every|tap:Calm   keeps every n-th frame of what the step sets off
             "film" -> { val (name, frames, every, then) = v.split("|", limit = 4); film(name, frames.toInt(), every.toInt(), then) }
             "scale" -> rule.runOnUiThread { app.settings.scale(v.toFloat()) }
@@ -80,20 +105,22 @@ class Booth {
         }
         return true
     }
-    private fun drag(v: String, each: (Int) -> Unit) { val n = v.split(",").map { it.toFloat() }; val frames = ((n.getOrNull(4) ?: 220f) / 16).toInt().coerceAtLeast(2); root().performTouchInput { down(Offset(n[0], n[1])) }
-        for (i in 1..frames) { val p = i / frames.toFloat(); root().performTouchInput { moveTo(Offset(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p), 16) }; pass(16); each(i) }; root().performTouchInput { up() } }
+    private fun press(at: Offset, ms: Long) { land(at.x, at.y); root().performTouchInput { down(at) }; pass(ms); trace(at.x, at.y); root().performTouchInput { up() }; pass(rest) }
+    private fun typed(): String = rule.onNode(hasSetTextAction()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+    private fun drag(v: String, each: (Int) -> Unit) { val u = unit; val n = v.split(",").mapIndexed { i, t -> if (i < 4) t.toFloat() * u else t.toFloat() }; land(n[0], n[1]); val frames = ((n.getOrNull(4) ?: 220f) / 16).toInt().coerceAtLeast(2); root().performTouchInput { down(Offset(n[0], n[1])) }
+        for (i in 1..frames) { val p = i / frames.toFloat(); root().performTouchInput { moveTo(Offset(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p), 16) }; trace(n[0] + (n[2] - n[0]) * p, n[1] + (n[3] - n[1]) * p); pass(16); each(i) }; root().performTouchInput { up() } }
     private fun film(name: String, frames: Int, every: Int, then: String) { val dir = File(out, name).apply { deleteRecursively(); mkdirs() }; var n = 0; fun keep(i: Int) { if (i % every == 0) save(File(dir, "%03d.png".format(n++)), .5f) }
         val k = then.substringBefore(':'); val v = then.substringAfter(':', "")
         when (k) { "tap" -> { val at = find(v) ?: error("not found $v"); root().performTouchInput { down(at) }; pass(48); root().performTouchInput { up() } }; "xy" -> { val (x, y) = v.split(",").map { it.toFloat() }; root().performTouchInput { down(Offset(x, y)) }; pass(48); root().performTouchInput { up() } }; "back" -> rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; "swipe" -> drag(v, ::keep); "app" -> rule.runOnUiThread { Tricks.run(app, v) }; else -> { } }
         pass(frames * 16L, ::keep) }
 
     private fun root(): SemanticsNodeInteraction = rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { all -> all[all.fetchSemanticsNodes().lastIndex] }
-    private fun nodes(): List<SemanticsNode> { val all = ArrayList<SemanticsNode>(); fun walk(n: SemanticsNode) { all += n; n.children.forEach(::walk) }; rule.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().forEach(::walk); return all }
+    private fun nodes(): List<SemanticsNode> { val all = ArrayList<SemanticsNode>(); fun walk(n: SemanticsNode) { if (!n.layoutInfo.isPlaced) return; all += n; if (!n.config.isClearingSemantics) n.children.forEach(::walk) }; rule.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().forEach(::walk); return all }
     private fun said(n: SemanticsNode): String? = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.EditableText)?.text ?: n.config.getOrNull(SemanticsActions.OnClick)?.label
     /** The middle of what is called [name]. 'Play#1' is the second one, 'Calm~Drive' the first of these that is there. */
     private fun find(name: String): Offset? { val size = root().fetchSemanticsNode().size.toSize()
-        for (one in name.split("~")) { val t = one.substringBefore('#'); val i = one.substringAfter('#', "0").toInt()
-            val all = nodes().filter { it.boundsInRoot.run { width > 0 && height > 0 && center.y in 0f..size.height && center.x in 0f..size.width } }; val hit = all.filter { said(it) == t }.ifEmpty { all.filter { said(it)?.contains(t, true) == true } }
+        for (one in name.split("~")) { val exact = one.startsWith("^"); val t = one.substringBefore('#').removePrefix("^"); val i = one.substringAfter('#', "0").toInt()
+            val all = nodes().filter { it.boundsInRoot.run { width > 0 && height > 0 && center.y in 0f..size.height && center.x in 0f..size.width } }; val hit = all.filter { said(it) == t }.ifEmpty { if (exact) emptyList() else all.filter { said(it)?.contains(t, true) == true } }
             hit.distinctBy { it.boundsInRoot }.getOrNull(i)?.let { return it.boundsInRoot.center } }
         return null }
 
