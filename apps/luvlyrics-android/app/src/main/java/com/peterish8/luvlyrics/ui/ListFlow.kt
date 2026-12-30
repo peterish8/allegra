@@ -1,7 +1,10 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,20 +58,24 @@ object ListJob {
     }
 }
 
-fun LazyListScope.listFlow(app: App) {
+@OptIn(ExperimentalLayoutApi::class) fun LazyListScope.listFlow(app: App) {
     val rows = ListJob.rows
     if (rows.isEmpty()) {
-        item("paste") { Column {
-            Say("One song on each line. “Title - Artist” is best, a title alone works too. Up to ${SongList.LIMIT} songs.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp), 3)
-            Entry(ListJob.text, { ListJob.text = it }, "Paste your list", lines = 10)
-            val n = SongList.parse(ListJob.text.text).size
-            Pill(if (n == 0) "Find songs" else "Find ${countOf(n, "song")}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), true, n > 0) { ListJob.find(app) }
+        item("paste") { val n = remember(ListJob.text.text) { SongList.parse(ListJob.text.text).size }; Column {
+            Entry(ListJob.text, { ListJob.text = it }, "One song on each line", lines = 10)
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                if (ListJob.text.text.isEmpty()) Pill("Paste") { val t = app.share.pasted(); if (t.isBlank()) app.say("There is nothing to paste") else ListJob.text = filled(t) } else Pill("Clear") { ListJob.text = TextFieldValue() }
+                Pill(if (n == 0) "Find songs" else "Find ${countOf(n, "song")}", Modifier.weight(1f), true, n > 0) { ListJob.find(app) } }
+            Say("“Title - Artist” is best, a title alone works too. Up to ${SongList.LIMIT} songs.", Type.meta, Modifier.padding(horizontal = 32.dp, vertical = 6.dp), 4)
         } }
         return
     }
     val ready = rows.count { it.song != null }; val looking = rows.count { it.matches == null }
-    item("sum") { Roll(if (ListJob.offline) "The connection dropped. What was found is kept." else if (looking > 0) "Looking: ${rows.size - looking} of ${rows.size}" else "${countOf(ready, "song")} ready. Tap a line to change it.", Type.meta, Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp)) }
-    item("go") { Row(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+    item("landing") { Landing(rows.mapNotNull { it.song?.art(150) }) }
+    // The line of progress closes softly once it is full, so nothing under it jumps.
+    item("sum") { Column(Modifier.animateContentSize(LocalMoves.current.settle())) { if (looking > 0) Progress(rows.size - looking, rows.size, "Looking for your songs")
+        Roll(if (ListJob.offline) "The connection dropped. What was found is kept." else if (looking > 0) "Looking: ${rows.size - looking} of ${rows.size}" else "${countOf(ready, "song")} ready. Tap a line to change it.", Type.meta, Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp)) } }
+    item("go") { FlowRow(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
         if (ListJob.offline) Pill("Try again", main = true) { ListJob.look(app) } else Pill("Save ${countOf(ready, "song")}", main = true, enabled = ready > 0 && looking == 0) { app.nav.show(Sheet.ListSave) }
         Pill("Edit the list") { ListJob.back() }
     } }

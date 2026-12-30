@@ -93,7 +93,10 @@ internal fun Modifier.ring(on: Boolean, shape: Shape = RoundedCornerShape(Bend.s
         drawRoundRect(lerp(Ink.soft, Ink.ground, f.coerceIn(0f, 1f)), Offset(left, pad), Size(right - left, d), CornerRadius(d / 2))
         if (f > .02f) glyph(Glyph.tick, Offset(right - d + d * .18f, pad + d * .18f), d * .64f, tint, f.coerceIn(0f, 1f), 2.6f) })
 }
-@Composable fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).then(if (on) Modifier.background(Ink.text) else Modifier.border(1.5.dp, Ink.faint, RoundedCornerShape(6.dp))), Alignment.Center) { if (on) Icon(Glyph.tick, 18.dp, Ink.ground) }
+/** A box that is ticked or not. The colour grows from its middle and the tick is written on top of it. */
+@Composable fun Tick(on: Boolean) { val tint = LocalTint.current; val k = animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "tick")
+    Box(Modifier.size(24.dp).drawBehind { val v = k.value; val r = CornerRadius(7.dp.toPx()); val line = 1.5.dp.toPx(); drawRoundRect(Ink.faint, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), r, Stroke(line), (1 - v).coerceIn(0f, 1f))
+        if (v > .01f) { val s = size.width * (.5f + .5f * v); drawRoundRect(tint, Offset((size.width - s) / 2, (size.height - s) / 2), Size(s, s), r, alpha = v.coerceIn(0f, 1f)); val g = 18.dp.toPx() * (.4f + .6f * v); glyph(Glyph.tick, Offset((size.width - g) / 2, (size.height - g) / 2), g, Ink.ground, v.coerceIn(0f, 1f), 2.4f) } }) }
 
 /** One of a few. All of them stay in view, so there is nothing to open first. */
 @OptIn(ExperimentalLayoutApi::class) @Composable fun <T> Choice(text: String, under: String, all: List<Pair<T, String>>, on: (T) -> Boolean, set: (T) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 10.dp)) {

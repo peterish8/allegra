@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,30 +64,32 @@ private const val UPI = ""
             } catch (_: ApiProblem) { said = "Couldn’t send it. Check your connection and try again." } finally { busy = false }
         }
     }
-    LazyColumn(Modifier.fillMaxSize().imePadding(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
-        item("head") { Head("About") }
-        item("story") { Column(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-            Title("Made for your music."); Say("Every screen and detail went through many iterations until it landed here. It is free, and it always will be.", type(15, color = Ink.soft, line = 22f), lines = 6)
-            Say("Prathick · version ${BuildConfig.VERSION_NAME}", Type.meta) } }
-        item("links") { Column {
+    val light = LocalLight.current; val nav = app.nav; val centre = TextAlign.Center
+    CompositionLocalProvider(LocalTint provides Part.Phone.tint) { LazyColumn(Modifier.fillMaxSize().drawBehind { settingsGlow(light.now) }.imePadding(), nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
+        item("head") { Row(Modifier.padding(top = LocalEdges.current.top + 4.dp, start = 4.dp)) { if (nav.stack.isNotEmpty()) IconKey(Glyph.chevron, "Back") { nav.back() } } }
+        item("story") { Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Emblem(112.dp, Modifier.padding(bottom = 20.dp))
+            Title("Made for your music", style = Type.page.copy(textAlign = centre)); Say("Every screen and detail went through many tries until it landed here. It is free, and it always will be.", type(15, color = Ink.soft, line = 22f, align = centre), lines = 8)
+            Say("Prathick · version ${BuildConfig.VERSION_NAME}", Type.meta.copy(textAlign = centre), lines = 2) } }
+        item("links") { Slab {
+            Act(Glyph.download, "What is new", "This version and the ones before it", close = false) { nav.push(Place(Kind.Updates)) }
             Act(Glyph.link, "Website", WEBSITE.removePrefix("https://"), close = false) { app.browse(WEBSITE) }
             Act(Glyph.person, "Instagram", "@$INSTAGRAM", close = false) {
                 runCatching { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("instagram://user?username=$INSTAGRAM")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { app.browse("https://instagram.com/$INSTAGRAM") } }
             if (UPI.isNotEmpty()) Act(Glyph.heart, "Buy me a coffee", "Copies the UPI address", close = false) { app.share.copy(UPI); app.say("UPI address copied") }
         } }
-        item("report") { Group("Report a problem") {
-            if (sent) { Say("Sent. Thank you.", Type.row, Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }); Pill("Send another", Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp)) { sent = false } }
+        item("report") { Slab { Column(Modifier.animateContentSize(LocalMoves.current.settle())) {
+            if (sent) { SlabTitle("Sent. Thank you.", "I read every one."); Pill("Send another", Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) { sent = false } }
             else {
-                Say("Tell me what happened and what you were doing. I read every one.", Type.meta, Modifier.padding(horizontal = Gap.gutter), 3)
+                SlabTitle("Something not right?", "Say what happened and what you were doing. I read every one.")
                 Field(message, "What went wrong?", 6) { message = it.take(Feedback.MAX); said = null }
-                Field(contact, "Email or Instagram, if you want a reply (optional)", 1) { contact = it.take(200); said = null }
+                Field(contact, "Email or Instagram, for a reply (optional)", 1) { contact = it.take(200); said = null }
                 said?.let { Say(it, Type.meta.copy(color = Ink.danger), Modifier.padding(horizontal = 20.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, 3) }
                 Pill(if (busy) "Sending" else "Send", Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), main = true, enabled = !busy && message.isNotBlank()) { send() }
-            }
-            Say("Your library stays on this phone unless you sign in. A report holds what you write, the app version and the Android version.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), 4)
-        } }
-        if (crash != null) item("crash") { Act(Glyph.settings, "Copy last crash details", "Kept on this phone. Paste it into a report if you like.", close = false) { app.share.copy(crash) } }
-    }
+                Say("It carries your words, the app version and the Android version. Nothing else.", Type.meta, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), 4)
+            } } } }
+        if (crash != null) item("crash") { Slab { Act(Glyph.settings, "Copy the last crash", "Kept on this phone. Paste it into your message if you like.", close = false) { app.share.copy(crash) } } }
+    } }
 }
 
 /** An [Entry] that keeps its own cursor while the page keeps the words. */

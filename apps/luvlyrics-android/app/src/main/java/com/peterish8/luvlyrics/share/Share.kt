@@ -39,6 +39,8 @@ class Share(private val app: App) {
 
     fun text(title: String, body: String) = send(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, body))
     fun copy(text: String) { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LuvLyrics", text)); if (android.os.Build.VERSION.SDK_INT < 33) app.say("Copied") }
+    /** The words the listener copied last. Read only when they press Paste, and Android says so. */
+    fun pasted(): String = runCatching { app.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString() }.getOrNull().orEmpty().take(20_000)
     /** A file this app made, or a song that is on this phone. */
     fun file(f: File, type: String) { val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", f); send(Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", uri) }) }
     private fun send(i: Intent) { runCatching { app.startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { app.say("Nothing on this phone can share that") } }
@@ -50,7 +52,7 @@ class Share(private val app: App) {
 
     /** True when the link was ours. */
     fun open(url: String): Boolean {
-        if ("open/import?" in url && app.spotify.back(url)) { app.nav.open(Tab.Library); app.nav.push(Place(Kind.Import)); return true }
+        if ("open/import?" in url && app.spotify.back(url)) { app.nav.open(Tab.Library); app.nav.push(Place(Kind.Import, "spotify")); return true }
         val t = Links.parse(url) ?: return false; open(t); return true
     }
     fun open(t: Target) {

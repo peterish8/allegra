@@ -80,7 +80,7 @@ object Tricks {
             "undo" -> app.say(v) { }
             "wheel" -> app.settings.wheel(v == "1")
             "calm" -> app.settings.lessMotion(v == "1")
-            else -> check(People.run(app, k, v, songs(app))) { "unknown trick $k" }
+            else -> check(People.run(app, k, v, songs(app)) || Arrivals.run(app, k, v, songs(app))) { "unknown trick $k" }
         }
     }
 }
