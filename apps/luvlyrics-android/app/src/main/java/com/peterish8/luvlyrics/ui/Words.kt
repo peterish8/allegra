@@ -1,18 +1,38 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -56,25 +76,32 @@ import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.core.Lyric
 import com.peterish8.luvlyrics.core.PlayerBits
 import com.peterish8.luvlyrics.core.Song
-import com.peterish8.luvlyrics.core.countOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-/** Words in time. The sung line leads, the rest wait quietly; touching the list lets the reader wander and brings it back later. */
-@Composable fun LyricsPage(s: Song, modifier: Modifier) {
+/** Lines somebody is choosing for a picture: one, or a few that follow each other. */
+@Stable class Verse { var from by mutableIntStateOf(-1); private set; var to by mutableIntStateOf(-1); private set; val on get() = from >= 0; val lines get() = from..to; val size get() = if (on) to - from + 1 else 0
+    fun begin(i: Int) { from = i; to = i } ; fun end() { from = -1; to = -1 }
+    /** A line beside the chosen ones joins them, the first or last of them leaves, and any other one starts again. */
+    fun touch(i: Int) { when { !on -> begin(i); i == from && i == to -> end(); i == from -> from++; i == to -> to--; i in from..to -> to = i; i < from && to - i < MOST -> from = i; i > to && i - from < MOST -> to = i; else -> begin(i) } }
+    companion object { const val MOST = 6 } }
+
+/** Words in time. The sung line leads, the rest wait quietly; touching the list lets the reader wander and brings it back later. A finger on the song's time takes the words with it. */
+@OptIn(ExperimentalLayoutApi::class) @Composable fun LyricsPage(s: Song, modifier: Modifier, scrub: Scrub) {
     val app = LocalApp.current; val p = app.player; val w = app.words; val list = rememberLazyListState(); val calm = LocalMoves.current.calm
     LaunchedEffect(s.ref) { w.want(s) }
-    val set = app.settings; val lyrics = w.lyrics.takeIf { w.of == s.ref }; val shift = w.shift + set.lyricsDelay
-    val now by remember(lyrics, shift) { derivedStateOf { p.beat; lyrics?.at(p.position() + shift) ?: -1 } }
+    val set = app.settings; val lyrics = w.lyrics.takeIf { w.of == s.ref }; val shift = w.shift + set.lyricsDelay; val verse = remember(s.ref, lyrics) { Verse() }
+    val time = { (if (scrub.on) scrub.at * p.length() else p.position()) + shift }
+    val now by remember(lyrics, shift) { derivedStateOf { p.beat; lyrics?.at(time()) ?: -1 } }
     var left by remember(s.ref) { mutableLongStateOf(0L) }
     // Only a finger counts: the page's own scrolling never does.
     val dragged by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged || left > 0) left = System.currentTimeMillis() }
     var still by remember(s.ref) { mutableStateOf(false) }; val run = rememberCoroutineScope()
-    LaunchedEffect(lyrics, still, set.plainScroll, dragged) {
-        if (lyrics == null || lyrics.synced || !set.plainScroll || still || dragged) return@LaunchedEffect
+    LaunchedEffect(lyrics, still, set.plainScroll, dragged, verse.on) {
+        if (lyrics == null || lyrics.synced || !set.plainScroll || still || dragged || verse.on) return@LaunchedEffect
         var owed = 0f
         while (true) {
             delay(100); val info = list.layoutInfo; val seen = info.visibleItemsInfo
@@ -84,56 +111,88 @@ import kotlinx.coroutines.launch
             if (owed >= 1f) { try { list.scrollBy(owed.toInt().toFloat()) } catch (e: CancellationException) { ensureActive() }; owed -= owed.toInt() }
         }
     }
+    BackHandler(verse.on) { verse.end() }
+    fun picture(from: Int = -1) { if (from >= 0) verse.begin(from); left = System.currentTimeMillis() }
     Box(modifier.fillMaxWidth()) {
-        if (lyrics == null) { if (w.of == s.ref && w.done) Column(horizontalAlignment = Alignment.CenterHorizontally) { Empty("No lyrics yet", if (app.online) "Nobody has the words for this one. You can add them." else "You’re offline. Lyrics load when you’re back.", if (app.online) "Add lyrics" else null) { app.nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }; if (app.online) Pill("Try again") { w.want(s, true) } } else Box(Modifier.fillMaxSize(), Alignment.Center) { Say("Finding the words", Type.meta) }; return@Box }
-        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val edge = (56.dp.toPx() / size.height).coerceAtMost(.3f); drawRect(Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
-            val room = maxHeight; val anchor = if (PlayerTools.fullLyrics) .42f else .35f
-            LaunchedEffect(now, left, set.lyricsFollow, room, anchor) { if (!set.lyricsFollow || dragged || !lyrics.synced || now < 0 || System.currentTimeMillis() - left < 3_500) return@LaunchedEffect; follow(list, now, anchor, calm) }
-            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 28.dp, end = 28.dp, top = if (lyrics.synced) room * anchor else 24.dp, bottom = room * (1 - anchor))) {
-                itemsIndexed(lyrics.lines) { i, l -> val gap = 10.dp + set.lyricsSpacing.dp / 2
-                    if (lyrics.synced) Box(Modifier.fillMaxWidth().press("Go to: ${l.text}", give = .985f) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) }.padding(vertical = gap)) { SungLine(l, i - now, dragged || System.currentTimeMillis() - left < 3_500) { p.position() + shift } }
-                    else BasicText(l.text, Modifier.padding(vertical = 6.dp), type(20, FontWeight.SemiBold, line = 28f)) }
-                item { Row(Modifier.padding(top = 28.dp), Arrangement.spacedBy(8.dp)) { Pill("Other lyrics") { app.nav.show(Sheet.LyricsChoices(s)) }; Pill("Edit", icon = Glyph.edit) { app.nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) } }; if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", Type.meta, Modifier.padding(top = 12.dp)) }
+        if (lyrics == null) { if (w.of == s.ref && w.done) Column(Modifier.padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) { Empty("No lyrics yet", if (app.online) "Nobody has the words for this one. You can add them." else "You’re offline. Lyrics load when you’re back.", if (app.online) "Add lyrics" else null) { app.nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }; if (app.online) Pill("Try again") { w.want(s, true) } } else Coming(); return@Box }
+        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }.drawWithContent { drawContent(); val edge = (56.dp.toPx() / size.height).coerceAtMost(.3f); drawRect(Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
+            val room = maxHeight; val glide = remember(lyrics) { Glide(lyrics.lines.size + 1) }; val density = LocalDensity.current; val anchor = if (PlayerTools.fullLyrics) .42f else .35f
+            LaunchedEffect(now, left, set.lyricsFollow, room, anchor, verse.on, scrub.on) { if (dragged || !lyrics.synced || now < 0 || verse.on || (!scrub.on && (!set.lyricsFollow || System.currentTimeMillis() - left < 3_500))) return@LaunchedEffect; follow(list, now, with(density) { (AFAR + room * anchor).toPx() }, glide, calm) }
+            LaunchedEffect(glide.trips) { glide.run() }
+            // The list is a little taller than what shows of it, so a row that glides away or in is there for the whole way.
+            LazyColumn(Modifier.fillMaxWidth().layout { m, c -> val more = AFAR.roundToPx(); val it = m.measure(c.copy(minHeight = c.maxHeight + 2 * more, maxHeight = c.maxHeight + 2 * more)); layout(it.width, c.maxHeight) { it.place(0, -more) } }, list, PaddingValues(start = 28.dp, end = 28.dp, top = AFAR + if (lyrics.synced) room * anchor else 24.dp, bottom = AFAR + room * (1 - anchor))) {
+                itemsIndexed(lyrics.lines) { i, l -> val gap = 9.dp + set.lyricsSpacing.dp / 2; val chosen = verse.on && i in verse.lines
+                    val base = Modifier.fillMaxWidth().graphicsLayer { translationY = glide.of(i) }.semantics { if (chosen) stateDescription = "Chosen" }
+                        // Chosen lines that touch are one piece of light, round only at its ends.
+                        .drawBehind { if (chosen) { val up = if (i == verse.from) 0f else 40.dp.toPx(); val down = if (i == verse.to) 0f else 40.dp.toPx(); clipRect(-14.dp.toPx(), 0f, size.width + 14.dp.toPx(), size.height) { drawRoundRect(Color.White, Offset(-14.dp.toPx(), -up), Size(size.width + 28.dp.toPx(), size.height + up + down), CornerRadius(Bend.card.toPx()), alpha = .16f) } } }
+                        .press(if (verse.on) (if (chosen) "Leave out: ${l.text}" else "Choose: ${l.text}") else if (lyrics.synced) "Go to: ${l.text}" else l.text, RoundedCornerShape(Bend.small), enabled = !(verse.on && l.rest), hold = if (l.rest) null else ({ picture(i) }), holdName = "Make a picture of this line", give = .985f) {
+                        if (verse.on) verse.touch(i) else if (lyrics.synced) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) } }
+                    if (lyrics.synced) Box(base.heightIn(min = Gap.touch).padding(vertical = gap), Alignment.CenterStart) { SungLine(l, i - now, dragged || verse.on || System.currentTimeMillis() - left < 3_500, { lyrics.rested(i, time()) }, time) }
+                    else BasicText(l.text, base.padding(vertical = 7.dp), type((set.lyricSize * .84f).roundToInt(), FontWeight.SemiBold, Color.White, set.lyricSize * 1.18f, if (set.lyricsCentred) TextAlign.Center else TextAlign.Start)) }
+                item { FlowRow(Modifier.graphicsLayer { translationY = glide.of(lyrics.lines.size) }.padding(top = 28.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { Pill("Other lyrics") { app.nav.show(Sheet.LyricsChoices(s)) }; Pill("Edit", icon = Glyph.edit) { app.nav.push(Place(Kind.LyricsEditor, s.ref, s.name, listOf(s))) }; Pill("Make a picture", icon = Glyph.share) { picture(now.coerceAtLeast(0).let { n -> (n..lyrics.lines.lastIndex).firstOrNull { !lyrics.lines[it].rest } ?: lyrics.lines.indexOfFirst { !it.rest } }); run.launch { list.animateScrollToItem(verse.from.coerceAtLeast(0)) } } }; if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", type(13, color = Over.second), Modifier.padding(top = 12.dp), 2) }
             }
         }
-        val away by remember(lyrics) { derivedStateOf { val at = now; lyrics.synced && at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at } } }
-        if (away) Pill("Back to the line", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { left = 0; run.launch { if (calm) list.scrollToItem(now) else list.animateScrollToItem(now) } }
-        else if (!lyrics.synced && set.plainScroll) Pill(if (still) "Scroll with the song" else "Stop scrolling", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { still = !still; left = 0 }
+        val near = LocalDensity.current; val away by remember(lyrics) { derivedStateOf { val at = now; lyrics.synced && at >= 0 && list.layoutInfo.run { val afar = with(near) { AFAR.toPx() };  visibleItemsInfo.none { it.index == at && it.offset + it.size > viewportStartOffset + afar && it.offset < viewportEndOffset - afar } } } }
+        val foot = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+        if (verse.on) Row(foot.clip(CircleShape).background(Color.Black.copy(alpha = .6f)).rim(100.dp).padding(4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { IconKey(Glyph.close, "Stop choosing", size = 18.dp) { verse.end() }
+            Pill(if (verse.size > 1) "Picture of ${verse.size} lines" else "Make a picture", main = true) { val lines = verse.lines.mapNotNull { lyrics.lines.getOrNull(it) }.filter { !it.rest }.map { it.text }; if (lines.isNotEmpty()) app.nav.show(Sheet.Picture(s, lines)); verse.end() } }
+        else if (away) Pill("Back to the line", foot) { left = 0; run.launch { if (calm) list.scrollToItem(now) else list.animateScrollToItem(now) } }
+        else if (!lyrics.synced && set.plainScroll) Pill(if (still) "Scroll with the song" else "Stop scrolling", foot) { still = !still; left = 0 }
     }
 }
 
-/** Glides until the line called [now] sits at [anchor] of the page. A line far away is brought near first, so nothing races past. */
-private suspend fun follow(list: LazyListState, now: Int, anchor: Float, calm: Boolean) {
-    fun off(): Float? = list.layoutInfo.run { visibleItemsInfo.firstOrNull { it.index == now }?.let { it.offset - viewportStartOffset + it.size / 2f - (viewportEndOffset - viewportStartOffset) * anchor } }
-    // The top padding is the anchor, so the row's own place is already nearly right.
-    if (off() == null || calm) list.scrollToItem(now); if (calm) { off()?.let { list.scrollBy(it) }; return }
-    // Critically damped with a time of .42 s: it starts at once and lands without a wobble.
-    off()?.let { list.animateScrollBy(it, spring(1f, 22.7f)) }
+/** The words are on their way: lines of the length that lines have, breathing. */
+@Composable private fun Coming() { val calm = LocalMoves.current.calm; val k = remember { Animatable(.5f) }; LaunchedEffect(calm) { if (!calm) k.animateTo(1f, infiniteRepeatable(tween(900, easing = Standard), RepeatMode.Reverse)) }
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Finding the words" }.padding(start = 28.dp, end = 28.dp, top = 96.dp), Arrangement.spacedBy(26.dp)) { for ((i, part) in listOf(.82f, .58f, .74f, .46f, .66f, .52f).withIndex()) Box(Modifier.fillMaxWidth(part).height(22.dp).graphicsLayer { alpha = k.value * (1 - i * .12f) }.clip(CircleShape).background(Color.White.copy(alpha = .16f))) } }
+
+/** How far the list reaches past what shows of it, above and below. */
+private val AFAR = 120.dp
+/** Puts the line called [now] at [anchor] in one step and lets the rows glide there. A line far away is simply shown, so nothing races past. */
+private suspend fun follow(list: LazyListState, now: Int, anchor: Float, glide: Glide, calm: Boolean) {
+    fun off(): Float? = list.layoutInfo.run { visibleItemsInfo.firstOrNull { it.index == now }?.let { it.offset - viewportStartOffset + it.size / 2f - anchor } }
+    val near = off() != null; if (!near) { list.scrollToItem(now); glide.drop() }
+    val by = off() ?: return; if (kotlin.math.abs(by) < 1f) return
+    val moved = list.scrollBy(by); if (near && !calm) glide.shift(moved, now)
 }
 
-/** How bright a waiting line is: the last one still glows, the next one is ready, the rest step back. While reading, all are clear. */
-private fun rest(far: Int, reading: Boolean, sweeping: Boolean) = when { reading -> if (far == 0 && !sweeping) 1f else .62f; far == 0 -> if (sweeping) .45f else 1f; far == -1 -> .62f; far == -2 -> .46f; far < 0 -> .36f; far == 1 -> .42f; far == 2 -> .33f; else -> .27f }
+/** How bright a waiting line is: the last one still glows, the next one is ready, the rest step back but can be read. While reading, all are clear. */
+private fun rest(far: Int, reading: Boolean) = when { far == 0 -> 1f; reading -> .8f; far == -1 || far == 1 -> .64f; far == -2 || far == 2 -> .55f; else -> .48f }
 
-/** One line. When its words are timed, white runs through them as they are sung; only this line draws every frame. */
-@Composable private fun SungLine(l: Lyric, far: Int, reading: Boolean, time: () -> Float) {
-    val set = LocalApp.current.settings; val on = far == 0; val sweeping = on && l.sung.isNotEmpty() && set.lyricsByWord && !l.rest
-    val bright by animateFloatAsState(rest(far, reading, sweeping), if (LocalMoves.current.calm) snap() else tween(360, easing = Standard), label = "line")
-    if (l.rest) return Rest(on) { bright }
-    val style = type(set.lyricSize, FontWeight.Bold, Color.White, set.lyricSize * 1.22f, if (set.lyricsCentred) TextAlign.Center else TextAlign.Start)
-    if (!sweeping) return BasicText(l.text, Modifier.fillMaxWidth().graphicsLayer { alpha = bright }, style)
+/**
+ * One line. It comes a little closer when its turn comes. Where its words are timed, light runs through them as they are sung, each
+ * word rises as it is reached, and one that is held for long glows. Only this line draws every frame.
+ */
+@Composable private fun SungLine(l: Lyric, far: Int, reading: Boolean, over: () -> Float, time: () -> Float) {
+    val set = LocalApp.current.settings; val calm = LocalMoves.current.calm; val on = far == 0
+    val bright by animateFloatAsState(rest(far, reading), if (calm) snap() else tween(360, easing = Standard), label = "line")
+    val here = remember { Animatable(if (on) 1f else 0f) }; LaunchedEffect(on) { here.animateTo(if (on) 1f else 0f, if (calm) snap() else spring(.9f, if (on) 260f else 120f)) }
+    if (l.rest) return Rest(on, over) { bright }
+    val centred = set.lyricsCentred; val style = type(set.lyricSize, FontWeight.Bold, Color.White, set.lyricSize * 1.26f, if (centred) TextAlign.Center else TextAlign.Start)
+    val sweeping = l.sung.isNotEmpty() && set.lyricsByWord
     val p = LocalApp.current.player; var frame by remember { mutableLongStateOf(0L) }; var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
-    LaunchedEffect(p.playing) { if (p.playing) while (true) withFrameNanos { frame = it } }
-    Box { BasicText(l.text, Modifier.fillMaxWidth().graphicsLayer { alpha = bright }, style)
-        BasicText(l.text, Modifier.fillMaxWidth().drawWithContent { frame; val t = laid ?: return@drawWithContent; val n = l.letters(time()).coerceIn(0f, l.text.length.toFloat()); val at = n.toInt()
-            for (row in 0 until t.lineCount) { val from = t.getLineStart(row); val to = t.getLineEnd(row); if (at < from) break
-                val start = t.getLineLeft(row); val x = if (at >= to) size.width else { val a = t.getHorizontalPosition(at, true); val b = if (at + 1 <= l.text.length) t.getHorizontalPosition(at + 1, true) else a; a + (if (b > a) b - a else 0f) * (n - at) }
-                // The edge of the light is soft: two fainter copies run a little ahead.
-                for ((ahead, a) in listOf(14f to .3f, 7f to .45f, 0f to 1f)) { val edge = if (x >= size.width || x <= start) x else x + ahead * density / 2; drawContext.canvas.saveLayer(Rect(0f, t.getLineTop(row), size.width, t.getLineBottom(row)), Paint().apply { alpha = a }); clipRect(0f, t.getLineTop(row), edge, t.getLineBottom(row)) { this@drawWithContent.drawContent() }; drawContext.canvas.restore() } } }, style, onTextLayout = { laid = it }) }
+    if (on && sweeping) LaunchedEffect(p.playing) { if (p.playing) while (true) withFrameNanos { frame = it } }
+    BasicText(l.text, Modifier.fillMaxWidth().graphicsLayer { alpha = if (sweeping) 1f else bright; val k = if (calm) 1f else .955f + .045f * here.value; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(if (centred) .5f else 0f, .5f) }
+        .drawWithContent { val t = laid; if (!sweeping || t == null || t.layoutInput.text.text != l.text) return@drawWithContent drawContent(); if (!on && here.value < .004f) return@drawWithContent drawText(t, Color.White, alpha = bright); frame; sung(t, l, if (on) time() else Float.MAX_VALUE, bright, .64f - .14f * here.value, if (calm) 0f else here.value) }, style, onTextLayout = { laid = it })
 }
+/** Draws every word on its own: [lit] is how strong a sung one is and [wait] one that is still to come. [here] is 1 while the line is the one being sung. */
+private fun DrawScope.sung(t: TextLayoutResult, l: Lyric, now: Float, lit: Float, wait: Float, here: Float) { var from = 0; val soft = 13.dp.toPx(); val high = 2.6.dp.toPx() * here
+    for (w in l.sung) { val end = w.end.coerceAtMost(t.layoutInput.text.length); if (end <= from) continue; val k = ((now - w.from) / (w.to - w.from).coerceAtLeast(.05f)).coerceIn(0f, 1f); val held = w.to - w.from
+        // A long word can stand on two rows.
+        var a = from; while (a < end) { val row = t.getLineForOffset(a); val b = minOf(end, t.getLineEnd(row)); val x0 = t.getHorizontalPosition(a, true); val x1 = if (b >= t.getLineEnd(row)) maxOf(t.getLineRight(row), x0) else t.getHorizontalPosition(b, true)
+            val part = if (end - from == b - a) k else ((k * (end - from) - (a - from)) / (b - a)).coerceIn(0f, 1f); val rise = -high * Standard.transform((part * 1.6f).coerceAtMost(1f)); val room = 14.dp.toPx() * if (held > 1.2f) 1f else .1f
+            clipRect(x0 - if (part > 0f && part < 1f && held > 1.2f) room else .5f, t.getLineTop(row) - if (t.lineCount == 1) room else high, x1 + if (part > 0f && part < 1f && held > 1.2f) room else .5f, t.getLineBottom(row) + if (t.lineCount == 1) room else 0f) { translate(0f, rise) {
+                if (part >= 1f) drawText(t, Color.White, alpha = lit) else if (part <= 0f) drawText(t, Color.White, alpha = wait)
+                else { val x = x0 + (x1 - x0) * part; val glow = if (held > 1.2f) .55f * kotlin.math.sin(Math.PI.toFloat() * part) * here else 0f
+                    // The edge of the light is soft and runs a little ahead of the voice.
+                    drawText(t, Brush.horizontalGradient(listOf(Color.White.copy(alpha = lit), Color.White.copy(alpha = wait)), x - soft * .5f, x + soft * 1.5f), shadow = if (glow > .02f) Shadow(Color.White.copy(alpha = glow), Offset.Zero, 11.dp.toPx()) else null) } } }
+            a = b }
+        from = end }
+    // What nobody timed at the end of a line, such as a bracket, waits with it.
+    if (from < t.layoutInput.text.length) { val row = t.getLineForOffset(from); clipRect(t.getHorizontalPosition(from, true), t.getLineTop(row), size.width, size.height) { drawText(t, Color.White, alpha = if (now >= (l.sung.lastOrNull()?.to ?: 0f)) lit else wait) } } }
 
-/** Nobody sings here: five bars that move with the music and rest without it. */
-@Composable private fun Rest(on: Boolean, bright: () -> Float) { val p = LocalApp.current.player; val moving = on && p.playing && !LocalMoves.current.calm; var ms by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(moving) { if (moving) { val from = withFrameNanos { it }; while (true) withFrameNanos { ms = (it - from) / 1_000_000 } } }
-    Box(Modifier.semantics { contentDescription = "Music" }.size(48.dp, 52.dp).drawBehind { for (i in 0 until 5) { val (low, high, time) = BARS[i]; val part = (ms % (time * 2)) / time.toFloat(); val up = if (part <= 1) part else 2 - part; val eased = (1 - kotlin.math.cos(Math.PI * up)).toFloat() / 2
-        val h = (if (moving) low + (high - low) * eased else 6f).dp.toPx(); drawRoundRect(Color.White, Offset(i * 9.dp.toPx(), (size.height - h) / 2), Size(4.dp.toPx(), h), CornerRadius(2.dp.toPx()), alpha = bright()) } }) }
-private val BARS = listOf(Triple(9f, 25f, 420L), Triple(14f, 39f, 360L), Triple(18f, 48f, 300L), Triple(14f, 39f, 380L), Triple(9f, 25f, 440L))
+/** Nobody sings here. Three lights fill one after another for as long as it really lasts, and step forward just before the voice comes back. */
+@Composable private fun Rest(on: Boolean, over: () -> Float, bright: () -> Float) { val p = LocalApp.current.player; val calm = LocalMoves.current.calm; var frame by remember { mutableLongStateOf(0L) }; val here = remember { Animatable(if (on) 1f else 0f) }; val moves = LocalMoves.current
+    LaunchedEffect(on) { here.animateTo(if (on) 1f else 0f, moves.settle()) }; LaunchedEffect(on, p.playing, calm) { if (on && p.playing) while (true) withFrameNanos { frame = it / 1_000_000 } }
+    Box(Modifier.semantics { contentDescription = "Music" }.size(84.dp, 30.dp).drawBehind { val ms = frame; val k = here.value.coerceIn(0f, 1.1f); val done = if (on) over() else 1f; val last = ((done - .93f) / .07f).coerceIn(0f, 1f)
+        val breath = if (calm || !p.playing) 1f else 1f + .07f * kotlin.math.sin(ms / 1_000f * 2.4f); val size0 = 3.dp.toPx() + 3.5.dp.toPx() * k * breath * (1f + .35f * kotlin.math.sin(Math.PI.toFloat() * last)); val step = 11.dp.toPx() + 8.dp.toPx() * k
+        for (i in 0 until 3) { val fill = (done * 3.2f - i).coerceIn(0f, 1f); drawCircle(Color.White, size0, Offset(7.dp.toPx() + i * step, size.height / 2), alpha = (bright() * (1 - k.coerceAtMost(1f)) + k.coerceAtMost(1f) * (.30f + .70f * fill)) .coerceIn(0f, 1f)) } }) }

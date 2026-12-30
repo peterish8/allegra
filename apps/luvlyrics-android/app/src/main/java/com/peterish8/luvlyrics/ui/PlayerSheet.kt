@@ -200,7 +200,7 @@ import kotlin.math.roundToInt
             if (grown || warm) Box(Modifier.fillMaxSize().layout { m, c -> val x = m.measure(c); layout(x.width, x.height) { if (grown || unseen) x.place(0, 0) } }.rehearsed(unseen, top0) { stage.now?.let { cover(it, spots.hero, 0f, 1f, 1f, h * .6f) } }.graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - open.value) * 40.dp.toPx() }) {
                 val reading by remember { derivedStateOf { words.value > .01f } }
                 if (reading) LyricsPage(song, Modifier.then(if (wide) Modifier.align(Alignment.TopEnd).fillMaxWidth(.52f) else Modifier.fillMaxWidth()).padding(top = inset + 28.dp).layout { m, c -> val room = (h - (inset + 28.dp).toPx() - (b.tall - 40.dp.toPx()) + b.sink * bare.value).roundToInt().coerceAtLeast(0); val x = m.measure(c.copy(minHeight = room, maxHeight = room)); layout(x.width, x.height) { x.place(0, 0) } }
-                    .graphicsLayer { alpha = ((words.value - .66f) / .34f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() })
+                    .graphicsLayer { alpha = ((words.value - .66f) / .34f).coerceIn(0f, 1f); translationY = (1 - alpha) * 28.dp.toPx() }, scrub)
                 Controls(b, song, wheeled, Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if (wide) .52f else 1f)) { at -> heart = at; run.launch { bloom.snapTo(0f); bloom.animateTo(1f, tween(if (moves.calm) 300 else 900, easing = Standard)) } }
                 val turning by remember { derivedStateOf { round.value > .001f } }; val leafed by remember { derivedStateOf { leafing.up.value > .001f } }
                 if (turning) { val songs = remember(p.queue) { p.queue.map { it.song } }

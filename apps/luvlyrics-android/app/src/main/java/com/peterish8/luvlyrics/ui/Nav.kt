@@ -134,6 +134,8 @@ sealed interface Sheet {
     /** A password for the backup at [uri]. */
     data class Seal(val uri: android.net.Uri, val making: Boolean) : Sheet
     data class LyricsChoices(val song: Song) : Sheet
+    /** Lines of a song as a picture on its light, to look at and send. */
+    data class Picture(val song: Song, val lines: List<String>) : Sheet
     /** [code] is what a scannable code would carry: "saavn:<id>", "list:<code>", or null when there is none. [art] lights it. */
     data class Share(val title: String, val text: String, val link: String, val code: String? = null, val art: String = "") : Sheet
     /** The songs to put in the playlist [id], from the library and the catalog. */
