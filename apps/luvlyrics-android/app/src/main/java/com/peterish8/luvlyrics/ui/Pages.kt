@@ -19,6 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -145,7 +151,7 @@ private val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6
  * the switch takes a line of its own instead of pushing something off the screen.
  */
 @Composable private fun StreamHead(recent: RecentView, top: androidx.compose.ui.unit.Dp, records: () -> Unit) {
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; val two = 240 + 100 * LocalDensity.current.fontScale > wide
+    val wide = LocalSpace.current.page.value.toInt(); val two = 240 + 100 * LocalDensity.current.fontScale > wide
     Column(Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 8.dp, end = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); if (!two) RecentSwitch(recent, Modifier.padding(start = 4.dp)); if (!two) IconKey(Shelved, "Your records", Modifier.padding(start = 4.dp), onClick = records); Box(Modifier.weight(1f)); if (two) IconKey(Shelved, "Your records", onClick = records); Logo() }
         if (two) RecentSwitch(recent, Modifier.padding(start = 8.dp, bottom = 4.dp))
@@ -198,7 +204,7 @@ private val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6
  * catalog's answer puts both in one list and does not say which is which.
  */
 @Composable private fun ReleasesScreen(p: Place, key: String) { val app = LocalApp.current; val list = app.nav.list(key); val a = load("a:${p.arg}") { app.api.artist(p.arg) }; val light = LocalLight.current; val edges = LocalEdges.current; val calm = LocalMoves.current.calm; FindAgain(list, key)
-    val years = remember(a.value) { a.value?.albums.orEmpty().groupBy { it.year.orEmpty() }.toSortedMap(compareByDescending { it.toIntOrNull() ?: 0 }) }; val came = rememberArrival(key, a.value != null); val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; val across = if (LocalDensity.current.fontScale >= 1.6f && wide < 500) 1 else maxOf(2, wide / 200); val size = ((wide - 32 - 14 * (across - 1)) / across.toFloat()).dp
+    val years = remember(a.value) { a.value?.albums.orEmpty().groupBy { it.year.orEmpty() }.toSortedMap(compareByDescending { it.toIntOrNull() ?: 0 }) }; val came = rememberArrival(key, a.value != null); val wide = LocalSpace.current.page.value.toInt(); val across = if (LocalDensity.current.fontScale >= 1.6f && wide < 500) 1 else maxOf(2, wide / 200); val size = ((wide - 32 - 14 * (across - 1)) / across.toFloat()).dp
     LazyColumn(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset.toFloat(), edges.top.toPx(), light.power) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head") { Column { Head(""); Column(Modifier.padding(horizontal = Gap.gutter).padding(bottom = 8.dp).semantics(mergeDescendants = true) { heading() }) { Say("Albums", type(44, FontWeight.Bold, line = 48f)); Say("by ${p.arg}", type(24, color = Ink.soft, line = 30f), lines = 2) } } }
         if (a.value == null) item("wait") { Wait(a.problem, a.again) } else if (years.isEmpty()) item("none") { Empty("No albums here yet", "The catalog has songs by ${p.arg}, but no albums.") }
@@ -229,22 +235,24 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     val drag = playlist != null && order == Order.Custom && !finding && !choosing
     // The picture's place is there before its address is, so the one that opened this page has somewhere to land.
     val page = key.substringAfter('/'); val liked = page.startsWith("Liked"); val from = app.nav.lifted[page]?.art.orEmpty(); val pic = art.ifEmpty { from }
-    Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = edges.bottom)) {
-        item("head", "head") { Column {
-            Hero(page, pic, from.ifEmpty { pic }, title, listOf(under, if (shown.isNullOrEmpty()) "" else lengthOf(shown.size, shown.sumOf { it.duration })), list, if (liked) Glyph.heart else Glyph.disc, liked,
-                // An album is one picture. A playlist or a mix is many, so it opens as a hand of its covers.
-                hand = if (liked || numbered) null else shown.orEmpty(), waiting = shown == null && problem == null && !liked, about = about, play ={ s -> shown?.let { app.player.play(it, it.indexOf(s).coerceAtLeast(0), title) } })
-            if (finding) Entry(typed, { typed = it }, "Find in this list", true)
-            // The buttons keep their place too. They wake up with the songs.
-            if (shown == null && problem == null && playlist == null) Strip(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)) { Pill("Play", main = true, enabled = false, icon = Glyph.play) { }; IconKey(Glyph.shuffle, "Shuffle", enabled = false) { }; IconKey(Glyph.download, "Download", enabled = false) { }; if (fresh != null) IconKey(Glyph.again, "Find other songs", enabled = false) { } }
-            if (!shown.isNullOrEmpty()) Strip(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)) {
-                val here = app.player.from == title && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (app.player.from == title && app.player.song != null) app.player.toggle() else app.player.play(shown, 0, title) }
-                IconKey(Glyph.shuffle, "Shuffle") { app.player.play(shown, shown.indices.random(), title, shuffled = true) }
-                DownloadAll(shown, playlist)
-                if (fresh != null) IconKey(Glyph.again, "Find other songs", onClick = fresh)
-                if (playlist != null) { IconKey(Glyph.plus, "Add songs") { app.nav.show(Sheet.AddSongs(playlist)) }; IconKey(Glyph.settings, "Sort, ${order.label}") { app.nav.show(Sheet.SortBy(Order.entries, order, sortBy)) } }
-            } } }
+    // A wide tablet keeps the cover and what can be done with the list in a column of their own, with the songs beside it.
+    val beside = LocalSpace.current.split; val light = LocalLight.current
+    val lines = listOf(under, if (shown.isNullOrEmpty()) "" else lengthOf(shown.size, shown.sumOf { it.duration })); val glyph = if (liked) Glyph.heart else Glyph.disc
+    // An album is one picture. A playlist or a mix is many, so it opens as a hand of its covers.
+    val hand = if (liked || numbered) null else shown.orEmpty(); val waiting = shown == null && problem == null && !liked
+    val play = { s: Song -> shown?.let { app.player.play(it, it.indexOf(s).coerceAtLeast(0), title) }; Unit }
+    // The buttons keep their place too. They wake up with the songs.
+    val keys: @Composable (Modifier) -> Unit = { m ->
+        if (shown == null && problem == null && playlist == null) Strip(m) { Pill("Play", main = true, enabled = false, icon = Glyph.play) { }; IconKey(Glyph.shuffle, "Shuffle", enabled = false) { }; IconKey(Glyph.download, "Download", enabled = false) { }; if (fresh != null) IconKey(Glyph.again, "Find other songs", enabled = false) { } }
+        if (!shown.isNullOrEmpty()) Strip(m) {
+            val here = app.player.from == title && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (app.player.from == title && app.player.song != null) app.player.toggle() else app.player.play(shown, 0, title) }
+            IconKey(Glyph.shuffle, "Shuffle") { app.player.play(shown, shown.indices.random(), title, shuffled = true) }
+            DownloadAll(shown, playlist)
+            if (fresh != null) IconKey(Glyph.again, "Find other songs", onClick = fresh)
+            if (playlist != null) { IconKey(Glyph.plus, "Add songs") { app.nav.show(Sheet.AddSongs(playlist)) }; IconKey(Glyph.settings, "Sort, ${order.label}") { app.nav.show(Sheet.SortBy(Order.entries, order, sortBy)) } }
+        }
+    }
+    val songRows: LazyListScope.() -> Unit = {
         if (rows == null || shown == null) item("wait") { Wait(problem, again) } else if (shown.isEmpty()) item("none") { Empty("Nothing here yet", empty, if (playlist != null) "Add songs" else null) { playlist?.let { app.nav.show(Sheet.AddSongs(it)) } } }
         else if (rows.isEmpty()) item("nomatch") { Empty("Not in this list", "Nothing here matches “${typed.text.trim()}”.") }
         else itemsIndexed(rows, { _, s -> s.ref }, { _, _ -> "song" }) { i, s ->
@@ -254,7 +262,28 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
             SongRow(s, playlist = playlist, number = if (numbered) i + 1 else null, pick = pick, end = if (end != null) ({ end(s) }) else if (!drag) null else ({ Grip(s, playlist!!, shown, carry, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist, m.first.map { it.ref }) } }) }), play = { if (pick != null) chosen = if (pick) chosen - s.ref else chosen + s.ref else app.player.play(shown, shown.indexOf(s), title) }) } }
         extra()
     }
-    if (choosing) ChooseBar(shown.orEmpty().filter { it.ref in chosen }, rows.orEmpty(), { chosen = it }, playlist, liked, leave) else HeroBar(title, pic.isNotEmpty() || liked, list) {
+    Box(Modifier.fillMaxSize().then(if (beside) Modifier.drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) } else Modifier)) {
+    if (beside) Row(Modifier.fillMaxSize().padding(top = edges.top + 56.dp)) {
+        Column(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp, bottom = edges.bottom), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Cover340(page, pic, from.ifEmpty { pic }, hand, waiting, glyph, liked, play)
+            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3)
+            for (l in lines) if (l.isNotEmpty()) Say(l, type(14, color = Ink.soft).copy(textAlign = TextAlign.Center), lines = 2)
+            about?.invoke()
+            keys(Modifier)
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) { Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+            if (finding) Entry(typed, { typed = it }, "Find in this list", true)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(bottom = edges.bottom)) { songRows() }
+        } }
+    } else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = edges.bottom)) {
+        item("head", "head") { Column {
+            Hero(page, pic, from.ifEmpty { pic }, title, lines, list, glyph, liked, hand = hand, waiting = waiting, about = about, play = play)
+            if (finding) Entry(typed, { typed = it }, "Find in this list", true)
+            keys(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
+        } }
+        songRows()
+    }
+    if (choosing) ChooseBar(shown.orEmpty().filter { it.ref in chosen }, rows.orEmpty(), { chosen = it }, playlist, liked, leave) else HeroBar(title, pic.isNotEmpty() || liked, list, beside) {
         if (!songs.isNullOrEmpty() && (playlist != null || songs.size > 8)) IconKey(if (finding) Glyph.close else Glyph.search, if (finding) "Close search" else "Find in this list") { finding = !finding; typed = TextFieldValue() }
         val more = menu ?: if (songs.isNullOrEmpty() || end != null) null else ({ nav.show(Sheet.ListMenu(title, under, pic, songs, nav.top ?: Place(Kind.Mix, "", title, songs))) })
         if (more != null) IconKey(Glyph.more, "More for $title", onClick = more) }

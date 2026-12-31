@@ -108,14 +108,16 @@ private class Kept(val key: String, val title: String, val under: String, val to
 
 @Composable private fun Shelves(app: App, shelf: Shelf, key: String) {
     val lib = app.library; val nav = app.nav; val list = nav.list(key); val (order, sortBy) = order("songs", Order.Recent); FindAgain(list, key)
-    val view = app.settings.libraryView; val across = libraryColumns(view, LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp); val size = ((LocalConfiguration.current.screenWidthDp - 32 - 12 * (across - 1)) / across.toFloat()).dp
+    // A tablet has room for more covers across. Rows of songs stop before they are too long to follow.
+    val space = LocalSpace.current; val wide = space.page.value.toInt(); val view = app.settings.libraryView; val across = libraryColumns(view, LocalDensity.current.fontScale, wide); val size = ((wide - 32 - 12 * (across - 1)) / across.toFloat()).dp
+    val spare = if (space.tablet && (shelf == Shelf.Songs || view == LibraryView.List)) (space.page - 840.dp).coerceAtLeast(0.dp) else 0.dp
     // Only the songs that play with no internet, when asked.
     var downloaded by rememberSaveable { mutableStateOf(false) }; val onlyDown = downloaded && lib.downloaded.isNotEmpty()
     // Nothing kept yet. It is decided once per visit, so the first heart doesn't take the other two songs away.
     val bare = lib.playlists?.isEmpty() == true && lib.songs?.isEmpty() == true && lib.liked?.isEmpty() == true && !(app.account.signedIn && !app.sync.arrived); var began by remember { mutableStateOf(false) }; if (bare && !began) began = true; val starting = began && lib.playlists.isNullOrEmpty() && lib.liked.orEmpty().size <= 3
     val start = if (!starting) emptyList() else remember(app.discover.forYou, app.discover.trending) { (app.discover.forYou + app.discover.trending).distinctBy { it.ref }.filter { it.artwork.isNotEmpty() }.distinctBy { it.leadArtist }.take(3) }; if (starting) LaunchedEffect(app.online) { app.discover.load() }
     val all = remember(lib.songs, lib.liked) { (lib.songs.orEmpty() + lib.liked.orEmpty()).distinctBy { it.ref } }
-    LazyColumn(Modifier.fillMaxSize().veiled(list), list, PaddingValues(bottom = LocalEdges.current.bottom)) {
+    LazyColumn(Modifier.fillMaxSize().veiled(list), list, PaddingValues(end = spare, bottom = LocalEdges.current.bottom)) {
         when (shelf) {
             Shelf.Playlists -> { val mine = lib.playlists; val waiting = mine == null || (mine.isEmpty() && app.account.signedIn && !app.sync.arrived)
                 val liked = Kept("liked", "Liked songs", lib.liked?.let { countOf(it.size, "song") }.orEmpty(), Place(Kind.Liked), menu = lib.liked?.takeIf { it.isNotEmpty() }?.let { Sheet.ListMenu("Liked songs", "", it.first().art(500), it, Place(Kind.Liked)) }) { s, m -> LikedCover(s, m) }
