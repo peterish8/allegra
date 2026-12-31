@@ -6,11 +6,13 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.peterish8.luvlyrics.App
 import kotlinx.coroutines.CancellationException
 
@@ -77,7 +81,8 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     val own = androidx.compose.ui.platform.LocalDensity.current; val density = remember(own, app.settings.scale) { androidx.compose.ui.unit.Density(own.density * app.settings.scale, own.fontScale) }
     val safe = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasSong = app.player.song != null
-    val edges = Edges(safe.calculateTopPadding(), foot + Gap.nav + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp)
+    // Every page reads this one. A new one each time would draw all of them anew at each change of tab, song or player.
+    val top = safe.calculateTopPadding(); val bottom = foot + Gap.nav + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp; val edges = remember(top, bottom) { Edges(top, bottom) }
     // The first real frame is on the glass: only now does the rest of the app start.
     val clock = androidx.compose.runtime.rememberCoroutineScope(); androidx.compose.runtime.SideEffect { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
@@ -103,7 +108,9 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             Box(Modifier.fillMaxSize().pushed(rise, foot, still)) {
             // A page under the player or a sheet is not read out and cannot be stepped into.
             @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().then(if (nav.deck == Deck.Closed && nav.sheet == null) Modifier else Modifier.clearAndSetSemantics { })) { val floor = this
-            AnimatedContent(Shown(nav.tab, nav.top, nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
+            Box(Modifier.fillMaxSize()) { KeptPages(floor, keep, still) { lean.value } }
+            // Luvs and everything deeper come and go over them.
+            AnimatedContent(Shown(nav.tab, nav.top, if (nav.top == null && nav.tab in KEPT) "" else nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
                 transitionSpec = {
                     val d = nav.direction
                     // When a picture carries the change, the pages only cross over under it.
@@ -111,10 +118,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
                     // Deeper comes in from the right over the page it came from; back uncovers that page again.
                     else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
                 }) { shown ->
-                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) {
-                    // A page that broke waits here until it is asked for again. It starts with nothing of what it held when it did.
-                    var hurt by remember { mutableStateOf(app.trouble.page == shown.key) }
-                    if (hurt) TroublePage { keep.removeState(shown.key); app.trouble.over(); hurt = false } else Page(shown.tab, shown.place, shown.key) } } }
+                if (shown.key.isNotEmpty()) CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { Safe(keep, shown.tab, shown.place, shown.key) }
             } }
             LaunchedEffect(nav.key) { if (app.trouble.page != nav.key) app.trouble.over() }
             // Whatever scrolls up fades before it reaches the clock.
@@ -150,6 +154,36 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
         drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .10f * (1 - k)), Color.Transparent), Offset(at - wide, 0f), Offset(at + wide, size.height * .35f)))
     }
 }
+
+/** The tabs whose first page stays once it has been opened. Luvs is not one: it plays, so it must be gone when it is left. */
+private val KEPT = listOf(Tab.Stream, Tab.Search, Tab.Library)
+
+/**
+ * The first page of each tab, kept as it was. Building one takes several frames' time, so a tab that is opened again is only shown
+ * again. One that is out of sight is not drawn, touched or read out, and [LocalAwake] tells it to rest.
+ */
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+@Composable private fun KeptPages(floor: androidx.compose.animation.SharedTransitionScope, keep: androidx.compose.runtime.saveable.SaveableStateHolder, still: Boolean, lean: () -> Float) { val app = LocalApp.current; val nav = app.nav; val moves = LocalMoves.current
+    androidx.compose.runtime.key(nav.era) { val opened = remember { androidx.compose.runtime.mutableStateListOf<Tab>() }
+        // The ones not opened yet are built while nothing moves, so the first touch on their tab finds them ready.
+        LaunchedEffect(app.started) { if (!app.started) return@LaunchedEffect; for (t in KEPT) { if (t in opened) continue; do kotlinx.coroutines.delay(900) while (nav.moving || nav.deck != Deck.Closed || nav.sheet != null || nav.tab == Tab.Luvs); if (t !in opened) opened += t } }
+        for (t in KEPT) { val on = nav.tab == t && nav.top == null; if (on || t in opened) androidx.compose.runtime.key(t) {
+            LaunchedEffect(on) { if (on && t !in opened) opened += t }
+            // A page that something slides over moves aside a little, and comes back when that leaves.
+            val aside = remember(on) { if (!on && !still && nav.direction > 0 && nav.top?.key !in nav.lifted) 1f else 0f }
+            val change = androidx.compose.animation.core.updateTransition(on, "tab"); val show = change.animateFloat({ moves.fade() }, "show") { if (it) 1f else 0f }; val off = change.animateFloat({ moves.open() }, "aside") { if (it) 0f else aside }
+            val awake = remember { mutableStateOf(on) }; androidx.compose.runtime.SideEffect { awake.value = on }
+            // Asleep it lies beside the screen and unseen, so what was drawn of it is still there when it comes back.
+            Box(Modifier.fillMaxSize().zIndex(if (on) 1f else 0f).then(if (on) Modifier else Modifier.clearAndSetSemantics { }).focusProperties { onEnter = { if (!awake.value) cancelFocusChange() } }.focusGroup()
+                .graphicsLayer { val k = lean(); val a = show.value; alpha = a * (1 - k * .35f); translationX = if (a <= 0f && !awake.value) size.width * 4 else k * 40.dp.toPx() - off.value * size.width / 10 }) {
+                CompositionLocalProvider(LocalFloor provides floor, LocalAwake provides awake) { Safe(keep, t, null, "${t.name}/root") } } } } }
+}
+
+/** A page with what it remembered. One that broke waits here until it is asked for again, and starts with nothing of what it held when it did. */
+@Composable private fun Safe(keep: androidx.compose.runtime.saveable.SaveableStateHolder, tab: Tab, place: Place?, key: String) { val app = LocalApp.current
+    keep.SaveableStateProvider(key) { Box(Modifier.fillMaxSize().background(Ink.ground)) {
+        var hurt by remember { mutableStateOf(app.trouble.page == key) }
+        if (hurt) TroublePage { keep.removeState(key); app.trouble.over(); hurt = false } else Page(tab, place, key) } } }
 
 @Composable private fun Page(tab: Tab, place: Place?, key: String) {
     if (place != null) return PlacePage(place, key)

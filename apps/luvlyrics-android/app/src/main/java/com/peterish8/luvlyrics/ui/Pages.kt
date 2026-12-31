@@ -88,8 +88,8 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     Say(buildAnnotatedString { append(strong); withStyle(SpanStyle(Ink.soft, fontWeight = FontWeight.Normal)) { append(" $rest") } }, type(24, FontWeight.Bold, line = 30f), Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() }, 2)
     if (more != null) IconKey(Glyph.forward, "See all, $strong $rest", color = Ink.soft, onClick = more) }
 
-/** The songs of "Jump back in". A tap on one of them never moves it: the row under a finger stays where it is until the page is opened again. */
-@Composable private fun steady(now: List<Song>): List<Song> { val kept = remember { arrayOf(emptyList<Song>()) }; if (kept[0].take(6).none { it.ref == now.firstOrNull()?.ref }) kept[0] = now; return kept[0] }
+/** The songs of "Jump back in". A tap on one of them never moves it: the row under a finger stays where it is until the page is out of sight. */
+@Composable private fun steady(now: List<Song>): List<Song> { var kept by remember { mutableStateOf(now) }; if (kept !== now && kept.take(6).none { it.ref == now.firstOrNull()?.ref }) kept = now; val awake = LocalAwake.current; OnLeave { kept = now }; LaunchedEffect(now) { if (!awake.value) kept = now }; return kept }
 
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current
@@ -99,12 +99,13 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
     // The page comes along with less and less, and the room's light comes down with it. Past the mark it is caught: a tick, and the words say so.
     val pull = rememberPull(list, far, refresh); val pulled = pull.by; val caught = pull.caught
-    val moods = remember { Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) } }
+    fun ofNow() = Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) }
+    var moods by remember { mutableStateOf(ofNow()) }; OnShow { moods = ofNow() }
     // The mood that was touched lights up and stays lit while its page is open, so coming back shows where it came from.
-    var asked by rememberSaveable { mutableStateOf("") }; LaunchedEffect(Unit) { if (asked.isNotEmpty()) { delay(700); asked = "" } }
+    var asked by rememberSaveable { mutableStateOf("") }; OnShow { if (asked.isNotEmpty()) { delay(700); asked = "" } }
     val songs = steady(remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } })
     // Decided once for each visit, when the library is known: the first song somebody plays must not move the page under their finger.
-    val first = remember { mutableStateOf<Boolean?>(null) }; if (first.value == null && lib.liked != null && lib.playlists != null) first.value = songs.isEmpty() && lib.playlists.isNullOrEmpty() && lib.liked.isNullOrEmpty(); val new = first.value == true
+    val first = remember { mutableStateOf<Boolean?>(null) }; OnLeave { if (first.value == true) first.value = null }; if (first.value == null && lib.liked != null && lib.playlists != null) first.value = songs.isEmpty() && lib.playlists.isNullOrEmpty() && lib.liked.isNullOrEmpty(); val new = first.value == true
     Box(Modifier.fillMaxSize().nestedScroll(pull).drawBehind { val by = pulled.value; headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset - by * 1.5f, edges.top.toPx(), light.power * (1 + .5f * (by / far).coerceAtMost(1.2f))) }) {
     val drawn by remember { derivedStateOf { pulled.value > 1f } }; if (drawn) Box(Modifier.fillMaxWidth().padding(top = edges.top).height(48.dp).graphicsLayer { val k = (pulled.value / far - .2f) / .4f; alpha = k.coerceIn(0f, 1f); translationY = pulled.value * .5f - 24.dp.toPx() }, Alignment.Center) { Roll(if (!app.online) "You’re offline" else if (caught) "Let go for fresh picks" else "Pull for fresh picks", type(13, FontWeight.SemiBold, if (caught) Ink.text else Ink.soft)) }
     LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pulled.value }.semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }, list, PaddingValues(bottom = edges.bottom)) {

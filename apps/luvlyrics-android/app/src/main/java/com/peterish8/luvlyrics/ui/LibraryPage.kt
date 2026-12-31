@@ -87,8 +87,8 @@ private class Kept(val key: String, val title: String, val under: String, val to
     fun go(to: Int) { run.launch { if (moves.calm) pages.scrollToItem(to) else pages.animateScrollBy((to - pages.firstVisibleItemIndex) * pages.layoutInfo.viewportSize.width.toFloat() - pages.firstVisibleItemScrollOffset, moves.open()) } }
     LaunchedEffect(now) { chips.show(now, moves.calm) }
     // Library tapped while it is open: to the top of this shelf, and from there to the playlists.
-    val seen = remember { intArrayOf(nav.again) }
-    LaunchedEffect(nav.again) { if (seen[0] == nav.again) return@LaunchedEffect; seen[0] = nav.again; val list = nav.list("$key#${Shelf.entries[now].name}")
+    val seen = remember { intArrayOf(nav.again) }; val awake = LocalAwake.current
+    LaunchedEffect(nav.again) { if (seen[0] == nav.again) return@LaunchedEffect; seen[0] = nav.again; if (!awake.value) return@LaunchedEffect; val list = nav.list("$key#${Shelf.entries[now].name}")
         if (list.canScrollBackward) { if (moves.calm) list.scrollToItem(0) else list.animateScrollToItem(0) } else if (now != 0) go(0) }
     Column(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) }) {
         Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f), Type.page)

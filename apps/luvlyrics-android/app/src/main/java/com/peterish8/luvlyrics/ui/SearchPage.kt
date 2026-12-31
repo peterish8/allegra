@@ -86,7 +86,8 @@ import kotlinx.coroutines.launch
     val app = LocalApp.current; val s = app.search; val moves = LocalMoves.current; val edges = LocalEdges.current; val focus = LocalFocusManager.current
     val p = remember { Animatable(if (s.open) 1f else 0f) }
     // Back closes the field first, unless something lies over this page.
-    BackHandler(s.open && app.nav.sheet == null && app.nav.deck == Deck.Closed && app.nav.stack.isEmpty()) { focus.clearFocus(); s.close() }
+    val awake by LocalAwake.current; OnLeave { focus.clearFocus() }
+    BackHandler(awake && s.open && app.nav.sheet == null && app.nav.deck == Deck.Closed && app.nav.stack.isEmpty()) { focus.clearFocus(); s.close() }
     LaunchedEffect(s.open) { p.animateTo(if (s.open) 1f else 0f, moves.open()); }
     // Files on the phone are read when the field is first used, if the listener has already let the app see them.
     LaunchedEffect(s.open) { if (s.open) s.phone = PhoneMusic(app).songs() }

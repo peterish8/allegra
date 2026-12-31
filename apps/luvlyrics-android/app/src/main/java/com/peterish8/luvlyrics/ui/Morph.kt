@@ -6,17 +6,33 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import com.peterish8.luvlyrics.App
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** The floor pages change on, and the page being drawn. Both are needed for a picture to travel from one page to the next. */
 @OptIn(ExperimentalSharedTransitionApi::class) val LocalFloor = staticCompositionLocalOf<SharedTransitionScope?> { null }
 val LocalLeaf = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+/**
+ * False for the first page of a tab that is kept while another one is open. Nothing on it may move, listen for back or hold the
+ * keyboard then. It is handed on as a state, so a page that falls asleep or wakes is not built again for it.
+ */
+val LocalAwake = staticCompositionLocalOf<State<Boolean>> { mutableStateOf(true) }
+/** Runs [go] when the page goes out of sight, for what must not change while somebody looks at it. */
+@Composable fun OnLeave(go: suspend () -> Unit) { val awake = LocalAwake.current; val run by rememberUpdatedState(go); LaunchedEffect(awake) { snapshotFlow { awake.value }.collectLatest { if (!it) run() } } }
+/** Runs [go] when the page comes into sight, and stops it when that ends. */
+@Composable fun OnShow(vararg keys: Any?, go: suspend () -> Unit) { val awake = LocalAwake.current; LaunchedEffect(awake, *keys) { snapshotFlow { awake.value }.collectLatest { if (it) go() } } }
 
 /**
  * A picture that opens a page becomes that page's own picture, and goes back to where it came from. Only the one that was
@@ -35,6 +51,8 @@ class Lift(val id: String, private val app: App) {
 @Composable fun Modifier.lands(key: String): Modifier = if (key in LocalApp.current.nav.lifted) travels(key) else this
 
 @OptIn(ExperimentalSharedTransitionApi::class) @Composable private fun Modifier.travels(key: String): Modifier {
-    val floor = LocalFloor.current; val leaf = LocalLeaf.current; if (floor == null || leaf == null || LocalMoves.current.calm) return this
-    return with(floor) { sharedElement(rememberSharedContentState("cover:$key"), leaf, BoundsTransform { _, _ -> spring(.9f, 380f) }) }
+    val floor = LocalFloor.current; val leaf = LocalLeaf.current; if (floor == null || LocalMoves.current.calm) return this
+    val way = BoundsTransform { _, _ -> spring(.9f, 380f) }
+    // A kept page has no coming and going of its own, so it says itself whether it is the one on show.
+    return with(floor) { val state = rememberSharedContentState("cover:$key"); if (leaf != null) sharedElement(state, leaf, way) else sharedElementWithCallerManagedVisibility(state, LocalAwake.current.value, boundsTransform = way) }
 }

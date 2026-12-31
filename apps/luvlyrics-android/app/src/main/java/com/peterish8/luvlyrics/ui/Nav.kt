@@ -101,8 +101,12 @@ class Nav {
         if (moved) return
         go(tab); stacks.forEach { (t, p) -> this.stacks.getValue(t).apply { clear(); addAll(p) } }; this.spots.putAll(spots); this.deck = deck
     }
+    /** A list is moving under a finger or on its own. */
+    val moving get() = lists.values.any { it.isScrollInProgress }
+    /** Counts the listeners: the kept pages of one are never shown to the next. */
+    var era by androidx.compose.runtime.mutableIntStateOf(0); private set
     /** Another listener signed in or out. */
-    fun reset() { Tab.entries.forEach { stacks.getValue(it).clear() }; lists.clear(); spots.clear(); deck = Deck.Closed; sheet = null; go(Tab.Stream); lifted.clear(); direction = 0 }
+    fun reset() { era++; Tab.entries.forEach { stacks.getValue(it).clear() }; lists.clear(); spots.clear(); deck = Deck.Closed; sheet = null; go(Tab.Stream); lifted.clear(); direction = 0 }
 }
 
 /** A sheet that rises from the bottom. One at a time. */

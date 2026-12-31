@@ -108,7 +108,7 @@ import kotlinx.coroutines.flow.first
 /** Three bars on the playing song. They move with the sound and stand still without it. */
 @Composable fun Bars(moving: Boolean, size: Dp = 16.dp) {
     val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }
-    LaunchedEffect(moving, calm) { if (moving && !calm) t.animateTo(t.value + 1000f, infiniteRepeatable(tween(1_600_000, easing = LinearEasing), RepeatMode.Restart)) }
+    OnShow(moving, calm) { if (moving && !calm) t.animateTo(t.value + 1000f, infiniteRepeatable(tween(1_600_000, easing = LinearEasing), RepeatMode.Restart)) }
     Box(Modifier.size(size).drawBehind {
         val w = this.size.width / 4.6f
         for (i in 0..2) { val h = this.size.height * if (moving) .35f + .6f * kotlin.math.abs(kotlin.math.sin(t.value * (2.1f + i * .55f) + i * 1.3f)) else .35f; drawRoundRect(Ink.text, Offset(i * w * 1.8f, this.size.height - h), Size(w, h), CornerRadius(w / 2)) }
@@ -163,7 +163,7 @@ suspend fun LazyListState.show(i: Int, calm: Boolean) { val at = layoutInfo.visi
  * bottom: no grey blocks that look like something broken. After a while it also says in words what is awaited.
  */
 @Composable fun Waiting(rows: Int = 6, what: String = "Getting the songs") { val room = LocalLight.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }; val said = remember { Animatable(0f) }
-    LaunchedEffect(calm) { if (!calm) t.animateTo(1f, infiniteRepeatable(tween(1_500, easing = LinearEasing), RepeatMode.Restart)) }; LaunchedEffect(Unit) { kotlinx.coroutines.delay(1_200); said.animateTo(1f, tween(400)) }
+    OnShow(calm) { if (!calm) t.animateTo(1f, infiniteRepeatable(tween(1_500, easing = LinearEasing), RepeatMode.Restart)) }; LaunchedEffect(Unit) { kotlinx.coroutines.delay(1_200); said.animateTo(1f, tween(400)) }
     Box(Modifier.fillMaxWidth().height(Gap.row * rows).semantics { contentDescription = what; liveRegion = LiveRegionMode.Polite }.drawBehind { val line = 1.dp.toPx(); val side = Gap.cover.toPx(); val x = Gap.gutter.toPx(); val c = lerp(room.main, Color.White, .35f)
         for (i in 0 until rows) { val y = i * Gap.row.toPx() + 6.dp.toPx(); val near = if (calm) .4f else (1 - kotlin.math.abs(t.value * (rows + 3) - 1.5f - i) / 1.5f).coerceIn(0f, 1f); val a = (.07f + .40f * near * near) * (1 - i / (rows + 2f))
             drawRoundRect(c, Offset(x + line / 2, y + line / 2), Size(side - line, side - line), CornerRadius(Bend.small.toPx()), Stroke(line), a); val at = x + side + 14.dp.toPx(); val soft = Brush.horizontalGradient(listOf(c, Color.Transparent), at, at + (190 - i * 14).dp.toPx())
