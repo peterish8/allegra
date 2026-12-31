@@ -1,0 +1,87 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+}
+
+// Its own id: it installs beside LuvLyrics and cannot reach its data. The upgrade rehearsal passes the real one.
+val appId = providers.gradleProperty("appId").orElse("com.peterish8.luvlyrics.next").get()
+val apiUrl = providers.gradleProperty("apiUrl").orElse("https://allegravibe.vercel.app").get()
+val convexUrl = providers.gradleProperty("convexUrl").orElse("https://neighborly-ocelot-786.convex.cloud").get()
+val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
+
+android {
+    namespace = "com.peterish8.luvlyrics"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = appId
+        minSdk = 26
+        targetSdk = 36
+        versionCode = appVersionCode
+        versionName = "2.0.0-dev"
+        buildConfigField("String", "API_URL", "\"$apiUrl\"")
+        buildConfigField("String", "CONVEX_URL", "\"$convexUrl\"")
+        // Plain http is only ever the test server on this computer.
+        manifestPlaceholders["cleartext"] = apiUrl.startsWith("http://").toString()
+        val scheme = if (appId == "com.lyricflow.app") "lyricflow" else "luvnext"
+        manifestPlaceholders["linkScheme"] = scheme
+        buildConfigField("String", "LINK_SCHEME", "\"$scheme\"")
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = !project.hasProperty("quick") // -Pquick: runs like a release and builds in a third of the time
+            isShrinkResources = !project.hasProperty("quick")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Test builds only. The real key stays with the release workflow.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    buildFeatures { compose = true; buildConfig = true }
+    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // The check on GitHub runs the whole of lint, so a release build does not run part of it again.
+    lint { checkReleaseBuilds = false }
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxParallelForks = 3 } }
+}
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); optIn.add("androidx.media3.common.util.UnstableApi") } }
+room { schemaDirectory("$projectDir/schemas") }
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.browser)
+    implementation(libs.androidx.profileinstaller)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.lifecycle.runtime.ktx)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.datastore.preferences)
+    implementation(libs.work.runtime.ktx)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    implementation(libs.coil.svg)
+    implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.hls)
+    implementation(libs.media3.session)
+    implementation(libs.androidx.palette)
+    implementation(libs.okhttp)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.room.testing)
+}

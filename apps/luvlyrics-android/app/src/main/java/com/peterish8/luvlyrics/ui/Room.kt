@@ -1,0 +1,151 @@
+package com.peterish8.luvlyrics.ui
+
+import android.provider.Settings
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import com.peterish8.luvlyrics.App
+import kotlinx.coroutines.CancellationException
+
+val LocalApp = staticCompositionLocalOf<App> { error("no app") }
+/** Asks Android for a permission, then says whether it was given. */
+val LocalPermit = staticCompositionLocalOf<(String, (Boolean) -> Unit) -> Unit> { { _, _ -> } }
+/** What a page keeps clear: the clock above, the mini player and the bar below. */
+class Edges(val top: Dp, val bottom: Dp) { fun list(top: Dp = 0.dp) = PaddingValues(top = this.top + top, bottom = bottom) }
+val LocalEdges = staticCompositionLocalOf { Edges(0.dp, 0.dp) }
+
+private data class Shown(val tab: Tab, val place: Place?, val key: String)
+
+/**
+ * The whole app: one page, one bar, one player. Pages come and go behind the bar and the player, which never leave, so the
+ * music and the way around stay where they are.
+ */
+@Composable fun Room(app: App, reveal: Boolean, permit: (String, (Boolean) -> Unit) -> Unit, ready: () -> Unit) {
+    val context = LocalContext.current; val nav = app.nav
+    val calm = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val still = calm || app.settings.lessMotion; val moves = remember(still) { Moves(still) }
+    val view = androidx.compose.ui.platform.LocalView.current; val haptics = app.settings.haptics; val lit = app.settings.stayOn && nav.deck != Deck.Closed
+    androidx.compose.runtime.SideEffect { view.isHapticFeedbackEnabled = haptics; view.keepScreenOn = lit }
+    val own = androidx.compose.ui.platform.LocalDensity.current; val density = remember(own, app.settings.scale) { androidx.compose.ui.unit.Density(own.density * app.settings.scale, own.fontScale) }
+    val safe = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val hasSong = app.player.song != null
+    val edges = Edges(safe.calculateTopPadding(), foot + Gap.nav + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp)
+    // The first real frame is on the glass: only now does the rest of the app start.
+    val clock = androidx.compose.runtime.rememberCoroutineScope(); androidx.compose.runtime.SideEffect { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
+    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
+
+    CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalEdges provides edges, LocalPermit provides permit, androidx.compose.ui.platform.LocalDensity provides density) {
+        val lean = remember { Animatable(0f) }
+        // Back follows the finger, and lets go of nothing until it is really meant.
+        PredictiveBackHandler(nav.canGoBack) { swipe ->
+            try { swipe.collect { if (nav.sheet == null && nav.deck == Deck.Closed && !still) lean.snapTo(it.progress) }; nav.back(); lean.snapTo(0f) } catch (e: CancellationException) { lean.animateTo(0f, moves.settle()); throw e }
+        }
+        Box(Modifier.fillMaxSize().background(Ink.ground).opening(reveal && !still)) {
+            val behind = rememberBehind()
+            Box(Modifier.fillMaxSize().seenThrough(behind)) {
+            val keep = rememberSaveableStateHolder()
+            // How far the player is open. The page rides on top of it: it is pushed up and out as the player rises, and comes down with it.
+            val rise = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }
+            Box(Modifier.fillMaxSize().pushed(rise, foot, still)) {
+            // A page under the player or a sheet is not read out and cannot be stepped into.
+            @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().then(if (nav.deck == Deck.Closed && nav.sheet == null) Modifier else Modifier.clearAndSetSemantics { })) { val floor = this
+            AnimatedContent(Shown(nav.tab, nav.top, nav.key), Modifier.fillMaxSize().graphicsLayer { val k = lean.value; translationX = k * 40.dp.toPx(); alpha = 1 - k * .35f }, contentKey = { it.key }, label = "page",
+                transitionSpec = {
+                    val d = nav.direction
+                    // When a picture carries the change, the pages only cross over under it.
+                    if (still || d == 0 || (if (d > 0) targetState else initialState).place?.key in nav.lifted) ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
+                    // Deeper comes in from the right over the page it came from; back uncovers that page again.
+                    else ContentTransform(fadeIn(moves.fade()) + slideInHorizontally(moves.open()) { it / 6 * d }, fadeOut(moves.fade()) + slideOutHorizontally(moves.open()) { -it / 10 * d }, targetContentZIndex = d.toFloat(), sizeTransform = null)
+                }) { shown ->
+                CompositionLocalProvider(LocalFloor provides floor, LocalLeaf provides this) { keep.SaveableStateProvider(shown.key) { Box(Modifier.fillMaxSize().background(Ink.ground)) { Page(shown.tab, shown.place, shown.key) } } }
+            } }
+            // Whatever scrolls up fades before it reaches the clock.
+            // A page with its own picture up there does this itself.
+            if (nav.top?.kind !in Pictured) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .94f), .6f to Color.Black.copy(alpha = .7f), 1f to Color.Transparent)))
+            }
+            MoreCard(foot)
+            Bar(foot)
+            PlayerSheet(foot, rise)
+            SideBar()
+            if (app.started) EchoRequest()
+            SheetHost()
+            }
+            Notes(foot, behind)
+        }
+    }
+}
+
+/**
+ * The opening: the finished screen settles from a hair larger while one soft band of light crosses it. It plays over the real
+ * page, which already answers touches, and lasts about a fifth of a second.
+ */
+@Composable private fun Modifier.opening(on: Boolean): Modifier {
+    val p = remember { Animatable(if (on) 0f else 1f) }
+    LaunchedEffect(Unit) { if (on) p.animateTo(1f, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    return if (!on) this else graphicsLayer { val s = 1f + .02f * (1 - p.value); scaleX = s; scaleY = s }.drawWithContent {
+        drawContent(); val k = p.value; if (k >= 1f) return@drawWithContent
+        val at = size.width * (-.6f + 2.2f * k); val wide = size.width * .55f
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .10f * (1 - k)), Color.Transparent), Offset(at - wide, 0f), Offset(at + wide, size.height * .35f)))
+    }
+}
+
+@Composable private fun Page(tab: Tab, place: Place?, key: String) {
+    if (place != null) return PlacePage(place, key)
+    when (tab) { Tab.Stream -> StreamPage(key); Tab.Search -> SearchPage(key); Tab.Luvs -> LuvsPage(); Tab.Library -> LibraryPage(key) }
+}
+
+/** The page as a card lying on the player: its lower corners round off and its edge stays on the player's while that pushes it up. */
+@Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, still: Boolean): Modifier {
+    val card = remember(foot) { object : androidx.compose.ui.graphics.Shape { override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline = with(density) {
+        val k = (rise.value * 9).coerceIn(0f, 1f); val edge = size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(36.dp.toPx() * k)
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height + (edge - 10.dp.toPx() - size.height) * k), bottomRight = r, bottomLeft = r)) } } }
+    return if (still) this else graphicsLayer { val k = rise.value; if (k > .001f) { translationY = -(size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx()) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true } }
+}
+
+/** Pages that open with their own picture under the clock. */
+private val Pictured = setOf(Kind.Artist, Kind.Album, Kind.Releases, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden, Kind.SharedPlaylist, Kind.Records)
