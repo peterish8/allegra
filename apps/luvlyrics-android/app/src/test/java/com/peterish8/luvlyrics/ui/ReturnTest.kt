@@ -1,6 +1,10 @@
 package com.peterish8.luvlyrics.ui
 
 import android.os.Looper
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -8,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.MainActivity
 import com.peterish8.luvlyrics.core.Song
@@ -63,6 +68,20 @@ import java.util.concurrent.TimeUnit
         assertTrue("it stands at the foot: ${at()} of $tall", at().top > tall * .6f)
         rule.runOnUiThread { app.nav.show(Sheet.NewPlaylist()) }; pass(900); assertTrue("it lies over the sheet: ${at()} of $tall", at().bottom < tall * .2f)
         rule.runOnUiThread { app.nav.show(null) }; pass(900); assertTrue("it went back down: ${at()}", at().top > tall * .6f)
+    }
+
+    @Test fun `Undo waits as long as the listener asked Android for`() {
+        rule.mainClock.autoAdvance = false; val slow = object : AccessibilityManager { override fun calculateRecommendedTimeoutMillis(originalTimeoutMillis: Long, containsIcons: Boolean, containsText: Boolean, containsControls: Boolean) = if (containsControls) 30_000L else originalTimeoutMillis }
+        rule.runOnUiThread { rule.activity.setContent { CompositionLocalProvider(LocalApp provides app, LocalAccessibilityManager provides slow) { Notes(0.dp, rememberBehind()) } } }; pass(200)
+        rule.runOnUiThread { app.say("Deleted Rain") {} }; pass(20_000); assertEquals("Deleted Rain", app.note?.text); pass(12_000); assertEquals(null, app.note)
+        rule.runOnUiThread { app.say("Saved") }; pass(5_000); assertEquals("one with nothing to touch goes as before", null, app.note)
+    }
+
+    @Test fun `the menu is not read out behind the open player`() {
+        rule.mainClock.autoAdvance = false; pass(500); fun menu() = rule.onAllNodes(hasText("Library")).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(menu())
+        rule.runOnUiThread { app.player.play(listOf(Song("saavn:a", "Rain", "Someone")), 0, "Test"); app.nav.deck(Deck.Player) }; pass(900); assertFalse(menu())
+        rule.runOnUiThread { app.nav.back() }; pass(600); assertTrue("it is back with the page", menu())
     }
 
     @Test fun `an empty first page asks again by itself, and stops once it has something`() = runTest {

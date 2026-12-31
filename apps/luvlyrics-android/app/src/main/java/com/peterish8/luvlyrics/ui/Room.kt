@@ -126,9 +126,9 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             if (nav.top?.kind !in Pictured) Box(Modifier.fillMaxWidth().height(LocalEdges.current.top + 12.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .94f), .6f to Color.Black.copy(alpha = .7f), 1f to Color.Transparent)))
             }
             MoreCard(foot)
-            // What lies under a sheet, the side bar or a card is not read out either. The menu stays while More rests on it.
+            // What lies under a sheet, the side bar, a card or the open player is not read out either. The menu stays while More rests on it.
             fun quiet(yes: Boolean) = if (yes) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
-            Box(quiet(nav.sheet != null && nav.sheet != Sheet.Create)) { Bar(foot) }
+            Box(quiet((nav.sheet != null && nav.sheet != Sheet.Create) || nav.deck != Deck.Closed)) { Bar(foot) }
             Box(quiet(nav.sheet != null)) { PlayerSheet(foot, rise) }
             NewsCard()
             SideBar()

@@ -1,6 +1,6 @@
 # Open defects and accessibility notes
 
-As of commit `e780354e`, 30 December 2026. Numbers 1, 2, 4, 5 and 9 and the sheet part of 10 were mended on 31 December (`T/ui/ReturnTest.kt`, `T/ui/SmallThingsTest.kt`). U = `apps/luvlyrics-android/app/src/main/java/com/peterish8/luvlyrics`. Everything was found with invented songs on the
+As of commit `e780354e`, 30 December 2026. Numbers 1, 2, 4, 5, 7 and 9, the menu half of 6 and the sheet half of 10 were mended on 31 December (`T/ui/ReturnTest.kt`, `T/ui/SmallThingsTest.kt`). U = `apps/luvlyrics-android/app/src/main/java/com/peterish8/luvlyrics`. Everything was found with invented songs on the
 computer or on GitHub's emulator, never on a phone. Mend from the top. Write the failing test first, and take the row out in the same commit.
 
 ## Defects
@@ -8,8 +8,7 @@ computer or on GitHub's emulator, never on a phone. Mend from the top. Write the
 | # | Page | How to see it | What happens | Where, and a way to mend it |
 |---|---|---|---|---|
 | 3 | Search | Press Back about 60 ms after touching Search, while it opens | Search ends on "Back to these" instead of leaving | Found by `rough.py` on `6437585`. `U/ui/SearchPage.kt`, `U/ui/Nav.kt` |
-| 6 | Player and Up next with TalkBack | Open the player, move through the page by swiping | Stream, Search, Library, More are still read out behind the player, and the player's buttons behind Up next | `U/ui/PlayerSheet.kt:268` `gone`, `U/ui/Room.kt:126` `quiet`, `U/ui/Bar.kt`. 10 of the 26 known lines below |
-| 7 | Any message with Undo | Android's "Time to take action" on 30 s, delete a playlist | Undo goes after 6 s all the same | `U/ui/Toast.kt:106`. Use `AccessibilityManager.getRecommendedTimeoutMillis` |
+| 6 | Up next with TalkBack | Open Up next, move through the page by swiping | The player's buttons are still read out behind Up next. The menu behind the player no longer is | `U/ui/PlayerSheet.kt` `gone` |
 | 8 | Lyrics | Open lyrics of a long song, look for "Other lyrics" or Edit | They stand under the last line, some ten swipes down | `U/ui/Words.kt:134`. `cea3791` put lyrics in the player's tools too; check whether that is enough |
 | 10 | Records room, right after a message | Take a record out while a message is still up | The message can cover "Take it out" | `U/ui/Toast.kt`. Over a sheet it now comes down from the top; this page has no sheet |
 | 11 | Records room | First song has a name of two lines | Everything can be read, but the artist gets 25 of 28 dp and the dark fade lies on the white button | `U/ui/RecordsPage.kt:134`, 6 dp more in `tall`, fade behind the button |

@@ -96,6 +96,8 @@ fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on || b.card) { b.
     // How far it is out of its place: 0 is there, 1 is gone, a little under 0 is the bounce.
     val out = remember { Animatable(1f) }; val pop = remember { Animatable(1f) }; var held by remember { mutableStateOf(false) }; var thrown by remember { mutableFloatStateOf(0f) }; var after by remember { mutableStateOf<After?>(null) }; var home by remember { mutableStateOf(Offset.Zero) }
     val far = with(LocalDensity.current) { 96.dp.toPx() }
+    // Android's "Time to take action": whoever needs longer to read or reach gets it.
+    val time = androidx.compose.ui.platform.LocalAccessibilityManager.current
     LaunchedEffect(app.player.say) { app.player.say?.let { app.say(it); app.player.say = null } }
     LaunchedEffect(note) {
         if (note == null) { if (shown != null) out.animateTo(1f, moves.open(), thrown); thrown = 0f; shown = null; behind.on = false; return@LaunchedEffect }
@@ -103,7 +105,7 @@ fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on || b.card) { b.
         suspend fun nudge() { if (!moves.calm) { pop.snapTo(.93f); pop.animateTo(1f, moves.release()) } }
         val follows = shown != null; after = null; shown = note; behind.on = true; note.sight?.let { if (it.from != null) Flight.fly(it.flies.ifEmpty { it.art }, it.from, Flight.note) }
         launch { out.animateTo(0f, moves.release()) }; if (follows) launch { nudge() }
-        if (note.busy != null) { delay(700); snapshotFlow { note.busy.on() }.first { !it }; after = note.busy.after(); launch { nudge() }; delay(2_200) } else delay(if (note.undo != null) 6_000 else 3_500)
+        if (note.busy != null) { delay(700); snapshotFlow { note.busy.on() }.first { !it }; after = note.busy.after(); launch { nudge() }; delay(2_200) } else { val long = if (note.undo != null) 6_000L else 3_500L; delay(time?.calculateRecommendedTimeoutMillis(long, containsText = true, containsControls = note.undo != null) ?: long) }
         snapshotFlow { held }.first { !it }; app.unsay(note.id)
     }
     // A sheet has its buttons where a message would lie, so over one the message comes down from the top. [way] is where it leaves to.
