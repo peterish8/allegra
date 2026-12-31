@@ -192,3 +192,7 @@ Branch `feat/native-queue-engine`. Plan and status: [REMOTE-CONTROL-PLAN.md](./R
 
 Keep `.mcp.json` and `mobile allegra.png` untouched; they are intentional untracked files in this
 checkout. Do not deploy production from this dirty working tree.
+
+## Update (2026-12-17)
+
+Assistant-created playlist taste attribution is tracked separately in [the assistant-playlist taste handoff](../mcp-control/HANDOFF-2026-12-17-assistant-playlist-taste.md). Its implementation is partial in the `C:\dev\allegra-mcpcontrol` worktree; follow that handoff for current branch, code state, and verification steps.

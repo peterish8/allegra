@@ -1,0 +1,68 @@
+# LuvLyrics for Android: where things live
+
+App: `apps/luvlyrics-android` (Kotlin, Compose, one module). Package root: `app/src/main/java/com/peterish8/luvlyrics`.
+No React Native, no Expo, no JavaScript. `App.kt` builds every part once, the first time it is needed.
+
+| Feature | Files | Who owns the state |
+|---|---|---|
+| Start and last screen | `App.kt`, `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front |
+| Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
+| Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`), `ui/Flight.kt` (song cover to mini player) | `Nav.lifted`: which picture was touched and its address |
+| Colours, type, icons, movement | `ui/Look.kt` | `Ink`, `Type`, `Glyph`, `Moves` |
+| Rows, shelves, empty states, messages | `ui/Rows.kt`, `ui/Drag.kt` | `App.note` |
+| Search | `search/SearchSession.kt`, `search/Typeahead.kt`, `ui/SearchPage.kt` | `SearchSession` |
+| Discovery and Stream | `data/Discover.kt`, `ui/Pages.kt` | `Discover` (`files/discover.json`) |
+| Playing and queue | `play/Player.kt`, `play/PlayService.kt`, `play/QueueMath.kt` | `Player`, the only queue owner (`files/queue.json`) |
+| Which quality to stream | `play/Quality.kt`, `play/Link.kt` | `Link`, chosen once per song |
+| Autoplay and radio | `play/Autoplay.kt`, `core/Radio.kt` | `Autoplay` |
+| Listening records | `play/Ear.kt`, `account/Tell.kt` | `Library` (plays), account |
+| Mini player and player | `ui/PlayerSheet.kt`, `ui/Stage.kt` (covers, blurred room, geometry), `ui/Flow.kt` (light behind lyrics), `ui/UpNext.kt`, `ui/Ion.kt` (filled icons) | `Nav.deck` + `Player`; `Stage` holds the picture on show |
+| Moving covers | `canvas/CanvasStore.kt` (lookup), `canvas/CanvasMatch.kt` (rules), `canvas/CanvasVideo.kt` (silent loop and its colours) | `App.canvas`; setting `canvas` |
+| Familiar and Discover | `play/QueueMix.kt`, `ui/UpNext.kt` | `Player.lineUp` |
+| Jump back in | `ui/Recent.kt` | `RecentView`: one number for the switch and the shelf |
+| Lyrics | `core/Lyrics.kt`, `data/WordsStore.kt`, `ui/Words.kt` | `WordsStore` |
+| Library, playlists, likes | `data/Library.kt`, `data/Db.kt`, `ui/Pages.kt`, `ui/Sheets.kt` | `Library` over Room |
+| Account sync | `data/LibrarySync.kt`, `data/SyncPlan.kt` | `LibrarySync`, outbox table |
+| Sign-in | `account/Account.kt` | `Account` |
+| Downloads | `data/Downloads.kt`, `data/Folder.kt`, `ui/MorePages.kt` | `downloads` table, WorkManager |
+| Music on the phone | `data/PhoneMusic.kt`, `ui/MorePages.kt` | MediaStore |
+| Sharing and links | `share/Links.kt`, `share/Share.kt`, `ui/ShareSheet.kt` | none |
+| Choices | `data/Settings.kt` | `Settings` |
+| Settings page | `ui/SettingsRoom.kt` (parts, colours, `settings()` = every control, `sought()` = the search), `ui/SettingsPages.kt` (shared controls, profile, privacy, backup) | page state; values in `Settings` |
+| Records room | `ui/RecordsPage.kt` (shelf, table, arm), `ui/Rack.kt` (`Rack` = shelf shapes, `Deckle` = needle maths, tested in `RackTest`), `ui/Ember.kt` (`RecordsCard` on Stream, `ember` edge light, `Mosaic`) | page state for the shelf; what plays and where is `play/Player.kt` |
+| Library shelves | `ui/LibraryPage.kt` (grid or list, swipe between shelves, `order()` = remembered sort) | `data/Library.kt`; grid or list in `data/Settings.kt` |
+| Listener's side bar, app mark | `ui/SideBar.kt` (`SideBar`, `Logo` opens updates) | `Nav.sheet == Sheet.Me` |
+| Messages (toast) | `ui/Toast.kt` (`Notes`, frosted glass, `Busy`) | `App.note` |
+| Cover head of album, artist, playlist; page light | `ui/Hero.kt` (`Hero`, `HeroBar`, `headerGlow`, `settingsGlow`), `ui/Hand.kt` (a playlist or mix opens as a fanned hand of its covers) | `Nav.list(key)`; whether a hand has opened is page state |
+| Cover carousel | `ui/CoverFlow.kt` (`Flow`, `FlowCard` = Popular now on Stream), `ui/Fan.kt` (its shapes, tested in `FanTest`) | `Leaf.pos` = which cover is in front |
+| Click wheel and the player on its side | `ui/Wheel.kt` (`Wheel`, `Leaves`, `Leafing`), `ui/Fan.kt` (`Ring` = where a finger is and how far it turned), `ui/PlayerSheet.kt` (`Sideways`, `round`) | on or off: `data/Settings.kt` `wheel`; queue and play: `play/Player.kt` |
+| Lit sign-in pages | `ui/Wheel.kt` (`BlendLight`, `TogetherLight`, `CupLight`) | none, drawn from the playing song's colours |
+| Listening numbers | `ui/StatsPages.kt`, `ui/Figures.kt` (large numbers, light from below) | `core/Stats.kt` |
+| Colours, corners, pills, edges | `ui/Look.kt` (`Ink`, `Bend`, `rim`, `Chip` with `halo` and `lamp`, `Strip`) | one place for the whole app |
+| Luvs | `luvs/LuvsFeed.kt`, `luvs/LuvsPlayer.kt`, `luvs/Vault.kt`, `ui/LuvsPage.kt`, `ui/LuvsVault.kt` | `LuvsFeed`, `Vault` (`files/luvs-vault.json`) |
+| Suggestions, moods, learning | `taste/Book.kt`, `taste/Moods.kt`, `taste/TasteStore.kt` | `TasteStore` |
+| Stats | `core/Stats.kt`, `ui/StatsPages.kt` | none, worked out from plays |
+| Encrypted backup | `data/Backup.kt`, `data/Crate.kt` | none |
+| Voice Allegra | `voice/Allegra.kt`, `voice/Order.kt`, `ui/VoiceSheet.kt` | `Allegra` |
+| Connect (other devices) | `live/Live.kt` (line to Convex), `live/Wire.kt` (messages), `live/Session.kt` (rules), `live/Connect.kt`, `ui/DevicesSheet.kt` | `Session`; `Player.outside` sends the buttons there |
+| LuvLink | `live/LinkRoom.kt`, `ui/LuvLinkPage.kt` | `LinkRoom`, server anchor |
+| Echo rooms | `echo/`, `ui/EchoPage.kt` | `EchoRoom` |
+| Blend | `social/Blends.kt`, `ui/BlendPages.kt`, `ui/BlendStory.kt` | server |
+| Music World Cup | `social/WorldCups.kt`, `ui/WorldCupPage.kt` | server |
+| ListenBrainz | `brainz/ListenBrainz.kt`, `ui/BrainzPage.kt` | `ListenBrainz` |
+| Scanning a code | `share/LuvCode.kt`, `ui/ScanPage.kt` | none |
+| Import: file, list, Spotify, old app | `data/ImportFile.kt`, `data/SongList.kt`, `data/SpotifyLink.kt`, `data/OldApp.kt`, `ui/ImportPage.kt`, `ui/ListFlow.kt` | `Library.bring` |
+| Widget and shortcuts | `widget/` | `Player` |
+| Updates, About, feedback | `update/Updates.kt`, `ui/UpdatesPage.kt`, `ui/AboutPage.kt`, `core/Feedback.kt` | `Updates` |
+| Crash rescue | `core/Rescue.kt` (own process) | `files/crash.txt`, never sent |
+| Player tools (volume, equalizer, ringtone) | `ui/PlayerTools.kt`, `core/PlayerBits.kt` | `Player` |
+
+Tools: `tools/mock-api.mjs` (test server with slow and offline modes), `tools/launch-bench.ps1` (paired cold starts).
+
+## Rules this app keeps
+
+- Every row that belongs to a listener carries its owner. Signing out removes them.
+- The database has no destructive fallback. A failed upgrade must not empty the library.
+- The first frame reads one small file. Database, player and network start after it.
+- Nothing starts sound by itself, at launch or after typing.
+- A song keeps one quality from start to end, because the versions do not line up.
