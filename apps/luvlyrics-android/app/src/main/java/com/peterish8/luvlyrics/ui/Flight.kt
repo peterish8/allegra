@@ -84,7 +84,8 @@ object Flight {
 /** Draws what is on its way, over everything and without laying anything out. Nothing here can be touched. */
 @Composable fun Overhead(foot: Dp) {
     val app = LocalApp.current; val calm = LocalMoves.current.calm; val d = LocalDensity.current; val room = LocalLight.current; val box = remember { Spot() }
-    SideEffect { Flight.mini = { box.rect()?.takeIf { app.nav.deck == Deck.Closed }?.let { b -> with(d) { val s = Gap.cover.toPx(); Rect(Offset(16.dp.toPx(), b.bottom - (foot + Gap.nav + 8.dp).toPx() - (Gap.mini.toPx() + s) / 2), Size(s, s)) } } } }
+    val space = LocalSpace.current
+    SideEffect { Flight.mini = { box.rect()?.takeIf { app.nav.deck == Deck.Closed }?.let { b -> with(d) { val s = Gap.cover.toPx(); Rect(Offset((space.miniStart + 8.dp).toPx(), b.bottom - (foot + space.bar + 8.dp).toPx() - (Gap.mini.toPx() + s) / 2), Size(s, s)) } } } }
     fun land(weight: Float) { app.scope.launch(app.uiClock) { Flight.catch(weight, calm) } }
     Box(Modifier.fillMaxSize().spot(box)) {
         for (t in Flight.trips) key(t) { Thrown(t, calm) { land(260f) } }

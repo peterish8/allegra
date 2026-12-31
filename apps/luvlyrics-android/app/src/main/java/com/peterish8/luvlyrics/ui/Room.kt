@@ -66,6 +66,31 @@ val LocalPermit = staticCompositionLocalOf<(String, (Boolean) -> Unit) -> Unit> 
 class Edges(val top: Dp, val bottom: Dp) { fun list(top: Dp = 0.dp) = PaddingValues(top = this.top + top, bottom = bottom) }
 val LocalEdges = staticCompositionLocalOf { Edges(0.dp, 0.dp) }
 
+/** How much room there is. A phone, held either way, is Compact and looks as it always has. */
+enum class Span { Compact, Medium, Expanded }
+/**
+ * The one place that decides how the screen is laid out, by the window and never by the machine. [width] and [height] are in the
+ * app's own dp, so a listener who made everything larger gets the layout that still fits.
+ */
+data class Space(val width: Dp, val height: Dp) {
+    // A phone on its side is wide but has no height for two of anything.
+    val span = if (width < 600.dp || height < 480.dp) Span.Compact else if (width < 840.dp) Span.Medium else Span.Expanded
+    val tablet get() = span != Span.Compact
+    /** The four places stand at the left edge instead of along the bottom. */
+    val rail get() = span == Span.Expanded
+    /** The player has two halves: the song on the left, its words or what comes next on the right. */
+    val split get() = rail && width > height
+    val side get() = if (rail) 88.dp else 0.dp
+    /** How wide a page is, beside the rail where there is one. */
+    val page get() = width - side
+    /** How tall the bar along the bottom is. */
+    val bar get() = if (rail) 0.dp else Gap.nav
+    /** The mini player's distance from the screen's two sides: on a tablet it keeps a hand's width in the middle of the page. */
+    val miniEnd get() = if (tablet) ((page - 640.dp) / 2).coerceAtLeast(8.dp) else 8.dp
+    val miniStart get() = side + miniEnd
+}
+val LocalSpace = staticCompositionLocalOf { Space(360.dp, 800.dp) }
+
 private data class Shown(val tab: Tab, val place: Place?, val key: String)
 
 /**
@@ -82,7 +107,9 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     val safe = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasSong = app.player.song != null
     // Every page reads this one. A new one each time would draw all of them anew at each change of tab, song or player.
-    val top = safe.calculateTopPadding(); val bottom = foot + Gap.nav + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp; val edges = remember(top, bottom) { Edges(top, bottom) }
+    val window = androidx.compose.ui.platform.LocalConfiguration.current; val scale = app.settings.scale
+    val space = remember(window.screenWidthDp, window.screenHeightDp, scale) { val asIs = Space(window.screenWidthDp.dp, window.screenHeightDp.dp); if (!asIs.tablet) asIs else Space(asIs.width / scale, asIs.height / scale) }
+    val top = safe.calculateTopPadding(); val bottom = foot + space.bar + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp; val edges = remember(top, bottom) { Edges(top, bottom) }
     // The first real frame is on the glass: only now does the rest of the app start.
     val clock = androidx.compose.runtime.rememberCoroutineScope(); androidx.compose.runtime.SideEffect { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
@@ -92,7 +119,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     LaunchedEffect(playing, app.player.night) { light.rest(playing, still, app.player.night) }
     // Nothing is on: the room keeps the colours of what was on last. With a song, the player turns the light as its cover lands.
     if (app.started && !hasSong) (app.library.recent.firstOrNull() ?: app.discover.forYou.firstOrNull())?.let { s -> LaunchedEffect(s.ref) { Glow.seek(context, s.art(150))?.let { light.turn(it, still) } } }
-    CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalLight provides light, LocalEdges provides edges, LocalPermit provides permit, androidx.compose.ui.platform.LocalDensity provides density) {
+    CompositionLocalProvider(LocalApp provides app, LocalMoves provides moves, LocalLight provides light, LocalEdges provides edges, LocalSpace provides space, LocalPermit provides permit,androidx.compose.ui.platform.LocalDensity provides density) {
         val lean = remember { Animatable(0f) }
         // Back follows the finger, and lets go of nothing until it is really meant.
         PredictiveBackHandler(nav.canGoBack) { swipe ->
@@ -105,7 +132,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             val keep = rememberSaveableStateHolder()
             // How far the player is open. The page rides on top of it: it is pushed up and out as the player rises, and comes down with it.
             val rise = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }
-            Box(Modifier.fillMaxSize().pushed(rise, foot, still)) {
+            Box(Modifier.fillMaxSize().pushed(rise, foot, space.bar, still).padding(start = space.side)) {
             // A page under the player or a sheet is not read out and cannot be stepped into.
             @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().then(if (nav.deck == Deck.Closed && nav.sheet == null) Modifier else Modifier.clearAndSetSemantics { })) { val floor = this
             Box(Modifier.fillMaxSize()) { KeptPages(floor, keep, still) { lean.value } }
@@ -182,9 +209,20 @@ private val KEPT = listOf(Tab.Stream, Tab.Search, Tab.Library)
 
 /** A page with what it remembered. One that broke waits here until it is asked for again, and starts with nothing of what it held when it did. */
 @Composable private fun Safe(keep: androidx.compose.runtime.saveable.SaveableStateHolder, tab: Tab, place: Place?, key: String) { val app = LocalApp.current
-    keep.SaveableStateProvider(key) { Box(Modifier.fillMaxSize().background(Ink.ground)) {
+    val widest = widest(tab, place, LocalSpace.current)
+    keep.SaveableStateProvider(key) { Box(Modifier.fillMaxSize().background(Ink.ground), Alignment.TopCenter) { Box(Modifier.widthIn(max = widest).fillMaxSize()) {
         var hurt by remember { mutableStateOf(app.trouble.page == key) }
-        if (hurt) TroublePage { keep.removeState(key); app.trouble.over(); hurt = false } else Page(tab, place, key) } } }
+        if (hurt) TroublePage { keep.removeState(key); app.trouble.over(); hurt = false } else Page(tab, place, key) } } } }
+
+/** How wide a page grows on a tablet before it stands centred instead: a line that is read, or a row that is touched, can be too long. */
+private fun widest(tab: Tab, place: Place?, space: Space): Dp = if (!space.tablet) Dp.Unspecified else when (place?.kind) {
+    null -> if (tab == Tab.Search) 840.dp else Dp.Unspecified
+    // These use the whole width: more covers across, or two columns of their own.
+    Kind.Records, Kind.Scan, Kind.Releases, Kind.WorldCup -> Dp.Unspecified
+    Kind.Album, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden -> if (space.split) Dp.Unspecified else 840.dp
+    Kind.Artist, Kind.Downloads, Kind.Phone, Kind.SharedPlaylist, Kind.LyricsEditor, Kind.Stats, Kind.StatsTop -> 840.dp
+    else -> 640.dp
+}
 
 @Composable private fun Page(tab: Tab, place: Place?, key: String) {
     if (place != null) return PlacePage(place, key)
@@ -196,13 +234,13 @@ private val KEPT = listOf(Tab.Stream, Tab.Search, Tab.Library)
  * Down again it is a page like any other, with no layer of its own: one that stayed behind with its clip taken off kept the page
  * black on a phone until something else drew it anew.
  */
-@Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, still: Boolean): Modifier {
-    val card = remember(foot) { Pushed(foot) { rise.value } }; val up by remember { androidx.compose.runtime.derivedStateOf { rise.value > .001f } }
+@Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, bar: Dp, still: Boolean): Modifier {
+    val card = remember(foot, bar) { Pushed(foot, bar) { rise.value } }; val up by remember { androidx.compose.runtime.derivedStateOf { rise.value > .001f } }
     return if (still || !up) this else graphicsLayer { val k = rise.value; translationY = -card.way(size, this) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true }
 }
 /** All four corners are the same and the upper two lie above the screen: every Android cuts that shape by itself, without a path. */
-internal class Pushed(private val foot: Dp, private val rise: () -> Float) : androidx.compose.ui.graphics.Shape {
-    fun way(size: androidx.compose.ui.geometry.Size, d: androidx.compose.ui.unit.Density) = with(d) { size.height - (foot + Gap.nav + 8.dp).toPx() - Gap.mini.toPx() }
+internal class Pushed(private val foot: Dp, private val bar: Dp = Gap.nav, private val rise: () -> Float) : androidx.compose.ui.graphics.Shape {
+    fun way(size: androidx.compose.ui.geometry.Size, d: androidx.compose.ui.unit.Density) = with(d) { size.height - (foot + bar + 8.dp).toPx() - Gap.mini.toPx() }
     override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline { val k = (rise() * 9).coerceIn(0f, 1f); val r = with(density) { 36.dp.toPx() } * k
         return androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, -r, size.width, size.height + (way(size, density) - with(density) { 10.dp.toPx() } - size.height) * k, androidx.compose.ui.geometry.CornerRadius(r))) }
 }
