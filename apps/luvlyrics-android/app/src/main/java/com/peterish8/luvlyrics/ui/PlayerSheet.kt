@@ -165,6 +165,9 @@ import kotlin.math.roundToInt
             val far = full.value * (1 - words.value) * if (wide) 0f else 1f; if (far <= 0f || k >= 1f) return r; val x = lerp(k, 1 - (1 - k) * (1 - k) * (1 - k), far); return Rect(lerp(spots.mini.left, to.left, x), r.top, lerp(spots.mini.right, to.right, x), r.bottom) }
         fun melt() = if (wide) 0f else full.value * (1 - words.value) * (open.value * 1.7f).coerceIn(0f, 1f)
         fun corner() = with(d) { lerp(13.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, full.value), 8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
+        fun named() = h - b.tall + b.titleAt + b.up() - b.sink * bare.value
+        /** How much the title stands on the framed cover [at]: only where the wheel has pushed it up there, which a tall screen never needs. */
+        fun overlaid(at: Rect) = if (wide) 0f else ((at.bottom - named()) / (28 * d.density)).coerceIn(0f, 1f) * (round.value * (1 - full.value) * (1 - words.value) * (1 - line.value) * ((open.value - .5f) * 2)).coerceIn(0f, 1f)
         fun seen() = ((open.value - .6f) / .4f).coerceIn(0f, 1f) * (1 - words.value) * (1 - .86f * line.value)
 
         val shape = remember(w, h, side, mini) { object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -188,11 +191,12 @@ import kotlin.math.roundToInt
             // The one cover, and while a finger moves it, the one beside it.
             Box(Modifier.fillMaxSize().drawBehind {
                 val s = stage.shift.value; val at = put(s * (1 - words.value)); val m = melt(); val c = corner(); val still = 1f - moving.up.value * seen().coerceIn(0f, 1f); val dim = (1 - (if (wide) 0f else .86f) * line.value * (1 - words.value)) * StageMath.swiped(if (m > 0) s else 0f, size.width) * still
-                val leaving = stage.last; val now = stage.now; val title = h - b.tall + b.titleAt + b.up() - b.sink * bare.value; val lean = 1f + .045f * breath.value * full.value * open.value.coerceIn(0f, 1f) * (1 - words.value)
+                val leaving = stage.last; val now = stage.now; val title = named(); val lean = 1f + .045f * breath.value * full.value * open.value.coerceIn(0f, 1f) * (1 - words.value)
                 if (landing.art != null) { with(landing) { leaves(at, c, m, title) }; return@drawBehind }
+                val over = overlaid(at)
                 if (now == null) { drawRoundRect(Ink.control, at.topLeft, at.size, CornerRadius(c), alpha = 1 - m); glyph(Glyph.disc, Offset(at.center.x - at.width * .2f, at.center.y - at.width * .2f), at.width * .4f, Ink.faint, .5f); return@drawBehind }
-                if (leaving != null && stage.cover.value < 1f) cover(leaving, at, c, m, dim * (1 - stage.cover.value * stage.cover.value), title, lean)
-                cover(now, at, c, m, dim * if (leaving == null) 1f else stage.cover.value, title, lean)
+                if (leaving != null && stage.cover.value < 1f) cover(leaving, at, c, m, dim * (1 - stage.cover.value * stage.cover.value), title, lean, over)
+                cover(now, at, c, m, dim * if (leaving == null) 1f else stage.cover.value, title, lean, over)
                 if (s != 0f) Arts[(if (s < 0) after else before)?.art(500)]?.let { cover(it, put(s + if (s < 0) size.width else -size.width), c, m, StageMath.swiped(size.width - kotlin.math.abs(s), size.width), title, lean) }
             })
             // A song that is loved lights the room for a moment, from the heart outwards.
@@ -202,6 +206,8 @@ import kotlin.math.roundToInt
                 val clip = app.canvas.url.takeIf { video && app.canvas.of == song.ref && nav.deck != Deck.Closed && nav.deck != Deck.Lyrics }
                 CanvasVideo(clip, p.playing && settled, moving, { if (wide) 0f else full.value }, { corner() }, { seen() }, Modifier.layout { m, _ -> val at = StageMath.mix(spots.card, spots.hero, full.value); val x = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt())); layout(x.width, x.height) { x.placeWithLayer(at.left.roundToInt(), at.top.roundToInt()) { translationX = stage.shift.value; val k = 1 - .1f * (1 - breath.value) * (1 - full.value); scaleX = k; scaleY = k } } })
             }
+            // Over the wheel the name of the song lies on the cover, so the foot of the cover is dark there.
+            if (grown && !wide) Box(Modifier.fillMaxSize().drawBehind { val at = put(stage.shift.value); val k = overlaid(at); if (k <= .001f) return@drawBehind; val c = CornerRadius(corner()); drawRoundRect(Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Black.copy(alpha = .50f), 1f to Color.Black.copy(alpha = .72f), startY = at.bottom - at.height * .42f, endY = at.bottom), at.topLeft, at.size, c, alpha = k) })
             // A calm night: the room goes dark with the sleep timer, the words and the buttons stay.
             val night by animateFloatAsState(p.night, if (moves.calm) snap() else tween(2_400, easing = Standard), label = "night")
             Box(Modifier.fillMaxSize().drawBehind { if (night > .003f) drawRect(Color.Black, alpha = .8f * night) })
@@ -345,7 +351,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
                 val at = scrub.at * p.length(); val line = if (scrub.on) words?.let { w -> w.lines.getOrNull(w.at(at + app.words.shift + app.settings.lyricsDelay))?.let { if (it.rest) "Music" else it.text } } else null
                 if (scrub.on) { Digits(clock(at.roundToInt()), type(17, FontWeight.Bold, Color.White, 20f)); Say(line ?: "of ${clock(p.length().roundToInt())}", type(13, color = Over.second)) }
                 else { Rolls(s.ref to s.name, Modifier.fillMaxWidth()) { Passing(it.second, type(15, FontWeight.SemiBold, Color.White, 20f), move = app.nav.deck == Deck.Closed && p.playing) }
-                    val under = if (p.trouble != null && p.outside == null) "Didn’t play" else if (slow) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
+                    val under = if (p.trouble != null && p.outside == null) (if (p.trouble == com.peterish8.luvlyrics.play.Trouble.Away) "LuvLyrics isn’t answering" else "Didn’t play") else if (slow) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
                     Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Over.second, line = 18f), move = false) } } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
             val spot = remember { Spot() }

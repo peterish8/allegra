@@ -169,21 +169,23 @@ fun DrawScope.room(s: Stage, alpha: Float) {
 }
 private fun DrawScope.shade(alpha: Float) = drawRect(Brush.verticalGradient(listOf(Color(0x0D000000), Color(0x66000000))), alpha = alpha)
 
+/** The foot of a picture, out of focus: words that lie on it lie on colour and not on detail. */
+private fun DrawScope.haze(a: Art, at: Rect, c: Rect, alpha: Float) { a.haze?.let { z -> val kx = at.width / c.width; val ky = at.height / c.height; val top = a.image.height * StageMath.HAZE; clipRect(at.left, at.top, at.right, at.bottom) { drawImage(z, dstOffset = IntOffset((at.left - c.left * kx).roundToInt(), (at.top + (top - c.top) * ky).roundToInt()), dstSize = IntSize((a.image.width * kx).roundToInt(), ((a.image.height - top) * ky).roundToInt()), alpha = alpha, filterQuality = FilterQuality.Medium) } } }
 /**
  * The one cover, in [at]. At [melt] 1 its lower edge dissolves into the room, at 0 it is a plain card, so the same picture can
  * be the mini player's square, the whole top of the screen and the thumbnail beside the title, and everything between. [words] is how far
  * down the title lies: from there on a bright cover is deepened until it can be read, and its hue stays.
  */
-fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float, words: Float = Float.MAX_VALUE, lean: Float = 1f) {
+fun DrawScope.cover(a: Art, at: Rect, corner: Float, melt: Float, alpha: Float, words: Float = Float.MAX_VALUE, lean: Float = 1f, under: Float = 0f) {
     if (alpha <= 0f || at.width < 1f || at.height < 1f || at.right < 0 || at.left > size.width) return
     // [lean] looks a little closer into the picture; the frame stays.
     val c = StageMath.crop(a.image.width, a.image.height, at.width, at.height).let { if (lean == 1f) it else it.inflate2(1 / lean) }
     fun picture(x: Float) = drawImage(a.image, IntOffset(c.left.roundToInt(), c.top.roundToInt()), IntSize(c.width.roundToInt(), c.height.roundToInt()), IntOffset(at.left.roundToInt(), at.top.roundToInt()), IntSize(at.width.roundToInt(), at.height.roundToInt()), x, filterQuality = FilterQuality.Medium)
-    if (melt <= .001f) { clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(corner))) }) { picture(alpha) }; return }
+    if (melt <= .001f) { clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(corner))) }) { picture(alpha); if (under > 0f) haze(a, at, c, under * alpha) }; return }
     drawIntoCanvas { it.saveLayer(at, Paint()) }
     if (corner > .5f) clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(corner))) }) { picture(alpha) } else picture(alpha)
     // The foot of the picture goes out of focus before it dissolves, so the title lies on colour and not on detail.
-    a.haze?.let { z -> val kx = at.width / c.width; val ky = at.height / c.height; val top = a.image.height * StageMath.HAZE; clipRect(at.left, at.top, at.right, at.bottom) { drawImage(z, dstOffset = IntOffset((at.left - c.left * kx).roundToInt(), (at.top + (top - c.top) * ky).roundToInt()), dstSize = IntSize((a.image.width * kx).roundToInt(), ((a.image.height - top) * ky).roundToInt()), alpha = melt * alpha, filterQuality = FilterQuality.Medium) } }
+    haze(a, at, c, melt * alpha)
     drawRect(Brush.verticalGradient(listOf(Color(0x0D000000), Color(0x40000000)), at.top, at.bottom), at.topLeft, at.size, alpha = melt, blendMode = BlendMode.SrcAtop)
     if (a.foot > 0f && words < at.bottom) drawRect(Brush.verticalGradient(0f to Color.Transparent, .55f to Color.Black.copy(alpha = a.foot * .55f), 1f to Color.Black.copy(alpha = a.foot), startY = words - at.height * .34f, endY = words), at.topLeft, at.size, alpha = melt, blendMode = BlendMode.SrcAtop)
     if (a.crown > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = a.crown), .5f to Color.Black.copy(alpha = a.crown * .55f), 1f to Color.Transparent, startY = at.top, endY = at.top + at.height * .2f), at.topLeft, Size(at.width, at.height * .2f), alpha = melt, blendMode = BlendMode.SrcAtop)

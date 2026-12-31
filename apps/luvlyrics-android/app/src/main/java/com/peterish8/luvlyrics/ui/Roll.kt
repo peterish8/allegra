@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 
 /** What stands here belongs to [of]. Another one rolls up into its place while the last one leaves over it. */
 @Composable fun <T> Rolls(of: T, modifier: Modifier = Modifier, at: Alignment = Alignment.CenterStart, content: @Composable (T) -> Unit) { val moves = LocalMoves.current
-    AnimatedContent(of, modifier, { val inn = fadeIn(moves.fade()); val out = fadeOut(moves.fade()); (if (moves.calm) inn togetherWith out else (inn + slideInVertically(moves.settle()) { it / 2 }) togetherWith (out + slideOutVertically(moves.settle()) { -it / 2 })).using(SizeTransform(false) { _, _ -> androidx.compose.animation.core.snap() }) }, at, "rolls") { content(it) } }
+    AnimatedContent(of, modifier, { val inn = fadeIn(moves.arrive()); val out = fadeOut(moves.leave()); (if (moves.calm) inn togetherWith out else (inn + slideInVertically(moves.settle()) { it / 2 }) togetherWith (out + slideOutVertically(moves.settle()) { -it / 2 })).using(SizeTransform(false) { _, _ -> androidx.compose.animation.core.snap() }) }, at, "rolls") { content(it) } }
 
 /** A time. Every figure has a column as wide as the widest one, so nothing beside it moves, and only a figure that changes turns. */
 @Composable fun Digits(text: String, style: TextStyle, modifier: Modifier = Modifier) {

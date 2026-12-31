@@ -87,6 +87,10 @@ object Tricks {
             "menu" -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.SongMenu(songs(app)[v.toIntOrNull() ?: 0]))
             "undo" -> app.say(v) { }
             "wheel" -> app.settings.wheel(v == "1")
+            "full" -> app.settings.coverFull(v == "1")
+            // A film poster: its own large name at the foot, where a phone that is not tall puts the song's name over the wheel.
+            "poster" -> { val drawn = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 500'><rect width='500' height='500' fill='#6f8c86'/><rect y='330' width='500' height='170' fill='#3a4442'/><text x='20' y='475' font-size='110' font-weight='bold' fill='#ffffff'>POSTER</text></svg>"
+                app.player.play(listOf(songs(app)[1].copy(ref = "saavn:poster", title = "Soul of Doctor", artist = "Anirudh Ravichander", artwork = "data:image/svg+xml;base64," + android.util.Base64.encodeToString(drawn.toByteArray(), android.util.Base64.NO_WRAP))), 0, "poster"); app.player.pause() }
             "calm" -> app.settings.lessMotion(v == "1")
             else -> check(People.run(app, k, v, songs(app)) || Arrivals.run(app, k, v, songs(app))) { "unknown trick $k" }
         }

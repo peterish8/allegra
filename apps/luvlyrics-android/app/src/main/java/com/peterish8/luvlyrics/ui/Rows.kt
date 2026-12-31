@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -71,20 +72,20 @@ import com.peterish8.luvlyrics.restore.Spot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-/** One song in any list. A tap plays it and stays here; a long press opens everything else. */
-@Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", add: Boolean = false, end: (@Composable () -> Unit)? = null, play: () -> Unit) {
+/** One song in any list. A tap plays it and stays here; a long press opens everything else. While songs are being picked, [pick] says whether this one is, and a tap changes that. */
+@Composable fun SongRow(s: Song, modifier: Modifier = Modifier, under: String = s.by, playlist: String? = null, number: Int? = null, seek: String = "", add: Boolean = false, recent: Boolean = false, pick: Boolean? = null, end: (@Composable () -> Unit)? = null, play: () -> Unit) {
     val app = LocalApp.current; val now = app.player.song?.ref == s.ref; val lost = SyncPlan.isPlaceholder(s); val away = out(s)
-    val menu = { app.nav.show(Sheet.SongMenu(s, playlist)) }; val spot = remember { Spot() }
-    Line(s.name, if (lost) "No longer in the catalog" else if (away) "Needs the internet · $under" else under, { if (lost) app.say("This song isn’t in the catalog any more") else if (away && !now) app.say("You’re offline, and ${s.name} isn’t on this phone") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier.semantics { customActions = if (lost) emptyList() else listOf(CustomAccessibilityAction(if (app.library.isLiked(s)) "Remove from Liked songs" else "Add to Liked songs") { val had = app.library.isLiked(s); app.say(if (had) "Removed from Liked songs" else "Added to Liked songs", app.library.toggleLike(s)); true },
-        CustomAccessibilityAction("Play next") { app.player.playNext(listOf(s)); app.say("${s.name} plays next"); true }, CustomAccessibilityAction("Add to queue") { app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue"); true }, CustomAccessibilityAction("Add to playlist") { app.nav.show(Sheet.SaveTo(listOf(s))); true }) + listOfNotNull(playlist?.let { id -> CustomAccessibilityAction("Remove from this playlist") { takeOut(app, id, s); true } }) }, now, menu, "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost || away) null else lit(under, seek),
+    val menu = { app.nav.show(Sheet.SongMenu(s, playlist, recent = recent)) }; val spot = remember { Spot() }
+    Line(s.name, if (lost) "No longer in the catalog" else if (away) "Needs the internet · $under" else under, { if (pick != null) play() else if (lost) app.say("This song isn’t in the catalog any more") else if (away && !now) app.say("You’re offline, and ${s.name} isn’t on this phone") else if (now) app.player.toggle() else { if (number == null) Flight.go(s.art(150), spot); play() } }, modifier.semantics { if (pick != null) selected = pick; customActions = if (lost || pick != null) emptyList() else listOf(CustomAccessibilityAction(if (app.library.isLiked(s)) "Remove from Liked songs" else "Add to Liked songs") { val had = app.library.isLiked(s); app.say(if (had) "Removed from Liked songs" else "Added to Liked songs", app.library.toggleLike(s)); true },
+        CustomAccessibilityAction("Play next") { app.player.playNext(listOf(s)); app.say("${s.name} plays next"); true }, CustomAccessibilityAction("Add to queue") { app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue"); true }, CustomAccessibilityAction("Add to playlist") { app.nav.show(Sheet.SaveTo(listOf(s))); true }) + listOfNotNull(playlist?.let { id -> CustomAccessibilityAction("Remove from this playlist") { takeOut(app, id, s); true } }) }, now, if (pick == null) menu else null, if (pick != null) "${if (pick) "Leave out" else "Pick"} ${s.name}, ${s.by}" else "${if (now && app.player.playing) "Pause" else "Play"} ${s.name}, ${s.by}", dim = lost || away, shown = if (seek.isEmpty()) null else lit(s.name, seek), shownUnder = if (seek.isEmpty() || lost || away) null else lit(under, seek),
         cover = {
             if (number != null && !now) Box(Modifier.size(28.dp), Alignment.Center) { Say("$number", Type.meta) }
             else Box(Modifier.size(if (number != null) 28.dp else Gap.cover), Alignment.Center) { if (number == null) Cover(s.art(150), Gap.cover, Modifier.spot(spot)); if (now) { if (number == null) Box(Modifier.size(Gap.cover).clip(RoundedCornerShape(Bend.small)).background(Ink.ground.copy(alpha = .55f))); Bars(app.player.playing && !app.player.waiting) } }
         }) { val coming = if (s.onPhone) null else app.downloads.of(s)
             if (coming != null) DownloadKey(s, coming)
             else if (s.ref in app.library.files) Icon(Glyph.download, 15.dp, Ink.faint)
-            if (add && !lost) AddKey(s)
-            if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
+            if (add && !lost && pick == null) AddKey(s)
+            if (pick != null) Mark(pick) else if (end != null) end() else IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint, onClick = menu) }
 }
 
 /** A song that is new to you, put among your Liked songs in one touch. The key stays as a tick, and a second touch takes it back. */
@@ -125,20 +126,20 @@ import kotlinx.coroutines.flow.first
     Column(Modifier.width(size).press("$title${if (under.isEmpty()) "" else ", $under"}", Bend.tile, hold = hold, holdName = "More") { if (to != null) lift.open(to, art) else { Flight.go(art, spot); onClick() } }, Arrangement.spacedBy(2.dp), if (round) Alignment.CenterHorizontally else Alignment.Start) {
         Cover(art, size, Modifier.spot(spot).leaves(lift, to), Bend.card, round, glyph); Spacer(Modifier.height(6.dp)); Say(title, Type.rowOn, lines = roomy()); if (under.isNotEmpty()) Say(under, Type.meta) } }
 
-@Composable fun SongShelf(songs: List<Song>, from: String, big: Boolean = true) { val app = LocalApp.current
+@Composable fun SongShelf(songs: List<Song>, from: String, big: Boolean = true, recent: Boolean = false) { val app = LocalApp.current
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(songs, { it.ref }) { s -> Card(s.name, s.by, s.art(500), if (big) 148.dp else 116.dp, hold = { app.nav.show(Sheet.SongMenu(s)) }) { app.player.play(songs, songs.indexOf(s), from) } } } }
+        items(songs, { it.ref }) { s -> Card(s.name, s.by, s.art(500), if (big) 148.dp else 116.dp, hold = { app.nav.show(Sheet.SongMenu(s, recent = recent)) }) { app.player.play(songs, songs.indexOf(s), from) } } } }
 @Composable fun AlbumShelf(albums: List<Album>) { val app = LocalApp.current
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(albums, { it.id }) { a -> Card(a.name, listOfNotNull(a.year, a.artist.ifBlank { null }).joinToString(" · "), a.artwork, to = Place(Kind.Album, a.id, a.name)) } } }
+        items(albums, { it.id }) { a -> Card(a.name, listOfNotNull(a.year, a.artist.ifBlank { null }).joinToString(" · "), a.artwork, hold = { app.nav.show(Sheet.ListMenu(a.name, a.artist, a.artwork, a.songs, Place(Kind.Album, a.id, a.name), true)) }, to = Place(Kind.Album, a.id, a.name)) } } }
 
 /** A name with the letters that were typed in full white and the rest a step quieter, so the eye finds the match. */
 @Composable fun lit(text: String, typed: String): androidx.compose.ui.text.AnnotatedString = remember(text, typed) { val at = hits(text, typed); if (at.isEmpty()) androidx.compose.ui.text.AnnotatedString(text) else androidx.compose.ui.text.buildAnnotatedString { append(text); addStyle(androidx.compose.ui.text.SpanStyle(color = Ink.soft), 0, text.length); for (r in at) addStyle(androidx.compose.ui.text.SpanStyle(color = Ink.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), r.first, r.last + 1) } }
 
 /** Words that change in place: the old ones rise away, the new ones come from below. A number that grew and a name that changed both read as one movement. */
 @Composable fun Roll(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) { val moves = LocalMoves.current
-    androidx.compose.animation.AnimatedContent(text, modifier, { if (moves.calm) androidx.compose.animation.ContentTransform(fadeIn(moves.fade()), fadeOut(moves.fade()), sizeTransform = null)
-        else androidx.compose.animation.ContentTransform(fadeIn(moves.fade()) + slideInVertically(moves.settle()) { it / 2 }, fadeOut(moves.fade()) + slideOutVertically(moves.settle()) { -it / 2 }, sizeTransform = androidx.compose.animation.SizeTransform(false) { _, _ -> moves.settle() }) }, Alignment.CenterStart, "roll") { Say(it, style, lines = 2) } }
+    androidx.compose.animation.AnimatedContent(text, modifier, { if (moves.calm) androidx.compose.animation.ContentTransform(fadeIn(moves.arrive()), fadeOut(moves.leave()), sizeTransform = null)
+        else androidx.compose.animation.ContentTransform(fadeIn(moves.arrive()) + slideInVertically(moves.settle()) { it / 2 }, fadeOut(moves.leave()) + slideOutVertically(moves.settle()) { -it / 2 }, sizeTransform = androidx.compose.animation.SizeTransform(false) { _, _ -> moves.settle() }) }, Alignment.CenterStart, "roll") { Say(it, style, lines = 2) } }
 
 /** What scrolls up under a fixed header fades before it reaches it, and only once something is up there. */
 fun Modifier.veiled(list: LazyListState) = veiled { if (list.firstVisibleItemIndex > 0) 1e4f else list.firstVisibleItemScrollOffset.toFloat() }

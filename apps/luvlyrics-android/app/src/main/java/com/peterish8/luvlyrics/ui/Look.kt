@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -121,6 +122,9 @@ class Moves(val calm: Boolean) {
     fun <T> count(): FiniteAnimationSpec<T> = of(34f, 1f)
     /** Fades stay with reduced motion. */
     fun <T> fade(): FiniteAnimationSpec<T> = spring(Spring.DampingRatioNoBouncy, 900f)
+    /** Words that take each other's place: the old ones are gone before the new ones can be read, so they never lie over each other. */
+    fun <T> leave(): FiniteAnimationSpec<T> = tween(80)
+    fun <T> arrive(): FiniteAnimationSpec<T> = tween(200, 80)
 }
 val LocalMoves = staticCompositionLocalOf { Moves(false) }
 
