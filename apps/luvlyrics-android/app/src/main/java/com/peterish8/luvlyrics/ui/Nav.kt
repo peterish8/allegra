@@ -65,14 +65,18 @@ class Nav {
 
     /** Tapping the open tab goes back to its first page, then to the top of it. Returns true when it was already there. */
     fun open(t: Tab): Boolean {
-        moved = true; deck = Deck.Closed; sheet = null
-        if (t != tab) { direction = 0; go(t); return false }
+        moved = true; deck = Deck.Closed; sheet = null; left = null
+        if (t != tab) { errand = null; direction = 0; go(t); return false }
         val s = stacks.getValue(t); if (s.isEmpty()) return true
         direction = -1; s.forEach { forget(it) }; s.clear(); return false
     }
-    fun push(p: Place) { moved = true; sheet = null; deck = Deck.Closed; if (top?.key == p.key) return; direction = 1; stacks.getValue(tab).add(p) }
+    fun push(p: Place) { val from = deck; moved = true; sheet = null; deck = Deck.Closed; if (top?.key == p.key) return; direction = 1; stacks.getValue(tab).add(p); if (from != Deck.Closed) left = key to from }
     fun show(s: Sheet?) { sheet = s }
-    fun deck(d: Deck) { moved = true; deck = d }
+    fun deck(d: Deck) { moved = true; deck = d; left = null }
+    /** The page that was opened out of the player, and what the player showed. Back from that page returns there, unless the player was used again since. */
+    private var left: Pair<String, Deck>? = null
+    /** The place that sent the listener to Search to look through it. Back from the field returns there. */
+    var errand: Tab? = null
 
     /** How far a finger has pulled "back" while something lies over the page, 0 to 1. The side bar and the cards lean with it and return if it is let go. */
     var backing by androidx.compose.runtime.mutableFloatStateOf(0f)
@@ -83,7 +87,7 @@ class Nav {
             sheet != null -> sheet = null
             deck == Deck.Lyrics || deck == Deck.Queue -> deck = Deck.Player
             deck == Deck.Player -> deck = Deck.Closed
-            stack.isNotEmpty() -> { direction = -1; stacks.getValue(tab).run { forget(last()); removeAt(lastIndex) } }
+            stack.isNotEmpty() -> { val to = left?.takeIf { it.first == key }; direction = -1; stacks.getValue(tab).run { forget(last()); removeAt(lastIndex) }; if (to != null) deck(to.second) }
             else -> { direction = 0; go(if (tab == Tab.Luvs) lit else Tab.Stream) }
         }
     }

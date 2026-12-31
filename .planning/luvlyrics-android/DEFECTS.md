@@ -1,22 +1,17 @@
 # Open defects and accessibility notes
 
-As of commit `e780354e`, 30 December 2026. U = `apps/luvlyrics-android/app/src/main/java/com/peterish8/luvlyrics`. Everything was found with invented songs on the
+As of commit `e780354e`, 30 December 2026. Numbers 1, 2, 4, 5 and 9 and the sheet part of 10 were mended on 31 December (`T/ui/ReturnTest.kt`, `T/ui/SmallThingsTest.kt`). U = `apps/luvlyrics-android/app/src/main/java/com/peterish8/luvlyrics`. Everything was found with invented songs on the
 computer or on GitHub's emulator, never on a phone. Mend from the top. Write the failing test first, and take the row out in the same commit.
 
 ## Defects
 
 | # | Page | How to see it | What happens | Where, and a way to mend it |
 |---|---|---|---|---|
-| 1 | Stream, first start | Start the app for the first time while the phone has a network but the server does not answer. With the invented server: `/__net?offline=1`, start, then `/__net?offline=0` | "You're offline" stays and nothing fills in by itself | `U/data/Discover.kt:62` `load`, `:74` calls every failed connection "offline"; `U/ui/Pages.kt:105` asks again only when `app.online` changes. Ask again after 2, 5 and 15 s, and say "offline" only when `app.online` is false. Seen on 2 of 21 emulators in one walk; the server recipe is a suggestion and was not tried. The walks press "Try again", so they hide this |
-| 2 | Library, Search your library | Library, magnifier, type "nig", Back | Back closes the search but leaves the listener on Search, not in the Library | `U/ui/LibraryPage.kt:90`, `U/ui/SearchPage.kt`, `U/ui/Nav.kt` |
 | 3 | Search | Press Back about 60 ms after touching Search, while it opens | Search ends on "Back to these" instead of leaving | Found by `rough.py` on `6437585`. `U/ui/SearchPage.kt`, `U/ui/Nav.kt` |
-| 4 | Lyrics, Edit | Player, Lyrics, Edit, Back | Lands on Stream with the player closed, not in the lyrics. "Go to artist" from the player goes the same way | `U/ui/Nav.kt:70`: `push` closes the player |
-| 5 | Up next, What plays next | New library, play from "Made for you", Up next, What plays next, Familiar | The message says there is nothing to add yet, but the queue is emptied | `U/ui/UpNext.kt:124`, `U/play/Player.kt:330` `lineUp` clears first. With nothing to add, leave the queue alone |
 | 6 | Player and Up next with TalkBack | Open the player, move through the page by swiping | Stream, Search, Library, More are still read out behind the player, and the player's buttons behind Up next | `U/ui/PlayerSheet.kt:268` `gone`, `U/ui/Room.kt:126` `quiet`, `U/ui/Bar.kt`. 10 of the 26 known lines below |
 | 7 | Any message with Undo | Android's "Time to take action" on 30 s, delete a playlist | Undo goes after 6 s all the same | `U/ui/Toast.kt:106`. Use `AccessibilityManager.getRecommendedTimeoutMillis` |
 | 8 | Lyrics | Open lyrics of a long song, look for "Other lyrics" or Edit | They stand under the last line, some ten swipes down | `U/ui/Words.kt:134`. `cea3791` put lyrics in the player's tools too; check whether that is enough |
-| 9 | Song menu, Find another version | Do it for "Something (Acoustic)" | Searches the whole name with its bracket and finds nothing | `U/ui/VersionSheet.kt:77` `Versions`. `U/echo/EchoRoom.kt:493` has `bare` |
-| 10 | A sheet opened right after a message | Rename a playlist, open its menu at once | The message lies over the round buttons of the sheet | `U/ui/Toast.kt`. The same message can cover "Take it out" in the records room |
+| 10 | Records room, right after a message | Take a record out while a message is still up | The message can cover "Take it out" | `U/ui/Toast.kt`. Over a sheet it now comes down from the top; this page has no sheet |
 | 11 | Records room | First song has a name of two lines | Everything can be read, but the artist gets 25 of 28 dp and the dark fade lies on the white button | `U/ui/RecordsPage.kt:134`, 6 dp more in `tall`, fade behind the button |
 
 ## Smaller things seen in films and pictures

@@ -92,7 +92,7 @@ private class Kept(val key: String, val title: String, val under: String, val to
         if (list.canScrollBackward) { if (moves.calm) list.scrollToItem(0) else list.animateScrollToItem(0) } else if (now != 0) go(0) }
     Column(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) }) {
         Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f), Type.page)
-            IconKey(Glyph.search, "Search your library") { app.search.narrow(Scope.Library); nav.open(Tab.Search); app.search.summon() }; IconKey(Glyph.plus, "New playlist") { nav.show(Sheet.NewPlaylist()) } }
+            IconKey(Glyph.search, "Search your library") { app.search.narrow(Scope.Library); nav.open(Tab.Search); nav.errand = Tab.Library; app.search.summon() }; IconKey(Glyph.plus, "New playlist") { nav.show(Sheet.NewPlaylist()) } }
         LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp).selectableGroup()) {
             items(Shelf.entries) { Chip(it.label, now == it.ordinal) { go(it.ordinal) } } }
         // The places that are not shelves of covers: small and quiet, under the filters.

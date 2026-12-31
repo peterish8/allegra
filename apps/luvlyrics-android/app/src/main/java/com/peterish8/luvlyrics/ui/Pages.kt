@@ -97,7 +97,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current
-    LaunchedEffect(app.online) { d.load() }; FindAgain(list, key); LaunchedEffect(app.account.signedIn, app.inFront, app.online) { if (app.inFront && app.online) d.lookAtCups(app.account.signedIn) }; LaunchedEffect(app.started, app.account.owner) { if (app.started) app.cups.open() }
+    LaunchedEffect(app.online) { d.fill() }; FindAgain(list, key); LaunchedEffect(app.account.signedIn, app.inFront, app.online) { if (app.inFront && app.online) d.lookAtCups(app.account.signedIn) }; LaunchedEffect(app.started, app.account.owner) { if (app.started) app.cups.open() }
     // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }

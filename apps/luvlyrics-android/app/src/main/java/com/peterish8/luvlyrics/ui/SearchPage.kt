@@ -87,7 +87,8 @@ import kotlinx.coroutines.launch
     val p = remember { Animatable(if (s.open) 1f else 0f) }
     // Back closes the field first, unless something lies over this page.
     val awake by LocalAwake.current; OnLeave { focus.clearFocus() }
-    BackHandler(awake && s.open && app.nav.sheet == null && app.nav.deck == Deck.Closed && app.nav.stack.isEmpty()) { focus.clearFocus(); s.close() }
+    fun leave() { focus.clearFocus(); s.close(); app.nav.errand?.let { s.narrow(Scope.All); app.nav.open(it) } }
+    BackHandler(awake && s.open && app.nav.sheet == null && app.nav.deck == Deck.Closed && app.nav.stack.isEmpty()) { leave() }
     LaunchedEffect(s.open) { p.animateTo(if (s.open) 1f else 0f, moves.open()); }
     // Files on the phone are read when the field is first used, if the listener has already let the app see them.
     LaunchedEffect(s.open) { if (s.open) s.phone = PhoneMusic(app).songs() }
@@ -97,7 +98,7 @@ import kotlinx.coroutines.launch
         if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp)) {
             if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") }
         val list = app.nav.list(key); val far = with(androidx.compose.ui.platform.LocalDensity.current) { TITLE.toPx() }
-        Field(s, { p.value }, { if (list.firstVisibleItemIndex > 0) far else list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(far) }, edges.top) { focus.clearFocus(); s.close() }
+        Field(s, { p.value }, { if (list.firstVisibleItemIndex > 0) far else list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(far) }, edges.top, ::leave)
     }
 }
 
@@ -226,7 +227,7 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
 
 @Composable private fun DiscoverPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val edges = LocalEdges.current; val nav = app.nav; val list = nav.list(key)
-    LaunchedEffect(app.online) { d.load() }; FindAgain(list, key)
+    LaunchedEffect(app.online) { d.fill() }; FindAgain(list, key)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = edges.top + 136.dp, bottom = edges.bottom)) {
         val pick = d.feature
         if (pick != null) item("feature", "feature") { Feature(pick) }

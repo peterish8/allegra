@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.peterish8.luvlyrics.core.Face
 import com.peterish8.luvlyrics.core.Pick
 import com.peterish8.luvlyrics.core.Song
@@ -15,6 +16,8 @@ import com.peterish8.luvlyrics.social.WorldCups
 import com.peterish8.luvlyrics.taste.TasteStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -59,6 +62,8 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
     fun face(name: String): String? = faces[Words.key(name)]
     fun cover(mood: String): String { val all = (trending + forYou + more); return if (all.isEmpty()) "" else all[Math.floorMod(mood.hashCode(), all.size)].art(150) }
 
+    /** Loads, and while there is still nothing to show asks again by itself: a server that slept or a line that was slow answers a little later. */
+    suspend fun fill() = keepAsking({ trending.isNotEmpty() || offered.isNotEmpty() }) { load(); snapshotFlow { loading }.first { !it } }
     fun load(force: Boolean = false) {
         if (loading) return; loading = true
         scope.launch {
@@ -83,6 +88,8 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
     fun lookAtCups(signedIn: Boolean) { if (!signedIn) { going = null; return }; scope.launch { try { going = WorldCups(api).list().filter { it.state == "playing" }.maxByOrNull { it.updatedAt } } catch (_: ApiProblem) { } } }
 
     companion object {
+        private val AGAIN = listOf(2_000L, 5_000L, 15_000L)
+        internal suspend fun keepAsking(there: () -> Boolean, ask: suspend () -> Unit) { ask(); for (pause in AGAIN) { if (there()) return; delay(pause); ask() } }
         private const val FILE = "discover.json"; private const val HOUR = 3_600_000L; private const val DAY = 86_400_000L
         /** A name and what it asks the catalog for. */
         val MOODS = listOf("Calm" to "calm soothing songs", "Drive" to "road trip songs", "Party" to "party hits", "Focus" to "lofi focus", "Heartbreak" to "sad love songs", "Romance" to "romantic hits", "Workout" to "workout songs", "Devotional" to "devotional songs", "Tamil" to "tamil hits", "Hindi" to "hindi hits", "Malayalam" to "malayalam hits", "Telugu" to "telugu hits", "Punjabi" to "punjabi hits", "English" to "english pop hits")
