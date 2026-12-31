@@ -60,7 +60,7 @@ jobs:
           build() { ./gradlew :app:assembleRelease "$@" -PapiUrl=http://10.0.2.2:9099 --console=plain 2>&1 | tee build.log; }
           again() { build "$@" || { grep -q "status code 429" build.log && sleep 60 && build "$@"; } || { grep -q "status code 429" build.log && sleep 120 && build "$@"; }; }
           again -Pquick; cp app/build/outputs/apk/release/app-release.apk bench-apk/quick.apk
-          if [ "$KIND" = bench-full ]; then again; cp app/build/outputs/apk/release/app-release.apk bench-apk/full.apk; fi; ls -la bench-apk
+          if [ "$KIND" = bench-full ]; then again -PanyChip; cp app/build/outputs/apk/release/app-release.apk bench-apk/full.apk; fi; ls -la bench-apk
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

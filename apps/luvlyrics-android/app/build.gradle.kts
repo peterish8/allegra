@@ -37,7 +37,8 @@ android {
             isShrinkResources = !project.hasProperty("quick")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Phones are one of these two. The reader of covers would weigh 23 MB more for computers that pretend to be one.
-            if (!project.hasProperty("quick")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // -PanyChip keeps those in: measured through a translator, a full build would look slow.
+            if (!project.hasProperty("quick") && !project.hasProperty("anyChip")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             // Test builds only. The real key stays with the release workflow.
             signingConfig = signingConfigs.getByName("debug")
         }
