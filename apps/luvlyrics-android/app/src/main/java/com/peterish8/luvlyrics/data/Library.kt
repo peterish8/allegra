@@ -197,10 +197,12 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
         return fresh
     }
     /** Takes a song out. Calling the result puts it back where it was. */
-    fun takeFrom(id: String, s: Song): () -> Unit {
+    fun takeFrom(id: String, s: Song): () -> Unit = takeFrom(id, listOf(s))
+    fun takeFrom(id: String, list: List<Song>): () -> Unit {
         var rows: List<PlaylistSongRow> = emptyList()
-        write { o -> rows = db.playlists().rows(id); db.playlists().take(id, s.ref); if (!s.onPhone) tell(o, SyncPlan.removeOp(id, s.ref, now())) }
-        return { write { o -> val was = rows.firstOrNull { it.ref == s.ref } ?: return@write; db.playlists().putSongs(listOf(was)); db.playlists().order(id, rows.map { it.ref }); if (!s.onPhone) tell(o, SyncPlan.addOp(id, s.ref, s.snapshot(), now())) } }
+        write { o -> rows = db.playlists().rows(id); for (s in list) { db.playlists().take(id, s.ref); if (!s.onPhone) tell(o, SyncPlan.removeOp(id, s.ref, now())) } }
+        return { write { o -> val gone = list.associateBy { it.ref }; val was = rows.filter { it.ref in gone }; if (was.isEmpty()) return@write; db.playlists().putSongs(was); db.playlists().order(id, rows.map { it.ref })
+            for (r in was) { val s = gone.getValue(r.ref); if (!s.onPhone) tell(o, SyncPlan.addOp(id, s.ref, s.snapshot(), now())) } } }
     }
     /** The order is this phone's: the account keeps the order songs were added in. */
     fun reorder(id: String, refs: List<String>) = write { db.playlists().order(id, refs) }
@@ -217,6 +219,8 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     fun forgetSearch(key: String): () -> Unit { var was: SearchRow? = null; write { o -> was = db.history().search(o, key); db.history().forgetSearch(o, key) }; return { write { was?.let { db.history().putSearch(it) } } } }
     fun forgetSearches(): () -> Unit { var was: List<SearchRow> = emptyList(); write { o -> was = db.owners().searches(o); db.history().forgetSearches(o) }; return { write { was.forEach { db.history().putSearch(it) } } } }
     fun forgetPlays() = write { o -> db.history().forgetPlays(o) }
+    /** Every listen of one song: it leaves "recently played" and the numbers. Calling the result brings them back. */
+    fun forgetPlays(s: Song): () -> Unit { var was: List<PlayRow> = emptyList(); write { o -> was = db.history().playsOf(o, s.ref); db.history().forgetPlaysOf(o, s.ref) }; return { write { db.history().playedAll(was) } } }
     suspend fun plays(sinceDays: Int): List<PlayRow> = db.history().plays(owner, now() - sinceDays * 86_400_000L)
 
     /** Listens of the last [days], with the songs they were of. */

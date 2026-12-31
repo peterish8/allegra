@@ -60,6 +60,19 @@ class LibraryTest {
         val undo = lib.takeFrom(id, b); done(); assertEquals(listOf(a.ref, c.ref), db.playlists().rows(id).map { it.ref }); undo(); done(); assertEquals(before, db.playlists().rows(id))
     }
 
+    @Test fun `several songs taken out of a playlist at once come back at their places`() = runBlocking {
+        val id = lib.create("one", listOf(a, b, c)); done(); val before = db.playlists().rows(id)
+        val undo = lib.takeFrom(id, listOf(c, a)); done(); assertEquals(listOf(b.ref), db.playlists().rows(id).map { it.ref }); undo(); done(); assertEquals(before, db.playlists().rows(id))
+    }
+
+    @Test fun `a song leaves recently played with all its plays, and only its own, and comes back`() = runBlocking {
+        for ((i, s) in listOf(a, b, a).withIndex()) db.history().played(com.peterish8.luvlyrics.data.PlayRow(owner = "", ref = s.ref, startedAt = 100L + i, heardSec = 60.0, positionSec = 60.0, durationSec = 200, exit = "ended"))
+        lib.save(listOf(a, b)); done(); 
+        suspend fun recent() = db.history().recent("", 9).first().map { it.title }
+        assertEquals(listOf("a", "b"), recent()); val before = db.history().plays("", 0)
+        val undo = lib.forgetPlays(a); done(); assertEquals(listOf("b"), recent()); undo(); done(); assertEquals(before, db.history().plays("", 0))
+    }
+
     @Test fun `adding to a playlist can be taken back and leaves what was there`() = runBlocking {
         val id = lib.create("one", listOf(a)); done(); val undo = lib.addTo(id, listOf(a, b, c)); done(); assertEquals(3, db.playlists().rows(id).size); undo(); done(); assertEquals(listOf(a.ref), db.playlists().rows(id).map { it.ref })
     }

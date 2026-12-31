@@ -159,6 +159,8 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     @Query("SELECT ref, COUNT(*) AS n, MAX(startedAt) AS latest FROM plays WHERE owner = :owner AND heardSec >= 30 GROUP BY ref ORDER BY n DESC LIMIT :limit") suspend fun most(owner: String, limit: Int): List<RefCount>
     @Query("SELECT COUNT(*) FROM plays WHERE owner = :owner AND ref = :ref AND heardSec >= 30") suspend fun times(owner: String, ref: String): Int
     @Query("DELETE FROM plays WHERE owner = :owner") suspend fun forgetPlays(owner: String)
+    @Query("SELECT * FROM plays WHERE owner = :owner AND ref = :ref") suspend fun playsOf(owner: String, ref: String): List<PlayRow>
+    @Query("DELETE FROM plays WHERE owner = :owner AND ref = :ref") suspend fun forgetPlaysOf(owner: String, ref: String)
 
     @Query("SELECT * FROM searches WHERE owner = :owner ORDER BY at DESC LIMIT :limit") fun searches(owner: String, limit: Int = 30): Flow<List<SearchRow>>
     @Query("SELECT * FROM searches WHERE owner = :owner AND `key` = :key") suspend fun search(owner: String, key: String): SearchRow?

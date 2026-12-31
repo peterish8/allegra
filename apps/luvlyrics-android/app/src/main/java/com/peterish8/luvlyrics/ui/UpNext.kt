@@ -100,7 +100,7 @@ import kotlin.math.abs
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).graphicsLayer { translationX = away.value; alpha = 1 - (abs(away.value) / wide).coerceIn(0f, 1f) }
             .then(if (here) Modifier else Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { v -> if (v < -900 || away.value < -wide * .4f) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); away.animateTo(-wide, moves.settle(), v); drop() } else away.animateTo(0f, moves.settle(), v) }))
             .semantics { if (!here) customActions = listOf(CustomAccessibilityAction("Remove from up next") { drop(); true }) + if (n > p.index) listOf(CustomAccessibilityAction("Move up") { shift(-1) }, CustomAccessibilityAction("Move down") { shift(1) }) else emptyList() }
-            .press("${if (here) "Playing" else "Play"} ${x.song.name}, ${x.song.by}", RoundedCornerShape(Bend.card), hold = { app.nav.show(Sheet.SongMenu(x.song)) }, holdName = "More", give = .985f) { if (here) p.toggle() else p.to(n) }
+            .press("${if (here) "Playing" else "Play"} ${x.song.name}, ${x.song.by}", RoundedCornerShape(Bend.card), hold = { app.nav.show(Sheet.SongMenu(x.song, place = x.id)) }, holdName = "More", give = .985f) { if (here) p.toggle() else p.to(n) }
             .drawBehind { val k = if (mine) haul.up.value.coerceIn(0f, 1f) else 0f; if (here) drawRect(Color.White, alpha = .08f); if (k > 0f) { drawRect(lerp(light, Color.Black, .62f), alpha = .96f * k); drawRect(Color.White, alpha = .07f * k) } }.then(if (mine) Modifier.rim(Bend.card) else Modifier).padding(start = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Box(Modifier.size(48.dp), Alignment.Center) { Cover(x.song.art(150), 48.dp); if (here) { Box(Modifier.size(48.dp).clip(RoundedCornerShape(Bend.small)).background(Color.Black.copy(alpha = .45f))); Bars(p.playing && !p.waiting) } }
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Say(x.song.name, type(15, FontWeight.SemiBold, line = 19f)); Say(if (x.auto) app.autoplay.why[x.song.ref] ?: x.song.by else x.song.by, type(13, color = Over.second, line = 17f), Modifier.padding(top = 2.dp)) }
@@ -126,5 +126,6 @@ import kotlin.math.abs
     Act(Glyph.heart, "Familiar", "Only songs you know") { mix(true) }
     Act(Glyph.search, "Discover", "Only songs you haven’t heard") { mix(false) }
     Act(Glyph.radio, "Autoplay", if (app.settings.autoplay) "Similar songs follow when yours run out" else "Off. The music stops after your last song.", on = app.settings.autoplay, close = false) { app.settings.autoplay(!app.settings.autoplay) }
+    if (p.queue.isNotEmpty()) Act(Glyph.plus, "Save as a playlist", "Everything in this queue, in this order", close = false) { app.nav.show(Sheet.SaveTo(p.queue.map { it.song }.distinctBy { it.ref })) }
     if (p.upcoming.isNotEmpty()) Act(Glyph.close, "Clear what plays next") { app.say("Queue cleared", p.clearUpcoming()) }
 }

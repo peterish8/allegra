@@ -123,7 +123,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
         else item("recent", "recent") { Column { Chapter("Jump", "back in", top = 14.dp); if (lib.liked == null && songs.size < 6) RecentPlaces() else RecentShelf(recent, songs, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }
         if (d.forYou.isNotEmpty()) item("for", "shelf") { Chapter("Made", "for you") { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }; if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }
         listOfNotNull(d.going, app.cups.going).maxByOrNull { it.updatedAt }?.let { c -> item("cup now", "cup now") { CupCard(c, app.cups.all.firstOrNull { it.id == c.id }?.cup()?.current?.sides.orEmpty().map { it.song }, Modifier.padding(horizontal = Gap.gutter).padding(top = 12.dp)) { nav.push(Place(Kind.WorldCup, c.id, c.name)) } } }
-        if (d.artists.isNotEmpty()) item("artists", "shelf") { Chapter("Artists", "for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
+        if (d.artists.isNotEmpty()) item("artists", "shelf") { Chapter("Artists", "for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 104.dp, true, hold = { nav.show(Sheet.ListMenu(a.name, "", a.image.orEmpty(), emptyList(), Place(Kind.Artist, a.name, a.name), true)) }, to = Place(Kind.Artist, a.name, a.name)) } } }
         // The window holds up to a dozen. The rows under it are the ones after those, never the same songs again.
         if (d.trending.isNotEmpty()) { val n = d.trending.size; val from = when { n < 5 -> 0; n < 10 -> n; else -> minOf(12, n - 5) }; val window = from > 0; item("trend", "head") { Chapter("Popular", "now") { nav.push(Place(Kind.Mix, "", "Popular now", d.trending)) }; if (window) FlowCard(remember(d.trending) { d.trending.take(from) }, "Popular now", Modifier.padding(horizontal = Gap.gutter).padding(bottom = 8.dp)) }
             itemsIndexed(d.trending.drop(from).take(5), { _, s -> "t:${s.ref}" }, { _, _ -> "song" }) { i, s -> SongRow(s) { app.player.play(d.trending, from + i, "Popular now") } } }
@@ -184,7 +184,7 @@ private val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6
             else if (p.arg.isEmpty()) Songs(key, p.title, "", p.songs.firstOrNull()?.art(500).orEmpty(), p.songs, extra = { saveMix(app, p.title, p.songs) })
             else MoodScreen(p, key)
         Kind.Records -> RecordsPage(p, key)
-        Kind.Hidden -> Songs(key, "Hidden songs", "These stay out of your library", "", lib.hidden, empty = "Songs you hide are kept here, so you can bring them back.")
+        Kind.Hidden -> Songs(key, "Hidden songs", "These stay out of your library", "", lib.hidden, end = { s -> Pill("Show again", Modifier.padding(end = 12.dp)) { lib.hide(s, false); app.say("${s.name} is back in your library") { lib.hide(s, true) } } }, empty = "Songs you hide are kept here, so you can bring them back.")
         else -> MorePages(p, key)
     }
 }
@@ -212,7 +212,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
 @Composable private fun Wait(problem: String?, again: () -> Unit) { if (problem == null) Waiting() else Empty("This didn’t load", problem, "Try again", run = again) }
 
 /** A list of songs with a head: an album, a playlist, a mix. The cover's own light runs down behind it into the page. */
-@Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, fresh: (() -> Unit)? = null, about: (@Composable () -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
+@Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, fresh: (() -> Unit)? = null, about: (@Composable () -> Unit)? = null, end: (@Composable (Song) -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
     val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key); val came = rememberArrival(key, songs != null); val calm = LocalMoves.current.calm
     val (order, sortBy) = order(playlist ?: key, Order.Custom)
     val added by remember(playlist) { playlist?.let(app.library::addedIn) ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
@@ -222,8 +222,11 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     val rows = shown?.let { if (finding) found(it, typed.text) else it }
     // The one row that shows its button. It goes back as soon as the list moves.
     val aside = remember(key) { mutableStateOf<String?>(null) }; LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) aside.value = null }
+    // Several songs at once. Back, or leaving the page, puts the ticks away.
+    val nav = app.nav; val choosing = nav.choosing == key; var chosen by remember(key) { mutableStateOf(emptySet<String>()) }; val leave = { nav.choosing = null; chosen = emptySet() }
+    androidx.activity.compose.BackHandler(choosing && nav.sheet == null && nav.deck == Deck.Closed) { leave() }; androidx.compose.runtime.DisposableEffect(key) { onDispose { if (nav.choosing == key) nav.choosing = null } }
     // A row can only be dragged while the whole list is in the listener's own order.
-    val drag = playlist != null && order == Order.Custom && !finding
+    val drag = playlist != null && order == Order.Custom && !finding && !choosing
     // The picture's place is there before its address is, so the one that opened this page has somewhere to land.
     val page = key.substringAfter('/'); val liked = page.startsWith("Liked"); val from = app.nav.lifted[page]?.art.orEmpty(); val pic = art.ifEmpty { from }
     Box(Modifier.fillMaxSize()) {
@@ -245,19 +248,32 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
         if (rows == null || shown == null) item("wait") { Wait(problem, again) } else if (shown.isEmpty()) item("none") { Empty("Nothing here yet", empty, if (playlist != null) "Add songs" else null) { playlist?.let { app.nav.show(Sheet.AddSongs(it)) } } }
         else if (rows.isEmpty()) item("nomatch") { Empty("Not in this list", "Nothing here matches “${typed.text.trim()}”.") }
         else itemsIndexed(rows, { _, s -> s.ref }, { _, _ -> "song" }) { i, s ->
-            Swept(s.ref, aside, (if (moving?.second == s.ref) Modifier else Modifier.settles(this)).carried(carry, s.ref).arrives(came, i, calm),
-                if (playlist != null) Away("Remove ${s.name} from this playlist") { takeOut(app, playlist, s) } else if (liked) Away("Remove ${s.name} from Liked songs") { app.say("Removed from Liked songs", app.library.toggleLike(s)) } else null,
-                if (com.peterish8.luvlyrics.data.SyncPlan.isPlaceholder(s)) null else ({ app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue") })) {
-            SongRow(s, playlist = playlist, number = if (numbered) i + 1 else null, end = if (!drag) null else ({ Grip(s, playlist!!, shown, carry, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, shown.indexOf(s), title) }) } }
+            val pick = if (choosing) s.ref in chosen else null; Swept(s.ref, aside, (if (moving?.second == s.ref) Modifier else Modifier.settles(this)).carried(carry, s.ref).arrives(came, i, calm),
+                if (choosing) null else if (playlist != null) Away("Remove ${s.name} from this playlist") { takeOut(app, playlist, s) } else if (liked) Away("Remove ${s.name} from Liked songs") { app.say("Removed from Liked songs", app.library.toggleLike(s)) } else null,
+                if (choosing || com.peterish8.luvlyrics.data.SyncPlan.isPlaceholder(s)) null else ({ app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue") })) {
+            SongRow(s, playlist = playlist, number = if (numbered) i + 1 else null, pick = pick, end = if (end != null) ({ end(s) }) else if (!drag) null else ({ Grip(s, playlist!!, shown, carry, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist, m.first.map { it.ref }) } }) }), play = { if (pick != null) chosen = if (pick) chosen - s.ref else chosen + s.ref else app.player.play(shown, shown.indexOf(s), title) }) } }
         extra()
     }
-    HeroBar(title, pic.isNotEmpty() || liked, list) {
+    if (choosing) ChooseBar(shown.orEmpty().filter { it.ref in chosen }, rows.orEmpty(), { chosen = it }, playlist, liked, leave) else HeroBar(title, pic.isNotEmpty() || liked, list) {
         if (!songs.isNullOrEmpty() && (playlist != null || songs.size > 8)) IconKey(if (finding) Glyph.close else Glyph.search, if (finding) "Close search" else "Find in this list") { finding = !finding; typed = TextFieldValue() }
-        if (menu != null) IconKey(Glyph.more, "More for $title", onClick = menu) }
+        val more = menu ?: if (songs.isNullOrEmpty() || end != null) null else ({ nav.show(Sheet.ListMenu(title, under, pic, songs, nav.top ?: Place(Kind.Mix, "", title, songs))) })
+        if (more != null) IconKey(Glyph.more, "More for $title", onClick = more) }
     }
     // Once the saved order arrives, the list is the library's again.
     LaunchedEffect(songs) { moving = null }
 }
+/** What can be done with the songs that are ticked. It stands where the page's own buttons were. */
+@Composable private fun ChooseBar(picked: List<Song>, all: List<Song>, choose: (Set<String>) -> Unit, playlist: String?, liked: Boolean, leave: () -> Unit) { val app = LocalApp.current; val any = picked.isNotEmpty(); val some = countOf(picked.size, "song")
+    Row(Modifier.fillMaxWidth().background(Color.Black).padding(top = LocalEdges.current.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconKey(Glyph.close, "Stop selecting", onClick = leave)
+        val whole = all.isNotEmpty() && all.all { a -> picked.any { it.ref == a.ref } }
+        Column(Modifier.weight(1f).press(if (whole) "Select none" else "Select all", RoundedCornerShape(Bend.small)) { choose(if (whole) emptySet() else all.mapTo(HashSet()) { it.ref }) }.padding(horizontal = 4.dp, vertical = 4.dp)) { Roll(if (any) "${picked.size} selected" else "Tap songs", type(15, FontWeight.SemiBold)); Say(if (whole) "Select none" else "Select all", type(12, color = Ink.soft)) }
+        IconKey(Glyph.queue, "Add to queue", enabled = any) { app.player.addToQueue(picked); app.say("$some in the queue"); leave() }
+        IconKey(Glyph.plus, "Add to playlist", enabled = any) { leave(); app.nav.show(Sheet.SaveTo(picked)) }
+        IconKey(Glyph.download, "Download", enabled = any) { keepAll(app, picked); leave() }
+        if (playlist != null || liked) IconKey(Glyph.trash, if (playlist != null) "Remove from this playlist" else "Remove from Liked songs", enabled = any, color = if (any) Ink.danger else Ink.text) {
+            val back = if (playlist != null) app.library.takeFrom(playlist, picked) else { val each = picked.map { app.library.toggleLike(it) }; { each.asReversed().forEach { it() } } }
+            app.say("Removed $some", back); leave() } } }
 /** The handle that moves a row. It works after a short hold, so a scroll that starts on it stays a scroll. */
 @Composable private fun Grip(s: Song, playlist: String, all: List<Song>, carry: Carry, move: (List<Song>) -> Unit, drop: () -> Unit) { val now = androidx.compose.runtime.rememberUpdatedState(all); val app = LocalApp.current
     Row { IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint) { app.nav.show(Sheet.SongMenu(s, playlist)) }

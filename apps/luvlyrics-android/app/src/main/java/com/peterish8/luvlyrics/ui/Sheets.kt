@@ -69,7 +69,7 @@ import com.peterish8.luvlyrics.play.Repeat
 import kotlinx.coroutines.launch
 
 @Composable internal fun Body(s: Sheet) { when (s) {
-    is Sheet.SongMenu -> SongMenu(s.song, s.playlist); is Sheet.SaveTo -> SaveTo(s.songs); is Sheet.NewPlaylist -> NewPlaylist(s.then); is Sheet.PlaylistMenu -> PlaylistMenu(s.id); is Sheet.RenamePlaylist -> Rename(s.id, s.name)
+    is Sheet.SongMenu -> SongMenu(s); is Sheet.ListMenu -> ListMenu(s); is Sheet.SaveTo -> SaveTo(s.songs); is Sheet.NewPlaylist -> NewPlaylist(s.then); is Sheet.PlaylistMenu -> PlaylistMenu(s.id); is Sheet.RenamePlaylist -> Rename(s.id, s.name)
     is Sheet.EditSong -> EditSong(s.song); is Sheet.Details -> Details(s.song); is Sheet.Ask -> Ask(s); Sheet.Sleep -> Sleep(); Sheet.Tempo -> Tempo()
     is Sheet.AddSongs -> AddSongs(s.id); is Sheet.SortBy -> SortBy(s); is Sheet.CoverPick -> CoverPick(s.song); is Sheet.Versions -> Versions(s.song); is Sheet.DeleteSong -> DeleteSong(s.song); is Sheet.ListRow -> ListRow(s.index); Sheet.ListSave -> ListSave()
     else -> MoreSheets(s)
@@ -92,8 +92,8 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
 fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val back = app.library.takeFrom(playlist, s); app.say("Removed ${s.name}", back) }
 
 /** Everything about one song. It opens with what the app knows of it, then the five things people do most, one touch each. */
-@Composable private fun SongMenu(s: Song, playlist: String?) {
-    val app = LocalApp.current; val nav = app.nav; val lib = app.library; val liked = lib.isLiked(s); val here = s.ref in lib.files; val saved = lib.songs.orEmpty().any { it.ref == s.ref }; val pic = remember { Spot() }
+@Composable private fun SongMenu(m: Sheet.SongMenu) {
+    val s = m.song; val playlist = m.playlist; val app = LocalApp.current; val p = app.player; val place = p.queue.indexOfFirst { it.id == m.place }; val nav = app.nav; val lib = app.library; val liked = lib.isLiked(s); val here = s.ref in lib.files; val saved = lib.songs.orEmpty().any { it.ref == s.ref }; val pic = remember { Spot() }
     val times by androidx.compose.runtime.produceState(0, s.ref, lib.owner) { value = lib.timesPlayed(s) }; val inside by remember(s.ref) { lib.holding(s) }.collectAsState(emptyList())
     val lists = inside.filter { it != playlist }.mapNotNull { id -> lib.playlists.orEmpty().firstOrNull { it.id == id }?.name }
     val known = listOfNotNull(if (times > 1) "You played this $times times" else if (times == 1) "You played this once" else null, if (lists.isEmpty()) null else "In ${lists.first()}" + if (lists.size > 1) " and ${countOf(lists.size - 1, "more playlist")}" else "").joinToString(" · ")
@@ -101,7 +101,7 @@ fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val b
     val coming = if (s.onPhone) null else app.downloads.of(s); val quick = listOfNotNull(
         Quick(if (liked) Ion.heart else Ion.heartLine, if (liked) "Liked" else "Like", if (liked) "Remove from Liked songs" else "Add to Liked songs", liked) { spot -> val undo = lib.toggleLike(s); if (!liked) Flight.light(spot); nav.show(null); app.say(if (liked) "Removed from Liked songs" else "Added to Liked songs", undo) },
         Quick(Glyph.plus, "Playlist", "Add to playlist") { nav.show(Sheet.SaveTo(listOf(s))) },
-        Quick(Glyph.skip, "Play next", "Play next") { spot -> nav.show(null); app.player.playNext(listOf(s)); Flight.light(spot); app.say("${s.name} plays next") },
+        Quick(Glyph.skip, "Play next", "Play next") { spot -> nav.show(null); if (place > p.index) p.move(p.queue[place].id, p.index + 1) else p.playNext(listOf(s)); Flight.light(spot); app.say("${s.name} plays next") },
         Quick(Glyph.queue, "Queue", "Add to queue") { spot -> nav.show(null); app.player.addToQueue(listOf(s)); Flight.light(spot); app.say("${s.name} is in the queue") },
         if (s.onPhone) null else if (here) Quick(Glyph.tick, "Downloaded", "Remove download", true) { nav.show(null); app.say("Removed the download", app.downloads.remove(s)) } else if (coming == null) Quick(Glyph.download, "Download", "Download") { nav.show(null); app.downloads.add(listOf(s)); app.say(if (app.online) "Downloading ${s.name}" else "Downloads when you’re back online") }
         else if (coming.state == Download.State.Running || coming.state == Download.State.Queued) Quick(Glyph.pause, if (coming.state == Download.State.Running) "${(coming.progress * 100).toInt()}%" else "In line", "Pause the download") { app.downloads.pause(s.ref) } else Quick(if (coming.state == Download.State.Paused) Glyph.download else Glyph.repeat, if (coming.state == Download.State.Paused) "Resume" else "Try again", if (coming.state == Download.State.Paused) "Resume the download" else "Try the download again") { app.downloads.retry(s.ref) })
@@ -109,6 +109,8 @@ fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val b
     Column(Modifier.veiled { scroll.value.toFloat() }.verticalScroll(scroll)) {
         QuickRow(quick)
         if (playlist != null) Act(Glyph.trash, "Remove from this playlist", lib.playlists.orEmpty().firstOrNull { it.id == playlist }?.name.orEmpty(), true) { takeOut(app, playlist, s) }
+        if (m.place != null && place >= 0 && place != p.index) Act(Glyph.trash, "Remove from up next", danger = true) { val x = p.queue[place]; if (x.auto) app.autoplay.drop(s); p.remove(x.id)?.let { app.say("Removed ${s.name}", it) } }
+        if (m.recent) Act(Glyph.trash, "Remove from recently played", "Its plays leave your listening stats too", true) { app.say("Removed ${s.name}", lib.forgetPlays(s)) }
         if (coming != null) Act(Glyph.close, "Cancel the download", coming.error.orEmpty()) { app.downloads.cancel(s.ref) }
         if (!s.onPhone) Act(Glyph.radio, "Go to radio", "Songs that go with this one") { app.autoplay.from(s) }
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
@@ -140,9 +142,9 @@ fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val b
         } }
     }
 }
-private class Quick(val icon: Path, val label: String, val says: String, val on: Boolean = false, val run: (Spot) -> Unit)
+internal class Quick(val icon: Path, val label: String, val says: String, val on: Boolean = false, val run: (Spot) -> Unit)
 /** The things done most, side by side in reach of a thumb. Words under signs need room, so large text gets the same ones as rows. */
-@Composable private fun QuickRow(all: List<Quick>) { val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+@Composable internal fun QuickRow(all: List<Quick>) { val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
     if (!big) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp)) { for (q in all) QuickKey(q, Modifier.weight(1f)) } else for (q in all) { val spot = remember(q.label) { Spot() }; Act(if (q.icon === Ion.heart || q.icon === Ion.heartLine) Glyph.heart else q.icon, q.says, on = q.on, close = false, modifier = Modifier.spot(spot)) { q.run(spot) } } }
 /** A sign on a round key with its word under it. */
 @Composable private fun QuickKey(q: Quick, modifier: Modifier) { val spot = remember { Spot() }; val ion = q.icon === Ion.heart || q.icon === Ion.heartLine
@@ -182,6 +184,9 @@ private class Quick(val icon: Path, val label: String, val says: String, val on:
         if (!web) null else Quick(Glyph.share, "Share", "Share") { _ -> nav.show(null); app.share.playlist(it, songs) })
     Column(Modifier.verticalScroll(rememberScrollState())) {
     QuickRow(quick)
+    if (songs.isNotEmpty() && nav.top?.arg == id) Act(Glyph.tick, "Select songs", "Remove, queue or copy several at once") { nav.choosing = nav.key }
+    if (songs.isNotEmpty()) { Act(Glyph.library, "Add all to another playlist", close = false) { nav.show(Sheet.SaveTo(songs)) }
+        Act(Glyph.disc, "Make a copy") { val name = "${it.name} copy"; val new = lib.create(name, songs, it.description); app.say("Made $name", Sight(new, name)) } }
     Act(Glyph.edit, "Edit name and description", close = false) { nav.show(Sheet.RenamePlaylist(id, it.name)) }
     Act(Glyph.disc, "Choose a cover from photos", close = false) { photo() }
     if (!it.cover.isNullOrEmpty()) Act(Glyph.back, "Use the songs’ covers") { app.say("Shows its songs’ covers again", lib.playlistCover(id, null)) }

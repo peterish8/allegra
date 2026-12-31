@@ -61,6 +61,7 @@ fun keepAll(app: App, songs: List<Song>) { val left = songs.filter { !it.onPhone
     val app = LocalApp.current; val waiting = app.downloads.waiting; val kept = app.library.downloaded; val list = app.nav.list(key); FindAgain(list, key)
     val about by produceState(emptyMap<String, Song>(), waiting.map { it.ref }) { value = waiting.mapNotNull { d -> app.library.row(d.ref)?.let { d.ref to it.song() } }.toMap() }
     val bytes by produceState<Long?>(null, kept.size) { value = app.downloads.bytes() }
+    val aside = remember { mutableStateOf<String?>(null) }; androidx.compose.runtime.LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) aside.value = null }
     val going = waiting.count { it.state == Download.State.Queued || it.state == Download.State.Running }
     val held = if (going == 0) null else if (!app.online) "Waiting for the network" else if (app.settings.wifiOnly && app.metered) "Waiting for Wi-Fi" else null
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = LocalEdges.current.bottom)) {
@@ -70,13 +71,17 @@ fun keepAll(app: App, songs: List<Song>) { val left = songs.filter { !it.onPhone
             items(waiting, { "w:${it.ref}" }, { "coming" }) { d -> val s = about[d.ref] ?: Song(d.ref, "Song", "")
                 Line(s.name, when (d.state) { Download.State.Failed -> d.error ?: "Didn’t download"; Download.State.Running -> "${(d.progress * 100).toInt()}% · ${s.by}"; Download.State.Paused -> "Paused at ${(d.progress * 100).toInt()}%"; else -> held ?: "In line" }, { if (d.state == Download.State.Running || d.state == Download.State.Queued) app.downloads.pause(d.ref) else app.downloads.retry(d.ref) }, Modifier.settles(this), name = "${if (d.state == Download.State.Running || d.state == Download.State.Queued) "Pause" else "Go on with"} ${s.name}", cover = { Cover(s.art(150), Gap.cover) }) {
                     DownloadKey(s, d); IconKey(Glyph.close, "Cancel the download of ${s.name}", size = 16.dp, color = Ink.faint) { app.downloads.cancel(d.ref); app.say("Won’t download ${s.name}") { app.downloads.add(listOf(s)) } } } } }
-        if (kept.isNotEmpty()) { item("play") { Strip(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp)) { val here = app.player.from == "Downloads" && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (here) app.player.toggle() else app.player.play(kept, 0, "Downloads") }; IconKey(Glyph.shuffle, "Shuffle downloads") { app.player.play(kept, kept.indices.random(), "Downloads", true) } } }
-            items(kept, { it.ref }, { "song" }) { s -> SongRow(s, Modifier.settles(this)) { app.player.play(kept, kept.indexOf(s), "Downloads") } } }
+        if (kept.isNotEmpty()) { item("play") { Strip(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp)) { val here = app.player.from == "Downloads" && app.player.playing; Pill(if (here) "Pause" else "Play", main = true, icon = if (here) Glyph.pause else Glyph.play) { if (here) app.player.toggle() else app.player.play(kept, 0, "Downloads") }; IconKey(Glyph.shuffle, "Shuffle downloads") { app.player.play(kept, kept.indices.random(), "Downloads", true) }
+            IconKey(Glyph.trash, "Remove all downloads") { app.nav.show(Sheet.Ask("Remove all downloads?", "${countOf(kept.size, "song")}${bytes?.takeIf { it > 0 }?.let { " and ${sizeOf(it)}" }.orEmpty()} leave this phone. The songs stay in your Library and playlists.", "Remove") { app.say("Removed ${countOf(kept.size, "download")}", dropAll(app, kept)) }) } } }
+            items(kept, { it.ref }, { "song" }) { s -> Swept(s.ref, aside, Modifier.settles(this), Away("Remove the download of ${s.name}") { app.say("Removed the download", app.downloads.remove(s)) }, { app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue") }) {
+                SongRow(s) { app.player.play(kept, kept.indexOf(s), "Downloads") } } } }
         else if (waiting.isEmpty()) item("none") { val liked = app.library.liked.orEmpty().filter { !it.onPhone }
             // Something to do, not only a sentence: the likes are what most people want with them.
             Empty("Nothing downloaded", "Songs you download play without a connection. Look for the arrow on a playlist or in a song’s menu.", if (liked.isEmpty()) null else "Download my ${countOf(liked.size, "liked song")}") { keepAll(app, liked) } }
     }
 }
+/** Takes [songs] off the phone. The playlists in [lists] stop being kept offline, or they would go on saying they are. Calling the result puts all of it back. */
+fun dropAll(app: App, songs: List<Song>, lists: List<String> = app.library.playlists.orEmpty().filter { it.offline }.map { it.id }): () -> Unit { lists.forEach { app.library.keepOffline(it, false) }; val back = songs.map(app.downloads::remove); return { back.forEach { it() }; lists.forEach { app.library.keepOffline(it, true) } } }
 fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 1e9); b >= 1_000_000 -> "${b / 1_000_000} MB"; else -> "${(b / 1000).coerceAtLeast(0)} KB" }
 
 /** Music files on this phone: ask once, play them, keep some in the Library. */
@@ -109,10 +114,9 @@ fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 
             if (all.isEmpty()) item("nomatch") { Empty("No matches", "No file here matches “${asked.text.trim()}”.") }
             items(all, { it.ref }) { s -> val on = s.ref in saved; val ticked = s.ref in chosen
                 val tick = { if (!on) chosen = if (ticked) chosen - s.ref else chosen + s.ref }
-                SongRow(s, end = {
+                SongRow(s, pick = if (choosing && !on) ticked else null, end = {
                     if (!choosing) IconKey(if (on) Glyph.tick else Glyph.plus, if (on) "Remove from Library" else "Add to Library", color = if (on) Ink.text else Ink.faint) { app.library.save(listOf(s), !on) }
                     else if (on) Say("In Library", Type.meta, Modifier.padding(end = 12.dp))
-                    else IconKey(Glyph.tick, "Select ${s.name}", color = if (ticked) Ink.text else Ink.faint.copy(alpha = .3f), state = if (ticked) "Selected" else "Not selected") { tick() }
                 }) { if (choosing) tick() else app.player.play(all, all.indexOf(s), "On this phone") } } }
     }
 }

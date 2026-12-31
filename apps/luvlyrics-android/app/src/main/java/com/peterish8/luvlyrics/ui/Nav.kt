@@ -56,6 +56,9 @@ class Nav {
     /** How often the open tab was tapped again while it was on its first page. A page with lists of its own watches it. */
     var again by androidx.compose.runtime.mutableIntStateOf(0)
 
+    /** The page on which songs are being picked, by its [key]. */
+    var choosing by mutableStateOf<String?>(null)
+
     val stack: List<Place> get() = stacks.getValue(tab)
     val top: Place? get() = stack.lastOrNull()
     val key: String get() = "${tab.name}/${top?.key ?: "root"}"
@@ -111,8 +114,10 @@ class Nav {
 
 /** A sheet that rises from the bottom. One at a time. */
 sealed interface Sheet {
-    /** Everything that can be done with a song. [playlist] is the list it was opened from. */
-    data class SongMenu(val song: Song, val playlist: String? = null) : Sheet
+    /** Everything that can be done with a song. [playlist] is the list it was opened from, [place] its place in the queue, [recent] says it stands under "recently played". */
+    data class SongMenu(val song: Song, val playlist: String? = null, val place: String? = null, val recent: Boolean = false) : Sheet
+    /** Everything that can be done with a whole list: an album, a mix, the likes, an artist. [part] when [songs] are only those the listener has of it. */
+    data class ListMenu(val title: String, val under: String, val art: String, val songs: List<Song>, val to: Place, val part: Boolean = false) : Sheet
     data class SaveTo(val songs: List<Song>) : Sheet
     data class NewPlaylist(val then: List<Song> = emptyList()) : Sheet
     data class PlaylistMenu(val id: String) : Sheet

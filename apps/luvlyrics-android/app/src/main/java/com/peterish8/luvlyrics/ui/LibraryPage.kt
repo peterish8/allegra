@@ -118,7 +118,7 @@ private class Kept(val key: String, val title: String, val under: String, val to
     LazyColumn(Modifier.fillMaxSize().veiled(list), list, PaddingValues(bottom = LocalEdges.current.bottom)) {
         when (shelf) {
             Shelf.Playlists -> { val mine = lib.playlists; val waiting = mine == null || (mine.isEmpty() && app.account.signedIn && !app.sync.arrived)
-                val liked = Kept("liked", "Liked songs", lib.liked?.let { countOf(it.size, "song") }.orEmpty(), Place(Kind.Liked)) { s, m -> LikedCover(s, m) }
+                val liked = Kept("liked", "Liked songs", lib.liked?.let { countOf(it.size, "song") }.orEmpty(), Place(Kind.Liked), menu = lib.liked?.takeIf { it.isNotEmpty() }?.let { Sheet.ListMenu("Liked songs", "", it.first().art(500), it, Place(Kind.Liked)) }) { s, m -> LikedCover(s, m) }
                 kept(app, if (mine.isNullOrEmpty()) "Yours" else "Recently changed", listOf(liked) +mine.orEmpty().sortedByDescending { it.updatedAt }.map { p -> Kept(p.id, p.name, countOf(p.songs, "song"), Place(Kind.Playlist, p.id, p.name), p.cover.orEmpty(), offline = p.offline, menu = Sheet.PlaylistMenu(p.id)) { s, m -> PlaylistCover(p.id, p.cover, s, modifier = m) } }, across, size)
                 if (waiting) item("wait") { Soon { Waiting(3) } } else if (starting) starters(app, start, across, size) else if (mine.isNullOrEmpty()) item("none") { Empty("No playlists yet", "Make one for a mood, a trip or a person.", "New playlist") { nav.show(Sheet.NewPlaylist()) } } }
             Shelf.Songs -> { val songs = (if (onlyDown) lib.downloaded else lib.songs)?.let { sorted(it, order) }
@@ -131,10 +131,10 @@ private class Kept(val key: String, val title: String, val under: String, val to
                     items(songs, { it.ref }, { "song" }) { s -> SongRow(s, Modifier.settles(this)) { app.player.play(songs, songs.indexOf(s), "Your songs") } } } }
             Shelf.Artists -> { val artists = artistsOf(all, lib.follows.map { it.name to it.image })
                 if (artists.isEmpty()) item("none") { Empty("No artists yet", "Follow an artist, or like a few songs, and they show up here.") }
-                else kept(app, countOf(artists.size, "artist"), artists.map { a -> val face = a.image ?: app.discover.face(a.name).orEmpty(); Kept(a.name, a.name, if (a.follows) "Following" else countOf(a.songs, "song"), Place(Kind.Artist, a.name, a.name), face, true) { s, m -> Cover(face, s, m, round = true) } }, across, size) }
+                else kept(app, countOf(artists.size, "artist"), artists.map { a -> val face = a.image ?: app.discover.face(a.name).orEmpty(); Kept(a.name, a.name, if (a.follows) "Following" else countOf(a.songs, "song"), Place(Kind.Artist, a.name, a.name), face, true, menu = Sheet.ListMenu(a.name, "", face, emptyList(), Place(Kind.Artist, a.name, a.name), true)) { s, m -> Cover(face, s, m, round = true) } }, across, size) }
             Shelf.Albums -> { val albums = albumsOf(all)
                 if (albums.isEmpty()) item("none") { Empty("No albums yet", "Albums of the songs you save and like show up here.") }
-                else kept(app, countOf(albums.size, "album"), albums.map { a -> val art = a.art(500); Kept(a.id ?: "n:${a.name}", a.name, a.by, a.id?.let { Place(Kind.Album, it, a.name) } ?: Place(Kind.Mix, "", a.name, a.songs), art) { s, m -> Cover(art, s, m, 8.dp) } }, across, size) }
+                else kept(app, countOf(albums.size, "album"), albums.map { a -> val art = a.art(500); Kept(a.id ?: "n:${a.name}", a.name, a.by, a.id?.let { Place(Kind.Album, it, a.name) } ?: Place(Kind.Mix, "", a.name, a.songs), art, menu = Sheet.ListMenu(a.name, a.by, art, a.songs, a.id?.let { Place(Kind.Album, it, a.name) } ?: Place(Kind.Mix, "", a.name, a.songs), a.id != null)) { s, m -> Cover(art, s, m, 8.dp) } }, across, size) }
         }
     }
 }

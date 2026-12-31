@@ -9,6 +9,8 @@ No React Native, no Expo, no JavaScript. State of the work: `NEXT.md`. Open defe
 | Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
 | First pages of the tabs, kept | `ui/Room.kt` (`KeptPages`), `ui/Morph.kt` (`LocalAwake`, `OnShow`, `OnLeave`) | Built once, asleep out of sight. Anything that moves on them has to run in `OnShow` |
 | Drawing a row aside | `ui/Swipe.kt` (`Swept`, `Sweep` = the rules), used by `Songs` in `ui/Pages.kt` | `open`: the one row that shows its button |
+| Menu of a whole list | `ui/ListMenu.kt` (`Sheet.ListMenu`): album, mix, likes, artist, from the page or from a cover | `part`: only some of its songs are known, so the rest is asked for |
+| Several songs at once | `Songs` and `ChooseBar` in `ui/Pages.kt`; `SongRow(pick = …)` | `Nav.choosing`: the page on which songs are being picked |
 | Friends | `social/Friends.kt`, `social/Near.kt` (Bluetooth), `ui/FriendsPage.kt`, `ui/MomentCard.kt`, `ui/KnockCard.kt`, `ui/NearPage.kt` | server: `convex/friends.ts`, `moments.ts`, `knocks.ts`, `nearby.ts` |
 | Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`) | `Nav.lifted`: which picture was touched and its address |
 | Waiting and arriving | `Waiting`, `rememberArrival`, `arrives` in `ui/Rows.kt`; `MosaicPlaces` in `ui/Ember.kt`; `HandPlaces` in `ui/Hand.kt` | none |
