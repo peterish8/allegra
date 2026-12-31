@@ -73,14 +73,15 @@ private const val DAY = 86_400_000L
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .66f * k.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { nav.show(null) } }, Alignment.BottomCenter) {
         BoxWithConstraints(Modifier.fillMaxSize(), Alignment.BottomCenter) {
             val screen = constraints.maxWidth.toFloat(); val tall = constraints.maxHeight.toFloat(); val d = LocalDensity.current
-            // Where the More button is: the last of the bar's four places.
-            val bar = with(d) { minOf(screen, 520.dp.toPx()) }; val more = with(d) { Offset((screen - bar) / 2 + bar * .875f, tall - (foot + Gap.nav / 2).toPx()) }
+            // Where the More button is: the last of the four places, along the bar or down the rail. On a rail the card opens beside it.
+            val space = LocalSpace.current; val rail = space.rail; val low = if (rail) Alignment.BottomStart else Alignment.BottomCenter
+            val bar = with(d) { minOf(screen, 520.dp.toPx()) }; val more = with(d) { if (rail) Offset(space.side.toPx() / 2, tall / 2 + (Gap.nav + RailGap).toPx() * 1.5f) else Offset((screen - bar) / 2 + bar * .875f, tall - (foot + Gap.nav / 2).toPx()) }
             val spots = remember { Array(7) { Offset.Zero } }
             if (open) Needs(com.peterish8.luvlyrics.social.Friends.ME)
             fun out(i: Int) = Modifier.onPlaced { spots[i] = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }.graphicsLayer {
                 val x = each[i].value; alpha = (x * 1.6f).coerceIn(0f, 1f)
                 if (!moves.calm && spots[i] != Offset.Zero) { val away = 1 - x; translationX = (more.x - spots[i].x) * away; translationY = (more.y - spots[i].y) * away; val s = .2f + .8f * x; scaleX = s; scaleY = s } }
-            Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = LocalEdges.current.top + 8.dp, bottom = foot + Gap.nav + 12.dp), Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().align(low).verticalScroll(rememberScrollState()).padding(start = 12.dp + space.side, end = 12.dp, top = LocalEdges.current.top + 8.dp, bottom = foot + space.bar + 12.dp), low) {
                 Column(Modifier.widthIn(max = 496.dp).fillMaxWidth()
                     .drawBehind { val r = CornerRadius(Bend.sheet.toPx()); val a = k.value.coerceIn(0f, 1f); drawRoundRect(Ink.raised, cornerRadius = r, alpha = a); drawRoundRect(Color.White, cornerRadius = r, alpha = .09f * a, style = Stroke(1.dp.toPx())) }
                     .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "More" }.padding(10.dp), Arrangement.spacedBy(8.dp)) {

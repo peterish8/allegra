@@ -84,12 +84,13 @@ class RecentView(val at: Animatable<Float, androidx.compose.animation.core.Anima
     }
 }
 /** The places of "Jump back in" while the library is still being read, so nothing below moves when it is there. */
-@Composable fun RecentPlaces() = Box(Modifier.fillMaxWidth().height(64.dp * if (LocalDensity.current.fontScale >= 1.3f) 6 else 3).padding(horizontal = 16.dp).drawBehind { val across = if (fontScale >= 1.3f) 1 else 2; val gap = 8.dp.toPx(); val w = (size.width - gap * (across - 1)) / across
-    for (i in 0 until 6) drawRoundRect(Color.White, Offset((i % across) * (w + gap), (i / across) * 64.dp.toPx() + 4.dp.toPx()), Size(w, 56.dp.toPx()), CornerRadius(16.dp.toPx()), alpha = .035f) })
+@Composable fun RecentPlaces() { val across = tilesAcross(); Box(Modifier.fillMaxWidth().height(64.dp * (6 / across)).padding(horizontal = 16.dp).drawBehind { val gap = 8.dp.toPx(); val w = (size.width - gap * (across - 1)) / across
+    for (i in 0 until 6) drawRoundRect(Color.White, Offset((i % across) * (w + gap), (i / across) * 64.dp.toPx() + 4.dp.toPx()), Size(w, 56.dp.toPx()), CornerRadius(16.dp.toPx()), alpha = .035f) }) }
+/** One to a row once the listener's text is large, so a name keeps room to be read. A tablet has room for a third. */
+@Composable private fun tilesAcross() = (if (LocalDensity.current.fontScale >= 1.3f) 1 else 2) + if (LocalSpace.current.page >= 840.dp) 1 else 0
 @Composable private fun Tiles(empty: String?, modifier: Modifier, tiles: List<@Composable (Modifier) -> Unit>) = Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
     if (empty != null) Say(empty, Type.meta, Modifier.padding(horizontal = 4.dp, vertical = 12.dp), 2)
-    // One to a row once the listener's text is large, so a name keeps room to be read.
-    val across = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2
+    val across = tilesAcross()
     for (row in tiles.chunked(across)) Row { for (t in row) t(Modifier.weight(1f).padding(4.dp)); repeat(across - row.size) { Box(Modifier.weight(1f)) } } }
 @Composable private fun Tile(title: String, modifier: Modifier, on: Boolean, hold: (() -> Unit)?, run: () -> Unit, under: String = "", cover: @Composable () -> Unit) =
     Row(modifier.heightIn(min = 56.dp).press(if (under.isEmpty()) "${if (on && LocalApp.current.player.playing) "Pause" else "Play"} $title" else "$title, $under", RoundedCornerShape(16.dp), hold = hold, holdName = "More", run = run).background(if (on) Color.White.copy(alpha = .10f) else Color.White.copy(alpha = .05f)).padding(4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

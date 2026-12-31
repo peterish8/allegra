@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,8 +96,8 @@ import kotlinx.coroutines.launch
     // Discovery lies under the answers, so closing the field uncovers it exactly where it was. One goes before the other comes, so their words never cross.
     Box(Modifier.fillMaxSize()) {
         if (p.value < 1f || !s.open) Box(Modifier.graphicsLayer { alpha = 1 - (p.value * 2.2f).coerceIn(0f, 1f); translationY = -p.value * 28.dp.toPx() }) { DiscoverPage(key) }
-        if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp)) {
-            if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") }
+        if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp), Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = READ).fillMaxSize()) { if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") } }
         val list = app.nav.list(key); val far = with(androidx.compose.ui.platform.LocalDensity.current) { TITLE.toPx() }
         Field(s, { p.value }, { if (list.firstVisibleItemIndex > 0) far else list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(far) }, edges.top, ::leave)
     }
@@ -114,7 +115,8 @@ import kotlinx.coroutines.launch
     Box(Modifier.fillMaxWidth().drawBehind { val k = (up() / far).coerceIn(0f, 1f) * (1 - at().coerceIn(0f, 1f)); if (k > 0f) { val foot = top.toPx() + 62.dp.toPx(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(.78f to Ink.ground, 1f to androidx.compose.ui.graphics.Color.Transparent, endY = foot + 22.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, foot + 22.dp.toPx()), alpha = k) } }.padding(top = top)) {
         if (head) Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { val k = at(); val gone = up(); alpha = (1 - (k * 1.6f).coerceAtMost(1f)) * (1 - (gone / (far * .7f)).coerceIn(0f, 1f)); translationY = -k * 20.dp.toPx() - gone }, verticalAlignment = Alignment.CenterVertically) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) }
         val on = s.query.isEmpty()
-        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val side = (Gap.gutter - 6.dp * k).roundToPx(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth - side * 2, tall)); layout(c.maxWidth, tall) { p.place(side, ((1 - k) * (far - up()) + 6.dp.toPx()).toInt()) } }
+        // On a wide page it stands at the start under the title, and goes to the middle over the answers.
+        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val edge = (Gap.gutter - 6.dp * k).roundToPx(); val wide = minOf(c.maxWidth, READ.roundToPx()); val side = edge + ((c.maxWidth - wide) / 2 * k).toInt(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(wide - edge * 2, tall)); layout(c.maxWidth, tall) { p.place(side, ((1 - k) * (far - up()) + 6.dp.toPx()).toInt()) } }
             .clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, at().coerceIn(0f, 1f))) }.asking(s.live == Live.Asking).rim(100.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // The sign at the front says what the field does: it looks, and once it is open it leads back.
             Box(Modifier.size(Gap.touch), Alignment.Center) { Icon(Glyph.search, 21.dp, Ink.soft, Modifier.graphicsLayer { alpha = 1 - (at() * 2).coerceIn(0f, 1f) }); if (leaving) IconKey(Glyph.chevron, "Leave search", Modifier.graphicsLayer { val k = (at() * 2 - 1).coerceIn(0f, 1f); alpha = k; translationX = (1 - k) * 8.dp.toPx() }, onClick = close) }
@@ -134,6 +136,8 @@ import kotlinx.coroutines.launch
 }
 /** The height of the title over the field, which is how far the field has to go to reach the top. */
 private val TITLE = 66.dp
+/** The widest a list of answers grows before it stands in the middle of a tablet. */
+private val READ = 840.dp
 /** The wait, on the field itself: a light in the colour of the song that plays runs along the lower edge. An answer that is quick never shows it. With less motion it stands still. */
 @Composable private fun Modifier.asking(on: Boolean): Modifier {
     val calm = LocalMoves.current.calm; val room = LocalLight.current; val lit = remember { Animatable(0f) }; val run = remember { Animatable(0f) }
@@ -227,14 +231,14 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
 
 @Composable private fun DiscoverPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val edges = LocalEdges.current; val nav = app.nav; val list = nav.list(key)
-    LaunchedEffect(app.online) { d.fill() }; FindAgain(list, key)
+    LaunchedEffect(app.online) { d.fill() }; FindAgain(list, key); val space = LocalSpace.current; val across = if (space.tablet) (space.page / 260.dp).toInt().coerceIn(2, 4) else 2
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = edges.top + 136.dp, bottom = edges.bottom)) {
         val pick = d.feature
         if (pick != null) item("feature", "feature") { Feature(pick) }
         if (app.library.recent.isNotEmpty()) item("recent", "shelf") { Section("Back to these"); SongShelf(app.library.recent.take(12), "Recently played", false, recent = true) }
         if (d.artists.isNotEmpty()) item("artists", "shelf") { Section("Artists for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 92.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
         item("kinds", "head") { Section("Pick a mood") }
-        items(Discover.MOODS.chunked(2), { it.first().first }, { "mood" }) { pair -> Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 5.dp), Arrangement.spacedBy(10.dp)) { for ((name, ask) in pair) Mood(name, d.cover(name), Modifier.weight(1f), Place(Kind.Mix, ask, name)); if (pair.size == 1) Spacer(Modifier.weight(1f)) } }
+        items(Discover.MOODS.chunked(across), { it.first().first }, { "mood" }) { few -> Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 5.dp), Arrangement.spacedBy(10.dp)) { for ((name, ask) in few) Mood(name, d.cover(name), Modifier.weight(1f), Place(Kind.Mix, ask, name)); repeat(across - few.size) { Spacer(Modifier.weight(1f)) } } }
     }
 }
 

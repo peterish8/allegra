@@ -112,8 +112,9 @@ fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on || b.card) { b.
     val high = app.nav.sheet.let { it != null && !it.own }; val way = if (high) -1 else 1; val place = remember { booleanArrayOf(high) }
     LaunchedEffect(high) { if (place[0] != high) { place[0] = high; if (shown != null) { out.snapTo(1f); if (app.note != null) out.animateTo(0f, moves.release()) } } }
     val n = shown ?: return
+    val space = LocalSpace.current
     val drag = rememberDraggableState { d -> val by = d * way; run.follow { val k = out.value; out.snapTo((k + by / far * (if (k < 0f || (k == 0f && by < 0f)) .3f else 1f)).coerceIn(-.4f, 1f)) } }
-    Box(if (high) Modifier.fillMaxSize().padding(top = LocalEdges.current.top + 8.dp, start = 16.dp, end = 16.dp) else Modifier.fillMaxSize().padding(bottom = foot + Gap.nav + (if (app.player.song != null && app.nav.deck == Deck.Closed) Gap.mini + 16.dp else 0.dp) + 14.dp, start = 16.dp, end = 16.dp), if (high) Alignment.TopCenter else Alignment.BottomCenter) {
+    Box(if (high) Modifier.fillMaxSize().padding(top = LocalEdges.current.top + 8.dp, start = 16.dp, end = 16.dp) else Modifier.fillMaxSize().padding(bottom = foot + space.bar + (if (app.player.song != null && app.nav.deck == Deck.Closed) Gap.mini + 16.dp else 0.dp) + 14.dp, start = 16.dp + space.side, end = 16.dp), if (high) Alignment.TopCenter else Alignment.BottomCenter) {
         Box(Modifier.onGloballyPositioned { home = it.positionInRoot() }) {
             Row(Modifier.graphicsLayer { val k = out.value; val s = pop.value * (1 - .14f * k.coerceIn(0f, 1f)); translationY = k * far * way; scaleX = s; scaleY = s; alpha = ((1 - k) * 1.8f).coerceIn(0f, 1f) }
                 .draggable(drag, Orientation.Vertical, enabled = note != null, onDragStarted = { held = true }, onDragStopped = { by -> val v = by * way; held = false; if (v > 500 || (v > -500 && out.value > .28f)) { thrown = v / far; app.unsay(n.id) } else run.launch { out.animateTo(0f, moves.release(), v / far) } })

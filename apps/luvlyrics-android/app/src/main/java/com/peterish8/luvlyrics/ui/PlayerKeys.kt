@@ -78,7 +78,8 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
             Rolls(s.copy(artwork = ""), Modifier.fillMaxWidth()) { x -> Box(Modifier.heightIn(min = 26.dp).press("Go to ${x.leadArtist}", CircleShape, enabled = !x.onPhone && x.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, x.leadArtist, x.leadArtist)) }, Alignment.CenterStart) { Passing(x.by, type(16, color = Over.second, line = 24f), move = seen) } }
         }
         Spacer(Modifier.width(6.dp))
-        if (nav.deck != Deck.Queue) Round(if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", run = { if (nav.deck != Deck.Lyrics) nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = !PlayerTools.fullLyrics }) { Solid(if (PlayerTools.fullLyrics) Ion.shrink else Ion.grow, 19.dp) }
+        // With the words already beside the song there is no full screen of them to go to.
+        if (nav.deck != Deck.Queue && !LocalSpace.current.split) Round(if (PlayerTools.fullLyrics) "Leave full screen" else "Full screen lyrics", run = { if (nav.deck != Deck.Lyrics) nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = !PlayerTools.fullLyrics }) { Solid(if (PlayerTools.fullLyrics) Ion.shrink else Ion.grow, 19.dp) }
         if (!PlayerTools.fullLyrics) Round("More for ${s.name}", run = { nav.show(Sheet.SongMenu(s)) }) { Solid(Ion.more, 18.dp) }
         val spot = remember { Spot() }
         Round(if (liked) "Remove from Liked songs" else "Add to Liked songs", run = { if (!liked) spot.rect()?.let { loved(it.center) }; app.library.toggleLike(s) }) { Beat(liked) { Solid(if (liked) Ion.heart else Ion.heartLine, 20.dp, modifier = Modifier.spot(spot)) } }
@@ -102,8 +103,10 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
 /** What plays next on the left, the sound in the middle, the words on the right. */
 @Composable internal fun Foot(s: Song, modifier: Modifier) {
     val app = LocalApp.current; val p = app.player; val nav = app.nav; val on = nav.deck == Deck.Lyrics; var taps by remember { mutableIntStateOf(0) }; var tapped by remember { mutableLongStateOf(0L) }
-    Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Over.quiet) }
+    // On a wide tablet the switch over the right half stands for the two buttons at the ends.
+    val split = LocalSpace.current.split
+    Row(modifier.fillMaxWidth(), if (split) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (!split) Box(Modifier.size(48.dp).semantics { contentDescription = "Up next" }.press("Up next", CircleShape, give = .86f) { nav.deck(Deck.Queue) }, Alignment.Center) { Solid(Ion.list, 26.dp, Over.quiet) }
         Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .14f)).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             val far = app.connect.view.far
             Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools", CircleShape) { if (far) nav.show(Sheet.Devices) else nav.show(Sheet.Tools) }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Over.quiet) }
@@ -111,7 +114,7 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
             val left = if (p.sleepLeft > 0) clock((p.sleepLeft / 1000).toInt()) else if (p.pauseAtEnd) "End" else null
             Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Sleep timer"; stateDescription = if (p.pauseAtEnd) "Until the end of this song" else left?.let { "$it left" } ?: "Off" }.press("Sleep timer", CircleShape) { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Over.quiet); if (left != null) { val t = type(13, FontWeight.SemiBold, Color.White); if (p.pauseAtEnd) Say(left, t) else Digits(left, t) } }
         }
-        Box(Modifier.size(48.dp).semantics { contentDescription = "Lyrics"; stateDescription = if (on) "On" else "Off" }.press(null, CircleShape, give = .86f, hold = { nav.show(Sheet.LyricsChoices(s)) }, holdName = "Choose other lyrics") {
+        if (!split) Box(Modifier.size(48.dp).semantics { contentDescription = "Lyrics"; stateDescription = if (on) "On" else "Off" }.press(null, CircleShape, give = .86f, hold = { nav.show(Sheet.LyricsChoices(s)) }, holdName = "Choose other lyrics") {
             val t = android.os.SystemClock.uptimeMillis(); taps = if (t - tapped < 320) taps + 1 else 1; tapped = t
             // Three quick taps change how a line lights up: all at once, or word by word.
             if (taps == 3) { app.settings.lyricsByWord(!app.settings.lyricsByWord); app.say(if (app.settings.lyricsByWord) "Lyrics light up word by word" else "Lyrics light up line by line"); nav.deck(Deck.Lyrics) } else nav.deck(if (on) Deck.Player else Deck.Lyrics)

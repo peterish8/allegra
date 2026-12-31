@@ -7,6 +7,7 @@ No React Native, no Expo, no JavaScript. State of the work: `NEXT.md`. Open defe
 |---|---|---|
 | Start and last screen | `App.kt` (`onCreate` reads ahead beside the main thread, `restore`, `start`), `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front and after a sign-in |
 | Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
+| Tablet layout | `ui/Room.kt`: `Space` (read as `LocalSpace.current`) is the one place that decides, by the window in dp: `tablet` from 600 wide and 480 tall, `rail` from 840 wide, `split` (player in two halves, a list with its head beside it) when it is also wider than tall. `widest()` there says how wide each page grows. Up next and the words beside the song: `Beside` in `ui/PlayerSheet.kt` | A phone is `Compact` and must not change. `TabletTest` |
 | First pages of the tabs, kept | `ui/Room.kt` (`KeptPages`), `ui/Morph.kt` (`LocalAwake`, `OnShow`, `OnLeave`) | Built once, asleep out of sight. Anything that moves on them has to run in `OnShow` |
 | Drawing a row aside | `ui/Swipe.kt` (`Swept`, `Sweep` = the rules), used by `Songs` in `ui/Pages.kt` | `open`: the one row that shows its button |
 | Menu of a whole list | `ui/ListMenu.kt` (`Sheet.ListMenu`): album, mix, likes, artist, from the page or from a cover | `part`: only some of its songs are known, so the rest is asked for |

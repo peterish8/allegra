@@ -114,3 +114,14 @@ The search field stays at the top while the page scrolls, opens to its full widt
 A song loads at most two and a half minutes ahead (ten before) and the next one ten seconds (thirty before). Tests no longer reach the live server: everything but this computer goes to a shut door (`app/build.gradle.kts`).
 
 Not tried: any of this against the live server, which is still off, or on a phone.
+
+## Tablet and the six bugs, 31 December, evening
+
+- Six rows of `DEFECTS.md` were mended. The four that need the screen (back to the lyrics, back to the library, a message over a sheet, an emptied queue) were run against the old code too: there the tests fail, with the fix they pass (`ReturnTest`, `SmallThingsTest`). Asking again on an empty Stream and the name without brackets are tested on their own functions only.
+- `TabletTest`: the window decides, song left and words or queue right, one Back leaves, the four places at the left edge or along the bottom, 48 dp, the largest words, a phone unchanged.
+- Looked at in drawings on this computer only. No tablet, no phone, no emulator for this part.
+
+## Online songs, 31 December
+
+- Online search and songs are off: there is no working music source behind the API. The app plays what is on the device.
+- The whole suite ran on this computer: 427 tests, none failed, lint without errors, release build 14.4 MB.

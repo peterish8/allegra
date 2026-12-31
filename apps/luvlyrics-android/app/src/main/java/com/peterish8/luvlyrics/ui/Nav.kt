@@ -72,6 +72,8 @@ class Nav {
     }
     fun push(p: Place) { val from = deck; moved = true; sheet = null; deck = Deck.Closed; if (top?.key == p.key) return; direction = 1; stacks.getValue(tab).add(p); if (from != Deck.Closed) left = key to from }
     fun show(s: Sheet?) { sheet = s }
+    /** The player shows its words and its queue beside the song, so they are not places of their own that back would leave. */
+    var beside = false
     fun deck(d: Deck) { moved = true; deck = d; left = null }
     /** The page that was opened out of the player, and what the player showed. Back from that page returns there, unless the player was used again since. */
     private var left: Pair<String, Deck>? = null
@@ -85,8 +87,8 @@ class Nav {
         moved = true
         when {
             sheet != null -> sheet = null
-            deck == Deck.Lyrics || deck == Deck.Queue -> deck = Deck.Player
-            deck == Deck.Player -> deck = Deck.Closed
+            !beside && (deck == Deck.Lyrics || deck == Deck.Queue) -> deck = Deck.Player
+            deck != Deck.Closed -> deck = Deck.Closed
             stack.isNotEmpty() -> { val to = left?.takeIf { it.first == key }; direction = -1; stacks.getValue(tab).run { forget(last()); removeAt(lastIndex) }; if (to != null) deck(to.second) }
             else -> { direction = 0; go(if (tab == Tab.Luvs) lit else Tab.Stream) }
         }

@@ -10,6 +10,11 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -28,8 +33,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -75,7 +82,7 @@ private fun shade(vararg stops: Pair<Float, Float>) = Brush.verticalGradient(*st
 /** Liked songs have no cover of their own: deep green, lit from the top left, going down into black. */
 private val Liked = arrayOf(0f to Color(0xFF2F8058), .28f to Color(0xFF1C5C3D), .58f to Color(0xFF0F3424), .82f to Color(0xFF07170F), 1f to Color.Black)
 
-@Composable fun heroHeight(art: Boolean): Dp { val c = LocalConfiguration.current; return if (art) min((c.screenWidthDp * 1.05f).dp, (c.screenHeightDp * .55f).dp) else LocalEdges.current.top + 190.dp }
+@Composable fun heroHeight(art: Boolean): Dp { val c = LocalConfiguration.current; return if (art) min((c.screenWidthDp * 1.05f).dp, (c.screenHeightDp * if (LocalSpace.current.tablet) .42f else .55f).dp) else LocalEdges.current.top + 190.dp }
 private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far else firstVisibleItemScrollOffset.toFloat()
 
 /**
@@ -109,9 +116,23 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
     }
 }
 
-/** Stays at the top of such a page: the way back, and the title on black once the picture has gone. */
-@Composable fun HeroBar(title: String, art: Boolean, list: LazyListState, end: @Composable RowScope.() -> Unit = {}) {
-    val nav = LocalApp.current.nav; val far = with(LocalDensity.current) { heroHeight(art).toPx() }; val on = { ((list.past(far) / far - .55f) / .25f).coerceIn(0f, 1f) }
+/** The head of a list where it stands in a column of its own: the cover, or the hand of covers, whole and no larger than the column. */
+@Composable fun Cover340(page: String, art: String, first: String, hand: List<Song>?, waiting: Boolean, glyph: Path, liked: Boolean, play: (Song) -> Unit) {
+    val context = LocalContext.current
+    // The outer cards go out at the column's edges, so none lies on the rail or on the songs.
+    if (!liked && hand != null && (art.isNotEmpty() || waiting)) Box(Modifier.fillMaxWidth().height(252.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent { drawContent(); drawRect(Brush.horizontalGradient(0f to Color.Transparent, .14f to Color.Black, .86f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }.padding(top = 20.dp), Alignment.TopCenter) { if (art.isEmpty()) HandPlaces(188.dp, Modifier) else Hand(page, art, first, hand, 188.dp, { 0f }, Modifier, play) }
+    else Box(Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f).lands(page).clip(RoundedCornerShape(Bend.card)).background(Ink.control).drawWithContent {
+        if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
+        drawContent() }, Alignment.Center) {
+        if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).crossfade(260).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(glyph, 44.dp, Color.White, fill = liked)
+    }
+}
+
+/** Stays at the top of such a page: the way back, and the title on black once the picture has gone. [plain] where the title stands in its own column. */
+@Composable fun HeroBar(title: String, art: Boolean, list: LazyListState, plain: Boolean = false, end: @Composable RowScope.() -> Unit = {}) {
+    val nav = LocalApp.current.nav; val far = with(LocalDensity.current) { heroHeight(art).toPx() }; val on = { if (plain) 0f else ((list.past(far) / far - .55f) / .25f).coerceIn(0f, 1f) }
     Row(Modifier.fillMaxWidth().drawBehind { val k = on(); if (k > 0f) drawRect(Color.Black, alpha = k) }.padding(top = LocalEdges.current.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         IconKey(Glyph.chevron, "Back") { nav.back() }; Say(title, type(16, androidx.compose.ui.text.font.FontWeight.SemiBold), Modifier.weight(1f).graphicsLayer { alpha = on() }); end() }
 }
