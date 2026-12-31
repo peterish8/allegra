@@ -26,7 +26,7 @@ def rough():
     for _ in range(12): time.sleep(1); seen.append(player())
     back = seen[-1]; tell('Play after that goes on from there', back[0] == 3 and back[1] > 9000, f'was at {was[1]} ms, then ' + ' '.join(f'{a}:{b}' for a, b, _ in seen[:6])); steps('tap:^Pause', 'wait:1'); do('kill:'); do('open:'); time.sleep(3); tell('Killed while paused', any(S in n.name for n in nodes() or []))
     steps('tap:Search', 'tap:^Search songs, artists and albums', 'wait:1', 'text:pap', 'wait:1.5'); do('die:'); do('open:'); time.sleep(3); ns = nodes() or []; tell('Closed by Android while searching', any(n.text == 'pap' for n in ns), 'the words are ' + ('still there' if any(n.text == 'pap' for n in ns) else 'gone, page: ' + head(ns)))
-    steps('maybe:Cancel', 'tap:^Stream', 'tap:^Stream'); net('kbps=600'); steps(f'hold:{S}', 'wait:1', 'to:^Download', 'tap:^Download', 'wait:3'); do('kill:'); net('kbps=0'); do('open:'); time.sleep(12); steps('tap:You and settings', 'wait:.6', 'tap:Downloads', 'wait:2'); ns = nodes() or []; tell('Killed while downloading', any(S in n.name for n in ns), ' | '.join(phone.names(ns))[:150]); do('back:')
+    steps('maybe:Leave search', 'tap:^Stream', 'tap:^Stream'); net('kbps=600'); steps(f'hold:{S}', 'wait:1', 'to:^Download', 'tap:^Download', 'wait:3'); do('kill:'); net('kbps=0'); do('open:'); time.sleep(12); steps('tap:You and settings', 'wait:.6', 'tap:Downloads', 'wait:2'); ns = nodes() or []; tell('Killed while downloading', any(S in n.name for n in ns), ' | '.join(phone.names(ns))[:150]); do('back:')
     # Turned on every page.
     ME = ['tap:You and settings', 'wait:.6']; MORE = ['tap:More', 'wait:.6']
     for name, route in {'Stream': ['tap:^Stream'], 'Mood': ['tap:^Stream', 'tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Lyrics': ['maybe:Open the player', 'wait:1', 'tap:^Lyrics'], 'Up next': ['maybe:Open the player', 'wait:1', 'tap:Up next'], 'Song menu': ['tap:^Stream', f'hold:{S}'], 'Records': ['tap:^Stream', 'to:Open the shelf', 'tap:Open the shelf'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'],
@@ -37,7 +37,7 @@ def rough():
     if 'Terms' not in phone.names(): do('back:'); time.sleep(2)
     tell('Terms in the browser, and back', ok and told and pid == then and 'Terms' in phone.names(), f'process {pid} then {then or "none"}, the phone {"answers" if told else "does not answer"}, in front: {away}, back on “{head()}”')
     # Two fingers' worth of haste.
-    steps('tap:^Search', 'maybe:Clear', 'maybe:Cancel'); home(); at = {n: phone.find(n) for n in ('^Stream', '^Library')}  # Search a second time opens the keyboard, which covers the menu
+    steps('tap:^Search', 'maybe:Clear', 'maybe:Leave search'); home(); at = {n: phone.find(n) for n in ('^Stream', '^Library')}  # Search a second time opens the keyboard, which covers the menu
     for i in range(24): touch([(*at[('^Stream', '^Library')[i % 2]].mid, 0)], 25, raw=True); time.sleep(.05)
     touch([(*at['^Library'].mid, 0)], 40, raw=True); time.sleep(1.5); tell('Tabs hammered, Library last', 'Library' in head(), head())
     home(); a, b = phone.find('^Calm'), phone.find('^Drive')

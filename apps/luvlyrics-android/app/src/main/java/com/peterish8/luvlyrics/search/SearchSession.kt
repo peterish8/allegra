@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the results are narrowed to. */
 enum class Scope(val label: String) { All("All"), Songs("Songs"), Artists("Artists"), Albums("Albums"), Library("Library") }
@@ -59,6 +60,8 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
     var ownAlbums by mutableStateOf<List<OwnAlbum>>(emptyList()); private set
     var ownLists by mutableStateOf<List<Playlist>>(emptyList()); private set
     var live by mutableStateOf(Live.Idle); private set
+    /** Why the last search has no answer, for [Live.Failed]. */
+    var problem by mutableStateOf(""); private set
     var prediction by mutableStateOf<String?>(null); private set
     /** Set by the screen's owner: this listener's past searches, newest first, and their library. */
     var searched: List<String> = emptyList()
@@ -123,21 +126,24 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
                 if (!quiet) delay(QUICK_MS)
                 val wantAlbums = filter == Scope.All || filter == Scope.Albums
                 if (known?.exact != true) {
-                    val quick = source.quick(q); seenSongs.put(q, quick, now()); whole -= key
-                    land(mineTurn) { songs = quick; predict(q) }
+                    // The quick answer is a help. Without it the full one is still asked for.
+                    val quick = try { patient { source.quick(q) } } catch (e: ApiProblem) { if (e.offline) throw e; null }
+                    if (quick != null) { seenSongs.put(q, quick, now()); whole -= key; land(mineTurn) { songs = quick; predict(q) } }
                     if (!quiet) delay(FULL_MS - QUICK_MS)
                 }
                 val more = if (wantAlbums) async { runCatching { source.albums(q) }.onFailure { if (it is CancellationException) throw it }.getOrNull() } else null
-                val full = source.full(q)
+                // A server that was asleep or a line that was lost answers the second time.
+                val full = try { patient { source.full(q) } } catch (e: ApiProblem) { if (e.offline || !e.away || e.code == 402) throw e; delay(AGAIN_MS); patient { source.full(q) } }
                 // The quick rows stay where they are and the rest follows, so reading is never interrupted.
                 val shown = merge(seenSongs.exact(q)?.items.orEmpty(), full); seenSongs.put(q, shown, now()); whole += key
                 land(mineTurn) { songs = shown; predict(q) }
                 more?.await()?.let { found -> seenAlbums.put(q, found, now()); land(mineTurn) { albums = found } }
                 if (turn == mineTurn) live = Live.Done
             } catch (e: CancellationException) { throw e
-            } catch (e: ApiProblem) { if (turn == mineTurn) live = if (e.offline) Live.Offline else Live.Failed }
+            } catch (e: ApiProblem) { if (turn == mineTurn) { problem = e.text; live = if (e.offline) Live.Offline else Live.Failed } }
         }
     }
+    private suspend fun <T : Any> patient(ask: suspend () -> T): T = withTimeoutOrNull(PATIENCE_MS) { ask() } ?: throw ApiProblem(0, "Search is taking too long. Try again in a moment.")
 
     /** Puts an answer on screen, or keeps it until the finger lifts. */
     private fun land(forTurn: Int, show: () -> Unit) {
@@ -188,5 +194,8 @@ class SearchSession(private val scope: CoroutineScope, private val source: Searc
         const val FULL_MS = 300L
         const val FRESH_MS = 5 * 60_000L
         const val MIN_LETTERS = 2
+        /** How long one question may take before it is asked again. */
+        const val PATIENCE_MS = 10_000L
+        const val AGAIN_MS = 1_200L
     }
 }

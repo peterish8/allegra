@@ -47,7 +47,7 @@ class SearchSessionTest {
     }
 
     @Test fun `a lost connection keeps the rows and says so`() = runTest {
-        val source = Script(); val s = session(source); s.type("Leo"); advanceTimeBy(2_000); source.fails = ApiProblem(0, "offline"); s.type("Leo s"); advanceTimeBy(2_000)
+        val source = Script(); val s = session(source); s.type("Leo"); advanceTimeBy(2_000); source.fails = ApiProblem(0, "offline", true); s.type("Leo s"); advanceTimeBy(2_000)
         assertEquals(Live.Offline, s.live); assertTrue(s.songs.isNotEmpty()); source.fails = null; s.retry(); advanceTimeBy(2_000); assertEquals(Live.Done, s.live)
     }
 
@@ -58,6 +58,23 @@ class SearchSessionTest {
 
     @Test fun `a restore that comes late does not replace typing`() = runTest {
         val s = session(Script()); s.type("Beast"); s.restore("Leo", 0, 0, true, Scope.All, listOf(song("a")), emptyList(), 0); assertEquals("Beast", s.query)
+    }
+
+    @Test fun `a server that wakes up late is asked a second time, and nobody hears of it`() = runTest {
+        var turns = 0; val source = object : SearchSource {
+            override suspend fun quick(query: String): List<Song> = throw ApiProblem(503, "busy")
+            override suspend fun full(query: String): List<Song> { if (++turns == 1) throw ApiProblem(0, "late", false); return listOf(song("Leo")) }
+            override suspend fun albums(query: String) = emptyList<Album>()
+        }
+        val s = SearchSession(backgroundScope, source) { testScheduler.currentTime }; s.type("Leo"); advanceTimeBy(1_000); assertEquals(Live.Asking, s.live); advanceTimeBy(1_000); assertEquals(Live.Done, s.live); assertEquals(listOf("Leo"), s.songs.map { it.title })
+    }
+
+    @Test fun `a server that is off is not called being offline, and what it said can be read`() = runTest {
+        val source = Script().apply { fails = ApiProblem(402, "Not answering", false) }; val s = session(source); s.type("Leo"); advanceTimeBy(5_000); assertEquals(Live.Failed, s.live); assertEquals("Not answering", s.problem)
+    }
+
+    @Test fun `a question that hangs is given up and asked again`() = runTest {
+        val s = session(Script().apply { wait = { 60_000 } }); s.type("Leo"); advanceTimeBy(SearchSession.PATIENCE_MS * 3 + 3_000); assertEquals(Live.Failed, s.live)
     }
 
     @Test fun `another listener finds nothing of the last one`() = runTest {

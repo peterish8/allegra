@@ -96,27 +96,28 @@ import kotlinx.coroutines.launch
         if (p.value < 1f || !s.open) Box(Modifier.graphicsLayer { alpha = 1 - (p.value * 2.2f).coerceIn(0f, 1f); translationY = -p.value * 28.dp.toPx() }) { DiscoverPage(key) }
         if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp)) {
             if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") }
-        Field(s, { p.value }, Modifier.padding(top = edges.top)) { focus.clearFocus(); s.close() }
+        val list = app.nav.list(key); val far = with(androidx.compose.ui.platform.LocalDensity.current) { TITLE.toPx() }
+        Field(s, { p.value }, { if (list.firstVisibleItemIndex > 0) far else list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(far) }, edges.top) { focus.clearFocus(); s.close() }
     }
 }
 
 /**
  * The one search field. [open] runs from its place on the page (0) to its place while typing (1). It is read while placing and
  * drawing only, so the field moves without being built again. While an answer is on its way a light runs along its lower edge.
+ * As the page scrolls the title leaves with it by [risen] and the field stays at the top, on a ground of its own.
  */
-@Composable private fun Field(s: SearchSession, open: () -> Float, modifier: Modifier, close: () -> Unit) {
-    val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val app = LocalApp.current; val at by rememberUpdatedState(open); val head by remember { derivedStateOf { at() < .6f } }; val leaving by remember { derivedStateOf { at() > .01f } }
+@Composable private fun Field(s: SearchSession, open: () -> Float, risen: () -> Float, top: androidx.compose.ui.unit.Dp, close: () -> Unit) {
+    val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val app = LocalApp.current; val at by rememberUpdatedState(open); val up by rememberUpdatedState(risen); val far = with(androidx.compose.ui.platform.LocalDensity.current) { TITLE.toPx() }; val head by remember(far) { derivedStateOf { at() < .6f && up() < far * .8f } }; val leaving by remember { derivedStateOf { at() > .5f } }
     val prediction = s.prediction?.takeIf { s.field.selection.end == s.query.length }
     LaunchedEffect(s.summoned) { if (s.summoned) { ask.requestFocus(); s.summoned = false } }
-    // With large text the word would take the field's room, so a sign says the same.
-    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
-    Box(modifier.fillMaxWidth()) {
-        if (head) Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { val k = at(); alpha = 1 - (k * 1.6f).coerceAtMost(1f); translationY = -k * 20.dp.toPx() }, verticalAlignment = Alignment.CenterVertically) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) }
+    Box(Modifier.fillMaxWidth().drawBehind { val k = (up() / far).coerceIn(0f, 1f) * (1 - at().coerceIn(0f, 1f)); if (k > 0f) { val foot = top.toPx() + 62.dp.toPx(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(.78f to Ink.ground, 1f to androidx.compose.ui.graphics.Color.Transparent, endY = foot + 22.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, foot + 22.dp.toPx()), alpha = k) } }.padding(top = top)) {
+        if (head) Row(Modifier.padding(start = 8.dp, top = 8.dp).height(56.dp).graphicsLayer { val k = at(); val gone = up(); alpha = (1 - (k * 1.6f).coerceAtMost(1f)) * (1 - (gone / (far * .7f)).coerceIn(0f, 1f)); translationY = -k * 20.dp.toPx() - gone }, verticalAlignment = Alignment.CenterVertically) { Me(); Title("Search", Modifier.padding(start = 4.dp), Type.page) }
         val on = s.query.isEmpty()
-        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val left = (Gap.gutter - 8.dp * k).roundToPx(); val right = (Gap.gutter + (if (big) 36.dp else 68.dp) * k).roundToPx(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth - left - right, tall)); layout(c.maxWidth, tall) { p.place(left, ((1 - k) * 66.dp.toPx() + 6.dp.toPx()).toInt()) } }
-            .clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, at().coerceIn(0f, 1f))) }.asking(s.live == Live.Asking).rim(100.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Glyph.search, 21.dp, Ink.soft)
-            Box(Modifier.weight(1f).padding(horizontal = 12.dp), Alignment.CenterStart) {
+        Row(Modifier.layout { m, c -> val k = at().coerceIn(0f, 1f); val side = (Gap.gutter - 6.dp * k).roundToPx(); val tall = (56.dp - 6.dp * k).roundToPx(); val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth - side * 2, tall)); layout(c.maxWidth, tall) { p.place(side, ((1 - k) * (far - up()) + 6.dp.toPx()).toInt()) } }
+            .clip(CircleShape).drawBehind { drawRect(lerp(Ink.control, Ink.raised, at().coerceIn(0f, 1f))) }.asking(s.live == Live.Asking).rim(100.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The sign at the front says what the field does: it looks, and once it is open it leads back.
+            Box(Modifier.size(Gap.touch), Alignment.Center) { Icon(Glyph.search, 21.dp, Ink.soft, Modifier.graphicsLayer { alpha = 1 - (at() * 2).coerceIn(0f, 1f) }); if (leaving) IconKey(Glyph.chevron, "Leave search", Modifier.graphicsLayer { val k = (at() * 2 - 1).coerceIn(0f, 1f); alpha = k; translationX = (1 - k) * 8.dp.toPx() }, onClick = close) }
+            Box(Modifier.weight(1f).padding(end = 12.dp), Alignment.CenterStart) {
                 if (on) Say("Songs, artists, albums", type(16, color = Ink.faint), Modifier.clearAndSetSemantics { })
                 // The rest of the predicted search, after what is typed. The typed letters keep the listener's own spelling.
                 else if (prediction != null) { val rest = rest(s.query, prediction); if (rest != null) androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString { withStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.Color.Transparent)) { append(s.query) }; withStyle(androidx.compose.ui.text.SpanStyle(color = Ink.faint)) { append(rest) } }, Modifier.clearAndSetSemantics { }, type(16), maxLines = 1) }
@@ -128,9 +129,10 @@ import kotlinx.coroutines.launch
             if (!on) IconKey(Glyph.close, "Clear", size = 18.dp, color = Ink.soft) { s.clear(); ask.requestFocus() }
             else if (app.settings.voiceButton) MicKey { focus.clearFocus() }
         }
-        if (leaving) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 4.dp).height(Gap.touch).graphicsLayer { val k = at(); alpha = k.coerceIn(0f, 1f); translationX = (1 - k) * 40.dp.toPx() }.press("Leave search", run = close).padding(horizontal = if (big) 13.dp else 10.dp), Alignment.Center) { if (big) Icon(Glyph.down, 22.dp) else Say("Cancel", type(15, FontWeight.SemiBold)) }
     }
 }
+/** The height of the title over the field, which is how far the field has to go to reach the top. */
+private val TITLE = 66.dp
 /** The wait, on the field itself: a light in the colour of the song that plays runs along the lower edge. An answer that is quick never shows it. With less motion it stands still. */
 @Composable private fun Modifier.asking(on: Boolean): Modifier {
     val calm = LocalMoves.current.calm; val room = LocalLight.current; val lit = remember { Animatable(0f) }; val run = remember { Animatable(0f) }
@@ -185,8 +187,8 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
         LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp).selectableGroup()) { items(Scope.entries) { Chip(it.label, s.filter == it) { s.narrow(it) } } }
         LazyColumn(Modifier.fillMaxSize().veiled(list).pointerInput(s) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); s.touch(true); do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed }); s.touch(false) } }, list, PaddingValues(top = 4.dp, bottom = edges.bottom)) {
             val here = Modifier
-            if (s.live == Live.Offline || s.live == Live.Failed) item("state", "state") { Row(here.arrives(this).fillMaxWidth().padding(start = Gap.gutter, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Icon(Glyph.offline, 18.dp, Ink.soft); Say(if (s.live == Live.Offline) (if (nothing) "You’re offline" else if (songs.isEmpty()) "You’re offline. This is what you have here." else "You’re offline. These are saved answers.") else "Search isn’t answering right now", Type.meta, Modifier.weight(1f), 2)
+            if (s.live == Live.Offline || s.live == Live.Failed && !nothing) item("state", "state") { Row(here.arrives(this).fillMaxWidth().padding(start = Gap.gutter, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Icon(Glyph.offline, 18.dp, Ink.soft); Say(if (s.live == Live.Offline) (if (nothing) "You’re offline" else if (songs.isEmpty()) "You’re offline. This is what you have here." else "You’re offline. These are saved answers.") else if (songs.isEmpty()) "Search isn’t answering. This is what you have here." else "Search isn’t answering. These are saved answers.", Type.meta, Modifier.weight(1f), 2)
                 Box(Modifier.height(Gap.touch).press("Try again") { s.retry() }.padding(horizontal = 12.dp), Alignment.Center) { Say("Try again", type(13, FontWeight.SemiBold)) } } }
             if (all && (mine.isNotEmpty() || lists.isNotEmpty() || ownArtists.isNotEmpty() || ownAlbums.isNotEmpty())) item("mine", "head") { Section("In your library", tight = true) }
             items(lists, { "p:${it.id}" }, { "playlist" }) { x -> val to = Place(Kind.Playlist, x.id, x.name); Way(lit(x.name, q), x.name, "Playlist · ${countOf(x.songs, "song")}", to, x.cover.orEmpty(), here.arrives(this), keep) { m -> PlaylistCover(x.id, x.cover, Gap.cover, modifier = m) } }
@@ -204,6 +206,7 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
                 mineOnly -> Empty("Not in your library", "Nothing you saved matches “$q”.", "Search everywhere") { s.narrow(Scope.All) }
                 Words.letters(q) < SearchSession.MIN_LETTERS -> Say("One more letter, and answers come.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 12.dp), 2)
                 s.live == Live.Offline -> Empty("Nothing saved for “$q”", if (app.library.downloaded.isEmpty()) "Try again when you’re back online." else "What you downloaded still plays.", if (app.library.downloaded.isEmpty()) null else "Open downloads") { app.nav.push(Place(Kind.Downloads)) }
+                s.live == Live.Failed -> Empty("Search isn’t answering", s.problem, "Try again") { s.retry() }
                 s.live == Live.Done -> Empty("Nothing for “$q”", "Check the spelling, or try the singer or the film.")
             } }
         }
@@ -227,7 +230,7 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = edges.top + 136.dp, bottom = edges.bottom)) {
         val pick = d.feature
         if (pick != null) item("feature", "feature") { Feature(pick) }
-        if (app.library.recent.isNotEmpty()) item("recent", "shelf") { Section("Back to these"); SongShelf(app.library.recent.take(12), "Recently played", false) }
+        if (app.library.recent.isNotEmpty()) item("recent", "shelf") { Section("Back to these"); SongShelf(app.library.recent.take(12), "Recently played", false, recent = true) }
         if (d.artists.isNotEmpty()) item("artists", "shelf") { Section("Artists for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 92.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
         item("kinds", "head") { Section("Pick a mood") }
         items(Discover.MOODS.chunked(2), { it.first().first }, { "mood" }) { pair -> Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 5.dp), Arrangement.spacedBy(10.dp)) { for ((name, ask) in pair) Mood(name, d.cover(name), Modifier.weight(1f), Place(Kind.Mix, ask, name)); if (pair.size == 1) Spacer(Modifier.weight(1f)) } }
@@ -238,13 +241,13 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
 @Composable private fun Feature(f: Discover.Feature) {
     val app = LocalApp.current; val glow = Glow.of(f.songs.first().art(150)) ?: Ink.control
     val lift = rememberLift(); val to = Place(Kind.Mix, "", f.title, f.songs)
-    Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).height(196.dp).press("${f.title}. ${f.why}", RoundedCornerShape(Bend.card), give = .985f) { lift.open(to, f.songs.first().art(500)) }
+    Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).height(196.dp + 150.dp * (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1).coerceIn(0f, 1f)).press("${f.title}. ${f.why}", RoundedCornerShape(Bend.card), give = .985f) { lift.open(to, f.songs.first().art(500)) }
         .drawBehind { drawRect(lerp(Ink.raised, glow, .34f)); drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Ink.ground.copy(alpha = .55f), androidx.compose.ui.graphics.Color.Transparent))) }) {
         Box(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(168.dp)) {
             f.songs.drop(1).take(2).reversed().forEachIndexed { i, s -> val n = if (f.songs.size > 2) 1 - i else 0; Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = if (n == 1) -11f else 8f; translationX = (if (n == 1) -34 else 22).dp.toPx(); translationY = (if (n == 1) 6 else -10).dp.toPx() }) { Cover(s.art(500), 118.dp, corner = 18.dp) } }
             Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = -2f }) { Cover(f.songs.first().art(500), 128.dp, Modifier.leaves(lift, to), 10.dp) }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 3); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 4) }
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 4); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 6) }
     }
 }
 @Composable private fun Mood(name: String, art: String, modifier: Modifier, to: Place) { val lift = rememberLift(); Row(modifier.height(56.dp).press(name, CircleShape) { lift.open(to, art) }.background(androidx.compose.ui.graphics.Color.White.copy(alpha = .09f)).padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
