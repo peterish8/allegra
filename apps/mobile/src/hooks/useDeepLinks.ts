@@ -15,7 +15,7 @@
  *       set how the app looks (utils/styleLink: only known values are read)
  *   lyricflow://diagnose
  *       turn on diagnostics (utils/diag) for this run
- *   https://allegravibe.vercel.app/song/<source>/<id>?t=&a=   and   /shared/<code>
+ *   https://allegramusic.vercel.app/song/<source>/<id>?t=&a=   and   /shared/<code>
  *       a shared song plays, a public playlist opens (services/share; the manifest claims these paths)
  *
  * Mounted once in RootNavigator. The emulator smoke test drives the app with
@@ -41,14 +41,14 @@ import type { PlayerSheetName } from '../types/navigation';
 const SHEETS: PlayerSheetName[] = ['menu', 'together', 'queue', 'timer'];
 
 export const parseDeepLink = (url: string): { action: string; params: Record<string, string> } | null => {
-  const luvLinkInvite = /^https:\/\/(?:allegravibe\.vercel\.app|allegra\.music)\/luvlink\/join\/([^/?#]+)(?:[?#].*)?$/i.exec(url.trim());
+  const luvLinkInvite = /^https:\/\/(?:allegra(?:music|vibe)\.vercel\.app|allegra\.music)\/luvlink\/join\/([^/?#]+)(?:[?#].*)?$/i.exec(url.trim());
   if (luvLinkInvite) {
     try {
       const code = decodeURIComponent(luvLinkInvite[1]).toUpperCase().replace(/[^A-Z0-9]/g, '');
       return code.length >= 4 && code.length <= 12 ? { action: 'luvlink/join', params: { code } } : null;
     } catch { return null; }
   }
-  const webInvite = /^https:\/\/(?:allegravibe\.vercel\.app|allegra\.music)\/blend\/join\/([^/?#]+)(?:[?#].*)?$/i.exec(url.trim());
+  const webInvite = /^https:\/\/(?:allegra(?:music|vibe)\.vercel\.app|allegra\.music)\/blend\/join\/([^/?#]+)(?:[?#].*)?$/i.exec(url.trim());
   if (webInvite) {
     try { const code = decodeURIComponent(webInvite[1]); return isBlendInviteCode(code) ? { action: 'blend/join', params: { code } } : null; } catch { return null; }
   }

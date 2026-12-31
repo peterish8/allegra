@@ -59,7 +59,7 @@ describe('finding tempos', () => {
     expect([...result]).toEqual([['known', 100], ['dz', 140], ['measured', 128]]);
     expect(saved).toEqual([['dz', 140, 'deezer'], ['measured', 128, 'measured']]);
     expect(deps.deezer).toHaveBeenCalledTimes(2);
-    expect(deps.measure).toHaveBeenCalledWith('https://allegravibe.vercel.app/api/stream/measured');
+    expect(deps.measure).toHaveBeenCalledWith('https://allegramusic.vercel.app/api/stream/measured');
     expect(progress).toEqual([1, 2, 3]);
   });
 

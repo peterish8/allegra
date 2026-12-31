@@ -64,6 +64,7 @@
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="https"/>
         <data android:host="allegravibe.vercel.app"/>
+        <data android:host="allegramusic.vercel.app"/>
         <data android:pathPrefix="/song/"/>
         <data android:pathPrefix="/shared/"/>
         <data android:pathPrefix="/blend/join/"/>

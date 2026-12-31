@@ -30,7 +30,7 @@ export interface UnifiedSong {
    *  Absent for Gaana rows and when `album` was replaced by a canonical release name. */
   albumId?: string;
   artwork: string;        // 1000x1000 when available
-  streamUrl: string;      // ALWAYS our proxy: /api/stream/:id — never a CDN URL
+  streamUrl: string;      // Stable entry point /api/stream/:id
   duration: number;       // SECONDS
   hasLyrics: boolean;
   language?: string;
@@ -365,7 +365,13 @@ interface VerifiedLyrics {
 Hidden (reported or moderated) versions are left out; where the words came from is never returned.
 
 ### `GET /api/stream/:songId` ⭐⭐ — not JSON
-Returns **audio bytes**.
+Returns a **302** to the resolved file after a one-byte probe. Follow the redirect with the
+requested Range. When the host blocks cross-origin reads and Sec-Fetch-Mode is cors, the API
+serves the bytes directly using the table below.
+
+Public catalog and lyrics search responses use a 60-second client cache and a shared cache of
+10 minutes for fresh results or six hours for stable details. Home varies by country and region.
+Keep personalized lyrics and listener data out of shared caches.
 
 | Request | Response |
 |---|---|

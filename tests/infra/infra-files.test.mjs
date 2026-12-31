@@ -198,3 +198,15 @@ test('no provider secrets are reachable from the browser bundle', async () => {
     .filter(Boolean);
   assert.deepEqual(publicKeys, [], 'server .env.example must not define NEXT_PUBLIC_* keys');
 });
+
+test('old site redirects pages while installed clients keep their service paths', async () => {
+  const { redirects } = await json('vercel.json');
+  const rule = redirects.find(({ has }) => has?.some(({ type, value }) =>
+    type === 'host' && value === 'allegravibe.vercel.app'));
+  assert.equal(rule.destination, 'https://allegramusic.vercel.app/$1');
+  const pattern = new RegExp('^' + rule.source + '$');
+  assert.equal('/song/a'.replace(pattern, rule.destination), 'https://allegramusic.vercel.app/song/a');
+  for (const path of ['/api', '/api/home', '/.well-known/assetlinks.json', '/_next/static/app.js']) {
+    assert.equal(pattern.test(path), false, path);
+  }
+});

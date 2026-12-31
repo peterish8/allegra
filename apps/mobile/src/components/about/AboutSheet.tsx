@@ -26,7 +26,7 @@ const WEBSITE = 'https://prathick.vercel.app';
 const INSTAGRAM = 'yourboy_prats';
 /** Your UPI id (name@bank). The coffee row stays hidden until it is set. */
 const UPI_ID = '';
-const ALLEGRA = 'allegravibe.vercel.app';
+const ALLEGRA = 'allegramusic.vercel.app';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 

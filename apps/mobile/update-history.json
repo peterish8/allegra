@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "1.82.3",
+      "description": "Song links",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Open song links from our new address in LuvLyrics. Older links still work."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.82.2",
       "description": "Recommendations at the top of Stream",
       "changelog": [
@@ -10,7 +22,9 @@
             "See Songs you might like at the top of Stream once a day. Close it anytime and find the mix in Made for you. Open Music World Cup from More."
           ]
         }
-      ]
+      ],
+      "sourceCommit": "f1f6fc5f5829c379581337e84c20dcfea842c4d6",
+      "rollbackAsset": "LuvLyrics-rollback-1.82.2.apk"
     },
     {
       "version": "1.82.1",
@@ -45,20 +59,6 @@
       ],
       "sourceCommit": "99e448e5c681dca66ed1f2cc2508418527698dde",
       "rollbackAsset": "LuvLyrics-rollback-1.82.0.apk"
-    },
-    {
-      "version": "1.81.1",
-      "description": "One search inside playlists",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "Playlists show one search bar, and the keyboard waits until you tap the search field."
-          ]
-        }
-      ],
-      "sourceCommit": "8cd2a208c76f1cc1cdd17a1bd58de0fe0f93e506",
-      "rollbackAsset": "LuvLyrics-rollback-1.81.1.apk"
     }
   ]
 }

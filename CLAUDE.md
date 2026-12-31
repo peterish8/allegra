@@ -71,8 +71,8 @@ npm run mock                    # fake API on :9090 (MOCK_PORT), no upstream pro
 
 1. **`docs/api-contract.md` is the contract.** Changing a response shape breaks the other half
    silently. Propose → update the doc → announce → both sides adapt. Never a silent rename.
-2. **No provider URLs, tokens or secrets in the frontend.** `NEXT_PUBLIC_*` is inlined into the public
-   bundle. Everything provider-side is server-side; secrets live in the host's environment.
+2. **Keep provider configuration and secrets server-side.** Only the resolved media URL may reach
+   the player through a redirect. Omit listener credentials on public media requests.
 3. **Duration is always seconds.** Every provider, every type, every component.
 4. **Use `{ success, data, error? }` on normal JSON data routes.** Keep the documented health,
    media, OAuth, MCP and empty-response shapes. `error` is user-facing copy. Map provider failures
@@ -104,10 +104,8 @@ remounts it, music stops on every route change — check before shipping.
 
 ## The byte-range rule ⭐
 
-`GET /api/stream/:songId` forwards the client's `Range` header and **preserves the upstream status**.
-A `206` must stay a `206`, with `Content-Range` and `Accept-Ranges` passed through. Collapse it to
-`200` and audio plays perfectly while seeking silently does nothing — the highest-risk failure,
-because it looks fine.
+Follow the 302 from /api/stream/:songId and seek at the destination. When the file host blocks
+browser reads, forward Range and preserve 206, Content-Range and Accept-Ranges in the fallback.
 
 ## Two things that break invisibly
 

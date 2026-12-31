@@ -3,6 +3,13 @@
 Choices that are easy to undo by accident. Each says what was decided, why, and what would change
 it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-LOG.md`.
 
+## 2026-12-31 — Direct playback and shared catalog responses
+
+Sending every byte through the API exhausted the hosting allowance. Resolve the file on the server,
+probe one byte and redirect clients to the host. Keep range streaming for browsers when the host
+blocks cross-origin reads. Public catalog reads omit the listener token so the edge can reuse
+responses. Keep account data and personal lyrics private.
+
 ## 2026-11-13
 
 ### Web and mobile color transitions

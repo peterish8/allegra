@@ -123,7 +123,7 @@ LuvLyrics ─ signIn('google', { redirectTo: 'lyricflow://auth' }) ─► Convex
   hand a session code to any site. **Deploy it to every deployment the app signs in against**
   (production, and dev when testing a dev build).
 - The app reads `EXPO_PUBLIC_ALLEGRA_CONVEX_URL` and `EXPO_PUBLIC_ALLEGRA_API_URL`. Unset, a build
-  talks to production (`neighborly-ocelot-786`, `allegravibe.vercel.app`). A dev build can point at the
+  talks to production (`neighborly-ocelot-786`, `allegramusic.vercel.app`). A dev build can point at the
   dev deployment and at the laptop's API by LAN IP: the phone cannot reach the laptop's `localhost`.
 - The session lives in the OS keystore; the app sends it to the API as `Bearer`, exactly like the web.
 - Code: `apps/mobile/src/services/account/` (`signInFlow.ts` is the flow, tested with fakes).

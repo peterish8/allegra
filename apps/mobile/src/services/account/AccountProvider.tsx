@@ -1,6 +1,6 @@
 /**
  * The Allegra account on the phone: Google sign-in through Convex Auth, the same
- * identity as allegravibe.vercel.app. Optional — nothing in the app needs it; it
+ * identity as allegramusic.vercel.app. Optional — nothing in the app needs it; it
  * unlocks Connect and library sync (.planning/connect-and-sync/PLAN.md).
  *
  * Components read it through `useAccount()` and never import a Convex hook, so

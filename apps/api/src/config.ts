@@ -159,7 +159,7 @@ export function loadConfig(env: NodeJS.Dict<string>): AppConfig {
   // .convex.site. Deriving it keeps one URL to configure instead of two that must agree.
   const convexSiteUrl = env.CONVEX_SITE_URL?.trim() || convexUrl?.replace(/\.convex\.cloud$/, '.convex.site');
   const spotifyClientId = env.SPOTIFY_CLIENT_ID?.trim() || undefined;
-  const spotifyRedirectUri = env.SPOTIFY_REDIRECT_URI?.trim() || 'https://allegravibe.vercel.app/api/spotify/callback';
+  const spotifyRedirectUri = env.SPOTIFY_REDIRECT_URI?.trim() || 'https://allegramusic.vercel.app/api/spotify/callback';
   try {
     const callback = new URL(spotifyRedirectUri);
     if (callback.protocol !== 'https:' && !(callback.protocol === 'http:' && !production)) throw new Error('scheme');

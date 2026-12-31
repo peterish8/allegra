@@ -12,7 +12,7 @@ import { foldLatin } from '../../shared/lyricsText.js';
  * is kept here only so a later sync can record where its words came from.
  */
 
-export const SITE_USER_AGENT = 'Allegra/1.0 (+https://allegravibe.vercel.app; lyrics lookup)';
+export const SITE_USER_AGENT = 'Allegra/1.0 (+https://allegramusic.vercel.app; lyrics lookup)';
 const SITE_TIMEOUT_MS = 8_000;
 const HOST_SPACING_MS = 1_000;
 const FOUND_TTL_SECONDS = 86_400;

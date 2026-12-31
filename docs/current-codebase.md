@@ -1,6 +1,6 @@
 # Allegra codebase map
 
-Source checked 2026-12-18 against `main` at `99e448e5`. The checkout targets LuvLyrics 1.82.0
+PR #185 targets LuvLyrics 1.82.3 (source only, pending release)
 and Allegra for Windows 0.3.1. Check the matching workflow, release asset, or device before
 claiming that a feature or version has shipped.
 

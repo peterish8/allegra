@@ -17,7 +17,7 @@ Android. All three ship from this repository.
 
 | App | Download | Updates |
 | --- | --- | --- |
-| **Allegra on the web** | [allegravibe.vercel.app](https://allegravibe.vercel.app) | Every deploy, for everyone |
+| **Allegra on the web** | [allegramusic.vercel.app](https://allegramusic.vercel.app) | Every deploy, for everyone |
 | **Allegra for Windows** | [`allegra.exe`](https://github.com/peterish8/allegra/releases/download/desktop-latest/allegra.exe) from the [`desktop-latest` release](https://github.com/peterish8/allegra/releases/tag/desktop-latest) | The site inside updates with every deploy; the window updates itself at its next launch |
 | **LuvLyrics for Android** | [`LuvLyrics.apk`](https://github.com/peterish8/allegra/releases/download/apk-latest/LuvLyrics.apk) from the [`apk-latest` release](https://github.com/peterish8/allegra/releases/tag/apk-latest) | In the app, **About → Updates** shows the version and installs new builds |
 
@@ -96,9 +96,8 @@ Browser (Next.js, React 19)            Android (React Native, Kotlin Media3)
 - **On the web, every provider call is server-side.** These providers expect a mobile client, which
   has no origin and no CORS preflight. A browser has both, so the API makes the calls. The Android
   app's Luvs feed also searches YouTube Music directly.
-- **Seeking depends on byte ranges.** `GET /api/stream/:id` forwards `Range` and keeps the
-  upstream `206 Partial Content`. Collapse it to a `200` and audio still plays, but seeking silently
-  does nothing. A test pins it.
+- **Seeking depends on byte ranges.** Clients follow a 302 from /api/stream/:id and request ranges
+  directly. The browser fallback forwards Range and preserves the upstream 206.
 - **Each device plays its own audio.** Connect and LuvLink send player state and commands through
   Convex; no audio passes through the API. A phone takes commands while LuvLyrics is open or
   playing in the background.

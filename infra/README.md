@@ -79,8 +79,8 @@ Preview deployments sit behind Vercel's SSO protection, so a public `curl` again
 login redirect rather than the app. Verify against the production alias:
 
 ```bash
-curl -s https://allegravibe.vercel.app/api/health
-curl -sI -H "Range: bytes=0-1023" https://allegravibe.vercel.app/api/stream/<songId>   # expect 206
+curl -s https://allegramusic.vercel.app/api/health
+curl -sI -H "Range: bytes=0-1023" https://allegramusic.vercel.app/api/stream/<songId>   # expect 302 or a 206 fallback
 ```
 
 There is no infrastructure deployment for Karaoke. Its worker and optional local model cache are
