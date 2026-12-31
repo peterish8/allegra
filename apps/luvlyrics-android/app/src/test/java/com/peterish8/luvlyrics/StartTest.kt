@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 /** What opening the app costs before the first picture is on the glass. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34]) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val app get() = RuntimeEnvironment.getApplication() as App
     private fun made() = App::class.java.declaredFields.filter { it.name.endsWith("\$delegate") }.filter { it.isAccessible = true; (it.get(app) as? Lazy<*>)?.isInitialized() == true }.map { it.name.removeSuffix("\$delegate") }.toSet()
 

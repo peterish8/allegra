@@ -1,6 +1,5 @@
 package com.peterish8.luvlyrics.ui
 
-import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -27,7 +26,7 @@ import java.util.concurrent.TimeUnit
 /** The first page of a tab is built once. Going away and coming back only hides it and shows it. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34])
 class KeptPagesTest {
-    init { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.IntBuffer.allocate(1)); RuntimeEnvironment.setQualifiers("w360dp-h640dp-normal-long-notround-any-mdpi-keyshidden-nonav") }
+    init { com.peterish8.luvlyrics.booth.nativeFirst(); RuntimeEnvironment.setQualifiers("w360dp-h640dp-normal-long-notround-any-mdpi-keyshidden-nonav") }
     private val speaker = sound()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.application as App

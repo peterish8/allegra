@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
 /** The widget while the app is closed: what its buttons do, what it says, and that every size can really be shown by a launcher. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34])
 class SongWidgetTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val app get() = RuntimeEnvironment.getApplication() as App
     private lateinit var sound: ServiceController<PlayService>
     private val songs = listOf(Song("saavn:a1", "First", "One", duration = 100), Song("saavn:a2", "மழை வரும் நேரம் ஒரு நீண்ட தலைப்பு", "கவின் அருள்", duration = 90))

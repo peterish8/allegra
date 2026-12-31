@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 /** A Spotify import shows where it stands: the step, the honest count, and the count of playlists done. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav")
 class SpotifyStepsTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val speaker: org.robolectric.android.controller.ServiceController<com.peterish8.luvlyrics.play.PlayService>
     init { offline(); speaker = com.peterish8.luvlyrics.booth.sound() }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()

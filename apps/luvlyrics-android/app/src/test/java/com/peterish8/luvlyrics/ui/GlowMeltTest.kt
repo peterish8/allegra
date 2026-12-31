@@ -20,6 +20,7 @@ import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], application = android.app.Application::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GlowMeltTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     /** White is the brightest light a cover can throw: no row or column may step, above all at the edges. */
     @Test fun `the light behind the covers has no line anywhere`() {
         val w = 760; val h = 524; val picture = ImageBitmap(w, h)

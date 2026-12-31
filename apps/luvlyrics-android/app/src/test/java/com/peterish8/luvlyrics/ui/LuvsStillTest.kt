@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit
 /** Swiping through Luvs moves the cover and nothing else: the words and buttons stand where they are. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w411dp-h914dp-normal-long-notround-any-420dpi-keyshidden-nonav")
 class LuvsStillTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val speaker: org.robolectric.android.controller.ServiceController<com.peterish8.luvlyrics.play.PlayService>
     init { offline(); speaker = sound() }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()

@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class) @org.robolectric.annotation.Config(sdk = [35]) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Booth {
+    init { nativeFirst() }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val out = File(System.getenv("BOOTH_OUT") ?: "build/booth").apply { mkdirs() }
     private val app get() = rule.activity.application as App

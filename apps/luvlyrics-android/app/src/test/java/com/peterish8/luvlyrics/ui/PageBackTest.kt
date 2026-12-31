@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
 /** The page under the player is there again when the player closes. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34])
 class PageBackTest {
-    init { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.IntBuffer.allocate(1)); RuntimeEnvironment.setQualifiers("w360dp-h640dp-normal-long-notround-any-mdpi-keyshidden-nonav") }
+    init { com.peterish8.luvlyrics.booth.nativeFirst(); RuntimeEnvironment.setQualifiers("w360dp-h640dp-normal-long-notround-any-mdpi-keyshidden-nonav") }
     private val speaker = sound()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.application as App

@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 /** Android ends the app while something was going on. A second [App] over the same files is what opens next. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34])
 class RestoreTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val first get() = RuntimeEnvironment.getApplication() as App
     private val song = Song("saavn:one", "Twice", "Nobody", duration = 200)
     private val places = listOf(Place(Kind.Playlist, "p1", "Evenings"), Place(Kind.Artist, "Anirudh", "Anirudh"))

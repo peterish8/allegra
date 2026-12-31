@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit
 /** One broken page: the real app, a page that throws, and the same player going on behind a fresh screen. */
 @RunWith(RobolectricTestRunner::class) @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
 class TroubleTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private lateinit var sound: org.robolectric.android.controller.ServiceController<PlayService>
     private val before = Thread.getDefaultUncaughtExceptionHandler()
     /** Nothing is measured here until it is drawn somewhere. */

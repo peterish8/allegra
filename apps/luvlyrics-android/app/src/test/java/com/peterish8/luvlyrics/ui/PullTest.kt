@@ -26,6 +26,7 @@ import org.robolectric.annotation.Config
 
 /** A page that was pulled down always goes back up. It once stayed hanging when it was touched again on its way. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34]) class PullTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun `a touch on the way back does not leave the page hanging`() {

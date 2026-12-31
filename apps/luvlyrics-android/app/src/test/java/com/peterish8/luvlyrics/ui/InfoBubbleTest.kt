@@ -1,6 +1,5 @@
 package com.peterish8.luvlyrics.ui
 
-import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -27,7 +26,7 @@ import java.util.concurrent.TimeUnit
 /** A playlist's description stays off its page until it is asked for. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34])
 class InfoBubbleTest {
-    init { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.IntBuffer.allocate(1)) }
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val speaker = sound()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.application as App

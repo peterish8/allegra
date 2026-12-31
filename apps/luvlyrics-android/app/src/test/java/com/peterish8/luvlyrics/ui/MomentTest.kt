@@ -1,6 +1,5 @@
 package com.peterish8.luvlyrics.ui
 
-import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,7 +31,7 @@ import java.util.concurrent.TimeUnit
 /** The real app with a line that says what the test wants: hidden without a server, a guest's page, and answering a moment. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
 class MomentTest {
-    init { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.IntBuffer.allocate(1)) }
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     private val speaker = sound()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.application as App

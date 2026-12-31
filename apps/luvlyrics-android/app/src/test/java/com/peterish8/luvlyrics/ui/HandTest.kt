@@ -22,6 +22,7 @@ import org.robolectric.annotation.Config
 
 /** The cards of a playlist. A song's card once stood at the left edge when it was leafed to, as wide as the page. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34]) class HandTest {
+    init { com.peterish8.luvlyrics.booth.nativeFirst() }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun `the card that is leafed to lies in the middle and is as large as the first`() {
