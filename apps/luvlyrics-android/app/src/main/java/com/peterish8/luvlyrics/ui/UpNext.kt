@@ -121,7 +121,7 @@ import kotlin.math.abs
         val lib = app.library; val book = app.taste.book; val mine = (lib.recent + lib.liked.orEmpty() + lib.songs.orEmpty()).distinctBy { it.ref }; val known = (lib.recent + lib.liked.orEmpty()).mapTo(HashSet()) { it.ref }
         val pool = if (familiar) mine else app.discover.run { forYou + more + trending } + mine
         val next = QueueMix.make(p.queue.take(p.index + 1).map { it.song }, p.upcoming.map { it.song }, pool, familiar) { it.ref in known || book?.familiar(it) == true }
-        if (next == null) app.say(if (familiar) "Everything up next is already familiar" else "Everything up next is already new to you") else { val back = p.lineUp(next); app.say(if (next.isEmpty()) "No songs like that to add yet" else if (familiar) "Up next is now songs you know" else "Up next is now songs you haven’t heard", back) }
+        if (next == null) app.say(if (familiar) "Everything up next is already familiar" else "Everything up next is already new to you") else if (next.isEmpty()) app.say("No songs like that to add yet") else { val back = p.lineUp(next); app.say(if (familiar) "Up next is now songs you know" else "Up next is now songs you haven’t heard", back) }
     }
     Act(Glyph.heart, "Familiar", "Only songs you know") { mix(true) }
     Act(Glyph.search, "Discover", "Only songs you haven’t heard") { mix(false) }

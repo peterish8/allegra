@@ -35,6 +35,11 @@ import org.robolectric.annotation.Config
     private fun show(what: @Composable () -> Unit) { rule.runOnUiThread { rule.activity.setContent { CompositionLocalProvider(LocalApp provides app) { what() } } }; rule.waitForIdle() }
     private fun queue() = app.player.queue.map { it.song.title }
 
+    @Test fun `the queue is left alone when there is nothing of that kind to put in it`() {
+        rule.runOnUiThread { app.player.play(songs, 0, "Test") }; rule.waitForIdle()
+        show { Column { Body(Sheet.QueueOptions) } }; touch("Familiar"); assertEquals("No songs like that to add yet", app.note?.text); assertEquals(null, app.note?.undo); assertEquals(songs.map { it.title }, queue())
+    }
+
     @Test fun `a song in the queue is moved or taken out from its own menu`() {
         rule.runOnUiThread { app.player.play(songs, 0, "Test") }; rule.waitForIdle(); val last = app.player.queue.last()
         show { Column { Body(Sheet.SongMenu(last.song, place = last.id)) } }; touch("Play next"); assertEquals("moved, not doubled", listOf("Song 0", "Song 3", "Song 1", "Song 2"), queue())
