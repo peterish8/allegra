@@ -75,7 +75,7 @@ import java.io.File
 
 /** Another language or recording of a song, to take its place everywhere. */
 @Composable fun Versions(s: Song) {
-    val app = LocalApp.current; val lib = app.library; var find by remember { mutableStateOf(filled(s.name)) }; val (got, problem) = catalog(find.text)
+    val app = LocalApp.current; val lib = app.library; var find by remember { mutableStateOf(filled(s.bare)) }; val (got, problem) = catalog(find.text)
     Column {
         SheetTitle("Find another version", "The one you pick takes this song’s place in your likes, playlists and Library.")
         Entry(find, { find = it }, "Song, language or artist")

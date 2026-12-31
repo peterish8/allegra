@@ -14,6 +14,8 @@ data class Song(
 ) {
     /** "Badass (From "Leo")" is the song Badass. */
     val name: String by lazy(LazyThreadSafetyMode.NONE) { title.replace(FROM, "").trim().ifEmpty { title } }
+    /** The song without what this recording of it is: "Something (Acoustic)" is looked for as Something. */
+    val bare: String get() = name.replace(ASIDE, "").trim().ifEmpty { name }
     /** At most two artists, for a row. */
     val by: String by lazy(LazyThreadSafetyMode.NONE) { artist.split(", ").let { if (it.size > 2) it.take(2).joinToString(", ") else artist }.ifBlank { "Unknown artist" } }
     val leadArtist: String get() = artist.substringBefore(", ").substringBefore(" & ").trim()
@@ -33,7 +35,8 @@ data class Song(
 
     companion object {
         private val FROM = Regex("""\s*[(\[]\s*from\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
-        private val SIZE = Regex("""-(?:50|150|500)x(?:50|150|500)\.""")
+        private val ASIDE = Regex("""\s*(?:\([^)]*\)|\[[^\]]*])""")
+        private val SIZE =Regex("""-(?:50|150|500)x(?:50|150|500)\.""")
         /** Apple's image host names the size last. */
         private val STORE = Regex("""/\d+x\d+bb\.""")
         private fun absolute(path: String) = if (path.startsWith("/api/") || path.startsWith("/art/")) BuildConfig.API_URL + path else path
