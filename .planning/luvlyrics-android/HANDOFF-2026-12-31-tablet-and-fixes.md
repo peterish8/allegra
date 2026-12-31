@@ -116,14 +116,25 @@ Three commits on `feat/luvlyrics-android-tablet`, not pushed. **They compile. No
 | `5ff92631` | `U/ui/Pages.kt`, `Hero.kt`, `LibraryPage.kt`: more covers across, and a playlist or album page with its cover and buttons in a column of their own. **Half done** |
 
 Still to write:
-1. The recently played tiles and the search grid still use their phone columns.
-2. Sheets, menus and settings: look at their width. Meant: centred, at most about 560 dp.
+1. `U/ui/Recent.kt` `Tiles` and `RecentPlaces` still show two across; meant: page width / 300, between 2 and 4. `U/ui/SearchPage.kt`: more columns in the grid of the open search page.
+2. Sheets and menus: look at their width. Meant: centred, at most about 560 dp. Settings pages are already held to 640 dp by `widest` in `Room.kt`. Other places that read the screen's width themselves: `U/ui/Ember.kt` `Mosaic`, `U/ui/Insights.kt`, `U/ui/SideBar.kt`.
 3. Tests. None exist. At least: words and controls both on screen at 1280 by 800; the rail works and the bottom bar is gone; turning the tablet keeps the song and the open player; a phone of 411 dp still has the bottom bar; no control under 48 dp or cut off at 200 % text; a song without lyrics shows Up next.
 4. A row for the layout in `CODEMAP.md`.
 
 Look at these sizes with the booth, and mend what is wrong: `w1280dp-h800dp-land-xhdpi`, `w800dp-h1280dp-port-xhdpi`, `w840dp-h600dp-land-xhdpi`, `w600dp-h960dp-port-xhdpi`, and the phone without `BOOTH_PHONE`. Once at `BOOTH_TEXT=2` in landscape. For each: Stream, Search with results, Library, a playlist, the player with and without lyrics, Up next, the wheel, Settings, the More card and one song menu. Compare the phone with pictures of `834ef6dc`: they must be the same.
 
 Watch for, from reading the changes: dragging the open player down in the split layout, a swipe on the cover staying in its own half, Back from the player, the More card beside the rail, and the smoothness of the first opening (the player is built before it is needed, see `PlayerSheet.kt`).
+
+Doubts of the agent who wrote it, all from reading and none seen:
+- The cover's place hangs on the measured height of the controls. At 480 to 600 dp of height it shrinks to 96 dp and may lie over the title.
+- Most likely to be wrong in the left half: the click wheel, the cover row landing, and the moving cover video.
+- On pages held to a width, the empty margins do not scroll, the page's glow may be cut, and an artist's picture gets hard edges.
+- Not tried on the two column album page: the cover growing out of its tile, the hand of covers in 340 dp, and the scroll place after turning.
+- Rail buttons beside the mini player.
+
+Existing tests to run with the new ones: `EasyTest`, `PageBackTest`, `KeptPagesTest`, `RiseTest`, `LandingTest`, `SwipeTest`, `NeedleTest`, `InfoBubbleTest`.
+
+Sources used: [Android window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes), [Spotify's tablet app of 2026](https://newsroom.spotify.com/2026-04-16/new-tablet-app-experience), [YouTube Music on tablets](https://9to5google.com/2022/08/14/youtube-music-now-playing-ipad).
 
 ## 10. Known problems
 
