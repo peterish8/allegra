@@ -60,17 +60,20 @@ With software graphics the emulator itself crashed four times on the scan page. 
 
 The slowest single frame on the main thread at a change of tab, in ms. Shrunk build with all chips, straight after installing it, so Android had prepared nothing. Emulator on a fast PC: read these as before against after, not as a phone's numbers.
 
-| Change of tab | Before (a473af61) | After keeping pages and splitting the colours |
-|---|---|---|
-| Search, first | 70 | 16 |
-| Library, first | 26 | 9 |
-| Stream, first back | 33 | 17 |
-| Search, again | 26 | 13 |
-| Library, again | 37 | 11 |
-| Stream, again | 26 | 24 |
-| More | 19, then 14 | 20, then 22 |
+| Change of tab | Before (a473af61) | Pages kept, colours split | Sleeping pages keep their drawing |
+|---|---|---|---|
+| Search, first | 70 | 16 | 4 |
+| Library, first | 26 | 9 | 4 |
+| Stream, first back | 33 | 17 | 8 |
+| More, first | 19 | 20 | 17 |
+| Search, again | 26 | 13 | 3 |
+| Library, again | 37 | 11 | 3 |
+| Stream, again | 26 | 24 | 5 |
+| More, again | 14 | 22 | 10 |
 
-One run each, so a few ms either way mean nothing: More did not get better, and Stream again hardly did. After that run a sleeping page also keeps its drawing, and falling asleep or waking no longer rebuilds it. **That last step, the player, Luvs and the lyrics were not measured afterwards**: the emulator was closed because the PC ran out of memory. Found causes:
+One run each, so a few ms either way mean nothing. For the last column the emulator had been restarted with less memory. Still not smooth there: scrolling Stream while a song plays had one frame of 34 ms, a swipe in Luvs one of 39 ms (22 before, so it did not get better). The lyrics were not measured. The numbers are from before friends and the swipes on rows were joined in.
+
+Found causes:
 
 - Every page read one shared object of edges that was made anew at each change of tab, song or player, so all of them were built again each time.
 - One table held the colour of every cover, so each newly learned colour redrew every page that shows one.
@@ -85,4 +88,29 @@ Not tried: a real phone.
 
 ## Taking a song out of a playlist, 31 December
 
-The three dots of a row forgot which playlist they were in whenever the list was in the listener's own order, so "Remove from this playlist" was not offered. Mended, and a row can be drawn aside: left puts it in the queue, right shows a Remove button that has to be touched (`SwipeTest`). On playlists, Liked songs, albums and mixes; albums and mixes have only the queue. Not tried by hand on a screen yet.
+The three dots of a row forgot which playlist they were in whenever the list was in the listener's own order, so "Remove from this playlist" was not offered. Mended, and a row can be drawn aside: left puts it in the queue, right shows a Remove button that has to be touched (`SwipeTest`). On playlists, Liked songs, albums and mixes; albums and mixes have only the queue. Tried by hand on the emulator with the release build and live songs: left, right, Remove, Undo, the line in the three dots, and a scroll that starts on a row. No crash. Not on a phone.
+
+## Small things that were missing, 31 December
+
+Every list, page and menu was read with one question: what would a listener look for here and not find? Built: three dots on albums, mixes and Liked songs, and the same menu on a long press on an album, an artist or Liked songs; several songs at once; a queued song moved or taken out from its own menu ("Play next" used to add it a second time); the queue saved as a playlist; a song taken out of "recently played"; "Show again" on every hidden song; all downloads removed at once, or one by a swipe; a playlist copied or added to another one. Each removal has Undo. Tests: `SmallThingsTest`, `LibraryTest`. By hand on the emulator with the release build: selecting two songs, removing them, Undo, the menus of a playlist, of Liked songs, of a queued song and of "recently played". No crash. Not by hand: the menus of an album and an artist (the live server was switched off by its host at that moment: 402), removing downloads, hidden songs.
+
+## What went wrong on the owner's phone, 31 December
+
+The site was switched off by its host that day (every address answered 402: more data had left the server than the free plan allows in a month, and songs were nearly all of it). The app met that badly. What was wrong in the app, and what is there now:
+
+| Seen | Why | Now |
+|---|---|---|
+| "No connection" with Wi-Fi and mobile data on | Every request without an answer was called offline, and a connection that Android had taken from a sleeping app was never read again | Only the phone's own network makes it offline (`data/Net`). It is read again when the app comes to the front, and a change from Wi-Fi to mobile data waits a second and a half |
+| `{"code":"402"...}` as a message | The host's own answer was shown | `told` in `data/Api.kt`: our own sentence, or one that says what still works (`ToldTest`) |
+| Each song blamed in turn | 402 was read as "this song is gone" | `Trouble.Away`: said once, the queue stays where it is (`MendTest`) |
+| Search found nothing and said little | The full search was not asked for once the quick one had failed | Each question has a limit, is asked a second time by itself, and a failure has a page with "Try again" (`SearchSessionTest`) |
+| The needle lifted off the record did not stop the song | A quick flick was judged by where the finger was after its first movement | Where the finger came down decides; silence as soon as the needle is in the air (`NeedleTest`) |
+| A jump inside a song that was still loading was lost | The player refuses it until the song is known | The jump names its song (`Player.seek`, `NeedleTest`) |
+| Two titles over each other | The old and the new faded at the same time | The old one is gone first (`Moves.leave`, `Moves.arrive`) |
+| The song's name on the lettering of a poster, over the wheel | A phone that is not tall has no room between them | The foot of the cover goes out of focus and dark, only where the name lies on it. Looked at in drawings at 360 by 700 |
+
+The search field stays at the top while the page scrolls, opens to its full width, and has a back arrow where "Cancel" was.
+
+A song loads at most two and a half minutes ahead (ten before) and the next one ten seconds (thirty before). Tests no longer reach the live server: everything but this computer goes to a shut door (`app/build.gradle.kts`).
+
+Not tried: any of this against the live server, which is still off, or on a phone.
