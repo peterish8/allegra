@@ -1,6 +1,17 @@
 # Next feature: friends
 
-Status: idea for the owner to pick from, 30 December 2026. Nothing here is built. The owner picks one, two or three of the four ideas; the base is needed for all of them.
+Status: **picked by the owner on 31 December 2026: ideas 1 (Moment), 2 (Knock) and 4 (Nearby), on the base.** Idea 3 (Blind tape) is not to be built.
+Set without asking, easy to change: phone first, and people say they are 16 or over when they choose a name.
+
+## How it is built (decided 31 December 2026)
+
+- **Path:** the phone talks to Convex directly over the live connection, like LuvLink (`live/Live.kt`, `convex/liveUser.ts`). No Express route.
+- **It must not break an app whose server does not have it yet.** Until the functions are deployed, the way in is hidden and nothing else changes.
+- **Moment:** one at a time for each person; a new one puts the old one in the diary. One lyric line at most, the song and the second, never the whole lyrics.
+- **Knock:** goes to a friend who is listening now and lets friends see it. It ends by itself after a minute. The person who knocks is never told "no".
+- **Listening now:** one row for each person, written only when the song changes, gone after the song should have ended. Off until turned on.
+- **Nearby:** Android's own Bluetooth, no new library and nothing for Google. The phone sends out a random token that lives a few minutes, never a name. The server says who it is only to a friend. That two phones were close is not stored.
+- **No push messages in the first version:** there is no push service in this app, so a moment is seen when the app is opened, and a knock arrives while the app runs or plays.
 
 ## In one line
 
