@@ -329,7 +329,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     private fun connected() = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     private var gone: kotlinx.coroutines.Job? = null
     /** Reads the connection again. Also asked whenever the app comes to the front, so an old "offline" never stays. */
-    fun lookAtNetwork() { scope.launch {
+    fun lookAtNetwork() { if (!started) return; scope.launch {
         gone?.cancel(); gone = null; metered = cm.isActiveNetworkMetered
         if (connected()) { val was = online; Net.on = true; online = true; if (!was) { player.reconnected(); live.nudge(); brainz.flush(); sync.kick(); if (search.typing) search.retry() } }
         // Between Wi-Fi and mobile data there is nothing for a moment. That is not being offline.

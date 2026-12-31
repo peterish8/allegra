@@ -111,7 +111,7 @@ class LinkRoom(private val app: App) {
     private fun command() = "ll-${UUID.randomUUID()}"
 
     /** Runs one thing the listener asked for, with one place for "busy" and for what went wrong. */
-    fun run(what: suspend () -> Unit) { if (busy) return; app.scope.launch { busy = true; problem = null; try { if (withTimeoutOrNull(PATIENCE) { what(); true } == null) problem = "That took too long. Check your connection and try again." } catch (e: CancellationException) { throw e } catch (e: Refused) { problem = if (e.code == null || e.code == "offline") "That didn’t get through. Try again." else e.message } finally { busy = false } } }
+    fun run(what: suspend () -> Unit) { if (busy) return; app.scope.launch { busy = true; problem = null; try { if (withTimeoutOrNull(PATIENCE) { what(); true } == null) problem = "That took too long. Try again." } catch (e: CancellationException) { throw e } catch (e: Refused) { problem = if (e.code == null || e.code == "offline") "That didn’t get through. Try again." else e.message } finally { busy = false } } }
 
     private val myName get() = app.account.name?.trim()?.ifEmpty { null } ?: "Listener"
     fun create() = run { val o = app.live.ask("luvLink:createRoom", JSONObject().put("displayName", myName)) as JSONObject; enter(o.optString("roomId"), o.optString("code")) }

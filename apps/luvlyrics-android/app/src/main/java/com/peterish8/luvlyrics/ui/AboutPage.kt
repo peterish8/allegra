@@ -61,7 +61,7 @@ private const val UPI = ""
                 val (code, text) = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build().answer(Request.Builder().url(Feedback.URL).post(body).build())
                 val ok = code in 200..299 && runCatching { JSONObject(text).optString("status") == "success" }.getOrDefault(false)
                 if (ok) { sent = true; message = ""; contact = "" } else said = "The server turned it away. Try again in a bit."
-            } catch (_: ApiProblem) { said = "Couldn’t send it. Check your connection and try again." } finally { busy = false }
+            } catch (e: ApiProblem) { said = if (e.offline) "You’re offline. Connect and try again." else "That didn’t send. Try again in a moment." } finally { busy = false }
         }
     }
     val light = LocalLight.current; val nav = app.nav; val centre = TextAlign.Center

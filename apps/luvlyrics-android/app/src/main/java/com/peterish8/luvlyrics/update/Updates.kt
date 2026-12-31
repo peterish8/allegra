@@ -147,7 +147,7 @@ class Updates(private val app: App) {
                 prefs.edit().putString("about", about).putString("apk", r.url).putLong("size", r.size).apply()
                 rest(); if (step == Step.Idle && !quiet) say = "You have the newest version."
             } catch (e: ApiProblem) {
-                rest(); if (!quiet) say = "Couldn’t check. Look at your connection and try again."
+                rest(); if (!quiet) say = "Couldn’t check just now. Try again in a moment."
             }
         }
     }

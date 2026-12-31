@@ -67,7 +67,7 @@ private class Seen(val rssi: Int, val at: Long)
                 trouble = Near.trouble(context); if (trouble != null) return@launch
                 while (true) {
                     val o = try { withTimeoutOrNull(15_000) { app.friends.tell("nearby:open") as? JSONObject } } catch (e: Refused) { null }
-                    if (o == null) { trouble = "Nearby didn’t start. Check your connection and try again."; return@launch }
+                    if (o == null) { trouble = "Nearby didn’t start. Try again."; return@launch }
                     trouble = null; stop()
                     stop = Near.start(context, o.optString("token"), { token, rssi -> seen[token] = Seen(rssi, System.currentTimeMillis()) }) { trouble = "This phone can’t look for others right now." }
                     // A new token shortly before the old one runs out.

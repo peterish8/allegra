@@ -283,7 +283,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
         if (pending !== i) return; val o = sight?.outcomes?.firstOrNull { it.id == pendingId }; val due = i.due
         if (o?.began == true && due != null && clock.wall < due + GRACE) { if (shown === i) shownUntil = due; tell(); delay(due + GRACE - clock.wall); return tired(i) }
         val name = sight?.devices?.firstOrNull { it.id == i.target }?.name ?: "the other device"
-        problem = if (pendingId != null) "Couldn’t reach $name." else "Couldn’t send that to $name. Check this phone’s connection."; if (shown === i) shown = null; i.done?.complete(Moved(problem)); tell()
+        problem = if (pendingId != null) "Couldn’t reach $name." else "Couldn’t send that to $name. Try again."; if (shown === i) shown = null; i.done?.complete(Moved(problem)); tell()
         // The server closes every cue itself. If even that never arrives, the next tap must not wait for ever.
         delay(((due ?: (clock.wall + 26_000)) + GRACE - clock.wall).coerceAtLeast(2_000)); if (pending === i) { clear(); tell(); pump() }
     }

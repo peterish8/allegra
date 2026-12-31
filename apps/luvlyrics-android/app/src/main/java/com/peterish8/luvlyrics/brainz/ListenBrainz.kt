@@ -159,7 +159,7 @@ class ListenBrainz(private val app: App) {
         try {
             val answer = call("validate-token", clean, null)
             val o = runCatching { JSONObject(answer.text) }.getOrNull(); val user = if (o?.optBoolean("valid") == true) o.text("user_name") else null
-            if (answer.status == 0 || answer.status == 429 || answer.status >= 500) problem = "Couldn’t reach ListenBrainz. Check your connection and try again."
+            if (answer.status == 0 || answer.status == 429 || answer.status >= 500) problem = "ListenBrainz didn’t answer. Try again in a moment."
             else if (user == null) problem = "ListenBrainz didn’t accept that token."
             else {
                 secret = clean; withContext(disk) { seal(clean) }
