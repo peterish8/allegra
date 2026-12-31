@@ -220,6 +220,8 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     // While a row is being moved, the list on screen is this one.
     val carry = rememberCarry(list); var moving by remember { mutableStateOf<Pair<List<Song>, String>?>(null) }; val shown = moving?.first ?: songs?.let { if (playlist == null) it else sorted(it, order, added) }
     val rows = shown?.let { if (finding) found(it, typed.text) else it }
+    // The one row that shows its button. It goes back as soon as the list moves.
+    val aside = remember(key) { mutableStateOf<String?>(null) }; LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) aside.value = null }
     // A row can only be dragged while the whole list is in the listener's own order.
     val drag = playlist != null && order == Order.Custom && !finding
     // The picture's place is there before its address is, so the one that opened this page has somewhere to land.
@@ -243,7 +245,10 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
         if (rows == null || shown == null) item("wait") { Wait(problem, again) } else if (shown.isEmpty()) item("none") { Empty("Nothing here yet", empty, if (playlist != null) "Add songs" else null) { playlist?.let { app.nav.show(Sheet.AddSongs(it)) } } }
         else if (rows.isEmpty()) item("nomatch") { Empty("Not in this list", "Nothing here matches “${typed.text.trim()}”.") }
         else itemsIndexed(rows, { _, s -> s.ref }, { _, _ -> "song" }) { i, s ->
-            SongRow(s, (if (moving?.second == s.ref) Modifier else Modifier.settles(this)).carried(carry, s.ref).arrives(came, i, calm), playlist = playlist, number = if (numbered) i + 1 else null, end = if (!drag) null else ({ Grip(s, shown, carry, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist!!, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, shown.indexOf(s), title) }) }
+            Swept(s.ref, aside, (if (moving?.second == s.ref) Modifier else Modifier.settles(this)).carried(carry, s.ref).arrives(came, i, calm),
+                if (playlist != null) Away("Remove ${s.name} from this playlist") { takeOut(app, playlist, s) } else if (liked) Away("Remove ${s.name} from Liked songs") { app.say("Removed from Liked songs", app.library.toggleLike(s)) } else null,
+                if (com.peterish8.luvlyrics.data.SyncPlan.isPlaceholder(s)) null else ({ app.player.addToQueue(listOf(s)); app.say("${s.name} is in the queue") })) {
+            SongRow(s, playlist = playlist, number = if (numbered) i + 1 else null, end = if (!drag) null else ({ Grip(s, playlist!!, shown, carry, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist, m.first.map { it.ref }) } }) }), play = { app.player.play(shown, shown.indexOf(s), title) }) } }
         extra()
     }
     HeroBar(title, pic.isNotEmpty() || liked, list) {
@@ -254,8 +259,8 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     LaunchedEffect(songs) { moving = null }
 }
 /** The handle that moves a row. It works after a short hold, so a scroll that starts on it stays a scroll. */
-@Composable private fun Grip(s: Song, all: List<Song>, carry: Carry, move: (List<Song>) -> Unit, drop: () -> Unit) { val now = androidx.compose.runtime.rememberUpdatedState(all); val app = LocalApp.current
-    Row { IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint) { app.nav.show(Sheet.SongMenu(s)) }
+@Composable private fun Grip(s: Song, playlist: String, all: List<Song>, carry: Carry, move: (List<Song>) -> Unit, drop: () -> Unit) { val now = androidx.compose.runtime.rememberUpdatedState(all); val app = LocalApp.current
+    Row { IconKey(Glyph.more, "More for ${s.name}", color = Ink.faint) { app.nav.show(Sheet.SongMenu(s, playlist)) }
         Box(Modifier.padding(end = 4.dp).height(Gap.touch).handle(carry, s.ref, s.name, { by -> val l = now.value; val at = l.indexOfFirst { it.ref == s.ref }; val to = (at + by).coerceIn(0, l.lastIndex); if (at >= 0 && to != at) move(l.toMutableList().apply { add(to, removeAt(at)) }); to != at }, drop).padding(horizontal = 6.dp), Alignment.Center) { Icon(Glyph.grip, 20.dp, Ink.faint) } } }
 
 @Composable private fun DownloadAll(songs: List<Song>, playlist: String?) { val app = LocalApp.current; val left = songs.filter { !it.onPhone && it.ref !in app.library.files }

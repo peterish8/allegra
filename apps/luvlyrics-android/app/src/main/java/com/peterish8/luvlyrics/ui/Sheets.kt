@@ -88,6 +88,9 @@ import kotlinx.coroutines.launch
         BasicTextField(value, onValue, Modifier.fillMaxWidth().focusRequester(ask).semantics { contentDescription = hint }, textStyle = type(16), singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(Ink.text), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), keyboardActions = KeyboardActions(onDone = { done() })) } }
 fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
 
+/** Out of one playlist. The song stays everywhere else, and the note offers to put it back. */
+fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val back = app.library.takeFrom(playlist, s); app.say("Removed ${s.name}", back) }
+
 /** Everything about one song. It opens with what the app knows of it, then the five things people do most, one touch each. */
 @Composable private fun SongMenu(s: Song, playlist: String?) {
     val app = LocalApp.current; val nav = app.nav; val lib = app.library; val liked = lib.isLiked(s); val here = s.ref in lib.files; val saved = lib.songs.orEmpty().any { it.ref == s.ref }; val pic = remember { Spot() }
@@ -105,7 +108,7 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
     val scroll = rememberScrollState()
     Column(Modifier.veiled { scroll.value.toFloat() }.verticalScroll(scroll)) {
         QuickRow(quick)
-        if (playlist != null) Act(Glyph.trash, "Remove from this playlist") { val back = lib.takeFrom(playlist, s); app.say("Removed ${s.name}", back) }
+        if (playlist != null) Act(Glyph.trash, "Remove from this playlist", lib.playlists.orEmpty().firstOrNull { it.id == playlist }?.name.orEmpty(), true) { takeOut(app, playlist, s) }
         if (coming != null) Act(Glyph.close, "Cancel the download", coming.error.orEmpty()) { app.downloads.cancel(s.ref) }
         if (!s.onPhone) Act(Glyph.radio, "Go to radio", "Songs that go with this one") { app.autoplay.from(s) }
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
