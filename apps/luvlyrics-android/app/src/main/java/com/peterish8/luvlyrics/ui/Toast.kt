@@ -106,13 +106,16 @@ fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on || b.card) { b.
         if (note.busy != null) { delay(700); snapshotFlow { note.busy.on() }.first { !it }; after = note.busy.after(); launch { nudge() }; delay(2_200) } else delay(if (note.undo != null) 6_000 else 3_500)
         snapshotFlow { held }.first { !it }; app.unsay(note.id)
     }
+    // A sheet has its buttons where a message would lie, so over one the message comes down from the top. [way] is where it leaves to.
+    val high = app.nav.sheet.let { it != null && !it.own }; val way = if (high) -1 else 1; val place = remember { booleanArrayOf(high) }
+    LaunchedEffect(high) { if (place[0] != high) { place[0] = high; if (shown != null) { out.snapTo(1f); if (app.note != null) out.animateTo(0f, moves.release()) } } }
     val n = shown ?: return
-    val drag = rememberDraggableState { by -> run.follow { val k = out.value; out.snapTo((k + by / far * (if (k < 0f || (k == 0f && by < 0f)) .3f else 1f)).coerceIn(-.4f, 1f)) } }
-    Box(Modifier.fillMaxSize().padding(bottom = foot + Gap.nav + (if (app.player.song != null && app.nav.deck == Deck.Closed) Gap.mini + 16.dp else 0.dp) + 14.dp, start = 16.dp, end = 16.dp), Alignment.BottomCenter) {
+    val drag = rememberDraggableState { d -> val by = d * way; run.follow { val k = out.value; out.snapTo((k + by / far * (if (k < 0f || (k == 0f && by < 0f)) .3f else 1f)).coerceIn(-.4f, 1f)) } }
+    Box(if (high) Modifier.fillMaxSize().padding(top = LocalEdges.current.top + 8.dp, start = 16.dp, end = 16.dp) else Modifier.fillMaxSize().padding(bottom = foot + Gap.nav + (if (app.player.song != null && app.nav.deck == Deck.Closed) Gap.mini + 16.dp else 0.dp) + 14.dp, start = 16.dp, end = 16.dp), if (high) Alignment.TopCenter else Alignment.BottomCenter) {
         Box(Modifier.onGloballyPositioned { home = it.positionInRoot() }) {
-            Row(Modifier.graphicsLayer { val k = out.value; val s = pop.value * (1 - .14f * k.coerceIn(0f, 1f)); translationY = k * far; scaleX = s; scaleY = s; alpha = ((1 - k) * 1.8f).coerceIn(0f, 1f) }
-                .draggable(drag, Orientation.Vertical, enabled = note != null, onDragStarted = { held = true }, onDragStopped = { v -> held = false; if (v > 500 || (v > -500 && out.value > .28f)) { thrown = v / far; app.unsay(n.id) } else run.launch { out.animateTo(0f, moves.release(), v / far) } })
-                .frosted(behind, 26.dp) { home + Offset(0f, out.value * far) }.widthIn(max = 520.dp).heightIn(min = 52.dp).then(n.sight?.takeIf { it.list.isNotEmpty() }?.let { Modifier.press("Open ${it.name}", RoundedCornerShape(26.dp), give = .985f) { app.unsay(n.id); app.nav.push(Place(Kind.Playlist, it.list, it.name)) } } ?: Modifier).padding(start = if (n.sight != null) 8.dp else 20.dp, end = if (n.undo != null) 6.dp else 20.dp)
+            Row(Modifier.graphicsLayer { val k = out.value; val s = pop.value * (1 - .14f * k.coerceIn(0f, 1f)); translationY = k * far * way; scaleX = s; scaleY = s; alpha = ((1 - k) * 1.8f).coerceIn(0f, 1f) }
+                .draggable(drag, Orientation.Vertical, enabled = note != null, onDragStarted = { held = true }, onDragStopped = { by -> val v = by * way; held = false; if (v > 500 || (v > -500 && out.value > .28f)) { thrown = v / far; app.unsay(n.id) } else run.launch { out.animateTo(0f, moves.release(), v / far) } })
+                .frosted(behind, 26.dp) { home + Offset(0f, out.value * far * way) }.widthIn(max = 520.dp).heightIn(min = 52.dp).then(n.sight?.takeIf { it.list.isNotEmpty() }?.let { Modifier.press("Open ${it.name}", RoundedCornerShape(26.dp), give = .985f) { app.unsay(n.id); app.nav.push(Place(Kind.Playlist, it.list, it.name)) } } ?: Modifier).padding(start = if (n.sight != null) 8.dp else 20.dp, end = if (n.undo != null) 6.dp else 20.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite; dismiss { app.unsay(n.id); true } }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 if (n.busy != null) Sign(after)
                 n.sight?.let { Box(Modifier.spot(Flight.note)) { if (it.list.isNotEmpty()) PlaylistCover(it.list, null, 38.dp) else Cover(it.art, 38.dp) } }
