@@ -117,6 +117,18 @@ describe('names and asking', () => {
     await expect(as(t, 'a').mutation(api.friends.claim, { name: 'arun2' })).resolves.toBe('arun2');
   });
 
+  it('changes the shown name at any time, and takes out what cannot be seen', async () => {
+    const t = backend();
+    const who = await join(t, 'owner');
+    await who.mutation(api.friends.claim, { name: 'owner', displayName: '  Ow\u{202e}n\u{200b}er\n One ' });
+    expect(await who.query(api.friends.me, {})).toMatchObject({ name: 'owner', displayName: 'Owner One' });
+    await who.mutation(api.friends.claim, { name: 'owner', displayName: `${'a'.repeat(39)}🎧🎧` });
+    expect(await who.query(api.friends.me, {})).toMatchObject({ displayName: `${'a'.repeat(39)}🎧` });
+    await who.mutation(api.friends.claim, { name: 'owner', displayName: '\u{200b}' });
+    expect(await who.query(api.friends.me, {})).toMatchObject({ displayName: 'owner' });
+    await expectCode(who.mutation(api.friends.claim, { name: 'other' }), 'too_soon');
+  });
+
   it('finds by the start of a name without ids, and not the blocked', async () => {
     const t = backend();
     const a = await join(t, 'aaaa');

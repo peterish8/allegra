@@ -16,7 +16,7 @@ interface Wire {
 }
 
 data class Pal(val name: String, val displayName: String)
-data class Me(val name: String?, val displayName: String, val showListening: Boolean, val changeAt: Long)
+data class Me(val name: String?, val displayName: String, val showListening: Boolean)
 data class Circle(val friends: List<Pal> = emptyList(), val asks: List<Pal> = emptyList(), val sent: List<Pal> = emptyList(), val blocked: List<Pal> = emptyList())
 data class Mom(val id: String, val song: Song, val startSec: Double, val line: String?, val words: String?, val endsAt: Long, val createdAt: Long)
 data class Reply(val from: Pal, val emoji: String?, val song: Song?)
@@ -45,7 +45,7 @@ fun answered(k: Knocking, sent: List<Knock>, now: Long): String? = sent.firstOrN
 object Read {
     fun pal(o: JSONObject?) = o?.text("name")?.let { Pal(it, o.text("displayName") ?: it) }
     private fun pals(a: JSONArray?) = a.objects().mapNotNull(::pal)
-    fun me(o: JSONObject) = Me(o.text("name"), o.optString("displayName"), o.optBoolean("showListening"), o.optLong("changeAtMs"))
+    fun me(o: JSONObject) = Me(o.text("name"), o.optString("displayName"), o.optBoolean("showListening"))
     fun circle(o: JSONObject) = Circle(pals(o.optJSONArray("friends")), pals(o.optJSONArray("asks")), pals(o.optJSONArray("sent")), pals(o.optJSONArray("blocked")))
     private fun song(o: JSONObject?) = o?.let(Song::fromSnapshot)
     fun moment(o: JSONObject?): Mom? { val s = song(o?.optJSONObject("song")) ?: return null; return Mom(o!!.optString("id"), s, o.optDouble("startSec", 0.0), o.text("line"), o.text("words"), o.optLong("endsAt"), o.optLong("createdAt")) }

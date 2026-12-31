@@ -86,7 +86,7 @@ export function assertSongSnapshot(song: Infer<typeof songSnapshot>, reject: () 
 /** The six stickers a friend can put on a moment (the phone's `STICKERS`). */
 export const momentEmoji = v.union(v.literal('❤️'), v.literal('🔥'), v.literal('🥹'), v.literal('😂'), v.literal('✨'), v.literal('🎧'));
 
-export const repeatMode =v.union(v.literal('off'), v.literal('all'), v.literal('one'));
+export const repeatMode = v.union(v.literal('off'), v.literal('all'), v.literal('one'));
 export const connectCommandKind = v.union(
   v.literal('play'),
   v.literal('pause'),

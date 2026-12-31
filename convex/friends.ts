@@ -78,11 +78,11 @@ export async function areFriends(ctx: QueryCtx | MutationCtx, a: string, b: stri
   return a !== b && (await link(ctx, a, b))?.state === 'friends' && !(await blockedEither(ctx, a, b));
 }
 
+/** Live queries run this, so it reads no more than it must: blocking somebody ends the friendship in the same step. */
 export async function friendsOf(ctx: QueryCtx | MutationCtx, userId: string): Promise<Doc<'handles'>[]> {
   const rows = await ctx.db.query('friendships').withIndex('by_userId_and_state', q => q.eq('userId', userId).eq('state', 'friends')).take(MAX_FRIENDS);
   const out: Doc<'handles'>[] = [];
   for (const row of rows) {
-    if (await blockedEither(ctx, userId, row.otherId)) continue;
     const handle = await handleRow(ctx, row.otherId);
     if (handle) out.push(handle);
   }
@@ -106,6 +106,9 @@ async function forgetKnocks(ctx: MutationCtx, a: string, b: string): Promise<voi
     for (const row of rows) await ctx.db.delete(row._id);
   }
 }
+
+/** A name other people read: no line breaks, and nothing unseen or turning the text around that could pass for somebody else. */
+const shownName = (typed: string): string => [...typed.normalize('NFC').replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u{ad}\u{61c}\u{200b}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2060}-\u{206f}\u{feff}]/gu, '').trim()].slice(0, 40).join('').trim();
 
 /** Null when nobody is signed in, so a guest's phone can still tell that this server has friends at all. */
 export const me = query({
@@ -133,11 +136,15 @@ export const claim = mutation({
     if (RESERVED.has(bare) || bare.startsWith('allegra') || bare.startsWith('luvlyrics')) fail('name_reserved', 'That name is kept back. Choose another.');
     const mine = await handleRow(ctx, userId);
     const now = Date.now();
-    if (mine?.name === name) return name;
+    const displayName = shownName(args.displayName ?? mine?.displayName ?? '') || name;
+    // The same handle again: only the name that is shown may have changed, and that is not held back for 14 days.
+    if (mine?.name === name) {
+      if (displayName !== mine.displayName) await ctx.db.patch(mine._id, { displayName });
+      return name;
+    }
     if (!mine && args.adult !== true) fail('needs_adult', 'Friends is for people who are 16 or over.');
     if (mine && now < mine.changedAt + HANDLE_CHANGE_MS) fail('too_soon', 'You can change your name once every 14 days.');
     if (await named(ctx, name)) fail('name_taken', 'Somebody already has that name.');
-    const displayName = (args.displayName ?? mine?.displayName ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || name;
     if (mine) await ctx.db.patch(mine._id, { name, displayName, changedAt: now });
     else await ctx.db.insert('handles', { userId, name, displayName, adultAt: now, changedAt: now, showListening: false });
     return name;
