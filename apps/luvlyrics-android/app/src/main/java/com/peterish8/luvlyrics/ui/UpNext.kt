@@ -57,8 +57,9 @@ import com.peterish8.luvlyrics.play.QueueMix
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** What plays next, on glass made of the song's own light. It opens on the song that is playing; [close] says whether to put it away. */
-@Composable fun UpNext(stage: Stage, modifier: Modifier, foot: Dp, close: (Boolean) -> Unit) {
+/** What plays next, on glass made of the song's own light. It opens on the song that is playing; [close] says whether to put it away.
+ *  [set] in a pane that has its own glass, it is only the list and its header, and nothing puts it away. */
+@Composable fun UpNext(stage: Stage, modifier: Modifier, foot: Dp, set: Boolean = false, close: (Boolean) -> Unit) {
     val app = LocalApp.current; val p = app.player; val rows = p.queue; val list = rememberLazyListState(); val moves = LocalMoves.current; val pull = remember { Animatable(0f) }; val run = rememberCoroutineScope(); var tall by remember { mutableFloatStateOf(1000f) }; val haul = remember { Haul(list) }
     // The radio's songs stand under a word of their own, which is one more place in the list.
     val cut = rows.indexOfFirst { it.auto }.let { if (it < 0) rows.size else it }; fun lies(n: Int) = if (n >= cut) n + 1 else n
@@ -66,9 +67,10 @@ import kotlin.math.abs
     // The list follows the music, unless a finger is on it.
     LaunchedEffect(p.index) { if (!list.isScrollInProgress && haul.held == null && p.index in rows.indices) list.animateScrollToItem(lies((p.index - 1).coerceAtLeast(0))) }
     val drag = rememberDraggableState { by -> run.follow { pull.snapTo((pull.value + by).coerceAtLeast(0f)) } }
-    Column(modifier.onSizeChanged { tall = it.height.toFloat() }.graphicsLayer { translationY = pull.value }.clip(RoundedCornerShape(topStart = Bend.sheet, topEnd = Bend.sheet)).drawBehind { drawRect(Ink.raised); room(stage, .8f); drawRect(Color.Black, alpha = .28f); drawRect(Color.White, alpha = .05f) }
-        .draggable(drag, Orientation.Vertical, onDragStopped = { v -> if (v > 800 || pull.value > tall * .25f) { close(true) } else launch { pull.animateTo(0f, moves.open(), v) } })) {
-        Box(Modifier.align(Alignment.CenterHorizontally).size(120.dp, 22.dp).semantics { contentDescription = "Close up next" }.press(null, CircleShape) { close(true) }, Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .5f))) }
+    val sheet = if (set) Modifier else Modifier.graphicsLayer { translationY = pull.value }.clip(RoundedCornerShape(topStart = Bend.sheet, topEnd = Bend.sheet)).drawBehind { drawRect(Ink.raised); room(stage, .8f); drawRect(Color.Black, alpha = .28f); drawRect(Color.White, alpha = .05f) }
+        .draggable(drag, Orientation.Vertical, onDragStopped = { v -> if (v > 800 || pull.value > tall * .25f) { close(true) } else launch { pull.animateTo(0f, moves.open(), v) } })
+    Column(modifier.onSizeChanged { tall = it.height.toFloat() }.then(sheet)) {
+        if (!set) Box(Modifier.align(Alignment.CenterHorizontally).size(120.dp, 22.dp).semantics { contentDescription = "Close up next" }.press(null, CircleShape) { close(true) }, Alignment.Center) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .5f))) }
         val large = LocalDensity.current.fontScale > 1.25f
         val words: @Composable (Modifier) -> Unit = { m -> Column(m) { Say("Playing from", type(13, color = Over.second), lines = 2); Say(p.from.ifEmpty { "Your music" }, type(17, FontWeight.Bold), Modifier.semantics { heading() }, if (large) 2 else 1) } }
         val keys: @Composable () -> Unit = { Box(Modifier.size(Gap.touch).semantics { contentDescription = "What plays next" }.press("What plays next", CircleShape, give = .9f) { app.nav.show(Sheet.QueueOptions) }, Alignment.Center) { Solid(Ion.options, 22.dp) }

@@ -204,9 +204,9 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { val c = if (main) Ink.ground else Ink.text; if (icon != null) Icon(icon, 18.dp, c, fill = icon === Glyph.play); Say(text, Type.action.copy(color = c, textAlign = TextAlign.Center), lines = 2) }
 
 /** A filter. The chosen one is lit in the colour of the song that plays, or of its part in Settings, and lights the black around it. */
-@Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+@Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, hold: (() -> Unit)? = null, holdName: String? = null, onClick: () -> Unit) {
     val part = LocalTint.current; val room = LocalLight.current; val tinted = part != Ink.text; val lit by animateFloatAsState(if (on) 1f else 0f, LocalMoves.current.settle(), label = "lit")
-    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.drawBehind { halo(if (tinted) part else room.main, lit * if (tinted) 1f else room.breath) }.press(text, CircleShape, role = Role.Tab, run = onClick).drawBehind { lamp(if (tinted) part else room.main, lit) }.padding(horizontal = 17.dp, vertical = 9.dp), Alignment.Center) {
+    Box(modifier.defaultMinSize(minHeight = 40.dp).semantics { stateDescription = if (on) "Selected" else "" }.drawBehind { halo(if (tinted) part else room.main, lit * if (tinted) 1f else room.breath) }.press(text, CircleShape, role = Role.Tab, hold = hold, holdName = holdName, run = onClick).drawBehind { lamp(if (tinted) part else room.main, lit) }.padding(horizontal = 17.dp, vertical = 9.dp), Alignment.Center) {
         Say(text, type(14, FontWeight.SemiBold, if (on) Color.White else Ink.soft)) }
 }
 /** What a lit pill throws on the black around it. */

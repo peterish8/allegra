@@ -73,6 +73,8 @@ class Nav {
     fun push(p: Place) { moved = true; sheet = null; deck = Deck.Closed; if (top?.key == p.key) return; direction = 1; stacks.getValue(tab).add(p) }
     fun show(s: Sheet?) { sheet = s }
     fun deck(d: Deck) { moved = true; deck = d }
+    /** The player shows its words and its queue beside the song, so they are not places of their own that back would leave. */
+    var beside = false
 
     /** How far a finger has pulled "back" while something lies over the page, 0 to 1. The side bar and the cards lean with it and return if it is let go. */
     var backing by androidx.compose.runtime.mutableFloatStateOf(0f)
@@ -81,8 +83,8 @@ class Nav {
         moved = true
         when {
             sheet != null -> sheet = null
-            deck == Deck.Lyrics || deck == Deck.Queue -> deck = Deck.Player
-            deck == Deck.Player -> deck = Deck.Closed
+            !beside && (deck == Deck.Lyrics || deck == Deck.Queue) -> deck = Deck.Player
+            deck != Deck.Closed -> deck = Deck.Closed
             stack.isNotEmpty() -> { direction = -1; stacks.getValue(tab).run { forget(last()); removeAt(lastIndex) } }
             else -> { direction = 0; go(if (tab == Tab.Luvs) lit else Tab.Stream) }
         }
