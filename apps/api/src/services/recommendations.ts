@@ -3,6 +3,7 @@ import { inLanguages, languagesKey } from '../lib/languages.js';
 import { songIdentity } from '../lib/normalize.js';
 import { artistKey, creditedArtists } from '../shared/identity.js';
 import type { UnifiedSong } from '../types.js';
+import type { cupPreference } from '../shared/worldCup.js';
 
 /** The catalog calls this needs — narrow on purpose so tests can fake them. */
 export interface RecommendationCatalog {
@@ -88,6 +89,30 @@ export class RecommendationService {
     if (!pool) return null;
     const songs = diversify(eligible(pool.songs, excludeIds, excludeSongs), limit);
     return songs.length > 0 ? { ...pool, songs } : null;
+  }
+
+  public async worldCupMix(context: TasteContext, excludeIds: ReadonlySet<string>, excludeSongs: readonly UnifiedSong[],
+    priority: ReturnType<typeof cupPreference>) {
+    const artists = new Map(priority.artists.map(entry => [artistKey(entry.name), entry.weight]));
+    const languages = new Map(priority.languages.map(entry => [entry.name.toLowerCase(), entry.weight]));
+    const favorite = priority.songs[0]?.song;
+    const cupSeed: UnifiedSong[] = favorite ? [{ ...favorite, streamUrl: '', playCount: 0, hasLyrics: false }] : [];
+    const pool = await this.pool({
+      ...context, seeds: [...context.seeds.slice(0, cupSeed.length ? 3 : 4), ...cupSeed],
+      favoriteArtists: [...context.favoriteArtists.slice(0, 2), ...priority.artists.map(({ name, weight }) => ({ name, score: weight }))],
+      favoriteLanguages: [...context.favoriteLanguages.slice(0, 2), ...priority.languages.map(entry => entry.name)]
+    }, 12);
+    if (!pool) return null;
+    const candidates = eligible(pool.songs, excludeIds, excludeSongs);
+    const confidence = Math.min(1, priority.comparisons / 12);
+    const ranked = candidates.map((song, index) => {
+      const artist = Math.max(0, ...creditedArtists(song.artist).map(name => artists.get(artistKey(name)) ?? 0));
+      const language = languages.get(song.language?.toLowerCase() ?? '') ?? 0;
+      const baseline = 1 - index / candidates.length;
+      return { song, score: baseline + confidence * 0.4 * Math.tanh(artist + language * 0.5) };
+    }).sort((a, b) => b.score - a.score);
+    const songs = diversify(ranked.map(entry => entry.song), 12);
+    return songs.length ? { title: 'Inspired by your World Cup', songs } : null;
   }
 
   /**

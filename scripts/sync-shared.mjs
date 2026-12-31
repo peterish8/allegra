@@ -30,7 +30,8 @@ export const SHARED_COPIES = [
   'lyricsText.ts',
   'lyricSync.ts',
   'moodPrompts.ts',
-  'trackVersion.ts'
+  'trackVersion.ts',
+  'worldCup.ts'
 ];
 
 const root = new URL('../', import.meta.url);

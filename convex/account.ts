@@ -113,6 +113,10 @@ async function eraseSome(ctx: MutationCtx, userId: string): Promise<boolean> {
   for (const row of pasted) await ctx.db.delete('pastedLyrics', row._id);
   more ||= pasted.length === BATCH;
 
+  const cups = await ctx.db.query('worldCups').withIndex('by_userId_and_cup_id', q => q.eq('userId', userId)).take(BATCH);
+  for (const row of cups) await ctx.db.delete('worldCups', row._id);
+  more ||= cups.length === BATCH;
+
   const tasteSongs = await ctx.db
     .query('tasteSongs')
     .withIndex('by_userId_and_score', (q) => q.eq('userId', userId))

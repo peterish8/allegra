@@ -7,7 +7,7 @@ import type { Response as ExpressResponse } from 'express';
 import { MemoryCacheStore } from './cache.js';
 import { redactUrl, type DiagLog } from './diagnostics.js';
 import { ProviderUnavailableError } from './errors.js';
-import { StreamResolver } from './streamResolver.js';
+import { parseStreamKbps, pickVersion, StreamResolver } from './streamResolver.js';
 import { SaavnProvider, type SaavnSong } from '../providers/saavn.js';
 import { GaanaProvider } from '../providers/gaana.js';
 
@@ -448,4 +448,26 @@ test('a server error from the CDN is not a refused link and does not mark the so
   await assert.rejects(() => resolver.pipe('song-1', 'bytes=0-4', fakeResponse()), ProviderUnavailableError);
   assert.equal(cdnCalls, 2, 'the second request still reaches the CDN');
   assert.equal(provider.lookups(), 1, 'the cached link is reused; nothing was marked dead');
+});
+
+test('a smaller version is picked on request and keeps its own cached link', async () => {
+  const cdn: string[] = [];
+  const downloadUrl = ['12kbps', '48kbps', '96kbps', '160kbps', '320kbps'].map((quality) => ({ quality, url: `https://cdn.example/${quality}.mp4` }));
+  const resolver = new StreamResolver({
+    cache: new MemoryCacheStore(),
+    saavn: new SaavnProvider({ baseUrl: 'https://saavn.example/api', fetchImpl: async () => json({ success: true, data: { ...song, downloadUrl } }) }),
+    fetchImpl: async (input) => {
+      cdn.push(new URL(String(input)).pathname);
+      return new Response('audio', { status: 206, headers: { 'content-range': 'bytes 0-4/20', 'content-type': 'audio/mp4' } });
+    }
+  });
+  for (const kbps of [128, undefined, 64, 160, 128] as const) await resolver.pipe('song-1', 'bytes=0-4', fakeResponse(), undefined, kbps);
+  assert.deepEqual(cdn, ['/96kbps.mp4', '/320kbps.mp4', '/48kbps.mp4', '/160kbps.mp4', '/96kbps.mp4']);
+});
+
+test('a song with nothing small enough still plays, and a bad hint is ignored', () => {
+  assert.equal(pickVersion([{ quality: '320kbps', url: 'https://cdn.example/a.mp4' }], 64), 'https://cdn.example/a.mp4');
+  assert.equal(pickVersion([{ url: 'https://cdn.example/unnamed.mp4' }], 64), 'https://cdn.example/unnamed.mp4');
+  assert.equal(parseStreamKbps('128'), 128);
+  for (const bad of ['99', '', ['128'], undefined, '128; drop']) assert.equal(parseStreamKbps(bad), undefined);
 });

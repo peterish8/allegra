@@ -41,3 +41,4 @@ replay_pid*
 # Build output: the desktop shell's cargo target and the native libraries llama.rn copies into the APK assets
 apps/desktop/target/
 apps/mobile/android/app/src/main/assets/ggml-hexagon/
+.map-it-all/

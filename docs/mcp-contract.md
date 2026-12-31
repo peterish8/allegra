@@ -63,13 +63,17 @@ is never listed as a tool argument.
 
 | Tool | Args | Returns |
 |---|---|---|
-| `get_taste_profile` | *(none)* | `{ topArtists, languages, signals, onboarded }` — identical shape to `GET /api/me/taste` |
+| `get_taste_profile` | *(none)* | Account taste with an additional `worldCup` summary of comparisons and ranked artists, languages, and songs when personalization is enabled. |
 | `get_listening_stats` | *(none)* | `{ totalPlaysLogged, playsLast7Days, minutesListenedLast7Days, distinctSongsLast30Days, topArtists, topLanguages, signals, onboarded }` |
 | `search_catalog` | `query`, `limit?` (≤25) | `{ id, title, artist, album?, duration, language?, artwork }[]` — no `streamUrl`, on purpose: an external AI has no reason to hold a playback URL |
 | `get_lyrics` | `songId`, `syncedOnly?` | `LyricsPayload` (`{ source, type, matchScore, matchReason, lines }`), same as `GET /api/lyrics` |
 | `translate_lyrics` | `songId`, `targetLanguage?` (default `English`) | `{ lines, provider }` |
 | `get_recommendations` | *(none)* | `{ reasoning, songs }` — same catalogue-and-taste engine as `GET /api/recommendations`, via the shared `buildRecommendationInput` helper |
 | `list_playlists` | *(none)* | `{ id, name, description?, isPublic, songIds, createdAt }[]` |
+| `list_liked_songs` | `limit?`, `offset?` | Catalog metadata for a page of liked songs and the next offset. |
+| `list_world_cups` | `archived?`, `before?` | The signed-in listener’s private Cup summaries. |
+| `get_world_cup` | `tournamentId` | Participants, bracket, current battle, revision, and saved votes. |
+| `get_world_cup_results` | `tournamentId` | The finished Cup’s podium, battles and votes. |
 
 ### Write
 
@@ -80,6 +84,8 @@ is never listed as a tool argument.
 | `create_playlist` | `name`, `description?`, `isPublic?` | Adds an empty playlist to the caller's library. Returns the new playlist. |
 | `add_song_to_playlist` | `playlistId`, `songId` | Mirrors `POST /api/libraries/:id/songs`, including the `playlistAdd` taste signal on first add. |
 | `share_playlist` | `playlistId` | Mirrors `POST /api/libraries/:id/share` — creates or returns the existing share code, and makes the playlist public. |
+| `create_world_cup` | `name`, `description?`, `songIds`, `matchupMode: random \| ordered`, `seed?`, `roundNames?` | Prepare a private ready Cup from 8, 16, 32 or 64 unique catalog tracks. Return its browser path and initial matchups. |
+| `submit_world_cup_vote` | `tournamentId`, `battleId`, `winningSongId`, `revision`, `userConfirmed: true` | Submit a listener’s explicitly selected winner to the current battle. Return the updated Cup. The client is responsible for obtaining that confirmation. |
 
 ## Not yet built (see the plan for why)
 

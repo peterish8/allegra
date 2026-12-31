@@ -10,6 +10,7 @@
 
   /* Reserved for the Allegra logo. */
   --brand-green: #3ddc84;
+  --song-strip-color: var(--surface-soft);
 
   /* Surfaces: quiet listening-room canvas (DESIGN.md Soft Signal) */
   --bg: #0b0b0b;

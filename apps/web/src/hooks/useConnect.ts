@@ -41,6 +41,7 @@ import { fetchSongsByIds, resolveApiUrl, searchSongs } from '../lib/api';
 import { accountIdFromToken, deviceIdForAccount } from '../lib/connectDeviceId';
 import { browserNameFrom } from '../lib/browserName';
 import { onBeforeSignOut } from '../lib/signOutHooks';
+import { streamQuality } from '../lib/streamQuality';
 import { onlyPositionMoved } from '../lib/connectView';
 
 /** How often a tab that plays tells the account's other tabs where it is, between full views. */
@@ -358,7 +359,7 @@ export function useConnect(audio: AudioPlayerState): WebConnectState {
       target.loadForConnect(current, [current], false);
       const element = target.audioRef.current;
       if (!element) return 'not_found';
-      if (!sameSong && !(await waitForSource(element, resolveApiUrl(current.streamUrl)))) return 'not_found';
+      if (!sameSong && !(await waitForSource(element, resolveApiUrl(streamQuality.urlFor(current.streamUrl))))) return 'not_found';
       if (generation !== loadGenerationRef.current) return 'not_found';
       if (!(await waitForMetadata(element))) return 'not_found';
       if (generation !== loadGenerationRef.current) return 'not_found';

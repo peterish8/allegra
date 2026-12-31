@@ -6,6 +6,7 @@ import { resolveApiUrl } from '../lib/api';
 import { PlayheadStore, type Playhead } from '../lib/playhead';
 import { nextInOrder, orderWithAppended, shuffledOrder, withUpcoming } from '../../../../packages/connect/src/index';
 import { songIdentity, uniqueByIdentity } from '../lib/songIdentity';
+import { streamQuality } from '../lib/streamQuality';
 import { clamp } from '../lib/utils';
 import { activeWebSearchAttempt, hasSelectedPlaybackProgress, matchesSelectedPlaybackSource, webPerformanceTrace } from '../lib/performanceTrace';
 import { afterSourceSwap, endVerdict, errorVerdict, isCurrentMediaGeneration, playbackRejectionMessage, reopensQueueEnd, shownAsPlaying, SOURCE_SWAP_TIMEOUT_MS, takeNextUnvisited, type RecoveryCursor } from '../lib/audioPlayerRules';
@@ -684,6 +685,8 @@ export function useAudioPlayer(): AudioPlayerState {
     const onWaiting = (): void => {
       if (!sourceIsLoaded()) return;
       if (playbackIntentRef.current) setIsBuffering(true);
+      // Waiting at the start or after a jump is normal. Running dry in the middle is a weak connection.
+      if (playbackIntentRef.current && !audio.seeking && audio.currentTime > 3) streamQuality.stalled();
       if (webPerformanceTrace) {
         const attempt = activeWebSearchAttempt();
         const songId = currentSongRef.current?.id ?? '';
@@ -744,7 +747,7 @@ export function useAudioPlayer(): AudioPlayerState {
     const songId = currentSong.id;
     let onCanPlay: (() => void) | null = null;
     audio.pause();
-    audio.src = resolveApiUrl(sourceOverrideRef.current ?? currentSong.streamUrl);
+    audio.src = resolveApiUrl(sourceOverrideRef.current ?? streamQuality.urlFor(currentSong.streamUrl));
     loadedSongIdRef.current = songId;
     expectedSourceRef.current = audio.src;
     audio.load();

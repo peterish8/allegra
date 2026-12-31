@@ -13,6 +13,18 @@ import { TYPEAHEAD_LIMIT } from '@shared/typeahead';
 import type { LyricsSourcesResponse, LyricsSyncRequest, LyricsSyncResult } from '@shared/lyricSync';
 import { readLocalTiming } from './lyricAlign/localTiming';
 import { guestIsGone, linkGuest, type GuestLinkResult } from './guestLink';
+import type { CupAction, CupSummary, CupView, QuickCupInput } from '@shared/worldCup';
+
+const cupApi = '/api/world-cup';
+const cupPost = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export const listWorldCups = (archived = false, before?: number, signal?: AbortSignal) =>
+  request<CupSummary[]>(`${cupApi}?archived=${archived ? '1' : '0'}${before ? `&before=${before}` : ''}`, { signal });
+export const getWorldCup = (id: string, signal?: AbortSignal) => request<CupView>(`${cupApi}/${encodeURIComponent(id)}`, { signal });
+export const makeQuickCup = (input: QuickCupInput) => request<CupView>(`${cupApi}/quick`, cupPost(input));
+export const changeWorldCup = (id: string, action: CupAction) => request<CupView>(`${cupApi}/${encodeURIComponent(id)}/action`, cupPost(action));
+export const exportWorldCup = (id: string, size: 4 | 8 | 'all') =>
+  request<{ playlistId: string; name: string }>(`${cupApi}/${encodeURIComponent(id)}/playlist`, cupPost({ size }));
+export const fetchWorldCupMix = (signal?: AbortSignal) => request<{ title: string; songs: UnifiedSong[] } | null>(`${cupApi}/mix`, { signal });
 
 export function getLyricsSources(ref: string, signal?: AbortSignal): Promise<LyricsSourcesResponse> {
   return request(`/api/lyrics/sources?ref=${encodeURIComponent(ref)}`, { signal });

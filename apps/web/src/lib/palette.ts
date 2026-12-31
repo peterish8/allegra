@@ -16,6 +16,39 @@ function grayHex(value: number): string {
   return `#${channel}${channel}${channel}`;
 }
 
+/** A dark tint for the background strips only. Transparent pixels do not contribute. */
+export function darkStripFromPixels(data: Uint8ClampedArray): string | null {
+  let r = 0, g = 0, b = 0, count = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i + 3]! < 128) continue;
+    r += data[i]!;
+    g += data[i + 1]!;
+    b += data[i + 2]!;
+    count++;
+  }
+  if (!count) return null;
+  const channel = (sum: number) => Math.round(14 + (sum / count) * 0.20).toString(16).padStart(2, '0');
+  return `#${channel(r)}${channel(g)}${channel(b)}`;
+}
+
+export async function extractDarkStrip(src: string, signal?: AbortSignal): Promise<string | null> {
+  try {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.src = src;
+    await image.decode();
+    if (signal?.aborted) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(image, 0, 0, 32, 32);
+    return darkStripFromPixels(context.getImageData(0, 0, 32, 32).data);
+  } catch {
+    return null;
+  }
+}
+
 /** Choose three tonal stops from the image's visible pixels. */
 export function paletteFromPixels(data: Uint8ClampedArray): Palette {
   const levels: number[] = [];
