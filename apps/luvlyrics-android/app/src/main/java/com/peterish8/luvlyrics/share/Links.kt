@@ -12,6 +12,8 @@ sealed interface Target {
     data class Blend(val code: String) : Target
     data class Room(val code: String) : Target
     data class Echo(val code: String) : Target
+    /** Somebody's friend name. */
+    data class Friend(val name: String) : Target
     /** Finds one song by its name and plays it, with its words in view when [words]. */
     data class Play(val query: String, val words: Boolean = false) : Target
     /** The player as it stands, on its [side]: "", "lyrics", "queue", "menu", "timer", "devices" or "together". */
@@ -30,6 +32,7 @@ object Links {
     fun song(s: Song): String = "$ORIGIN/song/" + (if (s.onPhone) "find" else "${s.ref.substringBefore(':')}/${enc(s.ref.substringAfter(':'))}") +
         listOfNotNull(s.name.trim().ifEmpty { null }?.let { "t=${enc(it)}" }, s.artist.trim().ifEmpty { null }?.let { "a=${enc(it)}" }).joinToString("&").let { if (it.isEmpty()) "" else "?$it" }
     fun playlist(code: String) = "$ORIGIN/shared/${enc(code.lowercase())}"
+    fun friend(name: String) = "$ORIGIN/friend/${enc(name)}"
 
     /** Null for anything that is not one of ours, whatever it claims. */
     fun parse(url: String): Target? {
@@ -45,7 +48,8 @@ object Links {
         return when {
             path.size == 2 && path[0] == "song" && path[1] == "find" -> if (title.isEmpty()) null else Target.OneSong(null, title, artist)
             path.size == 3 && path[0] == "song" && path[1] in setOf("saavn", "gaana") && Regex("[A-Za-z0-9_-]{1,64}").matches(path[2]) -> Target.OneSong("${path[1]}:${path[2]}", title, artist)
-            path.size == 2 && path[0] == "shared" -> path[1].lowercase().takeIf(CODE::matches)?.let(Target::List)
+            path.size == 2 && path[0] == "friend" -> path[1].lowercase().takeIf(Regex("[a-z0-9._]{3,20}")::matches)?.let(Target::Friend)
+            path.size == 2 && path[0] == "shared" ->path[1].lowercase().takeIf(CODE::matches)?.let(Target::List)
             path.size == 3 && path[0] == "blend" && path[1] == "join" -> path[2].takeIf(INVITE::matches)?.let(Target::Blend)
             path.size == 3 && path[0] == "luvlink" && path[1] == "join" -> path[2].takeIf(INVITE::matches)?.let(Target::Room)
             else -> null

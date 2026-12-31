@@ -137,7 +137,9 @@ import kotlinx.coroutines.launch
         val near = LocalDensity.current; val away by remember(lyrics) { derivedStateOf { val at = now; lyrics.synced && at >= 0 && list.layoutInfo.run { val afar = with(near) { AFAR.toPx() };  visibleItemsInfo.none { it.index == at && it.offset + it.size > viewportStartOffset + afar && it.offset < viewportEndOffset - afar } } } }
         val foot = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
         if (verse.on) Row(foot.clip(CircleShape).background(Color.Black.copy(alpha = .6f)).rim(100.dp).padding(4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { IconKey(Glyph.close, "Stop choosing", size = 18.dp) { verse.end() }
-            Pill(if (verse.size > 1) "Picture of ${verse.size} lines" else "Make a picture", main = true) { val lines = verse.lines.mapNotNull { lyrics.lines.getOrNull(it) }.filter { !it.rest }.map { it.text }; if (lines.isNotEmpty()) app.nav.show(Sheet.Picture(s, lines)); verse.end() } }
+            Pill(if (verse.size > 1) "Picture of ${verse.size} lines" else "Make a picture", main = true) { val lines = verse.lines.mapNotNull { lyrics.lines.getOrNull(it) }.filter { !it.rest }.map { it.text }; if (lines.isNotEmpty()) app.nav.show(Sheet.Picture(s, lines)); verse.end() }
+            // Holding a line already starts a choice, so leaving a moment stands beside the picture.
+            if (verse.size == 1 && app.friends.there && app.account.signedIn && !s.onPhone) lyrics.lines.getOrNull(verse.from)?.takeIf { !it.rest }?.let { l -> IconKey(Glyph.heart, "Leave a moment at this line", size = 18.dp) { app.nav.show(Sheet.LeaveMoment(s, (if (lyrics.synced) l.at - shift else p.position()).coerceAtLeast(0f), l.text)); verse.end() } } }
         else if (away) Pill("Back to the line", foot) { left = 0; run.launch { if (calm) list.scrollToItem(now) else list.animateScrollToItem(now) } }
         else if (!lyrics.synced && set.plainScroll) Pill(if (still) "Scroll with the song" else "Stop scrolling", foot) { still = !still; left = 0 }
     }

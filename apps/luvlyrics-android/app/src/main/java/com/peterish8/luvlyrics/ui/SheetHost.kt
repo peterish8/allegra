@@ -74,7 +74,7 @@ val Sheet?.own get() = this == Sheet.Create || this == Sheet.Me || this == Sheet
 /** What a screen reader says when the sheet opens. */
 private fun nameOf(s: Sheet) = when (s) { is Sheet.SongMenu -> s.song.name; is Sheet.SaveTo -> "Add to playlist"; is Sheet.NewPlaylist -> "New playlist"; is Sheet.PlaylistMenu -> "Playlist"; is Sheet.RenamePlaylist -> "Edit playlist"; is Sheet.EditSong -> "Edit details"; is Sheet.Details -> "Song details"; is Sheet.Ask -> s.title
     Sheet.Sleep -> "Sleep timer"; Sheet.Tempo -> "Speed and pitch"; Sheet.Devices -> "Devices"; Sheet.Tools -> "Sound and player"; is Sheet.Picture -> "A picture of these words"; Sheet.QueueOptions -> "Queue"; Sheet.Voice -> "Allegra is listening"; Sheet.SignIn -> "Sign in"; Sheet.Join -> "Bring your music together"; is Sheet.Seal -> "Backup password"; is Sheet.LyricsChoices -> "Lyrics"; is Sheet.Share -> "Share"
-    is Sheet.AddSongs -> "Add songs"; is Sheet.SortBy -> "Sort songs"; is Sheet.CoverPick -> "Change cover"; is Sheet.Versions -> "Find another version"; is Sheet.DeleteSong -> "Delete song"; is Sheet.ListRow -> "Pick the right song"; Sheet.ListSave -> "Save the list"; else -> "Menu" }
+    is Sheet.AddSongs -> "Add songs"; is Sheet.SortBy -> "Sort songs"; is Sheet.CoverPick -> "Change cover"; is Sheet.Versions -> "Find another version"; is Sheet.DeleteSong -> "Delete song"; is Sheet.ListRow -> "Pick the right song"; Sheet.ListSave -> "Save the list"; is Sheet.PalMenu -> "About this person"; is Sheet.LeaveMoment -> "Leave a moment"; is Sheet.SongBack -> "Send a song back"; else -> "Menu" }
 
 /**
  * The one sheet. It rises over a page that stays where it was and follows the finger both ways: down until it is gone, and up to

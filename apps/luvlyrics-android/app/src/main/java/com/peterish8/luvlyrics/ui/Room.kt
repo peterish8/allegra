@@ -131,6 +131,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             if (app.started) EchoRequest()
             SheetHost()
             }
+            if (app.started) FriendsOverlay(behind)
             Notes(foot, behind)
             Overhead(foot)
         }

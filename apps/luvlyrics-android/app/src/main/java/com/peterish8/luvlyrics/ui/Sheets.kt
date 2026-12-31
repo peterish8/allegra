@@ -111,6 +111,10 @@ fun filled(text: String) = TextFieldValue(text, TextRange(text.length))
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
         if (s.albumId != null && !s.onPhone) Act(Glyph.disc, "Go to album", s.album.orEmpty()) { nav.push(Place(Kind.Album, s.albumId, s.album.orEmpty())) }
         if (!s.onPhone) Act(Glyph.share, "Share") { app.share.song(s) }
+        // The line being sung goes with it. This is also the way for somebody who cannot hold a line.
+        if (!s.onPhone && app.friends.there && app.account.signedIn && app.player.song?.ref == s.ref) Act(Glyph.heart, "Leave a moment", "Friends find this second for a day", close = false) {
+            val w = app.words.lyrics?.takeIf { app.words.of == s.ref && it.synced }; val second = app.player.position()
+            nav.show(Sheet.LeaveMoment(s, second, w?.lines?.getOrNull(w.at(second + app.words.shift + app.settings.lyricsDelay))?.takeIf { !it.rest }?.text)) }
         Act(Glyph.library, if (saved) "Remove from Library" else "Save to Library", on = saved) { app.say(if (saved) "Removed from Library" else "Saved to Library", lib.save(listOf(s), !saved)) }
         if (app.player.ownSong?.ref == s.ref && app.player.outside == null) Act(Glyph.clock, "Speed and pitch", close = false) { nav.show(Sheet.Tempo) }
         if (app.player.song?.ref == s.ref) { Act(Glyph.repeat, "Repeat", when (app.player.repeat) { Repeat.Off -> "Off"; Repeat.All -> "All songs"; Repeat.One -> "This song" }, on = app.player.repeat != Repeat.Off, close = false) { app.player.cycleRepeat() }; Act(Glyph.settings, "Sound and player", "Volume, speed, equalizer, ambient mode", close = false) { nav.show(Sheet.Tools) } }

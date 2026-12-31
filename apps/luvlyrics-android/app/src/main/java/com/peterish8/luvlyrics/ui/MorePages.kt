@@ -46,7 +46,7 @@ import org.json.JSONObject
 /** The pages the first journey does not need. Each group lives in its own file. */
 @Composable fun MorePages(p: Place, key: String) { when (p.kind) {
     Kind.Downloads -> DownloadsPage(key); Kind.Phone -> PhonePage(key); Kind.LyricsEditor -> LyricsEditor(p.songs.firstOrNull()); Kind.SharedPlaylist -> SharedPage(p, key)
-    Kind.Scan -> ScanPage(p); Kind.Blends -> BlendsPage(key); Kind.Blend -> BlendPage(p, key); Kind.BlendJoin -> BlendJoinPage(p); Kind.Profile -> ProfilePage(key); Kind.Settings -> SettingsPage(p, key); Kind.Privacy -> PrivacyPage(p, key); Kind.Updates -> UpdatesPage(key); Kind.Import -> ImportPage(p, key); Kind.LuvLink -> LuvLinkPage(p, key); Kind.Echo -> EchoPage(key); Kind.Brainz -> BrainzPage(key)
+    Kind.Scan -> ScanPage(p); Kind.Blends -> BlendsPage(key); Kind.Blend -> BlendPage(p, key); Kind.BlendJoin -> BlendJoinPage(p); Kind.Profile -> ProfilePage(key); Kind.Settings -> SettingsPage(p, key); Kind.Privacy -> PrivacyPage(p, key); Kind.Updates -> UpdatesPage(key); Kind.Import -> ImportPage(p, key); Kind.LuvLink -> LuvLinkPage(p, key); Kind.Echo -> EchoPage(key); Kind.Brainz -> BrainzPage(key); Kind.Friends -> FriendsPage(p, key); Kind.Nearby -> NearPage(key)
     Kind.Stats -> StatsPage(key); Kind.StatsTop -> StatsTopPage(p, key); Kind.About -> AboutPage(key)
     Kind.WorldCup -> if (p.arg.isEmpty()) WorldCupsPage(key) else WorldCupPage(p, key)
     else -> Column { Head(p.title) }
@@ -128,7 +128,7 @@ fun sizeOf(b: Long): String = when { b >= 1_000_000_000 -> "%.1f GB".format(b / 
 
 /* ---------- sheets ---------- */
 
-@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> WordsSheet(s.song, s.take); is Sheet.Picture -> PictureSheet(s.song, s.lines); is Sheet.Share -> ShareSheet(s); Sheet.Tools -> ToolsSheet(); Sheet.Devices -> DevicesSheet(); Sheet.QueueOptions -> QueueOptions(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); else -> Unit } }
+@Composable fun MoreSheets(s: Sheet) { when (s) { is Sheet.LyricsChoices -> WordsSheet(s.song, s.take); is Sheet.Picture -> PictureSheet(s.song, s.lines); is Sheet.Share -> ShareSheet(s); Sheet.Tools -> ToolsSheet(); Sheet.Devices -> DevicesSheet(); Sheet.QueueOptions -> QueueOptions(); Sheet.Voice -> VoiceSheet(); Sheet.SignIn -> SignInSheet(); Sheet.Join -> JoinSheet(); is Sheet.Seal -> SealSheet(s.uri, s.making); is Sheet.PalMenu -> PalSheet(s.name, s.moment); is Sheet.LeaveMoment -> LeaveSheet(s.song, s.second, s.line); is Sheet.SongBack -> SongBackSheet(s.moment); else -> Unit } }
 
 /** The first sign-in on a phone that already has music. Nothing is sent until one of these is chosen, and downloads are never touched. */
 @Composable private fun JoinSheet() {

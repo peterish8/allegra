@@ -69,6 +69,7 @@ import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.countOf
 import com.peterish8.luvlyrics.data.ApiProblem
 import com.peterish8.luvlyrics.data.Playlist
+import com.peterish8.luvlyrics.social.Friends
 
 /** "12 songs · 48 min" */
 fun lengthOf(songs: Int, seconds: Int): String = listOfNotNull(countOf(songs, "song"), if (seconds < 60) null else if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h ${seconds / 60 % 60} min").joinToString(" · ")
@@ -105,11 +106,16 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val songs = steady(remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } })
     // Decided once for each visit, when the library is known: the first song somebody plays must not move the page under their finger.
     val first = remember { mutableStateOf<Boolean?>(null) }; if (first.value == null && lib.liked != null && lib.playlists != null) first.value = songs.isEmpty() && lib.playlists.isNullOrEmpty() && lib.liked.isNullOrEmpty(); val new = first.value == true
+    // Only somebody with a friend name asks, and only a friend makes a row.
+    val mine = app.started && app.account.signedIn
+    if (mine && app.inFront) { Needs(Friends.ME); if (app.friends.me?.name != null) Needs(Friends.LIST, Friends.HEARING) }
+    val pals = if (mine) app.friends.circle.friends else emptyList()
     Box(Modifier.fillMaxSize().nestedScroll(pull).drawBehind { val by = pulled.value; headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset - by * 1.5f, edges.top.toPx(), light.power * (1 + .5f * (by / far).coerceAtMost(1.2f))) }) {
     val drawn by remember { derivedStateOf { pulled.value > 1f } }; if (drawn) Box(Modifier.fillMaxWidth().padding(top = edges.top).height(48.dp).graphicsLayer { val k = (pulled.value / far - .2f) / .4f; alpha = k.coerceIn(0f, 1f); translationY = pulled.value * .5f - 24.dp.toPx() }, Alignment.Center) { Roll(if (!app.online) "You’re offline" else if (caught) "Let go for fresh picks" else "Pull for fresh picks", type(13, FontWeight.SemiBold, if (caught) Ink.text else Ink.soft)) }
     LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pulled.value }.semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }, list, PaddingValues(bottom = edges.bottom)) {
         item("head", "head") { StreamHead(recent, edges.top) { nav.push(Place(Kind.Records)) } }
         item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(moods, { it.first }) { (name, ask) -> Chip(name, asked == name) { asked = name; nav.push(Place(Kind.Mix, ask, name)) } } } }
+        if (pals.isNotEmpty()) item("friends", "friends") { FriendRecords(pals) }
         if (new) item("recent", "first") { Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = 28.dp, bottom = 12.dp).semantics(mergeDescendants = true) { heading() }) { Say("Start", type(44, FontWeight.Bold, line = 46f)); Say("anywhere", type(44, line = 48f)); Say("Touch a cover and it plays. What you play waits for you here.", Type.meta, Modifier.padding(top = 10.dp), 3) } }
         else item("recent", "recent") { Column { Chapter("Jump", "back in", top = 14.dp); if (lib.liked == null && songs.size < 6) RecentPlaces() else RecentShelf(recent, songs, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }
         if (d.forYou.isNotEmpty()) item("for", "shelf") { Chapter("Made", "for you") { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }; if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }

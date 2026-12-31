@@ -61,7 +61,8 @@ class Share(private val app: App) {
             is Target.List -> { nav.open(Tab.Library); nav.push(Place(Kind.SharedPlaylist, t.code)) }
             is Target.Blend -> { nav.open(Tab.Library); nav.push(Place(Kind.BlendJoin, t.code)) }
             is Target.Room -> { nav.open(Tab.Library); nav.push(Place(Kind.LuvLink, t.code)) }
-            is Target.Echo -> { nav.open(Tab.Library); nav.push(Place(Kind.Echo, t.code)) }
+            is Target.Friend -> { nav.open(Tab.Library); nav.push(Place(Kind.Friends, t.name)) }
+            is Target.Echo ->{ nav.open(Tab.Library); nav.push(Place(Kind.Echo, t.code)) }
             is Target.OneSong -> app.scope.launch { try { val s = find(t); if (s == null) app.say("This song isn’t in the catalog any more") else { app.player.play(s, "Shared with you"); nav.deck(Deck.Player) } } catch (e: ApiProblem) { app.say(e.text) } }
             is Target.Play -> app.scope.launch {
                 val s = runCatching { app.api.search(t.query, 5) }.getOrNull()?.firstOrNull()

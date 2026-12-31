@@ -78,11 +78,14 @@ import com.peterish8.luvlyrics.widget.WidgetSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.FutureTask
@@ -105,6 +108,18 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     val player by lazy { Player(this, scope, files) { account.owner } }
     val live by lazy { Live(scope, BuildConfig.CONVEX_URL) { account.token(it) } }
     val connect by lazy { Connect(this) }
+    /** The line Friends talks on. Tests put their own here. */
+    var wire: com.peterish8.luvlyrics.social.Wire = object : com.peterish8.luvlyrics.social.Wire {
+        override fun watch(path: String, args: JSONObject, got: (Any?) -> Unit) = live.watch(path, args, got)
+        override suspend fun ask(path: String, args: JSONObject) = live.ask(path, args)
+    }
+    private val friendsBox by lazy { getSharedPreferences("friends", MODE_PRIVATE) }
+    /** This account has a friend name, so knocks and what is playing are worth a line. */
+    private var named by mutableStateOf(false)
+    val friends by lazy { com.peterish8.luvlyrics.social.Friends(object : com.peterish8.luvlyrics.social.Wire {
+        override fun watch(path: String, args: JSONObject, got: (Any?) -> Unit) = wire.watch(path, args, got)
+        override suspend fun ask(path: String, args: JSONObject) = wire.ask(path, args)
+    }) { named = it; friendsBox.edit().putBoolean("named", it).apply() } }
     val room by lazy { LinkRoom(this) }
     val echo by lazy { EchoRoom(this, EchoSeat(this)) }
     /** Listening with other people, so this phone's sound belongs to a room. */
@@ -225,6 +240,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         }
         scope.launch { snapshotFlow { account.owner }.collect { who -> connect.stop(); if (who.isNotEmpty()) { connect.start(who); room.start(who) } } }
         scope.launch { snapshotFlow { inFront }.collect { connect.visible(it); if (it) live.nudge() } }
+        watchFriends()
         scope.launch { snapshotFlow { settings.deviceName }.drop(1).collectLatest { delay(800); connect.rename() } }
         echo.start()
         // Nobody is waiting for these, so they let the first seconds of scrolling and playing go by.
@@ -238,6 +254,24 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
                 if (joining == null) library.change(who); if (who.isNotEmpty()) sync.kick()
             }
         }
+    }
+
+    /** For somebody with a friend name: knocks are heard while the app is on screen, and friends are told the song when that is switched on. */
+    private fun watchFriends() {
+        named = friendsBox.getBoolean("named", false)
+        scope.launch { snapshotFlow { Triple(account.owner, inFront, named) }.distinctUntilChanged().collectLatest { (who, front, named) ->
+            if (who.isEmpty() || !front || !named) return@collectLatest
+            val stop = friends.need(com.peterish8.luvlyrics.social.Friends.ME)
+            try { snapshotFlow { friends.me?.showListening == true }.distinctUntilChanged().collectLatest { show ->
+                if (!show) return@collectLatest
+                val knocks = friends.need(com.peterish8.luvlyrics.social.Friends.INCOMING); try { awaitCancellation() } finally { knocks() }
+            } } finally { stop() }
+        } }
+        // Told on a change of song and on a pause, never on a timer.
+        scope.launch { snapshotFlow { (account.owner.isNotEmpty() && friends.me?.showListening == true) to (if (player.sounding) player.ownSong else null) }.distinctUntilChanged().collectLatest { (show, song) ->
+            if (!show) return@collectLatest
+            delay(1_500); runCatching { withTimeoutOrNull(15_000) { friends.playing(song, player.ownPosition()) } }
+        } }
     }
 
     /** What a guest made here before signing in, while they have not said how it joins their account. Until then nothing of it is sent. */
@@ -273,7 +307,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     suspend fun signOut(told: Boolean = true) {
         val who = account.owner
         // A deleted account has nowhere to send the last changes.
-        if (told) sync.sync(); room.stop(); connect.stop(); live.close(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
+        if (told) sync.sync(); room.stop(); connect.stop(); friends.forget(); live.close(); sync.stop(); player.forget(); autoplay.forget(); search.forget(); nav.reset()
         withContext(disk) { snapshots.drop(); files.drop(ANSWERS); files.drop("luvs.json"); files.drop("luvs-vault.json") }; cups.forget(); blends.forget()
         brainz.disconnect(); if (echo.role != Role.None) echo.leave(); joining = null
         account.signOut(); library.change(""); if (who.isNotEmpty()) library.leave(who); WidgetSync.clear(this)

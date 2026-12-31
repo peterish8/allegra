@@ -85,7 +85,9 @@ import kotlinx.coroutines.launch
         Way(Ion.stats, "Listening stats", if (week > 0) "${if (week >= 60) "${week / 60} h ${week % 60} min" else "$week min"} in the last seven days" else "Your top songs, artists and habits", true) { nav.push(Place(Kind.Stats)) }
         Way(Ion.download, "Downloads", if (here > 0) "${countOf(here, "song")} on this phone" else "Songs saved on this phone for offline", true) { nav.push(Place(Kind.Downloads)) }
         Way(Glyph.library, "Import from Spotify", "Bring your playlists and likes here") { nav.push(Place(Kind.Import)) }
-        Way(Glyph.scan, "Scan", "A code someone shared, or any cover to find its song") { nav.push(Place(Kind.Scan)) }
+        if (open) Needs(com.peterish8.luvlyrics.social.Friends.ME)
+        if (app.started && app.friends.there) Way(Glyph.person, "Friends", "Moments, knocks and who is near") { nav.push(Place(Kind.Friends)) }
+        Way(Glyph.scan, "Scan","A code someone shared, or any cover to find its song") { nav.push(Place(Kind.Scan)) }
         Label("App")
         DevicesWay { nav.show(Sheet.Devices) }
         Way(Ion.settings, "Settings and privacy", "Playback, lyrics, look and what is saved", true) { nav.push(Place(Kind.Settings)) }
