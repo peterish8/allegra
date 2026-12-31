@@ -104,9 +104,10 @@ jobs:
       - name: Open the release build without internet
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          api-level: 35
           arch: x86_64
-          target: default
+          # The release holds code for phone chips only. This image can run that, the plain one refuses to install it.
+          target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash apps/luvlyrics-android/tools/launch-check.sh builds/release/app-release.apk launch
