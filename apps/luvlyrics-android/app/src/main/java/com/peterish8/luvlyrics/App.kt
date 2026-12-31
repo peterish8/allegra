@@ -40,6 +40,7 @@ import com.peterish8.luvlyrics.data.WordsStore
 import com.peterish8.luvlyrics.data.http
 import com.peterish8.luvlyrics.data.Importer
 import com.peterish8.luvlyrics.data.Made
+import com.peterish8.luvlyrics.data.Net
 import com.peterish8.luvlyrics.data.OldApp
 import com.peterish8.luvlyrics.data.SpotifyLink
 import com.peterish8.luvlyrics.canvas.CanvasStore
@@ -314,18 +315,26 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     }
 
     private fun watchNetwork() {
-        val cm = getSystemService(ConnectivityManager::class.java)
-        fun read() { scope.launch {
-            val was = online; online = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true; metered = cm.isActiveNetworkMetered
-            if (online && !was) { player.reconnected(); live.nudge(); brainz.flush(); sync.kick(); if (search.typing) search.retry() }
-        } }
-        read()
+        online = connected(); Net.on = online; lookAtNetwork()
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { Link.changed(); read() }
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = read()
-            override fun onLost(network: Network) = read()
+            // Lines opened over the last network are dead, but look alive until a request has waited on them for half a minute.
+            override fun onAvailable(network: Network) { Link.changed(); http.connectionPool.evictAll(); lookAtNetwork() }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = lookAtNetwork()
+            override fun onLost(network: Network) = lookAtNetwork()
+            // Android takes the network away from an app that sleeps, and gives it back without any other word.
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = lookAtNetwork()
         })
     }
+    private val cm by lazy { getSystemService(ConnectivityManager::class.java) }
+    private fun connected() = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    private var gone: kotlinx.coroutines.Job? = null
+    /** Reads the connection again. Also asked whenever the app comes to the front, so an old "offline" never stays. */
+    fun lookAtNetwork() { scope.launch {
+        gone?.cancel(); gone = null; metered = cm.isActiveNetworkMetered
+        if (connected()) { val was = online; Net.on = true; online = true; if (!was) { player.reconnected(); live.nudge(); brainz.flush(); sync.kick(); if (search.typing) search.retry() } }
+        // Between Wi-Fi and mobile data there is nothing for a moment. That is not being offline.
+        else if (online) gone = launch { delay(1_500); if (!connected()) { Net.on = false; online = false } }
+    } }
 
     /** The phone's own page for this app, where a refused permission can be given back. */
     fun openSettings() { runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }

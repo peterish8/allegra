@@ -27,8 +27,16 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** [text] is what the listener may read. [code] is 0 when the server could not be reached at all. */
-class ApiProblem(val code: Int, val text: String) : IOException(text) { val offline get() = code == 0 }
+/** Whether this phone has a network, as Android says it. The app keeps it: a request that failed cannot tell a dead server from a dead connection. */
+object Net { @Volatile var on = true }
+
+/** [text] is what the listener may read. [code] is 0 when no answer came at all. */
+class ApiProblem(val code: Int, val text: String, /** This phone has no connection, so nothing else is to blame. */ val offline: Boolean = code == 0 && !Net.on) : IOException(text) {
+    /** Nobody answered, or the server is not well. It may be different in a moment, and it says nothing about what was asked for. */
+    val away get() = code == 0 || code == 402 || code >= 500
+}
+/** The network is there and the server is not. Never blame the listener's Wi-Fi for that. */
+const val AWAY = "LuvLyrics isn’t answering right now. What’s on this phone still plays."
 
 /** One client for everything, so connections are shared: search warms the line the song then uses. */
 val http: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build() }
@@ -38,7 +46,7 @@ suspend fun OkHttpClient.answer(r: Request): Pair<Int, String> = withContext(Dis
     suspendCancellableCoroutine { go ->
         val call = newCall(r); go.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if (go.isActive) go.resumeWithException(ApiProblem(0, "Can’t reach your music. Check your connection.")) }
+            override fun onFailure(call: Call, e: IOException) { if (go.isActive) go.resumeWithException(ApiProblem(0, if (Net.on) "LuvLyrics didn’t answer. Try again in a moment." else "You’re offline. Connect and try again.")) }
             override fun onResponse(call: Call, response: Response) {
                 response.use { val body = try { it.body?.string().orEmpty() } catch (e: IOException) { return onFailure(call, e) }; if (go.isActive) go.resume(it.code to body) }
             }
@@ -55,6 +63,9 @@ interface Identity {
     object Guest : Identity { override val owner = ""; override suspend fun token(fresh: Boolean): String? = null }
 }
 
+/** What a listener is told. Our own API writes a sentence for them; whoever stands in front of it, like the host when the site is off, answers with codes, and those are not for reading. */
+internal fun told(code: Int, o: JSONObject?): String = (o?.opt("error") as? String)?.ifBlank { null } ?: if (code == 402 || code >= 500) AWAY else if (code == 429) "That was a lot at once. Try again in a minute." else "That didn’t load. Try again."
+
 /** Allegra's API. docs/api-contract.md is the contract. */
 class Api(private val who: () -> Identity) {
     /** The `data` of a JSON route, or an [ApiProblem]. [own] routes need an account. */
@@ -69,7 +80,7 @@ class Api(private val who: () -> Identity) {
             if (code == 401 && token != null && turn == 0) continue
             if (code == 204) return null
             val o = runCatching { JSONObject(text) }.getOrNull()
-            if (code !in 200..299 || o == null || !o.optBoolean("success")) throw ApiProblem(code, o?.text("error") ?: "That didn’t load. Try again.")
+            if (code !in 200..299 || o == null || !o.optBoolean("success")) throw ApiProblem(code, told(code, o))
             return o.opt("data")
         }
         throw ApiProblem(401, "Sign in again.")

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.text
 import com.peterish8.luvlyrics.data.ApiProblem
+import com.peterish8.luvlyrics.data.told
 import com.peterish8.luvlyrics.data.Identity
 import com.peterish8.luvlyrics.data.answer
 import com.peterish8.luvlyrics.data.body
@@ -125,7 +126,7 @@ class Account(private val context: Context) : Identity {
     /** Null when Convex says no; throws when it cannot be reached, so being offline never signs anyone out. */
     private suspend fun convex(path: String, args: JSONObject, token: String? = null): JSONObject? {
         val (code, text) = http.answer(Request.Builder().url("${BuildConfig.CONVEX_URL}/api/action").apply { if (token != null) header("Authorization", "Bearer $token") }.post(JSONObject().put("path", path).put("args", args).put("format", "json").body()).build())
-        val o = runCatching { JSONObject(text) }.getOrNull(); if (code >= 500 && o == null || code == 429) throw ApiProblem(code, "Can’t reach your music. Check your connection.")
+        val o = runCatching { JSONObject(text) }.getOrNull(); if (code >= 500 && o == null || code == 429) throw ApiProblem(code, told(code, o))
         return if (o?.optString("status") == "success") o.optJSONObject("value") else null
     }
     private fun keep(t: JSONObject) { jwt = t.getString("token"); refresh = t.getString("refreshToken"); opened = true; seal("jwt", jwt!!); seal("refresh", refresh!!); userId?.let { owner = it; box.edit().putString("owner", it).apply() } }

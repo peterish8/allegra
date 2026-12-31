@@ -53,7 +53,7 @@ object ListJob {
             val left = ArrayDeque(rows.indices.filter { rows[it].matches == null })
             coroutineScope { repeat(2) { launch { while (!offline) { val i = left.removeFirstOrNull() ?: break
                 try { val found = app.api.search(rows[i].query, 5).distinctBy { it.ref }; change(i) { it.copy(matches = found, at = 0) } }
-                catch (e: ApiProblem) { if (e.offline) offline = true else change(i) { it.copy(matches = emptyList()) } } } } } }
+                catch (e: ApiProblem) { if (e.away) offline = true else change(i) { it.copy(matches = emptyList()) } } } } } }
         }
     }
 }
@@ -74,7 +74,7 @@ object ListJob {
     item("landing") { Landing(rows.mapNotNull { it.song?.art(150) }) }
     // The line of progress closes softly once it is full, so nothing under it jumps.
     item("sum") { Column(Modifier.animateContentSize(LocalMoves.current.settle())) { if (looking > 0) Progress(rows.size - looking, rows.size, "Looking for your songs")
-        Roll(if (ListJob.offline) "The connection dropped. What was found is kept." else if (looking > 0) "Looking: ${rows.size - looking} of ${rows.size}" else "${countOf(ready, "song")} ready. Tap a line to change it.", Type.meta, Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp)) } }
+        Roll(if (ListJob.offline) "The search stopped. What was found is kept." else if (looking > 0) "Looking: ${rows.size - looking} of ${rows.size}" else "${countOf(ready, "song")} ready. Tap a line to change it.", Type.meta, Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp)) } }
     item("go") { FlowRow(Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
         if (ListJob.offline) Pill("Try again", main = true) { ListJob.look(app) } else Pill("Save ${countOf(ready, "song")}", main = true, enabled = ready > 0 && looking == 0) { app.nav.show(Sheet.ListSave) }
         Pill("Edit the list") { ListJob.back() }

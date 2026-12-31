@@ -235,6 +235,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
             // Whoever asked for this song is told; it is theirs to decide what comes instead.
             laying?.let { it.complete(false); m.pause(); sync(m); return }
             val why = Trouble.of(error.errorCode, error.cause?.message); if (why == null || (!online() && current?.song?.onPhone != true)) { stuck = true; sync(m); return }
+            // Going on to the next one would blame each song in turn for a server that is off.
+            if (why == Trouble.Away) { m.pause(); trouble = why; sync(m); return }
             ear.leave(Exit.Lost); val name = current?.song?.name.orEmpty()
             if (++lost <= 3 && m.hasNextMediaItem()) { say = "$name wouldn’t play, so here’s the next one"; m.seekToNextMediaItem(); m.prepare(); m.play() } else { m.pause(); trouble = why; sync(m) }
         }
@@ -308,7 +310,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
         onTurn(current?.song); if (rest.size < 5) onNeed()
     }
     /** Jumps inside the song. Whether it is playing does not change. */
-    fun seek(second: Float) { if (ask(Cue.Seek(second.toDouble()))) { beat++; return }; if (!direct) onSeek(second); restoredSec = second; with { m -> m.seekTo((second * 1000).toLong()) }; beat++ }
+    /** The place is named together with its song: a jump inside a song that is still loading would be ignored. */
+    fun seek(second: Float) { if (ask(Cue.Seek(second.toDouble()))) { beat++; return }; if (!direct) onSeek(second); restoredSec = second; with { m -> m.seekTo(m.currentMediaItemIndex, (second * 1000).toLong()) }; beat++ }
     fun changeVolume(to: Float) { if (ask(Cue.Volume(to.coerceIn(0f, 1f).toDouble()))) return; volume = to.coerceIn(0f, 1f); loud(level) }
     private fun loud(k: Float) { level = k; c?.volume = volume * k }
 

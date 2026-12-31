@@ -19,6 +19,6 @@ class MendTest {
     @Test fun `a good while of sound does`() { val m = Mend(); m.run(0, 14_000); m.sound(14_250); m.sound(25_000); assertEquals(Act.Reload, m.run(25_250, 15_000).first().first) }
     @Test fun `music comes back with the network, but not hours later and not after a press`() { val m = Mend(); assertFalse(m.again(0)); m.run(0, 31_000, dead = true); assertTrue(m.again(60_000)); assertFalse(m.again(30_000 + Mend.WINDOW + 1)); m.fresh(); assertFalse(m.again(60_000)) }
 
-    @Test fun `only a lost connection is worth waiting for`() { assertNull(Trouble.of(2001, null)); assertNull(Trouble.of(2004, "Response code: 503")); assertNull(Trouble.of(2004, "Response code: 429"))
+    @Test fun `only a lost connection is worth waiting for`() { assertNull(Trouble.of(2001, null)); assertNull(Trouble.of(2004, "Response code: 503")); assertNull(Trouble.of(2004, "Response code: 429")); assertEquals("the whole site is off, the song is not gone", Trouble.Away, Trouble.of(2004, "Response code: 402"))
         assertEquals(Trouble.Gone, Trouble.of(2004, "Response code: 404")); assertEquals(Trouble.Lost, Trouble.of(2005, "gone")); assertEquals(Trouble.Broken, Trouble.of(3003, null)) }
 }

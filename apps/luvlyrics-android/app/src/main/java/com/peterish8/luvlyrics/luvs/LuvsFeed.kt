@@ -243,7 +243,7 @@ class LuvsFeed(private val scope: CoroutineScope, private val api: Api, private 
             val fresh = keep(mixed, lane.songs, memory.seen.toHashSet(), library.hidden.mapTo(HashSet()) { it.ref }, wanted, library.searches.any { devotional(it.text) },
                 if (lane.kind == LaneKind.Artist) emptySet() else avoided(memory.taste))
             // Without a network, what is on the phone is still worth a swipe.
-            val kept = if (fresh.isEmpty() && lane.songs.isEmpty() && failed?.offline == true && lane.kind == LaneKind.ForYou) fromPhone(library.downloaded, library.hidden.mapTo(HashSet()) { it.ref }) else emptyList()
+            val kept = if (fresh.isEmpty() && lane.songs.isEmpty() && failed?.away == true && lane.kind == LaneKind.ForYou) fromPhone(library.downloaded, library.hidden.mapTo(HashSet()) { it.ref }) else emptyList()
             if (kept.isNotEmpty()) lane.home = true
             lane.songs = lane.songs + kept.ifEmpty { spread(rank(fresh, memory.taste), lane.songs.lastOrNull()) }
             if (lane.songs.isEmpty()) lane.problem = failed?.let { if (it.offline) "You’re offline" else it.text } ?: "Nothing new here yet"

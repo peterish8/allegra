@@ -59,7 +59,7 @@ object CoverSeek {
         // A few at a time: the likeliest words are answered first and a weak line is not choked.
         val line = Semaphore(4)
         suspend fun over() = lock.withLock { Verdict.of(all.values.toList()).let { it.sure && it.songs[0].album == null && it.songs[0].by } }
-        var failed = 0; val whole = withTimeoutOrNull(PATIENCE) { for (q in asks) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.search(q, 8) }; add(found, false); tell(false) } catch (e: ApiProblem) { if (e.offline) failed++ } }
+        var failed = 0; val whole = withTimeoutOrNull(PATIENCE) { for (q in asks) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.search(q, 8) }; add(found, false); tell(false) } catch (e: ApiProblem) { if (e.away) failed++ } }
             // The sleeve of a record names the album and none of its songs.
             for (q in asks.take(5)) launch { try { val found = line.withPermit { if (over()) return@launch; app.api.searchAlbums(q, 8) }; add(found.map { Song("album:${it.id}", it.name, it.artist, artwork = it.artwork) }, false, found); tell(false) } catch (_: ApiProblem) { } } }
         own.join()

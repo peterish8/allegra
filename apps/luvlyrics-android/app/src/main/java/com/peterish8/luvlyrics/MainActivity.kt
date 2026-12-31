@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     private val fresh: () -> Boolean = { !isFinishing && app.trouble.met(app.nav) { app.say(it) } && Handler(Looper.getMainLooper()).post { recreate() } }
     override fun onDestroy() { if (Rescue.stay === fresh) Rescue.stay = null; super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); open(intent) }
-    override fun onStart() { super.onStart(); app.inFront = true }
+    override fun onStart() { super.onStart(); app.inFront = true; app.lookAtNetwork() }
     override fun onStop() { super.onStop(); app.inFront = false; app.remember() }
 
     /** Opened again from the list of recent apps, Android hands back the link of last time. That song was already played. */

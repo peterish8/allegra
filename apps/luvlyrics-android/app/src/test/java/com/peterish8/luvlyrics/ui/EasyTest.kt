@@ -132,6 +132,8 @@ abstract class Easy(private val large: Boolean, private val bright: Boolean = fa
             if (l != null && l.layoutInput.text.isNotBlank() && n.size.height < l.getLineBottom(0) - 4 * dp && at.x in 0f..screen.right && at.y in 0f..screen.bottom) bad("“${l.layoutInput.text.text.take(40)}” is squeezed to ${(n.size.height / dp).toInt()} dp"); if (!n.config.isClearingSemantics) n.children.forEach(::squeezed) }
         squeezed(rule.onAllNodes(isRoot(), true).fetchSemanticsNodes().last())
         for (t in all(false)) { val text = t.n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: continue; if (text.isBlank() || theirs(text)) continue
+            // The closed player waits below the screen. Whether it has something to say depends on the real server, not on the page.
+            if (app.nav.deck == Deck.Closed && com.peterish8.luvlyrics.play.Trouble.entries.any { text == it.title || text == it.text }) continue
             val laid = ArrayList<TextLayoutResult>(); t.n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid); val l = laid.firstOrNull() ?: continue
             if ((0 until l.lineCount).any(l::isLineEllipsized)) bad("“$text” is cut off") else if (l.didOverflowHeight && l.layoutInput.maxLines == Int.MAX_VALUE) bad("“$text” is higher than its box")
             else { val whole = Rect(t.n.positionInRoot, androidx.compose.ui.geometry.Size(t.n.size.width.toFloat(), t.n.size.height.toFloat())); val edge = t.clip ?: whole // what does not scroll may not hide anything

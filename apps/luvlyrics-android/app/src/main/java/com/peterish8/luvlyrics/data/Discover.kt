@@ -71,7 +71,7 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
                 artists = api.faces(names); artists.forEach { f -> f.image?.let { faces[Words.key(f.name)] = it } }
                 val o = JSONObject().put("at", at).put("languages", said.joinToString(",")).put("trending", trending.json()).put("forYou", offered.json()).put("more", more.json()).put("faces", JSONObject().also { j -> artists.forEach { j.put(it.name, it.image.orEmpty()) } })
                 withContext(Dispatchers.IO) { runCatching { files.write(FILE, o.toString()) } }
-            } catch (e: ApiProblem) { problem = if (e.offline) "You’re offline" else e.text } finally { loading = false }
+            } catch (e: ApiProblem) { problem = if (e.offline) "You’re offline" else if (e.away) "LuvLyrics isn’t answering" else e.text } finally { loading = false }
         }
     }
     private fun show(o: JSONObject) {

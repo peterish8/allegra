@@ -4,6 +4,7 @@ package com.peterish8.luvlyrics.play
 enum class Trouble(val title: String, val text: String) {
     Slow("The sound stopped coming", "The connection is weak or the catalogue is busy. The song waits at the same second."),
     Gone("This song isn’t there any more", "The catalogue no longer has it. Another version may still play."),
+    Away("LuvLyrics isn’t answering", "It’s not this song, and not your connection. What’s on this phone still plays."),
     Lost("This song’s file is gone", "It was moved or deleted from the phone."),
     Broken("This song won’t play", "Its file is damaged, or a kind this phone can’t play.");
 
@@ -14,6 +15,8 @@ enum class Trouble(val title: String, val text: String) {
             return when {
                 // 2000 to 2002: no answer. 2004: an answer that says no; a server that is overloaded says so with one of these.
                 code in 2000..2002 || (code == 2004 && http != null && (http >= 500 || http == 408 || http == 429)) -> null
+                // The host has switched the whole site off. Every other song would fail the same way.
+                code == 2004 && http == 402 -> Away
                 code == 2004 -> Gone; code == 2005 || code == 2006 -> Lost; else -> Broken } }
     }
 }
