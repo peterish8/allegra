@@ -58,14 +58,14 @@ class PlayService : MediaSessionService() {
         val cached = CacheDataSource.Factory().setCache(cache(this)).setUpstreamDataSourceFactory(web).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val source: DataSource.Factory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cached), Versions(this))
         val small = getSystemService(ActivityManager::class.java).isLowRamDevice
-        // The song being heard fills first, then the next one: that is what carries through a tunnel.
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(60_000, if (small) 180_000 else 600_000, 700, 2_000)
+        // One to two and a half minutes ahead carry through a tunnel. More than that is paid for by whoever skips: every byte counts on both ends.
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(60_000, 150_000, 700, 2_000)
             .setTargetBufferBytes(if (small) 8 shl 20 else 24 shl 20).setBackBuffer(20_000, true).build()
         val player = ExoPlayer.Builder(this).setLoadControl(load).setBandwidthMeter(meter)
             .setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(Patient))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
-        player.preloadConfiguration = ExoPlayer.PreloadConfiguration(30_000_000)
+        player.preloadConfiguration = ExoPlayer.PreloadConfiguration(10_000_000)
         player.addListener(object : Player.Listener {
             private var ready = false
             override fun onPlaybackStateChanged(state: Int) {
