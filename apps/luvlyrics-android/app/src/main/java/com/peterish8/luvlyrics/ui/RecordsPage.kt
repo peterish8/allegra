@@ -10,8 +10,11 @@ import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +35,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -122,6 +126,10 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
     fun drop(part: Float) { val start = part * (if (mine) player.length() else song.duration.toFloat()); lifted = false; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (mine) { player.seek(start); if (!player.playing) player.toggle() } else { dropped = part; player.play(songs, record, from); if (start > 0) player.seek(start) } }
     fun touch() { if (mine) { lifted = player.playing; player.toggle() } else drop(0f) }
+    // A finger's code is made once, when the record is put on the table. What it asks has to be asked now, not then.
+    val dropNow by rememberUpdatedState<(Float) -> Unit> { drop(it) }; val touchNow by rememberUpdatedState { touch() }
+    /** A needle in the air makes no sound. True when it was this record that fell silent. */
+    val liftNow by rememberUpdatedState { val was = turning; if (was) player.pause(); was }
     BackHandler(slot != null && nav.sheet == null && nav.deck == Deck.Closed) { back() }
     LaunchedEffect(turning) { if (turning) lifted = false }
     LaunchedEffect(dropped, mine) { if (dropped != null) { if (!mine) delay(5_000); dropped = null } }
@@ -148,9 +156,14 @@ private class Sleeve(val art: Art, val words: TextLayoutResult, val spine: Color
             onClick(if (slot == null) "Take it out" else if (turning) "Pause" else "Put the needle down") { if (slot == null) take(pos.value.roundToInt()) else touch(); true }
             if (slot == null) customActions = listOf(CustomAccessibilityAction("Next record") { run.launch { pos.snapTo(Rack.held(pos.value.roundToInt() + 1f, songs.size)) }; true }, CustomAccessibilityAction("Previous record") { run.launch { pos.snapTo(Rack.held(pos.value.roundToInt() - 1f, songs.size)) }; true }) }
             .draggable(pull, Orientation.Vertical, enabled = slot == null, onDragStopped = { v -> val to = Rack.held(exponentialDecay<Float>(1.1f).calculateTargetValue(pos.value, -v / step), songs.size).roundToInt().toFloat(); launch { pos.animateTo(to, if (moves.calm) moves.open() else spring(1f, 42f), -v / step) } })
-            .pointerInput(songs, slot, deck) { if (slot != null) { var on = false; detectDragGestures({ on = deck.onArm(it, arm, 56.dp.toPx()); if (on) { finger = arm; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } },
-                { if (on) { val part = deck.part(finger ?: 0f); finger = null; on = false; if (part != null) drop(part) else { lifted = true; if (turning) player.toggle() } } }, { finger = null; on = false }) { c, _ -> if (on) { c.consume(); finger = deck.angleTo(c.position) } } } }
-            .pointerInput(songs, slot, deck) { detectTapGestures { at -> if (slot != null) { if (slip.value > .8f && (deck.onDisc(at) || deck.onArm(at, arm, 40.dp.toPx()))) touch() } else Rack.touched(at.y, eye, pos.value, step, thick, songs.size, REACH)?.let(::take) } }) {
+            // Where the finger came down decides, not where it is once it has moved: a quick flick is off the arm by then.
+            .pointerInput(songs, slot, deck) { if (slot != null) awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false); if (!deck.onArm(down.position, arm, 56.dp.toPx())) return@awaitEachGesture
+                val moved = awaitTouchSlopOrCancellation(down.id) { c, _ -> c.consume() } ?: return@awaitEachGesture
+                val was = liftNow(); finger = deck.angleTo(moved.position); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                val laid = drag(down.id) { it.consume(); finger = deck.angleTo(it.position) }; val part = deck.part(finger ?: 0f); finger = null
+                if (!laid) { if (was && !player.playing) player.toggle() } else if (part != null) dropNow(part) else lifted = true } }
+            .pointerInput(songs, slot, deck) { detectTapGestures { at -> if (slot != null) { if (slip.value > .8f && (deck.onDisc(at) || deck.onArm(at, arm, 40.dp.toPx()))) touchNow() } else Rack.touched(at.y, eye, pos.value, step, thick, songs.size, REACH)?.let(::take) } }) {
             val o = out.value; val q = slip.value; val picked = slot
             if (o < .99f || picked == null) for (s in Rack.order(pos.value, REACH, songs.size)) { if (s == picked) continue; val off = s - pos.value; val y = eye + off * step + off * step * o * 1.6f; if (y < -u * .3f || y > h + u * .3f) continue
                 val fade = (1 - o * 2.2f) * (1 - ((abs(off) - 3.6f) / 2.4f).coerceIn(0f, 1f)); if (fade <= 0f) continue; sleeve(sleeves[Rack.index(s, songs.size)], Rack.face(y, eye, mid, half), y, mid, half, thick, fade, 1f, .10f + .10f * abs(off).coerceAtMost(4f) / 4) }
