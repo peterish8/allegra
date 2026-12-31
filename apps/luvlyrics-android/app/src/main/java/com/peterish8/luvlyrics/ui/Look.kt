@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -240,15 +239,18 @@ object Glow {
     @androidx.compose.runtime.Immutable data class Light(val main: Color, val other: Color)
     private val others = HashMap<String, Color>()
     @Composable fun light(url: String?): Light? = of(url)?.let { Light(it, others[url] ?: it) }
-    private val known = mutableStateMapOf<String, Color>(); private val order = ArrayDeque<String>()
-    operator fun get(url: String?): Color? = url?.let { known[it] }
+    /** One state for each cover. A single map of them would draw every page anew whenever any cover's colour is learned. */
+    private val known = HashMap<String, androidx.compose.runtime.MutableState<Color?>>()
+    private fun at(url: String) = known.getOrPut(url) { androidx.compose.runtime.mutableStateOf(null) }
+    operator fun get(url: String?): Color? = url?.let { at(it).value }
     /** The light of [url] once its picture has been looked at, for things that are not drawn from composition. */
-    suspend fun seek(context: android.content.Context, url: String): Light? { if (url.isEmpty()) return null; load(context, url); return known[url]?.let { Light(it, others[url] ?: it) } }
+    suspend fun seek(context: android.content.Context, url: String): Light? { if (url.isEmpty()) return null; load(context, url); return get(url)?.let { Light(it, others[url] ?: it) } }
     @Composable fun of(url: String?): Color? { val context = LocalContext.current; LaunchedEffect(url) { if (!url.isNullOrEmpty()) load(context, url) }; return get(url) }
+    internal fun teach(url: String, c: Color) { at(url).value = c }
     private suspend fun load(context: android.content.Context, url: String) {
-        if (url in known) return
+        if (at(url).value != null) return
         val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(96).allowHardware(false).build()) as? SuccessResult ?: return
-        val (c, two) = withContext(Dispatchers.Default) { r.image.toBitmap().let { mix(it) to Color(Tones.of(it).other) } }; others[url] = two; known[url] = c; order.addLast(url); if (order.size > 60) order.removeFirst().let { known.remove(it); others.remove(it) }
+        val (c, two) = withContext(Dispatchers.Default) { r.image.toBitmap().let { mix(it) to Color(Tones.of(it).other) } }; others[url] = two; teach(url, c)
     }
     private fun mix(b: Bitmap): Color {
         val n = 24; val px = IntArray(n * n); Bitmap.createScaledBitmap(b, n, n, true).getPixels(px, 0, n, 0, 0, n, n)
