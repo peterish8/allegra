@@ -64,7 +64,7 @@ private const val DAY = 86_400_000L
  */
 @Composable fun MoreCard(foot: androidx.compose.ui.unit.Dp) {
     val app = LocalApp.current; val nav = app.nav; val open = nav.sheet == Sheet.Create; val moves = LocalMoves.current
-    val k = remember { Animatable(0f) }; val each = remember { List(6) { Animatable(0f) } }
+    val k = remember { Animatable(0f) }; val each = remember { List(7) { Animatable(0f) } }
     LaunchedEffect(open) { launch { k.animateTo(if (open) 1f else 0f, moves.open()) }
         each.forEachIndexed { i, a -> launch { if (!moves.calm) delay(if (open) i * 34L else (each.size - 1 - i) * 18L); a.animateTo(if (open) 1f else 0f, if (open) moves.release() else moves.settle()) } } }
     val gone by remember { derivedStateOf { k.value == 0f && each.all { it.value == 0f } } }
@@ -75,7 +75,8 @@ private const val DAY = 86_400_000L
             val screen = constraints.maxWidth.toFloat(); val tall = constraints.maxHeight.toFloat(); val d = LocalDensity.current
             // Where the More button is: the last of the bar's four places.
             val bar = with(d) { minOf(screen, 520.dp.toPx()) }; val more = with(d) { Offset((screen - bar) / 2 + bar * .875f, tall - (foot + Gap.nav / 2).toPx()) }
-            val spots = remember { Array(6) { Offset.Zero } }
+            val spots = remember { Array(7) { Offset.Zero } }
+            if (open) Needs(com.peterish8.luvlyrics.social.Friends.ME)
             fun out(i: Int) = Modifier.onPlaced { spots[i] = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }.graphicsLayer {
                 val x = each[i].value; alpha = (x * 1.6f).coerceIn(0f, 1f)
                 if (!moves.calm && spots[i] != Offset.Zero) { val away = 1 - x; translationX = (more.x - spots[i].x) * away; translationY = (more.y - spots[i].y) * away; val s = .2f + .8f * x; scaleX = s; scaleY = s } }
@@ -96,6 +97,7 @@ private const val DAY = 86_400_000L
                         Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) { blend(Modifier.weight(1f).fillMaxHeight().then(out(3))); link(Modifier.weight(1f).fillMaxHeight().then(out(4))) }
                         cup(out(5))
                     }
+                    if (app.friends.there) Tile("Friends", "Moments, knocks and who is near", true, out(6), { nav.push(Place(Kind.Friends)) }) { Icon(Glyph.person, 28.dp) }
                 }
             }
         }
