@@ -1,0 +1,4 @@
+# What Android prepares ahead of time. Without it our own screens run the slow way until the phone has worked out by itself what is
+# used, which takes days. The libraries bring their own lists.
+Lcom/peterish8/luvlyrics/**;
+HSPLcom/peterish8/luvlyrics/**->**(**)**
