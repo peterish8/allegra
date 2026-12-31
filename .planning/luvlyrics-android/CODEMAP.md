@@ -7,6 +7,9 @@ No React Native, no Expo, no JavaScript. State of the work: `NEXT.md`. Open defe
 |---|---|---|
 | Start and last screen | `App.kt` (`onCreate` reads ahead beside the main thread, `restore`, `start`), `MainActivity.kt`, `restore/Snapshot.kt` | `SnapshotStore` (`files/screen.json`), written when the app leaves the front and after a sign-in |
 | Getting around | `ui/Nav.kt`, `ui/Room.kt`, `ui/Bar.kt` (bottom menu, More card, profile menu) | `Nav`: one stack per tab, player deck, one sheet. `Nav.lit` is the tab the menu shows while Luvs is open |
+| First pages of the tabs, kept | `ui/Room.kt` (`KeptPages`), `ui/Morph.kt` (`LocalAwake`, `OnShow`, `OnLeave`) | Built once, asleep out of sight. Anything that moves on them has to run in `OnShow` |
+| Drawing a row aside | `ui/Swipe.kt` (`Swept`, `Sweep` = the rules), used by `Songs` in `ui/Pages.kt` | `open`: the one row that shows its button |
+| Friends | `social/Friends.kt`, `social/Near.kt` (Bluetooth), `ui/FriendsPage.kt`, `ui/MomentCard.kt`, `ui/KnockCard.kt`, `ui/NearPage.kt` | server: `convex/friends.ts`, `moments.ts`, `knocks.ts`, `nearby.ts` |
 | Pictures that travel between pages | `ui/Morph.kt` (`rememberLift`, `leaves`, `lands`) | `Nav.lifted`: which picture was touched and its address |
 | Waiting and arriving | `Waiting`, `rememberArrival`, `arrives` in `ui/Rows.kt`; `MosaicPlaces` in `ui/Ember.kt`; `HandPlaces` in `ui/Hand.kt` | none |
 | The one light of the app | `ui/Light.kt` (`RoomLight`, read as `LocalLight.current` **while drawing**: `now`, `main`, `power`, `breath`). `ui/PlayerSheet.kt` turns it when the song's cover lands | `RoomLight`, made in `ui/Room.kt`; its last colours in `data/Settings.kt` `light` |

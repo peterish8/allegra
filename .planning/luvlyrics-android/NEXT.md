@@ -40,4 +40,4 @@ A phone, Google sign-in, a second person, the real signing key and the certifica
 
 The words on a cover are read on the phone with Google's ML Kit. The photo never leaves the phone, but ML Kit sends Google usage figures. The privacy page on the website has to say so before a release.
 
-Which of the ideas in `NEXT-FEATURE-friends.md` to build.
+Friends is built and hidden until its server part is deployed. Then: two phones for Nearby, and a line about friends and Bluetooth on the privacy page. Lossless sound: `NEXT-FEATURE-lossless.md`.

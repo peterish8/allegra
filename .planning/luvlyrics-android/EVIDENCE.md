@@ -55,3 +55,34 @@ The emulator is Android on x86_64 with the PC's graphics card. Songs come from t
 | Release build, shrunk | scanned two covers, played, opened stats and Luvs | as expected, no crash | Pass on the emulator, through arm translation |
 
 With software graphics the emulator itself crashed four times on the scan page. With `-gpu host` it did not.
+
+## Smoothness, 31 December, on the PC
+
+The slowest single frame on the main thread at a change of tab, in ms. Shrunk build with all chips, straight after installing it, so Android had prepared nothing. Emulator on a fast PC: read these as before against after, not as a phone's numbers.
+
+| Change of tab | Before (a473af61) | After keeping pages and splitting the colours |
+|---|---|---|
+| Search, first | 70 | 16 |
+| Library, first | 26 | 9 |
+| Stream, first back | 33 | 17 |
+| Search, again | 26 | 13 |
+| Library, again | 37 | 11 |
+| Stream, again | 26 | 24 |
+| More | 19, then 14 | 20, then 22 |
+
+One run each, so a few ms either way mean nothing: More did not get better, and Stream again hardly did. After that run a sleeping page also keeps its drawing, and falling asleep or waking no longer rebuilds it. **That last step, the player, Luvs and the lyrics were not measured afterwards**: the emulator was closed because the PC ran out of memory. Found causes:
+
+- Every page read one shared object of edges that was made anew at each change of tab, song or player, so all of them were built again each time.
+- One table held the colour of every cover, so each newly learned colour redrew every page that shows one.
+- A tab's page was thrown away when it was left and built whole in one frame on return.
+- The app had no speed profile of its own. It has one now (`app/src/main/baseline-prof.txt`). A phone uses it after its next night on the charger.
+
+Not tried: a real phone.
+
+## Friends, 31 December
+
+132 database tests and 5 more pass, among them that strangers, former friends and blocked people see nothing. The phone's part is tested with an invented server. Not tried: the real server (it has no friends functions yet), two phones, Bluetooth, TalkBack, large text.
+
+## Taking a song out of a playlist, 31 December
+
+The three dots of a row forgot which playlist they were in whenever the list was in the listener's own order, so "Remove from this playlist" was not offered. Mended, and a row can be drawn aside: left puts it in the queue, right shows a Remove button that has to be touched (`SwipeTest`). On playlists, Liked songs, albums and mixes; albums and mixes have only the queue. Not tried by hand on a screen yet.
