@@ -1,23 +1,13 @@
 import { resolveApiUrl } from '../api';
 
-const TOKEN_KEY = 'allegra-session-token';
 /** Reject downloads that would blow memory when decoded + WAV-encoded. */
 const MAX_DOWNLOAD_BYTES = 40 * 1024 * 1024;
 /** Soft cap on decoded duration (seconds) before mid-side + WAV. */
 export const MAX_LIVE_KARAOKE_SECONDS = 8 * 60;
 
-function authHeader(): HeadersInit {
-  try {
-    const token = window.localStorage.getItem(TOKEN_KEY);
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  } catch {
-    return {};
-  }
-}
-
 /**
- * Prefer same-origin /api/stream/:id when we have a song id (CDN URLs are never
- * sent to the browser). Fall back to streamUrl for blob restores / overrides.
+ * Prefer /api/stream/:id when we have a song id: it redirects to wherever the file is now.
+ * Fall back to streamUrl for blob restores / overrides.
  */
 export function resolveStreamFetchPath(
   streamUrl: string,
@@ -31,7 +21,8 @@ export function resolveStreamFetchPath(
 }
 
 /**
- * Fetch a song as ArrayBuffer via same-origin stream, then decodeAudioData.
+ * Fetch a song as ArrayBuffer through /api/stream, then decodeAudioData. Nothing about the listener is sent: the
+ * request ends at the music's own host.
  */
 export async function fetchAndDecodeSong(
   streamUrl: string,
@@ -51,10 +42,7 @@ export async function fetchAndDecodeSong(
   try {
     response = await fetch(url, {
       signal,
-      headers: {
-        Accept: 'audio/*,*/*',
-        ...authHeader()
-      },
+      headers: { Accept: 'audio/*,*/*' },
       credentials: 'same-origin'
     });
   } catch (err) {

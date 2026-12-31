@@ -7,6 +7,18 @@ export function sendSuccess<T>(response: Response, data: T, status = 200): void 
   response.status(status).json({ success: true, data } satisfies ApiResponse<T>);
 }
 
+/** An answer that is the same for everyone, for up to `sharedSeconds` at the edge: only the first listener to ask runs a function. */
+export const sharedCache = (sharedSeconds: number): string => `public, max-age=60, s-maxage=${sharedSeconds}, stale-while-revalidate=86400`;
+/** Searches, shelves and words, which may improve during the day. */
+export const FRESH_SECONDS = 600;
+/** What a song, an album or an artist is. */
+export const STEADY_SECONDS = 21_600;
+
+export function sendShared<T>(response: Response, data: T, sharedSeconds: number): void {
+  response.setHeader('Cache-Control', sharedCache(sharedSeconds));
+  sendSuccess(response, data);
+}
+
 export function sendFailure(response: Response, error: unknown): void {
   if (response.headersSent) {
     return;

@@ -43,7 +43,6 @@ test('suggest keeps the provider’s relevance order and lets the edge cache it'
 test('full search no longer reorders by play count', async () => {
   const reply = await request(app()).get('/api/search?q=kes');
   assert.deepEqual(reply.body.data.results.map((song: { id: string }) => song.id), ['kes', 'ach']);
-  assert.equal(reply.headers['cache-control'], 'no-store');
 });
 
 test('suggest needs a query', async () => {

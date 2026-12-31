@@ -3,18 +3,18 @@
  * (Android App Links: the website serves /.well-known/assetlinks.json and the app's manifest claims these paths) and
  * the website otherwise — always the website when someone pastes it into a browser's address bar.
  *
- *   https://allegravibe.vercel.app/song/saavn/B4-hLCKJ?t=Title&a=Artist
- *   https://allegravibe.vercel.app/song/find?t=Title&a=Artist     (a song with no catalog id: found by name)
- *   https://allegravibe.vercel.app/shared/abcd2345                (a public playlist, the API's share code)
+ *   https://allegramusic.vercel.app/song/saavn/B4-hLCKJ?t=Title&a=Artist
+ *   https://allegramusic.vercel.app/song/find?t=Title&a=Artist     (a song with no catalog id: found by name)
+ *   https://allegramusic.vercel.app/shared/abcd2345                (a public playlist, the API's share code)
  *
  * The title and artist ride along so a link still finds the song if its catalog id ever stops resolving.
  * No npm imports: the website and the phone both compile this file.
  */
 import { parseSongRef, songRef, type SongRef } from './songRef.ts';
 
-export const SHARE_ORIGIN = 'https://allegravibe.vercel.app';
-/** Hosts whose links the app opens (the second is the planned custom domain). */
-export const SHARE_HOSTS = ['allegravibe.vercel.app', 'allegra.music'] as const;
+export const SHARE_ORIGIN = 'https://allegramusic.vercel.app';
+/** Hosts whose links the app opens: today's address, the one before it (links already sent), and the planned custom domain. */
+export const SHARE_HOSTS = ['allegramusic.vercel.app', 'allegravibe.vercel.app', 'allegra.music'] as const;
 /** The app's Android package, for the website's "Open in LuvLyrics" link and assetlinks.json. */
 export const ANDROID_PACKAGE = 'com.lyricflow.app';
 

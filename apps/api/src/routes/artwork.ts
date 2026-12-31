@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import type { ArtworkService } from '../services/artwork.js';
-import { sendFailure, sendSuccess, boundedString, positiveInt } from './common.js';
+import { FRESH_SECONDS, sendFailure, sendShared, boundedString, positiveInt } from './common.js';
 
 export function artworkRouter(artwork: ArtworkService): Router {
   const router = Router();
@@ -13,7 +13,7 @@ export function artworkRouter(artwork: ArtworkService): Router {
       return;
     }
     try {
-      sendSuccess(response, { urls: await artwork.find(title, artist, positiveInt(request.query.limit, 5, 20)) });
+      sendShared(response, { urls: await artwork.find(title, artist, positiveInt(request.query.limit, 5, 20)) }, FRESH_SECONDS);
     } catch (error) {
       sendFailure(response, error);
     }
