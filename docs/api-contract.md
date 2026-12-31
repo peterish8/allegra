@@ -748,6 +748,34 @@ tombstone (account ID and generation) and can't be re-enabled for daily runs wit
 Account erase removes all connections, tombstones and checkpoints. Missing configuration is an
 explicit unavailable state.
 
+## Friends (Convex, live) — additive, 2026-12-31
+
+The phone calls these over the live connection, like LuvLink (`docs/luvlink-contract.md`). Signed in only; refusals are
+`ConvexError({ code, message })`. People are named by handle, never by user id or email. Everything that shows one listener
+something of another requires that they are friends and neither has blocked the other. Times are epoch milliseconds and a
+query does not rerun when time passes, so clients compare `endsAt`/`until` themselves.
+
+| Function | Args → result |
+|---|---|
+| `friends:me` (query) | → `null` signed out, else `{ name \| null, displayName, showListening, changeAtMs }` |
+| `friends:claim` | `{ name, displayName?, adult? }` → name. 3-20 of `a-z 0-9 . _`; `adult: true` the first time; change every 14 days |
+| `friends:search` | `{ prefix }` (3+) → up to 10 `{ name, displayName }`, 60 an hour |
+| `friends:list` (query) | → `{ friends, asks, sent, blocked }` |
+| `friends:ask` / `answer` / `remove` / `block` / `unblock` | `{ name }` (`answer` adds `yes`). 20 open asks, 20 asks a day, 200 friends |
+| `friends:report` / `moments:report` | `{ name \| id, reason, details? }` → the `reports` table, code `person:…` / `moment:…` |
+| `friends:setShowListening` | `{ on }`, off at first |
+| `moments:leave` | `{ song, startSec, line? (≤140), words? (≤60) }`, 10 a day; ends the previous one |
+| `moments:friends` / `mine` / `diary` (queries) | live ones only for friends; `diary { before? }` is the owner's, 10 at a time |
+| `moments:react` / `remove` | `{ id, emoji? \| song? }` (six stickers: ❤️ 🔥 🥹 😂 ✨ 🎧) / `{ id }` |
+| `knocks:playing` | `{ song \| null, positionSec? }`, on song change and pause only |
+| `knocks:listening` / `incoming` / `sent` (queries) | friends listening / knocks at your door / yours, with `code` once let in |
+| `knocks:knock` | `{ name, token? }` → `{ id, endsAt }`; 60 s, one open per pair, 6 an hour |
+| `knocks:letIn` / `later` / `cancel` | `{ id, code }` (a LuvLink room you host) / `{ id }` / `{ id }`. `later` is invisible to the knocker |
+| `nearby:open` / `close` / `who` | → `{ token (32 hex), expiresAt }` for 3 minutes / `{ tokens (≤8) }` → friends only |
+
+The data export (`GET /api/me/export`) gains `friends: { name, friends, moments }`. Deleting the account removes all rows above
+except reports.
+
 ## Errors
 
 | HTTP | When | `error` copy |

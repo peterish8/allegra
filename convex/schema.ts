@@ -83,7 +83,10 @@ export function assertSongSnapshot(song: Infer<typeof songSnapshot>, reject: () 
   }
 }
 
-export const repeatMode = v.union(v.literal('off'), v.literal('all'), v.literal('one'));
+/** The six stickers a friend can put on a moment (the phone's `STICKERS`). */
+export const momentEmoji = v.union(v.literal('❤️'), v.literal('🔥'), v.literal('🥹'), v.literal('😂'), v.literal('✨'), v.literal('🎧'));
+
+export const repeatMode =v.union(v.literal('off'), v.literal('all'), v.literal('one'));
 export const connectCommandKind = v.union(
   v.literal('play'),
   v.literal('pause'),
@@ -774,5 +777,35 @@ export default defineSchema({
     playbackRate: v.number(),
     deadlineAtMs: v.number(),
     status: v.union(v.literal('pending'), v.literal('completed'), v.literal('cancelled'))
-  }).index('by_roomId', ['roomId']).index('by_deadlineAtMs_and_status', ['deadlineAtMs', 'status'])
+  }).index('by_roomId', ['roomId']).index('by_deadlineAtMs_and_status', ['deadlineAtMs', 'status']),
+
+  // ── Friends (convex/friends.ts, moments.ts, knocks.ts, nearby.ts) ──────────
+  /** A listener's `@name`, kept in lower case. Having one also records that they said they are 16 or over. */
+  handles: defineTable({
+    userId: v.string(), name: v.string(), displayName: v.string(), adultAt: v.number(), changedAt: v.number(), showListening: v.boolean()
+  }).index('by_userId', ['userId']).index('by_name', ['name']),
+  /** One row for each side: `userId` asked, was asked by, or is friends with `otherId`. */
+  friendships: defineTable({
+    userId: v.string(), otherId: v.string(), state: v.union(v.literal('sent'), v.literal('received'), v.literal('friends')), createdAt: v.number()
+  }).index('by_userId_and_otherId', ['userId', 'otherId']).index('by_userId_and_state', ['userId', 'state']).index('by_otherId', ['otherId']),
+  /** The names are as they were when blocked. */
+  blocks: defineTable({ userId: v.string(), otherId: v.string(), name: v.string(), displayName: v.string() })
+    .index('by_userId_and_otherId', ['userId', 'otherId']).index('by_otherId', ['otherId']),
+  /** Live while `endsAt` is ahead; after that it is the owner's diary. */
+  moments: defineTable({
+    userId: v.string(), song: songSnapshot, startSec: v.number(), line: v.optional(v.string()), words: v.optional(v.string()),
+    createdAt: v.number(), endsAt: v.number()
+  }).index('by_userId_and_createdAt', ['userId', 'createdAt']),
+  momentReactions: defineTable({
+    momentId: v.id('moments'), ownerId: v.string(), userId: v.string(), emoji: v.optional(momentEmoji), song: v.optional(songSnapshot), createdAt: v.number()
+  }).index('by_momentId_and_userId', ['momentId', 'userId']).index('by_userId', ['userId']).index('by_ownerId', ['ownerId']),
+  listening: defineTable({ userId: v.string(), song: songSnapshot, startedAt: v.number(), until: v.number() })
+    .index('by_userId', ['userId']).index('by_until', ['until']),
+  knocks: defineTable({
+    fromId: v.string(), toId: v.string(), createdAt: v.number(), endsAt: v.number(), later: v.boolean(),
+    /** The LuvLink invite code, only once let in and only shown to `fromId`. */
+    code: v.optional(v.string())
+  }).index('by_fromId_and_toId', ['fromId', 'toId']).index('by_toId_and_endsAt', ['toId', 'endsAt']).index('by_endsAt', ['endsAt']),
+  nearby: defineTable({ userId: v.string(), token: v.string(), expiresAt: v.number() })
+    .index('by_userId', ['userId']).index('by_token', ['token']).index('by_expiresAt', ['expiresAt'])
 });

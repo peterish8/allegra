@@ -73,6 +73,7 @@ export function accountRouter(auth: AuthService, users: UserStore, tally: TasteT
         shares: extras.shares,
         devices: extras.devices,
         luvLinks: extras.luvLinks,
+        ...(extras.friends ? { friends: extras.friends } : {}),
         blends: blendRows.map((blend) => ({
           name: blend.name,
           joinedAt: new Date(blend.joinedAt).toISOString(),
