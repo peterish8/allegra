@@ -1,6 +1,6 @@
 # Where the Kotlin LuvLyrics build stands
 
-Continuing? Read `HANDOFF-2026-12-30-pc.md` first. It holds the state, what was seen, the commands and the order of what is left. `STARTER-PROMPT-pc.md` starts an agent on the PC.
+Continuing? Read `HANDOFF-2026-12-31-tablet-and-fixes.md` first: the newest state and the order of what is left. `HANDOFF-2026-12-30-pc.md` holds the background and the tools. `STARTER-PROMPT-tablet-and-fixes.md` starts an agent on the PC.
 
 Saved 30 December 2026, last commit with code `e780354e`. Branch `feat/luvlyrics-android`, draft PR 185. The old app is untouched.
 
@@ -40,4 +40,4 @@ A phone, Google sign-in, a second person, the real signing key and the certifica
 
 The words on a cover are read on the phone with Google's ML Kit. The photo never leaves the phone, but ML Kit sends Google usage figures. The privacy page on the website has to say so before a release.
 
-Friends is built and hidden until its server part is deployed. Then: two phones for Nearby, and a line about friends and Bluetooth on the privacy page. Lossless sound: `NEXT-FEATURE-lossless.md`.
+Friends is built and hidden until its server part is deployed. Then: two phones for Nearby, and a line about friends and Bluetooth on the privacy page. Lossless sound was dropped by the owner on 31 December; `NEXT-FEATURE-lossless.md` stays as a note.

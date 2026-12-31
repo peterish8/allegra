@@ -182,3 +182,7 @@ For a test key of its own: `keytool -genkeypair -v -keystore luv-test.jks -alias
 ## 11. Needs the owner
 
 A phone. Google sign-in. A second person for LuvLink, Blend and Echo. The real signing key and the certificate file. Listening with TalkBack, Bluetooth and during a call. The words "merge", "release" and "deploy".
+
+## Update, 31 December 2026
+
+The newest state, the tablet layout and the order of what is left are in `HANDOFF-2026-12-31-tablet-and-fixes.md`. Its starter prompt is `STARTER-PROMPT-tablet-and-fixes.md`. This file still holds for the tools, the steps to replace the old app and the limits.
