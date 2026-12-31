@@ -19,9 +19,12 @@ class RadioTest {
 
     @Test fun `the same songs come in the same order`() = assertEquals(ORDER, run().joinToString("\n"))
 
-    /** Every tap on pause, next and back asks this. */
-    @Test fun `asking again costs next to nothing`() { val r = radio(240); r.next(15); repeat(20) { r.next(15) }
-        val each = List(9) { System.nanoTime().let { t -> r.next(15); r.needsMore; (System.nanoTime() - t) / 1e6 } }.sorted()[4]; println("RADIO $each ms"); assertTrue("$each ms", each < 4.0) }
+    /** The middle of nine goes, once the machine is warm. */
+    private fun ms(go: () -> Unit): Double { repeat(20) { go() }; return List(9) { System.nanoTime().let { t -> go(); (System.nanoTime() - t) / 1e6 } }.sorted()[4] }
+    /** Every tap on pause, next and back asks this. Measured against working out every song's words once, so a slow machine is not taken for a slow radio. */
+    @Test fun `asking again costs next to nothing`() { val r = radio(240); val all = (1..4).flatMap { songs(60, it) }
+        val again = ms { r.next(15); r.needsMore }; val words = ms { all.forEach { identityKey(it.title, it.artist); baseTitle(it.title); creditedArtists(it.artist).map(::artistKey) } }
+        println("RADIO again $again ms, words $words ms"); assertTrue("$again ms against $words ms", again < words * 3) }
 
     private companion object { val ORDER = """
         saavn:2-3 Like Rain 3
