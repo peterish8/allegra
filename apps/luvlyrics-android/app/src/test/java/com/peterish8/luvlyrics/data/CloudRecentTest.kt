@@ -12,5 +12,6 @@ class CloudRecentTest {
     @Test fun anotherDevicesOrderWins() = assertEquals(listOf("saavn:2", "saavn:1"), shown(songs("saavn:2", "saavn:1"), songs("saavn:1")))
     @Test fun aYouTubeSongKeepsItsPlace() = assertEquals(listOf("yt:x", "saavn:1"), shown(songs("saavn:1"), songs("yt:x")))
     @Test fun aRemovedSongStaysRemoved() = assertEquals(listOf("saavn:2"), shown(songs("saavn:1", "saavn:2"), emptyList(), setOf("saavn:1")))
+    @Test fun aRemovedSongDoesNotComeBackFromThisPhone() = assertEquals(emptyList<String>(), shown(songs("saavn:1"), songs("saavn:1", "yt:x"), setOf("saavn:1", "yt:x")))
     @Test fun aGuestSeesThisPhone() = assertEquals(listOf("saavn:1"), shown(null, songs("saavn:1")))
 }

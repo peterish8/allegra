@@ -54,7 +54,7 @@ class OldApp(private val context: Context, private val library: Library, private
             val (result, kept) = withContext(Dispatchers.IO) { carry() }
             // Settings and the queue are screen state, so they are set back on the caller's thread.
             if (result.problem == null) {
-                apply(kept); left?.let(resume); state.edit().putBoolean("done", true).putBoolean("streamed", true).apply()
+                apply(kept); left?.let(resume); state.edit().putBoolean("done", true).putBoolean("streamed", !storage.exists() || kept.isNotEmpty()).apply()
                 withContext(Dispatchers.IO) { for (name in listOf("stream-cache", "luvs-http")) File(context.cacheDir, name).deleteRecursively() }
             }
             last = result; result

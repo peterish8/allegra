@@ -82,6 +82,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -242,7 +243,8 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         }
         scope.launch { snapshotFlow { account.owner }.collect { who -> connect.stop(); if (who.isNotEmpty()) { connect.start(who); room.start(who) } } }
         // Each time the app comes to the front: what other devices played since is read from the account.
-        scope.launch { snapshotFlow { Triple(account.owner, inFront, online) }.distinctUntilChanged().collectLatest { (who, front, up) ->
+        scope.launch { snapshotFlow { inFront to online }.combine(library.owners) { (front, up), who -> Triple(who, front, up) }.distinctUntilChanged().collectLatest { (who, front, up) ->
+            // Keyed on the library's owner, so it also runs once a guest has answered the join question.
             if (who.isEmpty() || !front || !up) return@collectLatest
             delay(1_500); pullRecent()
         } }

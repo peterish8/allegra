@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import org.json.JSONArray
 import kotlinx.coroutines.flow.combine
@@ -46,9 +47,11 @@ data class Made(val likes: Int, val lists: Int)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class Library(private val db: Db, private val scope: CoroutineScope, first: String) {
-    private val owners = MutableStateFlow(first)
+    private val shown = MutableStateFlow(first)
+    /** Each change of [owner]. */
+    val owners: StateFlow<String> get() = shown
     /** The account whose rows are shown, or "" for a guest. */
-    val owner: String get() = owners.value
+    val owner: String get() = shown.value
 
     /** Null until the first read, so a page can wait instead of claiming there is nothing. */
     var songs by mutableStateOf<List<Song>?>(null); private set
@@ -92,7 +95,7 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     private fun <T> watch(from: (String) -> Flow<T>, show: (T) -> Unit) { scope.launch { owners.flatMapLatest(from).flowOn(Dispatchers.Default).collect { show(it) } } }
     private fun List<SongRow>.songs() = map(SongRow::song)
 
-    fun change(owner: String) { if (owner != owners.value) { cloud = null; gone = emptySet() }; owners.value = owner }
+    fun change(owner: String) { if (owner != owners.value) { cloud = null; gone = emptySet() }; shown.value = owner }
 
     /** Reads the account's Recently played, so what was played on another device is here too. [fetch] may fail: the last list stays. */
     suspend fun pull(fetch: suspend () -> List<Song>) {

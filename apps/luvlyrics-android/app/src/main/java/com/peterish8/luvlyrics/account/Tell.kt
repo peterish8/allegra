@@ -35,7 +35,7 @@ private fun Account.tell(send: suspend () -> Unit) {
         while (owner == who) {
             try { send(); return@launch } catch (e: ApiProblem) {
                 if (e.code in 400..499 && e.code != 401 && e.code != 429) return@launch
-                if (e.offline) delay(30_000) else { if (tries == waits.size) return@launch; delay(waits[tries++]) }
+                if (e.code == 0) delay(30_000) else { if (tries == waits.size) return@launch; delay(waits[tries++]) }
             }
         }
     }

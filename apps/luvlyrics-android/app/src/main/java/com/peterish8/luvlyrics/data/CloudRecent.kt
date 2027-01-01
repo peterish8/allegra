@@ -9,10 +9,11 @@ import com.peterish8.luvlyrics.core.Song
  */
 fun recentShown(cloud: List<Song>?, own: List<Song>, gone: Set<String>): List<Song> {
     if (cloud == null) return own
-    val here = own.associateBy { it.ref }
+    val kept = own.filter { it.ref !in gone }
+    val here = kept.associateBy { it.ref }
     val out = cloud.filter { it.ref !in gone }.mapTo(ArrayList()) { here[it.ref] ?: it }
     val held = out.mapTo(HashSet()) { it.ref }
-    own.forEachIndexed { i, s -> if (!(s.ref.startsWith("saavn:") || s.ref.startsWith("gaana:")) && held.add(s.ref)) out.add(minOf(i, out.size), s) }
-    own.forEach { if (held.add(it.ref)) out.add(it) }
+    kept.forEachIndexed { i, s -> if (!(s.ref.startsWith("saavn:") || s.ref.startsWith("gaana:")) && held.add(s.ref)) out.add(minOf(i, out.size), s) }
+    kept.forEach { if (held.add(it.ref)) out.add(it) }
     return out
 }
