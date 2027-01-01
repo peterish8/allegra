@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -97,7 +96,7 @@ import kotlinx.coroutines.launch
     Box(Modifier.fillMaxSize()) {
         if (p.value < 1f || !s.open) Box(Modifier.graphicsLayer { alpha = 1 - (p.value * 2.2f).coerceIn(0f, 1f); translationY = -p.value * 28.dp.toPx() }) { DiscoverPage(key) }
         if (s.open || p.value > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - .35f) / .65f).coerceIn(0f, 1f); translationY = (1 - p.value) * 20.dp.toPx() }.background(Ink.ground).padding(top = edges.top + 64.dp), Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = READ).fillMaxSize()) { if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") } }
+            Box(Modifier.widthIn(max = if (LocalSpace.current.two) androidx.compose.ui.unit.Dp.Unspecified else READ).fillMaxSize()) { if (s.query.isBlank()) Recents(s) else Answers(s, "$key#answers") } }
         val list = app.nav.list(key); val far = with(androidx.compose.ui.platform.LocalDensity.current) { TITLE.toPx() }
         Field(s, { p.value }, { if (list.firstVisibleItemIndex > 0) far else list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(far) }, edges.top, ::leave)
     }
@@ -187,6 +186,7 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
     // A list keeps its first row in sight. Here the top is what counts: when an answer puts something better above, that is shown.
     val was = remember { arrayOfNulls<Any>(1) }; val now = listOf(songs, s.own, s.live == Live.Offline || s.live == Live.Failed); SideEffect { if (was[0] != now) { if (was[0] != null && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0); was[0] = now } }
     val nothing = when (s.filter) { Scope.Albums -> albums.isEmpty() && ownAlbums.isEmpty(); Scope.Artists -> artists.isEmpty() && ownArtists.isEmpty(); else -> songs.isEmpty() && s.own.isEmpty() && lists.isEmpty() && ownArtists.isEmpty() && ownAlbums.isEmpty() }
+    val opens = lists.isNotEmpty() || ownArtists.isNotEmpty() || ownAlbums.isNotEmpty() || artists.isNotEmpty() || albums.isNotEmpty(); val two = all && LocalSpace.current.two && opens && (mine.isNotEmpty() || rest.isNotEmpty())
     Column {
         val chips = androidx.compose.foundation.lazy.rememberLazyListState(); val calm = LocalMoves.current.calm; LaunchedEffect(s.filter) { chips.show(s.filter.ordinal, calm) }
         LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp).selectableGroup()) { items(Scope.entries) { Chip(it.label, s.filter == it) { s.narrow(it) } } }
@@ -195,6 +195,21 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
             if (s.live == Live.Offline || s.live == Live.Failed && !nothing) item("state", "state") { Row(here.arrives(this).fillMaxWidth().padding(start = Gap.gutter, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Icon(Glyph.offline, 18.dp, Ink.soft); Say(if (s.live == Live.Offline) (if (nothing) "You’re offline" else if (songs.isEmpty()) "You’re offline. This is what you have here." else "You’re offline. These are saved answers.") else if (songs.isEmpty()) "Search isn’t answering. This is what you have here." else "Search isn’t answering. These are saved answers.", Type.meta, Modifier.weight(1f), 2)
                 Box(Modifier.height(Gap.touch).press("Try again") { s.retry() }.padding(horizontal = 12.dp), Alignment.Center) { Say("Try again", type(13, FontWeight.SemiBold)) } } }
+            // A wide page has the songs on the left and everything that opens on the right, so neither is a scroll away from the other.
+            if (two) item("both", "both") { Row(here.arrives(this).fillMaxWidth()) {
+                Column(Modifier.weight(1.15f)) {
+                    if (mine.isNotEmpty()) Section("In your library", tight = true); for (x in mine) androidx.compose.runtime.key("m:${x.ref}") { SongRow(x, seek = q) { play(x, listOf(x)) } }
+                    if (rest.isNotEmpty()) Section(if (mine.isEmpty()) "Best matches" else "Everywhere", tight = mine.isEmpty()); for (x in rest) androidx.compose.runtime.key("s:${x.ref}") { SongRow(x, seek = q, add = true) { play(x, listOf(x)) } } }
+                Column(Modifier.weight(1f)) {
+                    val singers = ownArtists.map { it.name to it.image } + artists.map { it to null }
+                    if (singers.isNotEmpty()) Section(if (singers.size == 1) "Artist" else "Artists", tight = true)
+                    for ((name, image) in singers) { val face = image ?: app.discover.face(name).orEmpty(); Way(lit(name, q), name, "Artist", Place(Kind.Artist, name, name), face, Modifier, keep) { m -> Cover(face, Gap.cover, m, round = true) } }
+                    if (lists.isNotEmpty()) Section("Your playlists", tight = singers.isEmpty())
+                    for (x in lists) Way(lit(x.name, q), x.name, "Playlist · ${countOf(x.songs, "song")}", Place(Kind.Playlist, x.id, x.name), x.cover.orEmpty(), Modifier, keep) { m -> PlaylistCover(x.id, x.cover, Gap.cover, modifier = m) }
+                    if (ownAlbums.isNotEmpty() || albums.isNotEmpty()) Section("Albums", tight = singers.isEmpty() && lists.isEmpty(), more = { s.narrow(Scope.Albums) })
+                    for (a in ownAlbums) { val art = a.art(150); Way(lit(a.name, q), a.name, "Album · ${a.by}", a.id?.let { Place(Kind.Album, it, a.name) } ?: Place(Kind.Mix, "", a.name, a.songs), art, Modifier, keep) { m -> Cover(art, Gap.cover, m) } }
+                    for (a in albums.take(8)) Way(lit(a.name, q), a.name, listOfNotNull("Album", a.artist.ifBlank { null }, a.year).joinToString(" · "), Place(Kind.Album, a.id, a.name), a.artwork, Modifier, keep) { m -> Cover(a.artwork, Gap.cover, m) } } } }
+            else {
             if (all && (mine.isNotEmpty() || lists.isNotEmpty() || ownArtists.isNotEmpty() || ownAlbums.isNotEmpty())) item("mine", "head") { Section("In your library", tight = true) }
             items(lists, { "p:${it.id}" }, { "playlist" }) { x -> val to = Place(Kind.Playlist, x.id, x.name); Way(lit(x.name, q), x.name, "Playlist · ${countOf(x.songs, "song")}", to, x.cover.orEmpty(), here.arrives(this), keep) { m -> PlaylistCover(x.id, x.cover, Gap.cover, modifier = m) } }
             items(ownArtists, { "oa:${it.name}" }, { "artist" }) { a -> val face = a.image ?: app.discover.face(a.name).orEmpty(); Way(lit(a.name, q), a.name, listOfNotNull(if (a.follows) "Following" else "Artist", if (a.songs > 0) countOf(a.songs, "song") + " here" else null).joinToString(" · "), Place(Kind.Artist, a.name, a.name), face, here.arrives(this), keep) { m -> Cover(face, Gap.cover, m, round = true) } }
@@ -206,6 +221,7 @@ private fun rest(typed: String, whole: String): String? = if (whole.startsWith(t
             if (s.filter == Scope.Songs && s.live == Live.Done && songs.size >= 20 && !ended) item("more") { Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) { Pill(if (paging) "Loading" else "More songs", enabled = !paging) { older() } } }
             if (all && albums.isNotEmpty()) item("albums", "shelf") { Column(here.arrives(this)) { Section("Albums", more = { s.narrow(Scope.Albums) }); AlbumShelf(albums) } }
             if (s.filter == Scope.Albums) items(albums, { "l:${it.id}" }, { "album" }) { a -> Way(lit(a.name, q), a.name, listOfNotNull("Album", a.artist.ifBlank { null }, a.year).joinToString(" · "), Place(Kind.Album, a.id, a.name), a.artwork, here.arrives(this), keep) { m -> Cover(a.artwork, Gap.cover, m) } }
+            }
             if (nothing) item("none") { when {
                 s.live == Live.Asking -> Soon { Waiting() }
                 mineOnly -> Empty("Not in your library", "Nothing you saved matches “$q”.", "Search everywhere") { s.narrow(Scope.All) }
@@ -234,26 +250,14 @@ private fun artistsIn(songs: List<Song>, query: String): List<String> {
     LaunchedEffect(app.online) { d.fill() }; FindAgain(list, key); val space = LocalSpace.current; val across = if (space.tablet) (space.page / 260.dp).toInt().coerceIn(2, 4) else 2
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = edges.top + 136.dp, bottom = edges.bottom)) {
         val pick = d.feature
-        if (pick != null) item("feature", "feature") { Feature(pick) }
-        if (app.library.recent.isNotEmpty()) item("recent", "shelf") { Section("Back to these"); SongShelf(app.library.recent.take(12), "Recently played", false, recent = true) }
-        if (d.artists.isNotEmpty()) item("artists", "shelf") { Section("Artists for you"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 92.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
-        item("kinds", "head") { Section("Pick a mood") }
+        // The same row as the ones under it. Its arrow opens the whole list as a page.
+        if (pick != null) item("feature", "shelf") { Chapter(pick.title.substringBefore(' '), pick.title.substringAfter(' '), 4.dp) { nav.push(Place(Kind.Mix, "", pick.title, pick.songs)) }; SongShelf(pick.songs.take(12), pick.title, false) }
+        if (app.library.recent.isNotEmpty()) item("recent", "shelf") { Chapter("Back", "to these", if (pick == null) 4.dp else 28.dp); SongShelf(app.library.recent.take(12), "Recently played", false, recent = true) }
+        if (d.artists.isNotEmpty()) item("artists", "shelf") { Chapter("Artists", "for you", 28.dp); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(d.artists, { it.name }) { a -> Card(a.name, "", a.image.orEmpty(), 92.dp, true, to = Place(Kind.Artist, a.name, a.name)) } } }
+        item("kinds", "head") { Chapter("Pick", "a mood", 28.dp) }
         items(Discover.MOODS.chunked(across), { it.first().first }, { "mood" }) { few -> Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 5.dp), Arrangement.spacedBy(10.dp)) { for ((name, ask) in few) Mood(name, d.cover(name), Modifier.weight(1f), Place(Kind.Mix, ask, name)); repeat(across - few.size) { Spacer(Modifier.weight(1f)) } } }
     }
 }
 
-/** The page's one big gesture: three covers laid over each other in the light of the first. */
-@Composable private fun Feature(f: Discover.Feature) {
-    val app = LocalApp.current; val glow = Glow.of(f.songs.first().art(150)) ?: Ink.control
-    val lift = rememberLift(); val to = Place(Kind.Mix, "", f.title, f.songs)
-    Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 8.dp).height(196.dp + 150.dp * (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1).coerceIn(0f, 1f)).press("${f.title}. ${f.why}", RoundedCornerShape(Bend.card), give = .985f) { lift.open(to, f.songs.first().art(500)) }
-        .drawBehind { drawRect(lerp(Ink.raised, glow, .34f)); drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Ink.ground.copy(alpha = .55f), androidx.compose.ui.graphics.Color.Transparent))) }) {
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(168.dp)) {
-            f.songs.drop(1).take(2).reversed().forEachIndexed { i, s -> val n = if (f.songs.size > 2) 1 - i else 0; Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = if (n == 1) -11f else 8f; translationX = (if (n == 1) -34 else 22).dp.toPx(); translationY = (if (n == 1) 6 else -10).dp.toPx() }) { Cover(s.art(500), 118.dp, corner = 18.dp) } }
-            Box(Modifier.align(Alignment.Center).graphicsLayer { rotationZ = -2f }) { Cover(f.songs.first().art(500), 128.dp, Modifier.leaves(lift, to), 10.dp) }
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.46f)) { Say(f.title, type(22, FontWeight.Bold), lines = 4); Say(f.why, type(13, color = Ink.text.copy(alpha = .75f)), Modifier.padding(top = 4.dp), 6) }
-    }
-}
 @Composable private fun Mood(name: String, art: String, modifier: Modifier, to: Place) { val lift = rememberLift(); Row(modifier.height(56.dp).press(name, CircleShape) { lift.open(to, art) }.background(androidx.compose.ui.graphics.Color.White.copy(alpha = .09f)).padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Cover(art, 44.dp, Modifier.leaves(lift, to), round = true, glyph = Glyph.disc); Say(name, Type.rowOn, Modifier.weight(1f).padding(end = 10.dp)) } }

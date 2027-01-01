@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -100,7 +99,7 @@ internal fun hourWords(h: Int) = when (h) { 0 -> "midnight"; 12 -> "noon"; in 1.
         s.best?.takeIf { s.daily.size > 1 && it.second >= 600 }?.let { (at, sec) -> val d = Date(at); Insight("Biggest day", lengthWords(sec), SimpleDateFormat("EEEE", Locale.getDefault()).format(d), "", "", run = null) to @Composable { Number(SimpleDateFormat("d", Locale.getDefault()).format(d), SimpleDateFormat("MMM", Locale.getDefault()).format(d), pic) } },
         s.newSongs.takeIf { it > 0 && it < s.songCount }?.let { n -> Insight("Discovered", countOf(n, "new song"), "From ${countOf(s.newArtists, "new artist")}".takeIf { s.newArtists > 0 } ?: "By artists you know", "", "", run = null) to @Composable { Number("$n", if (n == 1) "song" else "songs", pic) } },
     ).map { (i, f) -> Insight(i.label, i.title, i.under, i.art, i.says, f, i.run) } }
-    if (cards.isEmpty()) return; val pager = rememberPagerState { cards.size }; val scale = LocalDensity.current.fontScale; val wide = LocalConfiguration.current.screenWidthDp.dp
+    if (cards.isEmpty()) return; val pager = rememberPagerState { cards.size }; val scale = LocalDensity.current.fontScale; val wide = LocalSpace.current.page
     val each = (wide - Gap.gutter * 2 - 26.dp).coerceAtMost(420.dp)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         HorizontalPager(pager, Modifier.fillMaxWidth(), PaddingValues(horizontal = Gap.gutter), PageSize.Fixed(each), beyondViewportPageCount = 1, pageSpacing = 10.dp, verticalAlignment = Alignment.CenterVertically) { i -> val c = cards[i]; val glow = Glow.of(c.art.ifEmpty { null })

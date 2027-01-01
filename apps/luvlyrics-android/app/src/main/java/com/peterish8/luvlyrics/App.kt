@@ -58,6 +58,7 @@ import com.peterish8.luvlyrics.play.Player
 import com.peterish8.luvlyrics.restore.SafeFiles
 import com.peterish8.luvlyrics.restore.Snapshot
 import com.peterish8.luvlyrics.restore.SnapshotStore
+import com.peterish8.luvlyrics.search.Scope
 import com.peterish8.luvlyrics.search.SearchSession
 import com.peterish8.luvlyrics.search.SearchSource
 import com.peterish8.luvlyrics.share.Share
@@ -70,6 +71,7 @@ import com.peterish8.luvlyrics.ui.Kind
 import com.peterish8.luvlyrics.ui.Nav
 import com.peterish8.luvlyrics.ui.Note
 import com.peterish8.luvlyrics.ui.Sheet
+import com.peterish8.luvlyrics.ui.Stay
 import com.peterish8.luvlyrics.ui.Tab
 import com.peterish8.luvlyrics.ui.Trouble
 import com.peterish8.luvlyrics.update.Updates
@@ -102,7 +104,11 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     val files by lazy { SafeFiles(filesDir) }
     val account by lazy { Account(this) }
     val api by lazy { Api { account } }
-    val nav = Nav()
+    val nav = Nav().apply {
+        busy = { p -> when (p.kind) { Kind.LuvLink -> room.on; Kind.Echo -> echo.role != Role.None; Kind.Import -> importer.step !in setOf(Importer.Step.Choose, Importer.Step.Done); else -> false } }
+        // An old search is let go like an old page. One that was only opened, with nothing typed, goes sooner.
+        onReturn = { t, away -> if (t == Tab.Search && search.open && away > (if (search.query.isBlank()) Stay.Glance else Stay.Browse).ms) { search.close(); search.narrow(Scope.All) } }
+    }
     val trouble = Trouble()
     val db by lazy { Db.open(this) }
     val library by lazy { Library(db, scope, account.owner) }
@@ -118,10 +124,13 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     private val friendsBox by lazy { getSharedPreferences("friends", MODE_PRIVATE) }
     /** This account has a friend name, so knocks and what is playing are worth a line. */
     private var named by mutableStateOf(false)
+    /** The listener as their friends know them. Kept on the phone, so it is there from the first frame and without a connection. */
+    var self by mutableStateOf<com.peterish8.luvlyrics.social.Pal?>(null); private set
     val friends by lazy { com.peterish8.luvlyrics.social.Friends(object : com.peterish8.luvlyrics.social.Wire {
         override fun watch(path: String, args: JSONObject, got: (Any?) -> Unit) = wire.watch(path, args, got)
         override suspend fun ask(path: String, args: JSONObject) = wire.ask(path, args)
-    }) { named = it; friendsBox.edit().putBoolean("named", it).apply() } }
+    }, { url, jpeg -> com.peterish8.luvlyrics.data.sendPicture(url, jpeg) }) { p -> self = p; named = p != null
+        friendsBox.edit().putBoolean("named", p != null).putString("name", p?.name).putString("shown", p?.displayName).putString("picture", p?.picture).apply() } }
     val room by lazy { LinkRoom(this) }
     val echo by lazy { EchoRoom(this, EchoSeat(this)) }
     /** Listening with other people, so this phone's sound belongs to a room. */
@@ -169,8 +178,8 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     /** With a picture of where something went, see [com.peterish8.luvlyrics.ui.Sight]. */
     fun say(text: String, sight: com.peterish8.luvlyrics.ui.Sight, undo: (() -> Unit)? = null) { note = Note(++notes, text, undo, sight = sight) }
     fun unsay(id: Int) { if (note?.id == id) note = null }
-    /** The open tab was tapped again: its page goes to the top. On Search the field opens, ready to type, or closes. */
-    fun toTop() { if (nav.tab == Tab.Search) return if (search.open) search.close() else search.summon(); nav.again++; scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
+    /** The open tab was tapped again: its page goes to the top. On Search's first page the field opens, ready to type, or closes. */
+    fun toTop() { if (nav.top == null) { if (nav.tab == Tab.Search) return if (search.open) search.close() else search.summon(); nav.again++ }; scope.launch(uiClock) { nav.list().animateScrollToItem(0) } }
     /** The clock animations started outside a page run on. The room sets it. */
     var uiClock: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
     /** True when this launch drew something from the last one. */
@@ -206,7 +215,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         if (restored || started) return
         last.run(); val s = last.get()?.takeIf { it.of(account.owner) } ?: return
         restored = true
-        nav.restore(s.tab, s.stacks, s.spots, if (s.song == null) Deck.Closed else s.deck)
+        nav.restore(s.tab, s.stacks, s.spots, if (s.song == null) Deck.Closed else s.deck, System.currentTimeMillis() - s.answeredAt)
         search.restore(s.query, s.from, s.to, s.searching, s.scope, s.songs, s.albums, s.answeredAt)
         s.song?.let { player.preview(it, s.second) }
     }
@@ -216,9 +225,10 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         if (started) return; started = true
         watchNetwork()
         player.local = { library.files[it.ref] }; player.online = { online }
-        player.onHeard = { s, at -> if (library.learning) account.heard(api, s, at) }
-        player.onListen = { l -> library.heard(l); autoplay.heard(l); taste.heard(l); brainz.heard(l); if (library.learning) account.listened(api, l) }
-        player.onNeed = { if (!room.on && echo.role != Role.Guest) autoplay.fill() }; player.route = connect::route
+        // A phone that sounds with another device leaves the counting, and what comes next, to that one: it is one listen, not two.
+        player.onHeard = { s, at -> if (library.learning && !connect.view.following) account.heard(api, s, at) }
+        player.onListen = { l -> if (!connect.view.following) { library.heard(l); autoplay.heard(l); taste.heard(l); brainz.heard(l); if (library.learning) account.listened(api, l) } }
+        player.onNeed = { if (!room.on && !connect.view.following &&echo.role != Role.Guest) autoplay.fill() }; player.route = connect::route
         // In the records room the needle has just come down: the page itself is the player there.
         player.onPick = { if (settings.openPlayer && nav.top?.kind != Kind.Records) nav.deck(Deck.Player) }
         player.open()
@@ -272,6 +282,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
 
     /** For somebody with a friend name: knocks are heard while the app is on screen, and friends are told the song when that is switched on. */
     private fun watchFriends() {
+        if (account.signedIn) self = friendsBox.getString("name", null)?.let { com.peterish8.luvlyrics.social.Pal(it, friendsBox.getString("shown", null) ?: it, friendsBox.getString("picture", null)) }
         named = friendsBox.getBoolean("named", false)
         scope.launch { snapshotFlow { Triple(account.owner, inFront, named) }.distinctUntilChanged().collectLatest { (who, front, named) ->
             if (who.isEmpty() || !front || !named) return@collectLatest

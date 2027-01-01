@@ -79,16 +79,19 @@ internal class Sealing(private val app: App, private val save: () -> Unit, priva
 
 /** The listener's account: who they are, whether their music has arrived, and what the account holds. */
 @Composable fun ProfilePage(key: String) {
-    val app = LocalApp.current; val nav = app.nav; val run = app.scope; val a = app.account; val light = LocalLight.current; val first = a.name?.trim()?.firstOrNull()?.uppercase()
+    val app = LocalApp.current; val nav = app.nav; val run = app.scope; val a = app.account; val light = LocalLight.current
+    if (a.signedIn) Needs(com.peterish8.luvlyrics.social.Friends.ME)
     LazyColumn(Modifier.fillMaxSize().drawBehind { settingsGlow(light.now) }, nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("") { IconKey(Glyph.settings, "Settings") { nav.push(Place(Kind.Settings)) } } }
         item("who") { Column(Modifier.fillMaxWidth().padding(Gap.gutter), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            Box(Modifier.size(104.dp).clip(CircleShape).background(Ink.glass).rim(100.dp), Alignment.Center) { if (first != null) Say(first, Type.hero) else Icon(Glyph.person, 44.dp, Ink.soft) }
+            OwnFace(76.dp)
             Title(if (a.signedIn) a.name ?: "Your account" else "You", Modifier.padding(top = 6.dp), Type.page.copy(textAlign = TextAlign.Center))
+            app.self?.takeIf { a.signedIn }?.let { Say("@${it.name}", type(16, color = Ink.soft)) }
             if (!a.signedIn) { Say("Sign in to keep your likes and playlists, and to listen with friends. Everything on this phone comes along.", Type.meta.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 16.dp), 5); Pill("Sign in with Google", Modifier.padding(top = 8.dp), main = true) { app.signIn() } }
             else { Say(app.sync.problem ?: if (app.sync.syncing) "Syncing your library" else "Your library is in sync", Type.meta.copy(textAlign = TextAlign.Center), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 3)
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { Pill("Sync now", enabled = app.online && !app.sync.syncing) { app.sync.kick() }; Pill("Sign out") { nav.show(Sheet.Ask("Sign out?", "Your likes and playlists stay in your account and leave this phone. Downloads and settings stay here.", "Sign out") { run.launch { app.signOut(); app.say("Signed out") } }) } } } } }
         if (app.joining != null) item("join") { Slab { Go("Choose how your music joins your account", "Nothing syncs until you do") { nav.show(Sheet.Join) } } }
+        if (app.self?.picture == null || !a.signedIn || app.friends.me?.pictures == true) item("look") { Slab { if (a.signedIn) PictureWays(app); if (!a.signedIn || app.self?.picture == null) FlowPick(app) } }
         item("ways") { Slab {
             Way("Listening stats", "Your top songs, artists and habits", Ion.stats, Place(Kind.Stats), true, Part.Sound.tint)
             Way("Learning, history and languages", if (app.settings.learning) "It learns from what you play" else "Learning is off", Glyph.heart, Place(Kind.Privacy), tint = Rose)

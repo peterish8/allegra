@@ -44,10 +44,21 @@ class FriendsTest {
     }
 
     @Test fun `an old user does not end a watch made after signing out`() {
-        var named = true; val f = Friends(wire) { named = it }; val old = f.need(Friends.ME)
+        var self: Pal? = Pal("old", "Old"); val f = Friends(wire) { self = it }; val old = f.need(Friends.ME)
         wire.watched.getValue(Friends.ME)(JSONObject().put("name", "arun").put("displayName", "Arun"))
-        f.forget(); assertNull(f.me); assertFalse(named); assertTrue(wire.watched.isEmpty())
+        assertEquals("arun", self?.name); f.forget(); assertNull(f.me); assertNull(self); assertTrue(wire.watched.isEmpty())
         f.need(Friends.ME); old(); assertEquals(setOf(Friends.ME), wire.watched.keys)
+    }
+
+    @Test fun `a picture is shown to friends only once it has arrived`() = runBlocking {
+        var arrives = false; val sent = ArrayList<String>(); val f = Friends(wire, { url, _ -> sent += url; arrives }); wire.reply = { if (it == "faces:begin") JSONObject().put("face", "abc").put("url", "https://faces.example/abc") else null }
+        assertNotNull(runCatching { f.picture(ByteArray(3)) }.exceptionOrNull() as? com.peterish8.luvlyrics.live.Refused); assertEquals(listOf("faces:begin"), wire.asked.map { it.first })
+        arrives = true; f.picture(ByteArray(3)); assertEquals("faces:finish", wire.asked.last().first); assertEquals("abc", wire.asked.last().second.getString("face")); assertEquals("https://faces.example/abc", sent.last())
+    }
+
+    @Test fun `a friend comes with their picture, and one without has none`() {
+        assertEquals("https://faces.example/a", Read.pal(JSONObject().put("name", "arun").put("picture", "https://faces.example/a"))?.picture); assertNull(Read.pal(JSONObject().put("name", "arun"))?.picture)
+        assertTrue(Read.me(JSONObject().put("name", "arun").put("pictures", true)).pictures); assertFalse(Read.me(JSONObject().put("name", "arun")).pictures)
     }
 
     @Test fun `names`() {

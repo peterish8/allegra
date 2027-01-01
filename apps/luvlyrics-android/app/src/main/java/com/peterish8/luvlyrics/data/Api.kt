@@ -49,6 +49,9 @@ private val JUNK_ALBUM = Regex("""\b(karaoke|tribute|covers?|remix(es)?|instrume
 /** One client for everything, so connections are shared: search warms the line the song then uses. */
 val http: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build() }
 
+/** Puts a picture at the address the server signed for it. False when it did not arrive. */
+suspend fun sendPicture(url: String, jpeg: ByteArray): Boolean = try { http.answer(Request.Builder().url(url).put(jpeg.toRequestBody("image/jpeg".toMediaType())).build()).first in 200..299 } catch (_: IOException) { false }
+
 /** Sends [r]. Cancelling the coroutine drops the connection's work at once. */
 suspend fun OkHttpClient.answer(r: Request): Pair<Int, String> = withContext(Dispatchers.IO) {
     suspendCancellableCoroutine { go ->

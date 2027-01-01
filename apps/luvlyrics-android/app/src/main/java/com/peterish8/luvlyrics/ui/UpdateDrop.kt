@@ -1,7 +1,6 @@
 package com.peterish8.luvlyrics.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,7 +49,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -61,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.peterish8.luvlyrics.R
 import com.peterish8.luvlyrics.update.Updates
 import kotlinx.coroutines.launch
 
@@ -120,7 +117,7 @@ private class Unroll(val x: Float, val mark: Rect) : Shape {
                 // The mark itself, lit and a little turned: touching it lets the panel go back in.
                 Box(Modifier.size(Gap.touch).semantics { contentDescription = "Close updates" }.press("Close updates", CircleShape, give = .92f) { nav.show(null) }, Alignment.Center) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black).drawBehind { val x = x(); drawCircle(lerp(Color.White.copy(alpha = .18f), room.main, x), this.size.width / 2 - 1.dp.toPx(), style = Stroke((1f + x).dp.toPx())) }, Alignment.Center) {
-                        Image(painterResource(R.drawable.logo), null, Modifier.size(24.dp).graphicsLayer { rotationZ = -18f * x() }) } }
+                        AppMark(32.dp, Modifier.graphicsLayer { rotationZ = -18f * x() }) } }
             }
             val scroll = rememberScrollState()
             Column(Modifier.weight(1f, fill = false).graphicsLayer { val a = words(); alpha = a; translationY = (a - 1) * 14.dp.toPx() }.verticalScroll(scroll, enabled = scroll.maxValue > 0).padding(horizontal = 20.dp)) {

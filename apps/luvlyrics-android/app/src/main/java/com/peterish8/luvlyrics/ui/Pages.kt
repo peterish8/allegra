@@ -273,7 +273,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     // The picture's place is there before its address is, so the one that opened this page has somewhere to land.
     val page = key.substringAfter('/'); val liked = page.startsWith("Liked"); val from = app.nav.lifted[page]?.art.orEmpty(); val pic = art.ifEmpty { from }
     // A wide tablet keeps the cover and what can be done with the list in a column of their own, with the songs beside it.
-    val beside = LocalSpace.current.split; val light = LocalLight.current
+    val beside = LocalSpace.current.two; val light = LocalLight.current
     val lines = listOf(under, if (shown.isNullOrEmpty()) "" else lengthOf(shown.size, shown.sumOf { it.duration })); val glyph = if (liked) Glyph.heart else Glyph.disc
     // An album is one picture. A playlist or a mix is many, so it opens as a hand of its covers.
     val hand = if (liked || numbered) null else shown.orEmpty(); val waiting = shown == null && problem == null && !liked
@@ -350,7 +350,8 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
 @Composable private fun DownloadAll(songs: List<Song>, playlist: String?) { val app = LocalApp.current; val left = songs.filter { !it.onPhone && it.ref !in app.library.files }
     if (songs.any { !it.onPhone }) IconKey(if (left.isEmpty()) Glyph.tick else Glyph.download, if (left.isEmpty()) "Downloaded" else "Download ${countOf(left.size, "song")}", enabled = left.isNotEmpty()) { keepAll(app, left); if (playlist != null) app.library.keepOffline(playlist, true) } }
 
-@Composable private fun ArtistScreen(p: Place, key: String) {
+@Composable private fun Alike(a: ArtistPage) = LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(a.similar, { f -> f.name }) { f -> Card(f.name, "", f.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, f.name, f.name)) } }
+@Composable private fun ArtistScreen(p: Place, key: String) { val two = LocalSpace.current.two
     val app = LocalApp.current; val a = load("a:${p.arg}") { app.api.artist(p.arg) }; val it: ArtistPage? = a.value; val follows = app.library.follows.any { f -> f.name.equals(p.arg, true) }
     val face = it?.image?.ifEmpty { null } ?: app.discover.face(p.arg) ?: app.nav.lifted[p.key]?.art.orEmpty(); val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key)
     // Until the face is here the room's own light stands at the top, so the page is never an empty black.
@@ -362,10 +363,18 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
                 val top = it?.songs.orEmpty()
                 IconKey(Glyph.shuffle, "Shuffle ${p.arg}", enabled = top.isNotEmpty()) { app.player.play(top, top.indices.random(), p.arg, shuffled = true) }
                 IconKey(Glyph.radio, "Start radio from ${p.arg}", enabled = top.isNotEmpty()) { app.autoplay.from(top.first()) } } } }
-        if (it == null) item("wait") { Wait(a.problem, a.again) } else {
+        if (it == null) item("wait") { Wait(a.problem, a.again) }
+        // A wide page shows the songs and the rest of them next to each other.
+        else if (two) item("both") { Row(Modifier.fillMaxWidth()) {
+            if (it.songs.isNotEmpty()) Column(Modifier.weight(1f)) { Section("Popular", more = { app.nav.push(Place(Kind.Mix, "", "Popular by ${p.arg}", it.songs)) }); it.songs.take(8).forEachIndexed { i, s -> SongRow(s, under = s.album ?: s.by) { app.player.play(it.songs, i, p.arg) } } }
+            Column(Modifier.weight(1f)) {
+                if (it.albums.isNotEmpty()) { Section("Albums", more = { app.nav.push(Place(Kind.Releases, p.arg, "Albums by ${p.arg}")) }); AlbumShelf(it.albums.take(12)) }
+                if (it.similar.isNotEmpty()) { Section("Fans also like"); Alike(it) }
+                if (!it.bio.isNullOrBlank()) { Section("About"); Say(it.bio, type(15, color = Ink.soft, line = 22f), Modifier.padding(horizontal = Gap.gutter), 12) } } } }
+        else {
             if (it.songs.isNotEmpty()) { item("top", "head") { Section("Popular", more = { app.nav.push(Place(Kind.Mix, "", "Popular by ${p.arg}", it.songs)) }) }; itemsIndexed(it.songs.take(8), { _, s -> s.ref }, { _, _ -> "song" }) { i, s -> SongRow(s, under = s.album ?: s.by) { app.player.play(it.songs, i, p.arg) } } }
             if (it.albums.isNotEmpty()) item("albums") { Section("Albums", more = { app.nav.push(Place(Kind.Releases, p.arg, "Albums by ${p.arg}")) }); AlbumShelf(it.albums.take(12)) }
-            if (it.similar.isNotEmpty()) item("similar") { Section("Fans also like"); LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(it.similar, { f -> f.name }) { f -> Card(f.name, "", f.image.orEmpty(), 104.dp, true, to = Place(Kind.Artist, f.name, f.name)) } } }
+            if (it.similar.isNotEmpty()) item("similar") { Section("Fans also like"); Alike(it) }
             if (!it.bio.isNullOrBlank()) item("bio") { Section("About"); Say(it.bio, type(15, color = Ink.soft, line = 22f), Modifier.padding(horizontal = Gap.gutter), 12) }
         }
     }

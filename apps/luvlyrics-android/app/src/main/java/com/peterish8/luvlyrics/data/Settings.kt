@@ -99,6 +99,12 @@ class Settings(context: Context) {
     /** The screen stays on while the player is open. */
     var stayOn by mutableStateOf(p.getBoolean("stayOn", false)); private set
     fun stayOn(on: Boolean) { stayOn = on; put("stayOn", on) }
+    /** On a wide tablet the player stands beside the page. Off, it is the small one at the foot. */
+    var sidePlayer by mutableStateOf(p.getBoolean("sidePlayer", true)); private set
+    fun sidePlayer(on: Boolean) { sidePlayer = on; put("sidePlayer", on) }
+    /** The colours that flow in the listener's circle while it has no picture. */
+    var flow by mutableStateOf(pick("flow", com.peterish8.luvlyrics.ui.Tide.Emerald)); private set
+    fun flow(f: com.peterish8.luvlyrics.ui.Tide) { flow = f; put("flow", f.name) }
     /** How big everything is drawn, on top of the phone's own setting. */
     var scale by mutableStateOf(p.getFloat("scale", 1f)); private set
     fun scale(v: Float) { scale = v; put("scale", v) }
@@ -132,16 +138,17 @@ class Settings(context: Context) {
     fun json(): JSONObject = JSONObject().put("quality", quality.name).put("downloadQuality", downloadQuality.name).put("wifiOnly", wifiOnly).put("cacheMb", cacheMb).put("autoplay", autoplay)
         .put("adventure", adventure.toDouble()).put("languages", languages.joinToString(",")).put("learning", learning).put("lyricSize", lyricSize).put("lyricsCentred", lyricsCentred).put("stayOn", stayOn)
         .put("lyricsDelay", lyricsDelay.toDouble()).put("lyricsSpacing", lyricsSpacing).put("lyricsByWord", lyricsByWord).put("lyricsFollow", lyricsFollow).put("plainScroll", plainScroll).put("voiceButton", voiceButton).put("coverFull", coverFull).put("wheel", wheel).put("libraryView", libraryView.name).put("libraryGrid", libraryView != LibraryView.List).put("canvas", canvas).put("libraryShelf", libraryShelf).put("openPlayer", openPlayer)
-        .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage)
+        .put("haptics", haptics).put("lessMotion", lessMotion).put("spokenReplies", spokenReplies).put("voiceLanguage", voiceLanguage).put("flow", flow.name).put("sidePlayer", sidePlayer)
     fun restore(o: JSONObject) {
         QualityChoice.entries.firstOrNull { it.name == o.optString("quality") }?.let(::quality); QualityChoice.entries.firstOrNull { it.name == o.optString("downloadQuality") }?.let(::downloadQuality)
         wifiOnly(o.optBoolean("wifiOnly", wifiOnly)); o.optInt("cacheMb", cacheMb).takeIf { it in CACHE_MB }?.let(::cacheMb); autoplay(o.optBoolean("autoplay", autoplay)); adventure(o.optDouble("adventure", adventure.toDouble()).toFloat())
         if (o.has("languages")) languages(o.optString("languages").split(",").filter { it in LANGUAGES }); learning(o.optBoolean("learning", learning)); lyricSize(o.optInt("lyricSize", lyricSize)); lyricsCentred(o.optBoolean("lyricsCentred", lyricsCentred))
         lyricsDelay(o.optDouble("lyricsDelay", lyricsDelay.toDouble()).toFloat()); lyricsSpacing(o.optInt("lyricsSpacing", lyricsSpacing)); lyricsByWord(o.optBoolean("lyricsByWord", lyricsByWord)); lyricsFollow(o.optBoolean("lyricsFollow", lyricsFollow)); plainScroll(o.optBoolean("plainScroll", plainScroll)); voiceButton(o.optBoolean("voiceButton", voiceButton))
-        coverFull(o.optBoolean("coverFull", coverFull)); wheel(o.optBoolean("wheel", wheel)); 
+        coverFull(o.optBoolean("coverFull", coverFull)); wheel(o.optBoolean("wheel", wheel)); sidePlayer(o.optBoolean("sidePlayer", sidePlayer))
         // A backup from before there were three views only says grid or list.
         LibraryView.entries.firstOrNull { it.name == o.optString("libraryView") }?.let(::libraryView) ?: if (o.has("libraryGrid")) libraryView(if (o.optBoolean("libraryGrid", true)) libraryView.takeIf { it != LibraryView.List } ?: LibraryView.Two else LibraryView.List) else Unit
         canvas(o.optBoolean("canvas", canvas)); stayOn(o.optBoolean("stayOn", stayOn)); libraryShelf(o.optString("libraryShelf")); openPlayer(o.optBoolean("openPlayer", openPlayer)); haptics(o.optBoolean("haptics", haptics)); lessMotion(o.optBoolean("lessMotion", lessMotion)); spokenReplies(o.optBoolean("spokenReplies", spokenReplies)); o.optString("voiceLanguage").takeIf { it in setOf("en", "ta", "hi") }?.let(::voiceLanguage)
+        com.peterish8.luvlyrics.ui.Tide.entries.firstOrNull { it.name == o.optString("flow") }?.let(::flow)
     }
 
     companion object {

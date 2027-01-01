@@ -3,6 +3,23 @@
 Choices that are easy to undo by accident. Each says what was decided, why, and what would change
 it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-LOG.md`.
 
+## 2027-01-02
+
+### One device stays in charge when several play at once
+**Decided:** `connectOwnership.together` lists the devices; only the active one reports and runs commands, the others follow the stored position with small speed changes.
+**Why:** one writer needs no agreement between devices, and older apps keep working unread.
+**Changes if:** devices on one Wi-Fi need to be closer than the server's clock allows.
+
+### Profile pictures live on Cloudflare and stay off until it is set up
+**Decided:** `workers/faces` holds the bytes, Convex holds only the name; the phone offers a picture only when `FACES_URL` and `FACES_SECRET` are set.
+**Why:** an app release must not wait for the store, or offer what cannot work.
+**Changes if:** pictures are served from somewhere else.
+
+### On a wide tablet the player rests beside the page
+**Decided:** from 1000 dp wide on its side, `PlayerSheet` rests as a side pane and grows from there; it can be put away.
+**Why:** it is the same object as the mini player, so there is one owner of the cover, the drag and the keys.
+**Changes if:** listeners mostly put it away.
+
 ## 2027-01-01
 
 ### The phone shows the account's Recently played, and keeps the last copy

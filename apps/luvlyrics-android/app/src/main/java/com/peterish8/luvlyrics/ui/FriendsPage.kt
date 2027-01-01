@@ -53,16 +53,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One change to friends, with one place for what went wrong. [then] runs only when it worked. */
-fun App.friendly(then: () -> Unit = {}, what: suspend Friends.() -> Unit) { scope.launch {
+fun App.friendly(then: () -> Unit = {}, what: suspend Friends.() -> Unit): kotlinx.coroutines.Job = scope.launch {
     try { if (withTimeoutOrNull(15_000) { friends.what(); true } == null) say("That didn’t get through. Try again.") else then() }
     catch (e: Refused) { say(if (e.code == null || e.code == "offline") "That didn’t get through. Try again." else e.message!!) }
-} }
+}
 
 /** Watches [paths] for as long as this is on screen. */
 @Composable fun Needs(vararg paths: String) { val app = LocalApp.current; DisposableEffect(app.account.owner, paths.joinToString()) { val stop = app.friends.need(*paths); onDispose(stop) } }
 
-/** A person as a bead of clear glass with their letter in it. */
-@Composable fun Initial(p: Pal, size: androidx.compose.ui.unit.Dp = Gap.cover) = Box(Modifier.size(size).frost(size / 2), Alignment.Center) { Say(p.displayName.take(1).uppercase(), Type.rowOn) }
+/** A person: their picture, or a bead of clear glass with their letter in it. */
+@Composable fun Initial(p: Pal, size: androidx.compose.ui.unit.Dp = Gap.cover) = if (p.picture != null) Cover(p.picture, size, round = true) else Box(Modifier.size(size).frost(size / 2), Alignment.Center) { Say(p.displayName.take(1).uppercase(), Type.rowOn) }
 
 /** A person or a few, held together on one pane of glass. */
 private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost()
@@ -159,7 +159,7 @@ private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost
 
 @OptIn(ExperimentalLayoutApi::class) @Composable private fun YourCode(name: String, shown: String) { val app = LocalApp.current
     Column(Modifier.fillMaxWidth().card().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Initial(Pal(name, shown), 56.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { OwnFace(40.dp)
             Column(Modifier.weight(1f)) { Say("@$name", type(24, androidx.compose.ui.text.font.FontWeight.Bold, line = 30f), lines = 2); Say("Your name. Share it to be found", Type.meta, lines = 2) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Share", main = true, icon = Glyph.share) { app.nav.show(Sheet.Share(shown, "Be my friend on LuvLyrics, I’m @$name", Links.friend(name))) }

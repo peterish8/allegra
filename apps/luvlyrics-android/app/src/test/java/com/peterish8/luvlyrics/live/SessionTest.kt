@@ -3,11 +3,14 @@ package com.peterish8.luvlyrics.live
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.play.Repeat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,16 +44,22 @@ class SessionTest {
         override suspend fun pause() = set(n.copy(playing = false), "pause")
         override suspend fun seek(second: Double) = set(n.copy(second = second), "seek $second")
         override suspend fun volume(level: Double) = set(n.copy(volume = level), "volume")
-        override suspend fun load(song: Song, queue: List<Song>, second: Double, play: Boolean): Boolean { set(n.copy(song = song, queue = queue, second = second, playing = play), "load ${song.title} $play"); return true }
+        override suspend fun load(song: Song, queue: List<Song>, second: Double, play: Boolean): Boolean { if (slow > 0) withContext(NonCancellable) { delay(slow) }; set(n.copy(song = song, queue = queue, second = second, playing = play), "load ${song.title} $play"); return true }
         override suspend fun next() = set(n, "next")
         override suspend fun back() = set(n, "back")
         override suspend fun shuffle(on: Boolean) = set(n.copy(shuffle = on), "shuffle")
         override suspend fun repeat(mode: Repeat) = set(n.copy(repeat = mode), "repeat")
         override suspend fun queue(songs: List<Song>) = set(n.copy(queue = songs), "queue")
+        /** How long a song takes to load, and nothing can hurry it. */
+        var slow = 0L
+        var rate: Float? = null
+        override fun nudge(rate: Float?) { this.rate = rate }
     }
     private fun device(id: String, online: Boolean = true) = Device(id, id, "web", true, online, PROTOCOL)
     private fun sight(active: String?, now: Now, at: Long, epoch: Int = 1, inbox: List<Inbox> = emptyList(), outcomes: List<Outcome> = emptyList(), online: Boolean = true, handoff: String? = null, to: String? = null) =
         Sight(listOf(device("me"), device("pc", online)), Shared(now, active, at.toDouble(), epoch, epoch, handoff, to), inbox, outcomes)
+    private val both = setOf("me", "pc")
+    private fun Sight.both(ids: Set<String> = both) = copy(state = state!!.copy(together = ids))
     private inner class Rig(scope: TestScope, first: Now = Now()) {
         val server = Server { scope.testScheduler.currentTime }; val phone = Phone(first); var view = View()
         val session = Session(scope.backgroundScope, server, phone, Me("me", "Phone", "1", true), object : Watch { override val wall get() = scope.testScheduler.currentTime; override val steady get() = scope.testScheduler.currentTime }) { view = it }
@@ -112,6 +121,58 @@ class SessionTest {
 
     @Test fun `ten quiet minutes and a paused device is no longer where the music is`() = runTest {
         val r = Rig(this); r.session.visible(true); runCurrent(); r.hear(sight("pc", Now(song("a")), 0)); runCurrent(); assertTrue(r.view.far); advanceTimeBy(Session.IDLE.toLong() + 100); assertFalse(r.view.far)
+    }
+
+    /* ---------- the same listener's devices, sounding at once ---------- */
+
+    @Test fun `a device that is let in plays what the active one plays from where it has come to and takes nothing over`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); advanceTimeBy(4_000); val s = sight("pc", Now(song("a"), listOf(song("b")), true, 10.0), 0).both()
+        r.hear(s); runCurrent(); assertEquals(song("a"), r.phone.n.song); assertEquals(listOf(song("b")), r.phone.n.queue); assertTrue(r.phone.n.playing); assertEquals(14.0, r.phone.n.second, .2)
+        assertTrue(r.view.following); assertFalse("claim" in r.server.names()); assertFalse("report" in r.server.names())
+        r.hear(s); runCurrent(); assertEquals("said again, nothing starts anew", 1, r.phone.did.count { it.startsWith("load") })
+    }
+
+    @Test fun `it pauses, goes on and changes song with the active one`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); val a = Now(song("a"), listOf(song("b")), true, 10.0); r.hear(sight("pc", a, 0).both()); runCurrent()
+        r.hear(sight("pc", a.copy(playing = false, second = 12.0), 0).both()); runCurrent(); assertFalse(r.phone.n.playing); assertEquals(12.0, r.phone.n.second, .01)
+        r.hear(sight("pc", a.copy(second = 12.0), 0).both()); runCurrent(); assertTrue(r.phone.n.playing)
+        r.hear(sight("pc", Now(song("b"), playing = true), 0).both()); runCurrent(); assertEquals(song("b"), r.phone.n.song)
+        assertFalse("claim" in r.server.names()); assertFalse("sendV2" in r.server.names())
+    }
+
+    @Test fun `a pause from the headset stops every device`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); r.hear(sight("pc", Now(song("a"), playing = true, second = 10.0), 0).both()); runCurrent(); advanceTimeBy(1_600)
+        r.phone.pause(); runCurrent(); assertEquals("pause", r.server.last("sendV2").getString("kind")); assertFalse("claim" in r.server.names())
+    }
+
+    @Test fun `a player that falls silent while a slow song loads is not taken for the listener's pause`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); r.hear(sight("pc", Now(song("a"), playing = true, second = 10.0), 0).both()); runCurrent(); advanceTimeBy(1_600)
+        r.phone.slow = 3_000; val b = Now(song("b"), playing = true); val at = testScheduler.currentTime; r.hear(sight("pc", b, at).both()); advanceTimeBy(2_000); r.hear(sight("pc", b, at).both())
+        // The first load has ended by now and the second has not.
+        advanceTimeBy(2_700); r.phone.pause(); runCurrent(); assertFalse("sendV2" in r.server.names())
+    }
+
+    @Test fun `one that has fallen far behind jumps to the shared place`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); r.hear(sight("pc", Now(song("a"), playing = true, second = 10.0), 0).both()); runCurrent()
+        // The player of this test does not move by itself, so it falls behind.
+        advanceTimeBy(3_000); assertTrue("${r.phone.did}", r.phone.did.any { it.startsWith("seek") }); assertFalse("claim" in r.server.names())
+    }
+
+    @Test fun `the end of it stops the one that followed and leaves the other alone`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); val a = Now(song("a"), playing = true, second = 10.0); r.hear(sight("pc", a, 0).both()); runCurrent(); assertTrue(r.phone.n.playing)
+        r.hear(sight("pc", a, 0)); runCurrent(); assertFalse(r.phone.n.playing); assertFalse(r.view.following); assertFalse("claim" in r.server.names()); assertNull(r.phone.rate)
+    }
+
+    @Test fun `when the active device is gone the music carries on here`() = runTest {
+        val r = Rig(this); r.session.visible(true); runCurrent(); val a = Now(song("a"), playing = true, second = 10.0); r.hear(sight("pc", a, 0).both()); runCurrent()
+        r.hear(sight("pc", a, 0, online = false).both()); runCurrent(); assertTrue(r.phone.n.playing); assertTrue("claim" in r.server.names())
+    }
+
+    @Test fun `asking for both names them all and says why when one cannot`() = runTest {
+        val r = Rig(this, Now(song("a"), playing = true)); r.session.visible(true); runCurrent(); val s = sight("me", r.phone.n, 0); r.hear(s); runCurrent()
+        val ok = async { r.session.together(setOf("pc")) }; runCurrent(); assertNull(ok.await().problem); val ids = r.server.last("setTogether").getJSONArray("deviceIds"); assertEquals(both, setOf(ids.getString(0), ids.getString(1)))
+        r.hear(s.copy(devices = s.devices.map { if (it.id == "pc") it.copy(protocol = 3) else it })); runCurrent()
+        val old = async { r.session.together(setOf("pc")) }; runCurrent(); assertEquals("Update LuvLyrics on pc first.", old.await().problem); assertEquals(1, r.server.names().count { it == "setTogether" })
     }
 
     @Test fun `leaving says goodbye`() = runTest {
