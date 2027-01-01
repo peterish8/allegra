@@ -42,7 +42,9 @@ data class Song(
         private val ASIDE = Regex("""\s*(?:\([^)]*\)|\[[^\]]*])""")
         /** The same hosts and rule as packages/shared/artwork.ts: these serve https as well, so an http link to one is upgraded. */
         private val UPGRADABLE = Regex("""^http://(?:[a-z0-9-]+\.)*(?:saavncdn\.com|gaanacdn\.com|ytimg\.com|googleusercontent\.com|mzstatic\.com)/""", RegexOption.IGNORE_CASE)
-        private fun shareable(vararg covers: String): String = covers.map { if (UPGRADABLE.containsMatchIn(it)) "https" + it.substring(4) else it }.firstOrNull { it.startsWith("https://") }.orEmpty()
+        private val LINK = Regex("""^https://[^/?#@]+(?:[/?#].*)?$""", RegexOption.IGNORE_CASE)
+        private fun shareable(vararg covers: String): String = covers.map { c -> c.trim().let { if (UPGRADABLE.containsMatchIn(it)) "https" + it.substring(4) else it } }
+            .firstOrNull { it.length <= 2048 && it.none(Char::isWhitespace) && LINK.matches(it) }.orEmpty()
         private val SIZE =Regex("""-(?:50|150|500)x(?:50|150|500)\.""")
         /** Apple's image host names the size last. */
         private val STORE = Regex("""/\d+x\d+bb\.""")

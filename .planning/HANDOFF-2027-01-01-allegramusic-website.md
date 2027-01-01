@@ -1,6 +1,6 @@
 # allegramusic website: done (2027-01-01)
 
-Nothing left to do.
+The production site is fixed. Preview deployments still cannot load music (see below).
 
 - The spare, empty Vercel project `allegramusic` was deleted. The project `allegra` holds every
   address, `allegramusic.vercel.app` included.

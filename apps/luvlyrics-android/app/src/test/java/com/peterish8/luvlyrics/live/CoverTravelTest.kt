@@ -23,5 +23,11 @@ class CoverTravelTest {
 
     @Test fun anOldPlainLinkIsSentSecure() = assertEquals(cover, sent(Song("saavn:1", "T", "A", artwork = cover.replace("https", "http"))))
 
+    @Test fun aLinkOtherDevicesShouldNotGetIsLeftOut() {
+        for (bad in listOf("https://me:pw@host/a.jpg", "https://host/a b.jpg", "https://host/" + "a".repeat(2048)))
+            assertEquals("", sent(Song("saavn:1", "T", "A", artwork = bad)))
+        assertEquals("HTTPS://host/a.jpg", sent(Song("saavn:1", "T", "A", artwork = "HTTPS://host/a.jpg")))
+    }
+
     @Test fun aFileWithNoWebCoverSendsNothing() = assertEquals("", sent(Song("saavn:1", "T", "A", artwork = "file:///d/a.jpg")))
 }

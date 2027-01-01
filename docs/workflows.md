@@ -99,7 +99,7 @@ npm run mobile:check            # the app's own gate: secrets, lint, typecheck, 
   `jest.config.js`). Code in `packages/` imports no npm packages: Metro would otherwise resolve them
   from the root `node_modules` and bundle a second React.
 - Pull requests: `.github/workflows/mobile-ci.yml` always reports `Mobile CI / Required`. It detects mobile-relevant paths and skips expensive mobile work on unrelated PRs. For relevant changes it runs the secret scan, lint, typecheck, JavaScript tests, Kotlin tests, then one arm64 + x86_64 release APK build and emulator launch.
-- Main release: `.github/workflows/mobile-apk.yml` builds one privately signed arm64 APK after mobile code reaches `main`, verifies its signer, baseline profile and permissions, then publishes `apk-latest`. PR checks are not repeated after merge. The production signer stays out of PR jobs, so the signed APK is rebuilt on `main`.
+- Releases of `apps/mobile` are retired: from 2.0.0 the Kotlin app in `apps/luvlyrics-android` owns `apk-latest`. `.github/workflows/mobile-apk.yml` runs by hand only and would put the old app back. Release steps: [`apps/luvlyrics-android/CLAUDE.md`](../apps/luvlyrics-android/CLAUDE.md).
 - Manual diagnostics: `.github/workflows/mobile-smoke.yml` remains available from the Actions tab for the full screenshot, playback and logcat walk-through; it no longer starts another emulator build on every merge.
 - App rules live in [`apps/mobile/CLAUDE.md`](../apps/mobile/CLAUDE.md).
 
