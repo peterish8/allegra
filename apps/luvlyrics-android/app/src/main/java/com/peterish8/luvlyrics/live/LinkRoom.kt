@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.Together
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.strings
 import com.peterish8.luvlyrics.core.text
@@ -143,6 +144,9 @@ class LinkRoom(private val app: App) {
         s.launch { while (true) { delay(30_000); val a = anchor; if (app.inFront && a?.playing == true && a.leader == meId && output) runCatching { commit(a.song, a.entry, a.position(time.now), true, intent = "checkpoint") } } }
         s.launch { while (true) { delay(250); if (anchor?.playing == true && app.inFront) app.player.pulse() } }
         s.launch { snapshotFlow { app.player.sounding }.drop(1).collect { heardFromHeadset(it) } }
+        s.launch { keepTogether() }
+        // The clock is asked again now and then: the quickest answer wins, so it only gets better.
+        s.launch { while (true) { delay(60_000); val sent = time.sent(); runCatching { call("getServerTime") as JSONObject }.onSuccess { o -> time.heard(sent, o.optDouble("serverAtMs")) } } }
         s.launch { snapshotFlow { app.inFront }.drop(1).collect { if (it) { val sent = time.sent(); runCatching { call("getServerTime") as JSONObject }.onSuccess { o -> time.heard(sent, o.optDouble("serverAtMs")) }; follow(again = true) } } }
     }
 
@@ -151,7 +155,7 @@ class LinkRoom(private val app: App) {
         val room = id ?: return; val bye = token; if (bye != null) app.scope.launch { runCatching { app.live.ask("luvLink:disconnectPresence", JSONObject().put("roomId", room).put("sessionToken", bye)) } }
         stops.forEach { it() }; stops = emptyList(); scope?.cancel(); scope = null; applying = null; id = null; this.room = null; people = emptyList(); entries = emptyList(); anchor = null; known = false; picks = null; present = emptySet(); token = null; ended = -1; handed = -1; seen = null
         box.edit().remove("id:$meId").remove("code:$meId").apply(); code = null
-        app.player.outside = null; app.player.onEnd = {}; app.player.here { changeRepeat(loop) }; if (app.player.sounding) app.autoplay.fill()
+        app.player.nudge(1f); app.player.outside = null; app.player.onEnd = {}; app.player.here { changeRepeat(loop) }; if (app.player.sounding) app.autoplay.fill()
     }
     /** Signing out: the seat is given up, and this phone forgets the room. */
     suspend fun stop() { if (on) { withTimeoutOrNull(2_000) { runCatching { if (hosting) call("closeRoom") else call("leaveRoom") } }; exit() }; left = null }
@@ -183,9 +187,30 @@ class LinkRoom(private val app: App) {
         if (p.ownSong?.ref == song.ref && (p.sounding || p.loaded)) p.here { follow(emptyList()) } else if (!load(song, a)) return
         if (a.pending) { if (!r.speaker || r.leader == meId) call("reportReady", "trackEpoch" to a.track, "ready" to true); return }
         val now = anchor?.takeIf { !it.pending } ?: return; val at = now.position(time.now); hold()
-        if (abs(p.ownPosition() - at) > .35) p.here { seek(at.toFloat()) }
+        // Anything smaller is closed without a break, by [keepTogether].
+        if (abs(p.ownPosition() - at) > (if (now.playing) .25 else .1)) p.here { seek((if (now.playing) at + lead else at).toFloat()) }
         if (p.sounding != now.playing) p.here { toggle() }
         if (r.speaker && now.applied < now.sequence) { if (withTimeoutOrNull(1_800) { while (p.sounding != now.playing) delay(40); true } == true) call("acknowledgePlaybackIntent", "sequence" to now.sequence, "leaderEpoch" to now.epoch) }
+    }
+
+    /** How far ahead a jump aims, learnt from where this phone's jumps land. */
+    private var lead = .2
+
+    /** While the room plays, this phone is held to where the room says the song is, not only when something changes. */
+    private suspend fun keepTogether() {
+        val gaps = ArrayDeque<Double>(); var jumped = false
+        while (true) {
+            delay(400)
+            val a = anchor; val p = app.player
+            if (a == null || !a.playing || a.pending || !output || room?.handoffFrom != null || !p.sounding || !p.loaded || p.ownSong?.ref != a.song?.ref) { p.nudge(a?.rate?.toFloat() ?: 1f); gaps.clear(); continue }
+            gaps.addLast(a.position(time.now) - p.ownPosition()); if (gaps.size < 3) continue
+            if (gaps.size > 3) gaps.removeFirst()
+            // The middle one of the last three, so one odd reading moves nothing.
+            val gap = gaps.sorted()[1]
+            if (jumped) { lead = Together.lead(lead, gap); jumped = false }
+            if (Together.far(gap)) { hold(); p.here { seek((a.position(time.now) + lead).toFloat()) }; jumped = true; gaps.clear(); delay(1_500) }
+            else p.nudge((a.rate * Together.rate(gap)).toFloat())
+        }
     }
 
     private suspend fun load(song: Song, a: Anchor): Boolean {

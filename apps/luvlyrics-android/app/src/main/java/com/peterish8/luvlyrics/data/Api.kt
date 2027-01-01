@@ -4,7 +4,9 @@ import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.ArtistPage
 import com.peterish8.luvlyrics.core.Face
+import com.peterish8.luvlyrics.core.LyricSearch
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.Words
 import com.peterish8.luvlyrics.core.baseTitle
 import com.peterish8.luvlyrics.core.identityKey
 import com.peterish8.luvlyrics.luvs.credits
@@ -169,11 +171,15 @@ class Api(private val who: () -> Identity) {
     /** Songs that could follow [s], by where they came from, and what the account likes when it is known. */
     class Pool(val bySource: Map<String, List<Song>>, val artists: List<Pair<String, Double>>, val languages: List<String>)
     suspend fun radio(s: Song, languages: List<String> = emptyList()): Pool {
+        // YouTube's own radio comes first: it knows what follows a song. The music server's search stands in when it has nothing,
+        // and a listener who set their own server hears only that one.
+        if (!ExtensionServer.custom) {
+            val fromYt = legit(s.title, ext { ytRadio(s) }.getOrDefault(emptyList())).filter { !Words.sameRecording(it, s) }
+            if (fromYt.isNotEmpty()) return Pool(mapOf("yt" to fromYt), emptyList(), languages)
+        }
         val fromExt = onlyMine(ext { extensionRadio(s) })
         if (fromExt != null && fromExt.isNotEmpty()) return Pool(mapOf("saavn" to fromExt), emptyList(), languages)
         if (ExtensionServer.custom) return Pool(emptyMap(), emptyList(), languages)
-        val fromYt = runCatching { ytRadio(s) }.getOrElse { emptyList() }
-        if (fromYt.isNotEmpty()) return Pool(mapOf("yt" to fromYt), emptyList(), languages)
         val o = obj("/api/radio/${seg(s.apiId)}", mapOf("languages" to languages.joinToString(","))); val by = LinkedHashMap<String, MutableList<Song>>()
         for (c in o.optJSONArray("candidates").objects()) c.optJSONObject("song")?.let(Song::of)?.let { by.getOrPut(c.optString("source")) { ArrayList() } += it }
         val t = o.optJSONObject("taste")
@@ -193,13 +199,33 @@ class Api(private val who: () -> Identity) {
         return com.peterish8.luvlyrics.yt.YTMusic.radio(videoId)
     }
 
-    /** The raw /api/lyrics body, so it can be kept. Null when nobody has words for it. A song only this phone has is asked for by name. */
-    suspend fun lyrics(s: Song): JSONObject? = try {
-        val about = mapOf("title" to s.title, "artist" to s.artist, "album" to s.album, "duration" to "${s.duration}")
-        (ask("/api/lyrics", if (s.onPhone) about else about + mapOf("songId" to s.apiId, "ref" to s.ref, "language" to s.language)) as? JSONObject)?.takeIf { (it.optJSONArray("lines")?.length() ?: 0) > 0 }
+    /**
+     * The raw /api/lyrics body, so it can be kept. Null when nobody has words for it. A song only this phone has is asked for by name.
+     * When the listed name finds nothing, simpler ones are tried: the first artist alone, the name without "mashup" and the like.
+     * [timed] asks only for words that keep time, for a song whose untimed ones are already on screen.
+     */
+    suspend fun lyrics(s: Song, timed: Boolean = false): JSONObject? {
+        val about = mapOf("title" to s.title, "artist" to s.artist, "album" to s.album, "duration" to "${s.duration}", "syncedOnly" to if (timed) "true" else null)
+        val song = if (s.onPhone) emptyMap() else mapOf("songId" to s.apiId, "ref" to s.ref, "language" to s.language)
+        words(about + song)?.let { return it }
+        for (t in LyricSearch.retries(s.title, s.artist)) {
+            // Timing made for the original runs wrong against a remade recording, so only its words are taken.
+            if (t.altered && timed) continue
+            val got = words(about + song + mapOf("title" to t.title, "artist" to t.artist, "album" to null, "duration" to if (t.altered) null else "${s.duration}")) ?: continue
+            return if (t.altered) got.put("type", "plain") else got
+        }
+        return null
+    }
+    private suspend fun words(about: Map<String, String?>): JSONObject? = try {
+        (ask("/api/lyrics", about) as? JSONObject)?.takeIf { (it.optJSONArray("lines")?.length() ?: 0) > 0 }
     } catch (e: ApiProblem) { if (e.code == 404) null else throw e }
-    suspend fun lyricsChoices(s: Song): List<JSONObject> = when (val d = ask("/api/lyrics/alternatives", mapOf("title" to s.title, "artist" to s.artist, "album" to s.album, "duration" to "${s.duration}", "ref" to if (s.onPhone) null else s.ref))) {
-        is JSONArray -> d.objects(); is JSONObject -> (d.optJSONArray("alternatives") ?: d.optJSONArray("results")).objects(); else -> emptyList()
+    suspend fun lyricsChoices(s: Song): List<JSONObject> {
+        suspend fun choices(title: String, artist: String, album: String?, duration: String?) = when (val d = ask("/api/lyrics/alternatives", mapOf("title" to title, "artist" to artist, "album" to album, "duration" to duration, "ref" to if (s.onPhone) null else s.ref))) {
+            is JSONArray -> d.objects(); is JSONObject -> (d.optJSONArray("alternatives") ?: d.optJSONArray("results")).objects(); else -> emptyList()
+        }.filter { it.optJSONArray("lines").objects().isNotEmpty() }
+        var got = choices(s.title, s.artist, s.album, "${s.duration}")
+        for (t in LyricSearch.retries(s.title, s.artist)) { if (got.isNotEmpty()) break; got = choices(t.title, t.artist, null, if (t.altered) null else "${s.duration}") }
+        return got
     }
 
     /** The server's page for an artist, led by their own songs and albums from YouTube Music. Only what they are on is kept. */

@@ -25,6 +25,7 @@ import com.peterish8.luvlyrics.core.Exit
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.strings
+import kotlin.math.abs
 import com.peterish8.luvlyrics.live.Cue
 import com.peterish8.luvlyrics.live.Now
 import com.peterish8.luvlyrics.live.QUEUE_LIMIT
@@ -352,6 +353,8 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     fun changeRepeat(to: Repeat) { if (ask(Cue.Repeats(to))) return; loop = to; with { m -> m.repeatMode = mode(to); persist() } }
     /** [tempo] and [pitch] of 1 are the song as it was made. */
     fun changeTempo(tempo: Float, pitch: Float = 1f) { with { m -> tune(m, tempo, pitch); persist() } }
+    /** A shared room's own speed change: never shown or saved as the listener's. */
+    fun nudge(rate: Float) { val m = c ?: return; if (abs(m.playbackParameters.speed - rate) > .001f) m.playbackParameters = PlaybackParameters(rate, pitch) }
     private fun tune(m: MediaController, tempo: Float, tone: Float) { speed = tempo.coerceIn(.5f, 2f); pitch = tone.coerceIn(.5f, 2f); m.playbackParameters = PlaybackParameters(speed, pitch) }
 
     /* ---------- sleep ---------- */
