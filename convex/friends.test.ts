@@ -240,3 +240,84 @@ it('erasing an account leaves no row of it on either side, and the export holds 
   const left = await t.run(async ctx => (await Promise.all(TABLES.map(table => ctx.db.query(table).collect()))).flat());
   expect(left.map(row => JSON.stringify(row)).filter(row => row.includes('users:owner'))).toEqual([]);
 });
+
+describe('profile pictures', () => {
+  const sent: { url: string; method?: string }[] = [];
+  let answers = 204;
+  beforeEach(() => {
+    sent.length = 0;
+    answers = 204;
+    vi.stubEnv('FACES_URL', 'https://faces.test');
+    vi.stubEnv('FACES_SECRET', 'a test secret');
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => { sent.push({ url, method: init?.method }); return new Response(null, { status: answers }); });
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  const settle = (t: Backend) => t.finishAllScheduledFunctions(vi.runAllTimers);
+  const gone = () => sent.map(s => `${s.method} ${new URL(s.url).pathname.slice(1)}`);
+  async function wear(who: ReturnType<typeof as>) {
+    const { face } = await who.mutation(api.faces.begin, {});
+    await who.mutation(api.faces.finish, { face });
+    return face;
+  }
+
+  it('shows a picture to friends and to its owner, and never to strangers', async () => {
+    const t = backend();
+    const owner = await join(t, 'owner');
+    const pal = await join(t, 'pal');
+    const stranger = await join(t, 'stranger');
+    await befriend(t, 'owner', 'pal');
+    await owner.mutation(api.friends.ask, { name: 'stranger' });
+    const { face, url } = await owner.mutation(api.faces.begin, {});
+    expect(url).toMatch(new RegExp(`^https://faces\\.test/${face}\\?until=\\d+&sig=[0-9a-f]{64}$`));
+    expect((await pal.query(api.friends.list, {})).friends[0]).not.toHaveProperty('picture');
+    await owner.mutation(api.faces.finish, { face });
+    const picture = `https://faces.test/${face}`;
+    expect(await owner.query(api.friends.me, {})).toMatchObject({ picture, pictures: true });
+    expect((await pal.query(api.friends.list, {})).friends).toEqual([{ name: 'owner', displayName: 'owner', picture }]);
+    expect((await stranger.query(api.friends.list, {})).asks).toEqual([{ name: 'owner', displayName: 'owner' }]);
+    expect(await stranger.mutation(api.friends.search, { prefix: 'own' })).toEqual([{ name: 'owner', displayName: 'owner' }]);
+    await pal.mutation(api.friends.remove, { name: 'owner' });
+    expect(JSON.stringify(await pal.query(api.friends.list, {}))).not.toContain(face);
+  });
+
+  it('takes the old picture off Cloudflare when it is changed, removed or the account goes', async () => {
+    const t = backend();
+    const owner = await join(t, 'owner');
+    const first = await wear(owner);
+    const second = await wear(owner);
+    await settle(t);
+    expect(gone()).toEqual([`DELETE ${first}`]);
+    await owner.mutation(api.faces.remove, {});
+    await settle(t);
+    expect(gone()).toContain(`DELETE ${second}`);
+    expect(await owner.query(api.friends.me, {})).not.toHaveProperty('picture');
+    const third = await wear(owner);
+    const { face: waiting } = await owner.mutation(api.faces.begin, {});
+    vi.stubEnv('CONVEX_SERVER_SECRET', 'server');
+    await t.mutation(api.account.erase, { secret: 'server', userId: 'users:owner' });
+    await settle(t);
+    expect(gone()).toEqual(expect.arrayContaining([`DELETE ${third}`, `DELETE ${waiting}`]));
+  });
+
+  it('tries again when Cloudflare does not answer', async () => {
+    const t = backend();
+    const owner = await join(t, 'owner');
+    const face = await wear(owner);
+    answers = 503;
+    await owner.mutation(api.faces.remove, {});
+    await settle(t);
+    expect(gone().length).toBeGreaterThan(1);
+    expect(new Set(gone())).toEqual(new Set([`DELETE ${face}`]));
+  });
+
+  it('takes only a picture this listener was given a place for, and says so when there is nowhere to keep one', async () => {
+    const t = backend();
+    const owner = await join(t, 'owner');
+    const pal = await join(t, 'pal');
+    const { face } = await owner.mutation(api.faces.begin, {});
+    await expectCode(pal.mutation(api.faces.finish, { face }), 'not_found');
+    vi.stubEnv('FACES_URL', '');
+    await expectCode(pal.mutation(api.faces.begin, {}), 'faces_off');
+    expect(await pal.query(api.friends.me, {})).toMatchObject({ pictures: false });
+  });
+});

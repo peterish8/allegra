@@ -2,6 +2,7 @@ package com.peterish8.luvlyrics.live
 
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.objects
+import com.peterish8.luvlyrics.core.strings
 import com.peterish8.luvlyrics.core.text
 import com.peterish8.luvlyrics.play.Repeat
 import org.json.JSONArray
@@ -15,8 +16,10 @@ import kotlin.math.abs
 
 /** The most songs a queue carries between devices. */
 const val QUEUE_LIMIT = 50
-/** The way of talking this app knows. Below 3, a device cannot remove, move or clear queued songs. */
-const val PROTOCOL = 3
+/** The way of talking this app knows. Below 3, a device cannot remove, move or clear queued songs; below 4, it cannot sound together with another. */
+const val PROTOCOL = 4
+const val QUEUE_EDITS = 3
+const val TOGETHER = 4
 
 data class Device(val id: String, val name: String, val kind: String, val canPlay: Boolean, val online: Boolean, val protocol: Int)
 
@@ -32,10 +35,15 @@ data class Now(val song: Song? = null, val queue: List<Song> = emptyList(), val 
     }
 }
 
-/** The account's player. [at] is the server's time when [Now.second] was true. [epoch] goes up each time playback moves to another device. */
-data class Shared(val now: Now, val active: String?, val at: Double, val rev: Int, val epoch: Int, val handoff: String? = null, val handoffTo: String? = null) {
+/**
+ * The account's player. [at] is the server's time when [Now.second] was true. [epoch] goes up each time playback moves to another
+ * device. [together] are the devices that sound at the same time, the active one among them; empty when it plays alone.
+ */
+data class Shared(val now: Now, val active: String?, val at: Double, val rev: Int, val epoch: Int, val handoff: String? = null, val handoffTo: String? = null, val together: Set<String> = emptySet()) {
+    /** How far the song has come at the server's time [server], past its end if nobody has said what came after it. */
+    fun reached(server: Double) = now.second + if (now.playing) (server - at).coerceAtLeast(0.0) / 1000 else 0.0
     companion object {
-        fun of(o: JSONObject): Shared? { val h = o.optJSONObject("handoff"); val at = o.optDouble("positionAt"); if (!at.isFinite()) return null; return Shared(Now.of(o) ?: return null, o.text("activeDeviceId"), at, o.optInt("rev"), o.optInt("ownershipEpoch"), h?.text("commandId"), h?.text("toDeviceId")) }
+        fun of(o: JSONObject): Shared? { val h = o.optJSONObject("handoff"); val at = o.optDouble("positionAt"); if (!at.isFinite()) return null; return Shared(Now.of(o) ?: return null, o.text("activeDeviceId"), at, o.optInt("rev"), o.optInt("ownershipEpoch"), h?.text("commandId"), h?.text("toDeviceId"), o.optJSONArray("together").strings().toSet()) }
     }
 }
 
@@ -134,16 +142,16 @@ data class Change(val song: Song? = null, val queue: List<Song>? = null, val pla
 }
 
 /** Position this far from where the server expects it is a jump, or drift worth correcting. */
-private const val OFF = 1.5
+internal const val OFF = 1.5
 
 /**
  * What the playing device must tell the server. An empty player says nothing about song, queue or position, so a phone that has
  * only just opened cannot wipe what the account holds.
  */
-fun plan(n: Now, k: Known, server: Double, jumped: Boolean, drift: Boolean): Change {
+fun plan(n: Now, k: Known, server: Double, jumped: Boolean, drift: Boolean, far: Double = OFF): Change {
     val song = n.song; val has = song != null; val turned = has && song!!.ref != k.ref
     val queue = has && n.queue.map { it.ref } != k.queue; val play = n.playing != k.playing && (has || !n.playing); val at = clamp(n.second, song?.duration ?: 0)
-    val off = has && !turned && abs(at - k.expected(server)) > OFF; val place = has && (turned || play || off && (jumped || drift))
+    val off = has && !turned && abs(at - k.expected(server)) > far; val place = has && (turned || play || off && (jumped || drift))
     return Change(song.takeIf { turned }, n.queue.takeIf { queue }, n.playing.takeIf { place || play }, at.takeIf { place }, n.volume.takeIf { it != k.volume }, n.shuffle.takeIf { it != k.shuffle }, n.repeat.takeIf { it != k.repeat })
 }
 

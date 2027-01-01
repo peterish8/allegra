@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
     is Sheet.SongMenu -> SongMenu(s); is Sheet.ListMenu -> ListMenu(s); is Sheet.SaveTo -> SaveTo(s.songs); is Sheet.NewPlaylist -> NewPlaylist(s.then); is Sheet.PlaylistMenu -> PlaylistMenu(s.id); is Sheet.RenamePlaylist -> Rename(s.id, s.name)
     is Sheet.EditSong -> EditSong(s.song); is Sheet.Details -> Details(s.song); is Sheet.Ask -> Ask(s); Sheet.Sleep -> Sleep(); Sheet.Tempo -> Tempo()
     is Sheet.AddSongs -> AddSongs(s.id); is Sheet.SortBy -> SortBy(s); is Sheet.CoverPick -> CoverPick(s.song); is Sheet.Versions -> Versions(s.song); is Sheet.DeleteSong -> DeleteSong(s.song); is Sheet.ListRow -> ListRow(s.index); Sheet.ListSave -> ListSave()
-    Sheet.LibraryMore -> LibraryMore()
+    Sheet.LibraryMore -> LibraryMore(); Sheet.Both -> BothSheet()
     else -> MoreSheets(s)
 } }
 

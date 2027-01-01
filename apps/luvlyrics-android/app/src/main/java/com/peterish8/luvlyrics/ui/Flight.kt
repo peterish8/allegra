@@ -62,6 +62,8 @@ object Flight {
     val note = Spot()
     /** The mini player's own cover while it is there to catch something. The room keeps it. */
     internal var mini: () -> Rect? = { null }
+    /** The cover of the side player on a wide tablet, where that stands in for the mini player. */
+    internal var side: Rect? = null
     /** What the mini player does when it catches: how far it gives, and the light that runs over it (1 to 0). */
     internal val give = Animatable(0f); internal val lit = Animatable(0f)
 
@@ -85,7 +87,7 @@ object Flight {
 @Composable fun Overhead(foot: Dp) {
     val app = LocalApp.current; val calm = LocalMoves.current.calm; val d = LocalDensity.current; val room = LocalLight.current; val box = remember { Spot() }
     val space = LocalSpace.current
-    SideEffect { Flight.mini = { box.rect()?.takeIf { app.nav.deck == Deck.Closed }?.let { b -> with(d) { val s = Gap.cover.toPx(); Rect(Offset((space.miniStart + 8.dp).toPx(), b.bottom - (foot + space.bar + 8.dp).toPx() - (Gap.mini.toPx() + s) / 2), Size(s, s)) } } } }
+    SideEffect { Flight.mini = { if (space.panel > 0.dp) Flight.side?.takeIf { app.nav.deck == Deck.Closed } else box.rect()?.takeIf { app.nav.deck == Deck.Closed }?.let { b -> with(d) { val s = Gap.cover.toPx(); Rect(Offset((space.miniStart + 8.dp).toPx(), b.bottom - (foot + space.bar + 8.dp).toPx() - (Gap.mini.toPx() + s) / 2), Size(s, s)) } } } }
     fun land(weight: Float) { app.scope.launch(app.uiClock) { Flight.catch(weight, calm) } }
     Box(Modifier.fillMaxSize().spot(box)) {
         for (t in Flight.trips) key(t) { Thrown(t, calm) { land(260f) } }

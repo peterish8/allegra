@@ -763,7 +763,8 @@ query does not rerun when time passes, so clients compare `endsAt`/`until` thems
 
 | Function | Args → result |
 |---|---|
-| `friends:me` (query) | → `null` signed out, else `{ name \| null, displayName, showListening, changeAtMs }` |
+| `friends:me` (query) | → `null` signed out, else `{ name \| null, displayName, showListening, changeAtMs, picture?, pictures }`; `pictures` says whether this server can keep one |
+| `faces:begin` / `finish` / `remove` | `{}` → `{ face, url }` to PUT the picture to within 5 minutes, 10 an hour / `{ face }` once it is there / `{}`. Only friends are sent `picture`, never search results or asks |
 | `friends:claim` | `{ name, displayName?, adult? }` → name. 3-20 of `a-z 0-9 . _`; `adult: true` the first time; change every 14 days. The same name with another `displayName` changes only what is shown, at any time |
 | `friends:search` | `{ prefix }` (3+) → up to 10 `{ name, displayName }`, 60 an hour |
 | `friends:list` (query) | → `{ friends, asks, sent, blocked }` |

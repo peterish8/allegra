@@ -1,6 +1,7 @@
 package com.peterish8.luvlyrics.live
 
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.Together
 import com.peterish8.luvlyrics.play.Repeat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -13,7 +14,9 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.random.Random
 
 /** The server, as this phone's device sees it. A change throws [Refused]. */
@@ -40,6 +43,10 @@ interface Port {
     suspend fun repeat(mode: Repeat)
     /** Replaces what follows the playing song, which carries on untouched. */
     suspend fun queue(songs: List<Song>)
+    /** The song here can be heard, and is not still on its way. */
+    val ready: Boolean get() = true
+    /** Plays a touch faster or slower to fall into step. Null is the listener's own speed again. */
+    fun nudge(rate: Float?) {}
 }
 
 data class Me(val id: String, val name: String, val app: String, val canPlay: Boolean)
@@ -51,6 +58,8 @@ data class Moved(val problem: String? = null)
 data class View(
     val ready: Boolean = false, val devices: List<Device> = emptyList(), val active: Device? = null, val activeId: String? = null, val here: Boolean = false,
     val online: Boolean = false, val idle: Boolean = false, val now: Now = Now(), val editable: Boolean = false, val sending: Boolean = false, val target: String? = null, val problem: String? = null, val notice: String? = null, val noticeAt: Long = 0,
+    /** The devices that sound at the same time, or nothing. [following]: this one is among them and keeps to the active one. [inStep]: it is as close as ears can tell. */
+    val together: Set<String> = emptySet(), val following: Boolean = false, val inStep: Boolean = false,
 ) {
     /** Another device plays and answers, so this phone is its remote control. */
     val far get() = activeId != null && !here && online && !idle
@@ -141,7 +150,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
             Cue.Play -> n.copy(playing = true); Cue.Pause -> n.copy(playing = false); is Cue.Start -> n.copy(song = c.song, queue = c.queue, playing = true); is Cue.Volume -> n.copy(volume = c.level)
             is Cue.Shuffle -> n.copy(shuffle = c.on); is Cue.Repeats -> n.copy(repeat = c.mode); else -> if (c.edits) n.copy(queue = edited(n.queue, c) ?: n.queue) else n } }
         val a = active
-        return View(listening && fresh, sight?.devices.orEmpty(), a, activeId, mine, activeOnline, activeId != null && !mine && idle, n, mine || activeOnline && (a?.protocol ?: 1) >= PROTOCOL, pending != null || queue.isNotEmpty(), pending?.takeIf { it.moves }?.target, problem, notice, noticeAt)
+        return View(listening && fresh, sight?.devices.orEmpty(), a, activeId, mine, activeOnline, activeId != null && !mine && idle, n, mine || activeOnline && (a?.protocol ?: 1) >= QUEUE_EDITS, pending != null || queue.isNotEmpty(), pending?.takeIf { it.moves }?.target, problem, notice, noticeAt, group, following, inStep)
     }
     private fun tell() { if (!over) changed(view()) }
     private fun wrong(e: Throwable, fallback: String) { problem = if (e is Refused && e.code != null) e.message else fallback; tell() }
@@ -151,7 +160,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
 
     /* ---------- being there ---------- */
 
-    private val shouldListen get() = !over && (visible || local.playing || mine && !idle)
+    private val shouldListen get() = !over && (visible || local.playing || (mine || following) && !idle)
     private fun reconcile() { if (shouldListen) join() else leaveQuietly() }
 
     private fun register() = JSONObject().put("deviceId", me.id).put("name", me.name).put("kind", "android").put("appVersion", me.app).put("canPlay", me.canPlay).put("protocolVersion", PROTOCOL)
@@ -204,11 +213,14 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
         if (!restored) {
             restored = true; val s = next.state; val song = s?.now?.song
             // Nothing here yet: this phone shows the account's song, paused.
-            if (song != null && local.song == null) { restoring = true; scope.launch { try { port.load(song, s.now.queue, clamp(s.now.second + if (s.now.playing) (time.now - s.at).coerceAtLeast(0.0) / 1000 else 0.0, song.duration), false) } catch (e: CancellationException) { throw e } catch (_: Exception) { } finally { restoring = false; local = port.now(); before = local; tell() } } }
+            if (song != null && local.song == null && !following) { restoring = true; scope.launch { try { port.load(song, s.now.queue, clamp(s.now.second + if (s.now.playing) (time.now - s.at).coerceAtLeast(0.0) / 1000 else 0.0, song.duration), false) } catch (e: CancellationException) { throw e } catch (_: Exception) { } finally { restoring = false; local = port.now(); before = local; tell() } } }
         }
         val away = startedAway && local.playing; startedAway = false
-        if (away) { if (mine) report(true) else claim() } else if (was && !mine && local.playing) scope.launch { handing = true; try { port.pause() } finally { handing = false; local = port.now(); tell() } }
-        armIdle()
+        // One that sounded with the others and is left out of them stops. One whose active device is gone carries the music on.
+        val left = followed && !mine && !following && me.canPlay; followed = following
+        if (following) copy() else copying?.cancel()
+        if (away && !following) { if (mine) report(true) else claim() } else if (left && me.id in group && local.playing) claim() else if ((was || left) && !mine && !following && local.playing) scope.launch { handing = true; try { port.pause() } finally { handing = false; local = port.now(); tell() } }
+        step(); armIdle()
         next.state?.let { s -> if (s.handoff != null && s.active == me.id && s.handoffTo != me.id) release(s.handoff, epoch) }
         tell(); drain(); reconcile(); pump()
     }
@@ -257,7 +269,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
             val i = queue.removeFirstOrNull() ?: return; val d = sight?.devices?.firstOrNull { it.id == i.target }
             val no = when {
                 d?.online != true -> "That device is offline."; !d.canPlay -> "That device can’t play right now."; !i.moves && i.target != activeId || i.epoch != epoch -> "Playback moved to another device."
-                d.protocol < (if (i.cue.edits && i.cue !is Cue.Add) PROTOCOL else 2) -> "Update the app on ${d.name} first."; else -> null }
+                d.protocol < (if (i.cue.edits && i.cue !is Cue.Add) QUEUE_EDITS else 2) -> "Update the app on ${d.name} first."; else -> null }
             if (no != null) { problem = no; i.done?.complete(Moved(no)); tell(); continue }
             pending = i; pendingId = null; misses = 0; i.sentAt = clock.wall; if (i.moves) shown = null else { shown = i; shownUntil = i.sentAt + PATIENCE }
             patience = scope.launch { delay(PATIENCE); tired(i) }; tell(); transmit(i)
@@ -301,6 +313,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
         val was = before; before = next; local = next; if (over || restoring) return
         val started = next.playing && !was.playing; val current = listening && fresh
         if (started && !current && next.song != null) startedAway = true
+        if (current && following) { asked(was, next); if (started || next.playing != was.playing) { tell(); reconcile() }; return }
         if (current && started && !mine && next.song != null) claim()
         if (current && mine && !handing) report(next.second != was.second)
         armIdle(); if (started || next.playing != was.playing || next.song?.ref != was.song?.ref) tell(); reconcile()
@@ -321,7 +334,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
     private fun report(jumped: Boolean) {
         if (telling) { tellAgain = true; return }
         val s = state ?: return; if (!mine || local.song == null || handing || over) return
-        val server = time.now; val k = known ?: Known.of(s); val p = plan(port.now(), k, server, jumped, clock.wall - toldAt >= 5_000); if (p.empty) return
+        val server = time.now; val k = known ?: Known.of(s); val p = plan(port.now(), k, server, jumped, clock.wall - toldAt >= 5_000, if (group.size > 1) Together.FAR else OFF); if (p.empty) return
         telling = true
         scope.launch {
             try {
@@ -331,6 +344,97 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
                 "stale_revision" -> { e.more?.optInt("currentRev")?.let { rev = maxOf(rev ?: 0, it) }; tellAgain = true }
                 else -> wrong(e, "Your other devices may be behind.")
             } } finally { telling = false; if (tellAgain && mine) { tellAgain = false; report(true) } }
+        }
+    }
+
+    /* ---------- sounding together ---------- */
+
+    private val group get() = state?.together.orEmpty()
+    /** Another device has the music, and this one sounds with it. */
+    private val following get() = listening && fresh && !mine && me.canPlay && me.id in group && activeOnline
+    private var followed = false
+    private var copying: Job? = null
+    private var keeper: Job? = null
+    /** Until then, what the player here does is this class's doing and not the listener's. */
+    private var hushed = 0L
+    private var inStep = false
+    /** How far ahead a jump aims, learnt from where this phone's jumps land. */
+    private var lead = .2
+
+    /** Lets [ids] sound at once, this phone among them or not. Empty ends it, and the music stays where it is. */
+    suspend fun together(ids: Set<String>): Moved {
+        try {
+            if (ids.isEmpty()) { ask("setTogether", mine("deviceIds" to JSONArray())); return Moved() }
+            // Nobody has the music, or whoever had it is gone: this phone takes it first.
+            if (!mine && (activeId == null || !activeOnline || idle)) { if (port.now().song == null) return Moved("Play something first."); port.play(); if (!until { mine }) return Moved("That didn’t get through. Try again.") }
+            val all = ids + (activeId ?: return Moved("Play something first."))
+            for (d in sight?.devices.orEmpty()) if (d.id in all) { if (!d.online) return Moved("${d.name} is offline."); if (!d.canPlay) return Moved("${d.name} can’t play right now."); if (d.protocol < TOGETHER) return Moved("Update LuvLyrics on ${d.name} first.") }
+            ask("setTogether", mine("deviceIds" to JSONArray(all.toList())))
+            if (state?.now?.playing == false) { if (mine) port.play() else send(Cue.Play) }
+            return Moved()
+        } catch (e: Refused) { return Moved(if (e.uncertain) "That didn’t get through. Try again." else e.message) }
+    }
+    private suspend fun until(what: () -> Boolean): Boolean = withTimeoutOrNull(6_000) { while (!what()) { val news = CompletableDeferred<Unit>(); waiting += news; withTimeoutOrNull(1_000) { news.await() }; waiting -= news }; true } == true
+
+    private fun hush() { hushed = clock.wall + 1_500 }
+
+    /** Makes the player here what the active one's is. Each piece of news starts it anew. */
+    private fun copy() { copying?.cancel(); copying = scope.launch { try { for (wait in longArrayOf(0, 2_000, 5_000, 12_000)) { delay(wait); if (!following || alike()) return@launch } } finally { if (hushed == Long.MAX_VALUE && copying === coroutineContext.job) hush() } } }
+    /** False when the song did not load. */
+    private suspend fun alike(): Boolean {
+        val s = state ?: return true; val n = s.now; val song = n.song ?: return true.also { hush(); if (port.now().playing) port.pause() }; var here = port.now()
+        if (here.song?.ref != song.ref) {
+            val reached = s.reached(time.now)
+            // The song ran out here a moment before the active device said so. It says what comes next soon.
+            if (n.playing && song.duration > 0 && reached > song.duration - 3 && reached < song.duration + 6 && here.song != null && here.song?.ref == n.queue.firstOrNull()?.ref) return true
+            // It is the other way round: the last moment of a song is left to end here by itself.
+            val last = here.song; if (last != null && here.playing && n.playing && here.queue.firstOrNull()?.ref == song.ref && reached < 2 && last.duration - here.second < 1.2) { hush(); delay(1_200); here = port.now() }
+        }
+        if (here.song?.ref != song.ref) {
+            hushed = Long.MAX_VALUE; val got = port.load(song, n.queue, clamp(state?.reached(time.now) ?: n.second, song.duration), n.playing); hush()
+            if (!got) { problem = "Couldn’t load ${song.name} here yet. Trying again."; tell(); return false }
+            here = port.now()
+        } else if (here.queue.map { it.ref } != n.queue.map { it.ref }) port.queue(n.queue)
+        if (here.repeat != n.repeat) port.repeat(n.repeat)
+        if (here.playing != n.playing) { hush(); if (n.playing) { port.seek(clamp(s.reached(time.now) + lead, song.duration)); port.play() } else { port.pause(); port.seek(n.second) } }
+        else if (!n.playing && abs(here.second - n.second) > .1) port.seek(n.second)
+        return true
+    }
+
+    /** The headset and the notification only reach the player here. What they ask of it is meant for the music on every device. */
+    private fun asked(was: Now, next: Now) {
+        val s = state ?: return; if (clock.wall < hushed) return; val song = s.now.song ?: return
+        if (s.now.playing && song.duration > 0 && s.reached(time.now) > song.duration - 3) return
+        if (was.song?.ref != next.song?.ref) { if (next.song != null && next.song.ref == s.now.queue.firstOrNull()?.ref) { hush(); send(Cue.Next) } else copy() }
+        else if (next.playing != was.playing && next.playing != s.now.playing) { hush(); send(if (next.playing) Cue.Play else Cue.Pause) }
+    }
+
+    /** Starts and ends the keeping together, as the devices that sound together change. */
+    private fun step() {
+        val on = following || mine && group.size > 1
+        if (on && keeper?.isActive != true) keeper = scope.launch { launch { clocks() }; keep() } else if (!on && keeper != null) { keeper?.cancel(); keeper = null; inStep = false; port.nudge(null) }
+    }
+    /** The quickest answer wins, so the clock only gets better. */
+    private suspend fun clocks() { var n = 0; while (true) { try { ask("clock", mine()) } catch (e: CancellationException) { throw e } catch (_: Exception) { }; delay(if (++n < 5) 400 else 30_000) } }
+
+    /** Holds the sound here to where the server says the song is. The active device does the same, so all of them meet at one place. */
+    private suspend fun keep() {
+        val gaps = ArrayDeque<Double>(); var jumped = false
+        while (true) {
+            delay(400)
+            val s = state; val here = port.now(); val song = s?.now?.song; val k = if (mine) known else s?.let(Known::of)
+            // Quiet here while the others play, and nobody asked for it: it joins them again.
+            if (following && s?.now?.playing == true && !here.playing && clock.wall >= hushed && pending == null && queue.isEmpty() && copying?.isActive != true) copy()
+            // A song's last moments are left to end by themselves.
+            val ending = song != null && song.duration > 0 && s.reached(time.now) > song.duration - 2
+            if (k == null || song == null || ending || !time.synced || !here.playing || !k.playing || !port.ready || here.song?.ref != k.ref) { port.nudge(1f); gaps.clear(); jumped = false; continue }
+            gaps.addLast(k.expected(time.now) - here.second); if (gaps.size < 3) continue; if (gaps.size > 3) gaps.removeFirst()
+            // The middle one of the last three, so one odd reading moves nothing.
+            val gap = gaps.sorted()[1]
+            if (jumped) { lead = Together.lead(lead, gap); jumped = false }
+            val close = abs(gap) < if (inStep) .25 else .08; if (close != inStep) { inStep = close; tell() }
+            // The active one never jumps: it says where it is, and the others come there.
+            if (!Together.far(gap)) port.nudge(Together.rate(gap)) else if (mine) report(true) else { port.seek(k.expected(time.now) + lead); jumped = true; gaps.clear(); delay(1_500) }
         }
     }
 

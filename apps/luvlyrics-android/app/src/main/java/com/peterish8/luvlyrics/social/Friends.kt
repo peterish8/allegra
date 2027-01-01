@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.text
+import com.peterish8.luvlyrics.live.Refused
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,8 +16,10 @@ interface Wire {
     suspend fun ask(path: String, args: JSONObject): Any?
 }
 
-data class Pal(val name: String, val displayName: String)
-data class Me(val name: String?, val displayName: String, val showListening: Boolean)
+/** [picture] is where their profile picture is, for friends and oneself only. */
+data class Pal(val name: String, val displayName: String, val picture: String? = null)
+/** [pictures]: this server can keep one. */
+data class Me(val name: String?, val displayName: String, val showListening: Boolean, val picture: String? = null, val pictures: Boolean = false)
 data class Circle(val friends: List<Pal> = emptyList(), val asks: List<Pal> = emptyList(), val sent: List<Pal> = emptyList(), val blocked: List<Pal> = emptyList())
 data class Mom(val id: String, val song: Song, val startSec: Double, val line: String?, val words: String?, val endsAt: Long, val createdAt: Long)
 data class Reply(val from: Pal, val emoji: String?, val song: Song?)
@@ -43,9 +46,9 @@ fun answered(k: Knocking, sent: List<Knock>, now: Long): String? = sent.firstOrN
 
 /** Reads what convex/friends.ts, moments.ts and knocks.ts send. */
 object Read {
-    fun pal(o: JSONObject?) = o?.text("name")?.let { Pal(it, o.text("displayName") ?: it) }
+    fun pal(o: JSONObject?) = o?.text("name")?.let { Pal(it, o.text("displayName") ?: it, o.text("picture")) }
     private fun pals(a: JSONArray?) = a.objects().mapNotNull(::pal)
-    fun me(o: JSONObject) = Me(o.text("name"), o.optString("displayName"), o.optBoolean("showListening"))
+    fun me(o: JSONObject) = Me(o.text("name"), o.optString("displayName"), o.optBoolean("showListening"), o.text("picture"), o.optBoolean("pictures"))
     fun circle(o: JSONObject) = Circle(pals(o.optJSONArray("friends")), pals(o.optJSONArray("asks")), pals(o.optJSONArray("sent")), pals(o.optJSONArray("blocked")))
     private fun song(o: JSONObject?) = o?.let(Song::fromSnapshot)
     fun moment(o: JSONObject?): Mom? { val s = song(o?.optJSONObject("song")) ?: return null; return Mom(o!!.optString("id"), s, o.optDouble("startSec", 0.0), o.text("line"), o.text("words"), o.optLong("endsAt"), o.optLong("createdAt")) }
@@ -59,7 +62,7 @@ object Read {
  * Friends, moments and knocks as this phone knows them. Nothing is watched until something on screen needs it, and until the
  * server has answered `friends:me` once, [there] is false and the app shows no sign that any of this exists.
  */
-class Friends(private val wire: Wire, private val named: (Boolean) -> Unit = {}) {
+class Friends(private val wire: Wire, /** Sends a picture to the address it was given. */ private val put: suspend (String, ByteArray) -> Boolean = { _, _ -> false }, /** Who the listener is to their friends, each time the server says so. */ private val named: (Pal?) -> Unit = {}) {
     var there by mutableStateOf(false); private set
     var me by mutableStateOf<Me?>(null); private set
     var circle by mutableStateOf(Circle()); private set
@@ -87,7 +90,7 @@ class Friends(private val wire: Wire, private val named: (Boolean) -> Unit = {})
     private fun got(path: String, v: Any?) {
         val o = v as? JSONObject; val a = v as? JSONArray
         when (path) {
-            ME -> { there = true; me = o?.let(Read::me); if (me != null) named(me?.name != null) }
+            ME -> { there = true; me = o?.let(Read::me); me?.let { m -> named(m.name?.let { Pal(it, m.displayName, m.picture) }) } }
             LIST -> { circle = o?.let(Read::circle) ?: Circle(); listed = true }
             MINE -> mine = Read.left(o)
             THEIRS -> moments = Read.theirs(a)
@@ -100,11 +103,15 @@ class Friends(private val wire: Wire, private val named: (Boolean) -> Unit = {})
     /** Signed out: nothing of the account stays here. */
     fun forget() {
         open.values.toList().also { open.clear() }.forEach { it.stop() }
-        me = null; circle = Circle(); listed = false; mine = null; moments = emptyList(); hearing = emptyList(); incoming = emptyList(); sent = emptyList(); knocking = null; opened = null; named(false)
+        me = null; circle = Circle(); listed = false; mine = null; moments = emptyList(); hearing = emptyList(); incoming = emptyList(); sent = emptyList(); knocking = null; opened = null; named(null)
     }
 
     /** One change. Throws [com.peterish8.luvlyrics.live.Refused] with the server's own words. */
     suspend fun tell(path: String, vararg args: Pair<String, Any?>): Any? = wire.ask(path, JSONObject().also { o -> for ((k, v) in args) if (v != null) o.put(k, v) })
+
+    /** Puts up a profile picture. Nobody sees it before the server knows it has arrived. */
+    suspend fun picture(jpeg: ByteArray) { val o = tell("faces:begin") as? JSONObject ?: throw Refused(null, "No answer")
+        if (!put(o.optString("url"), jpeg)) throw Refused(null, "The picture didn’t arrive"); tell("faces:finish", "face" to o.optString("face")) }
 
     suspend fun find(prefix: String): List<Pal> = (tell("friends:search", "prefix" to cleanName(prefix)) as? JSONArray).objects().mapNotNull(Read::pal)
 

@@ -15,6 +15,7 @@ import type * as blends from "../blends.js";
 import type * as connect from "../connect.js";
 import type * as covers from "../covers.js";
 import type * as crons from "../crons.js";
+import type * as faces from "../faces.js";
 import type * as friends from "../friends.js";
 import type * as http from "../http.js";
 import type * as knocks from "../knocks.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   connect: typeof connect;
   covers: typeof covers;
   crons: typeof crons;
+  faces: typeof faces;
   friends: typeof friends;
   http: typeof http;
   knocks: typeof knocks;

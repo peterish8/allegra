@@ -1,6 +1,5 @@
 package com.peterish8.luvlyrics.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -34,14 +32,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.peterish8.luvlyrics.R
 import com.peterish8.luvlyrics.core.Rescue
 import com.peterish8.luvlyrics.update.Updates
 
 /** The app's own mark in the light of the song that plays. Updates and About begin with it. */
 @Composable internal fun Emblem(size: Dp, modifier: Modifier = Modifier) { val light = LocalLight.current
     Box(modifier.size(size).drawBehind { val r = this.size.width * 1.5f; drawCircle(Brush.radialGradient(0f to light.main.copy(alpha = .42f), .45f to light.main.copy(alpha = .14f), 1f to Color.Transparent, center = Offset(this.size.width / 2, this.size.height / 2), radius = r), r) }, Alignment.Center) {
-        Box(Modifier.size(size).clip(CircleShape).background(Ink.ground).rim(size), Alignment.Center) { Image(painterResource(R.drawable.logo), null, Modifier.size(size * .58f)) } } }
+        Box(Modifier.size(size).clip(CircleShape).background(Ink.ground).rim(size), Alignment.Center) { AppMark(size * .76f) } } }
 
 /** The installed version, what is new, and the one button that does whatever comes next. */
 @OptIn(ExperimentalLayoutApi::class) @Composable fun UpdatesPage(key: String) {

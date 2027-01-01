@@ -15,6 +15,7 @@ import java.util.UUID
 /** Pictures the listener chose. Each is a small copy of the app's own, so it stays when the photo or the network goes. */
 object Covers {
     private const val SIDE = 800
+    private const val FACE = 512
 
     /** True for a picture the listener chose, which a download must never replace or remove. */
     fun picked(path: String?) = path?.contains("/covers/") == true
@@ -24,12 +25,19 @@ object Covers {
 
     /** Copies a photo. Null when it can't be read. */
     suspend fun keep(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
-        runCatching { save(context, if (Build.VERSION.SDK_INT >= 28) decode(ImageDecoder.createSource(context.contentResolver, uri)) else scaled(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })) }.getOrNull()
+        runCatching { save(context, read(context, uri)) }.getOrNull()
     }
     /** Copies a picture from the web. */
     suspend fun fetch(context: Context, url: String): String? = withContext(Dispatchers.IO) {
         runCatching { http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) null else save(context, scaled(r.body!!.bytes())) } }.getOrNull()
     }
+    /** The middle of a photo as a small square, for a profile picture. It is drawn anew, so nothing the camera wrote into the file, like the place, goes with it. */
+    suspend fun face(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) { runCatching { square(read(context, uri)) }.getOrNull() }
+    internal fun square(b: Bitmap): ByteArray { val side = minOf(b.width, b.height); val to = minOf(side, FACE)
+        val out = Bitmap.createBitmap(to, to, Bitmap.Config.ARGB_8888); android.graphics.Canvas(out).apply { drawColor(android.graphics.Color.WHITE); val x = (b.width - side) / 2; val y = (b.height - side) / 2
+            drawBitmap(b, android.graphics.Rect(x, y, x + side, y + side), android.graphics.Rect(0, 0, to, to), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
+        return java.io.ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray() }
+    private fun read(context: Context, uri: Uri) = if (Build.VERSION.SDK_INT >= 28) decode(ImageDecoder.createSource(context.contentResolver, uri)) else scaled(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
     @androidx.annotation.RequiresApi(28)
     private fun decode(source: ImageDecoder.Source) = ImageDecoder.decodeBitmap(source) { d, info, _ ->
         d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val k = SIDE.toFloat() / maxOf(info.size.width, info.size.height)

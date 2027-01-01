@@ -56,9 +56,10 @@ import androidx.compose.ui.unit.dp
             // Holding Search opens it with the keyboard up. Holding Library opens the playlist chosen in Settings. With none chosen, a hold is an ordinary press.
             val held = if (t != Tab.Library || app.settings.holdPlaylist.isEmpty()) null else app.library.playlists?.firstOrNull { it.id == app.settings.holdPlaylist }
             Place(t.label, on, each.semantics { selected = on }.press(t.label, role = Role.Tab, give = .92f, hold = if (t == Tab.Search) { { nav.open(Tab.Search); app.search.summon() } } else held?.let { p -> { nav.open(Tab.Library); nav.push(Place(Kind.Playlist, p.id, p.name)) } }, holdName = if (t == Tab.Search) "Type now" else held?.let { "Open ${it.name}" }) {
-                val now = android.os.SystemClock.uptimeMillis(); val twice = now - tapped < 320; tapped = now
+                // On a page inside a tab, taps go to its top and then back, so they never count towards the two quick ones below.
+                val now = android.os.SystemClock.uptimeMillis(); val inside = nav.tab == t && nav.top != null; val twice = !inside && now - tapped < 320; tapped = if (inside) 0L else now
                 // Twice on Stream goes straight to searching.
-                if (twice && t == Tab.Stream) { nav.open(Tab.Search); app.search.summon() } else if (nav.open(t)) app.toTop()
+                if (twice && t == Tab.Stream) { nav.open(Tab.Search); app.search.summon() } else if (nav.tap(t)) app.toTop()
             }) { full -> when (t) { Tab.Stream -> if (full) Ion.radio else Ion.radioLine; Tab.Search -> if (full) Ion.search else Ion.searchLine; else -> if (full) Ion.library else Ion.libraryLine } }
         }
         Box(each.height(Gap.nav).semantics { contentDescription = if (more) "Close more" else "More" }.press(if (more) "Close more" else "More", give = .92f) { nav.show(if (more) null else Sheet.Create) }, Alignment.Center) {
@@ -91,8 +92,8 @@ val RailGap = 12.dp
     val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.34f))) { Say(label, type(12, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Ink.text else Ink.soft, 16f), Modifier.padding(top = 2.dp)) } }
 
 /** Who is listening, at the top left of Stream, Search and Library. It opens their side of the app. */
-@Composable fun Me(modifier: Modifier = Modifier) { val app = LocalApp.current; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
-    Box(modifier.size(Gap.touch).semantics { contentDescription = "You and settings" }.press("You and settings", CircleShape, give = .92f) { app.nav.show(Sheet.Me) }, Alignment.Center) { Box(Modifier.size(32.dp).clip(CircleShape).background(Ink.control), Alignment.Center) { if (first != null) Say(first, type(14, FontWeight.SemiBold)) else Icon(Glyph.person, 18.dp) } } }
+@Composable fun Me(modifier: Modifier = Modifier) { val app = LocalApp.current; 
+    Box(modifier.size(Gap.touch).semantics { contentDescription = "You and settings" }.press("You and settings", CircleShape, give = .92f) { app.nav.show(Sheet.Me) }, Alignment.Center) { OwnFace(26.dp) } }
 
 /** A round glass button of the header, 40 inside a finger's 48. */
 @Composable fun HeadKey(icon: Path, name: String, on: Boolean = false, run: () -> Unit) = Box(Modifier.size(Gap.touch).semantics { contentDescription = name }.press(name, CircleShape, give = .92f, run = run), Alignment.Center) {

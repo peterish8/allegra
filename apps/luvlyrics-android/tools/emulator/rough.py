@@ -29,11 +29,11 @@ def rough():
     steps('maybe:Leave search', 'tap:^Stream', 'tap:^Stream'); net('kbps=600'); steps(f'hold:{S}', 'wait:1', 'to:^Download', 'tap:^Download', 'wait:3'); do('kill:'); net('kbps=0'); do('open:'); time.sleep(12); steps('tap:You and settings', 'wait:.6', 'tap:Downloads', 'wait:2'); ns = nodes() or []; tell('Killed while downloading', any(S in n.name for n in ns), ' | '.join(phone.names(ns))[:150]); do('back:')
     # Turned on every page.
     ME = ['tap:You and settings', 'wait:.6']; MORE = ['tap:More', 'wait:.6']
-    for name, route in {'Stream': ['tap:^Stream'], 'Mood': ['tap:^Stream', 'tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Lyrics': ['maybe:Open the player', 'wait:1', 'tap:^Lyrics'], 'Up next': ['maybe:Open the player', 'wait:1', 'tap:Up next'], 'Song menu': ['tap:^Stream', f'hold:{S}'], 'Records': ['tap:^Stream', 'to:Open the shelf', 'tap:Open the shelf'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['tap:Listening stats'],
+    for name, route in {'Stream': ['tap:^Stream'], 'Mood': ['tap:^Stream', 'tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Lyrics': ['maybe:Open the player', 'wait:1', 'tap:^Lyrics'], 'Up next': ['maybe:Open the player', 'wait:1', 'tap:Up next'], 'Song menu': ['tap:^Stream', f'hold:{S}'], 'Records': ['tap:^Stream', 'to:Open the shelf', 'tap:Open the shelf'], 'Settings': ME + ['to:Settings', 'tap:Settings'], 'Stats': ME + ['tap:Listening stats'],
                         'Luvs': MORE + ['tap:Luvs', 'wait:2'], 'World Cup': MORE + ['tap:Music World Cup'], 'Blend': MORE + ['tap:Blend'], 'Import': ME + ['tap:Import'], 'Scan': ME + ['tap:Scan a code'], 'Side bar': ME, 'About': ME + ['tap:About']}.items():
         home(); ok = steps(*route); time.sleep(1.2); before = head(); do('rot:1'); time.sleep(1.8); side = head(); do('rot:0'); time.sleep(1.8); after = head(); tell(f'Turned and back: {name}', ok and after == before, '' if after == before else f'“{before}” became “{after}” ({side} on its side)')
     # A page of the website opens in the browser; the app waits behind it and is still where it was.
-    home(); ok = steps(*ME, 'tap:Settings and privacy', 'wait:1', 'to:Terms', 'wait:.5'); pid = shell('pidof', APP).strip(); ok = ok and steps('tap:Terms'); time.sleep(10); told = shell('echo', 'here').strip() == 'here'; then = shell('pidof', APP).strip(); away = ', '.join(sorted({m.pkg for m in everything()})[:3]); do('back:'); time.sleep(2)
+    home(); ok = steps(*ME, 'tap:Settings', 'wait:1', 'to:Terms', 'wait:.5'); pid = shell('pidof', APP).strip(); ok = ok and steps('tap:Terms'); time.sleep(10); told = shell('echo', 'here').strip() == 'here'; then = shell('pidof', APP).strip(); away = ', '.join(sorted({m.pkg for m in everything()})[:3]); do('back:'); time.sleep(2)
     if 'Terms' not in phone.names(): do('back:'); time.sleep(2)
     tell('Terms in the browser, and back', ok and told and pid == then and 'Terms' in phone.names(), f'process {pid} then {then or "none"}, the phone {"answers" if told else "does not answer"}, in front: {away}, back on “{head()}”')
     # Two fingers' worth of haste.
@@ -56,7 +56,7 @@ def rough():
     # Cut off, very large text, no movement: every page still opens.
     for name, on, off in (('No network', ['air:1', 'wait:3'], ['air:0', 'wait:4']), ('Text twice as large', ['big:2.0', 'wait:2'], ['big:1.0', 'wait:2']), ('Animations off', ['still:1', 'kill:', 'open:', 'wait:4'], ['still:0', 'kill:', 'open:', 'wait:4'])):
         steps(*on); bad = []
-        for page, route in {'Stream': [], 'Mood': ['tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Settings': ME + ['to:Settings and privacy', 'tap:Settings and privacy'], 'Stats': ME + ['to:Listening stats', 'tap:Listening stats'], 'Luvs': MORE + ['tap:Luvs'], 'Updates': ['tap:App updates']}.items():
+        for page, route in {'Stream': [], 'Mood': ['tap:Calm'], 'Search': ['tap:Search'], 'Library': ['tap:Library'], 'Player': ['maybe:Open the player'], 'Settings': ME + ['to:Settings', 'tap:Settings'], 'Stats': ME + ['to:Listening stats', 'tap:Listening stats'], 'Luvs': MORE + ['tap:Luvs'], 'Updates': ['tap:App updates']}.items():
             home(); ok = steps(*route); time.sleep(1.5)
             if not ok or nodes(3) is None: bad.append(page)
             if name == 'No network': print('     offline,', page + ':', ' | '.join(phone.names())[:260])

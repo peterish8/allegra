@@ -70,6 +70,24 @@ class TabletTest {
         assertTrue("$at", at.all { it.right <= 88 && it.width >= 48 && it.height >= 48 }); assertEquals("from the top down", at.map { it.top }, at.map { it.top }.sorted())
         touch("Library"); pass(600); assertEquals(Tab.Library, app.nav.tab)
     }
+    @Test fun `the side player needs a wide window and takes its room from the page`() {
+        fun at(w: Int, h: Int, on: Boolean = true) = Space(w.dp, h.dp, on)
+        at(1280, 800).let { assertTrue(it.panel in 300.dp..360.dp); assertEquals(it.width, it.side + it.page + it.panel); assertTrue(it.two) }
+        assertEquals(0.dp, at(1280, 800, false).panel); for ((w, h) in listOf(411 to 914, 914 to 411, 800 to 1280, 900 to 700, 1100 to 1400)) assertEquals("$w x $h", 0.dp, at(w, h).panel)
+        assertFalse("too narrow beside it for two columns", at(1000, 700).two)
+    }
+    @Test @Config(qualifiers = WIDE) fun `on its side the player stands beside the page, can be put away and comes back`() {
+        start(); val pause = place("Pause"); assertTrue("at the right edge: $pause", pause.left > 900); assertTrue("what comes next is there", keys("Up next").isNotEmpty())
+        touch("Lyrics"); pass(300); assertEquals("its words are in the pane, not over the page", Deck.Closed, app.nav.deck)
+        touch("Hide the side player"); pass(900); assertFalse(app.settings.sidePlayer); assertTrue("the small one is under the page", place("Pause").top > 680)
+        touch("Show the side player"); pass(900); assertTrue(app.settings.sidePlayer); assertTrue(place("Pause").left > 900)
+        rule.runOnUiThread { app.nav.deck(Deck.Player) }; pass(900); assertTrue("it grew into the whole player", place("Pause").right < 640)
+        rule.runOnUiThread { app.nav.back() }; pass(900); assertTrue("and went back", place("Pause").left > 900)
+    }
+    @Test @Config(qualifiers = WIDE) fun `Search's row of songs you love opens the whole list`() {
+        start(play = false); rule.runOnUiThread { app.library.toggleLike(songs[0]); songs.drop(1).forEach { app.library.toggleLike(it) } }; pass(600); touch("Search"); pass(900)
+        val arrow = app.discover.feature?.let { "See all, ${it.title}" }; assertTrue("$arrow", arrow != null && keys(arrow).isNotEmpty()); touch(arrow!!); pass(600); assertEquals(Kind.Mix, app.nav.top?.kind); assertEquals(app.discover.feature!!.songs.map { it.ref }, app.nav.top!!.songs.map { it.ref })
+    }
     @Test @Config(qualifiers = TALL) fun `upright the four places stay along the bottom and the lyrics open over the player`() {
         start(); val at = places.map { place(it) }; assertTrue("$at", at.all { it.top > 1100 && it.height >= 48 })
         rule.runOnUiThread { app.nav.deck(Deck.Lyrics) }; pass(700); rule.runOnUiThread { app.nav.back() }; pass(300); assertEquals(Deck.Player, app.nav.deck)

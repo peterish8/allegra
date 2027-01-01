@@ -197,10 +197,10 @@ fun DrawScope.glyph(icon: Path, at: Offset, size: Float, color: Color = Ink.text
 
 /**
  * A press target. It gives a little under the finger and lifts softly; dragging away cancels. [name] is what a screen reader says
- * and [hold] is the long press. Keyboards and remotes get a white ring.
+ * and [hold] is the long press. [feel] lets something inside move along with the finger. Keyboards and remotes get a white ring.
  */
-fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp), enabled: Boolean = true, give: Float = .97f, role: Role = Role.Button, hold: (() -> Unit)? = null, holdName: String? = null, run: () -> Unit): Modifier = composed {
-    val moves = LocalMoves.current; val view = LocalView.current; val touch = remember { MutableInteractionSource() }
+fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp), enabled: Boolean = true, give: Float = .97f, role: Role = Role.Button, hold: (() -> Unit)? = null, holdName: String? = null, feel: MutableInteractionSource? = null, run: () -> Unit): Modifier = composed {
+    val moves = LocalMoves.current; val view = LocalView.current; val touch = feel ?: remember { MutableInteractionSource() }
     val down by touch.collectIsPressedAsState(); val focused by touch.collectIsFocusedAsState(); val size = remember { Animatable(1f) }
     LaunchedEffect(down) { size.animateTo(if (down) give else 1f, if (down) moves.press() else moves.release()) }
     graphicsLayer { val s = if (moves.calm) 1f else size.value; scaleX = s; scaleY = s }

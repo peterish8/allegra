@@ -3,13 +3,13 @@ package com.peterish8.luvlyrics.ui
 import com.peterish8.luvlyrics.core.countOf
 import androidx.compose.ui.semantics.heading
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,20 +38,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.BuildConfig
-import com.peterish8.luvlyrics.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -75,30 +72,30 @@ import kotlinx.coroutines.launch
 @Composable private fun androidx.compose.foundation.layout.ColumnScope.Inside(open: Boolean) { val app = LocalApp.current; val here = app.library.downloaded.size
     // This week's own number, looked up each time the bar opens. Nothing is said before there is something to say.
     val week by produceState(0, open) { if (open && app.started) value = app.library.plays(7).sumOf { it.heardSec }.toInt() / 60 }
-    val nav = app.nav; val a = app.account; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
+    val nav = app.nav; val a = app.account
     Row(Modifier.fillMaxWidth().press(if (a.signedIn) "Your account" else "Sign in", RoundedCornerShape(Bend.card), give = .985f) { if (a.signedIn) nav.push(Place(Kind.Profile)) else { nav.show(null); app.signIn() } }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)), Alignment.Center) { if (first != null) Say(first, type(22, FontWeight.SemiBold)) else Icon(Glyph.person, 26.dp, Ink.soft) }
-        Column(Modifier.weight(1f)) { Say(if (a.signedIn) a.name ?: "Your account" else "Sign in", type(20, FontWeight.Bold), Modifier.semantics { heading() }); Say(if (a.signedIn) "Your account and sync" else "Keep your likes and playlists everywhere", Type.meta, Modifier.padding(top = 2.dp), 4) } }
+        OwnFace(40.dp, awake = open)
+        Column(Modifier.weight(1f)) { Say(if (a.signedIn) a.name ?: "Your account" else "Sign in", type(20, FontWeight.Bold), Modifier.semantics { heading() }); Say(if (a.signedIn) app.self?.let { "@${it.name}" } ?: "Your account and sync" else "Keep your likes and playlists everywhere", Type.meta, Modifier.padding(top = 2.dp), 4) } }
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).drawBehind { drawLine(Color.White.copy(alpha = .10f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) })
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        Label("Listening")
-        Way(Ion.stats, "Listening stats", if (week > 0) "${if (week >= 60) "${week / 60} h ${week % 60} min" else "$week min"} in the last seven days" else "Your top songs, artists and habits", true) { nav.push(Place(Kind.Stats)) }
-        Way(Ion.download, "Downloads", if (here > 0) "${countOf(here, "song")} on this phone" else "Songs saved on this phone for offline", true) { nav.push(Place(Kind.Downloads)) }
-        Way(Glyph.library, "Import from Spotify", "Bring your playlists and likes here") { nav.push(Place(Kind.Import)) }
+        Chapter("Your", "listening", 12.dp)
+        SideWay(Glass.Stats, "Listening stats", if (week > 0) "${if (week >= 60) "${week / 60} h ${week % 60} min" else "$week min"} in the last seven days" else "Your top songs, artists and habits") { nav.push(Place(Kind.Stats)) }
+        SideWay(Glass.Downloads, "Downloads", if (here > 0) "${countOf(here, "song")} on this phone" else "Songs saved on this phone for offline") { nav.push(Place(Kind.Downloads)) }
+        SideWay(Glass.Import, "Import from Spotify", "Bring your playlists and likes here") { nav.push(Place(Kind.Import)) }
 
         if (open) Needs(com.peterish8.luvlyrics.social.Friends.ME)
-        if (app.started && app.friends.there) Way(Glyph.person, "Friends", "Moments, knocks and who is near") { nav.push(Place(Kind.Friends)) }
-        Way(Glyph.scan, "Scan", "A code someone shared, or any cover to find its song") { nav.push(Place(Kind.Scan)) }
-        Label("App")
+        if (app.started && app.friends.there) SideWay(Glass.Friends, "Friends", "Moments, knocks and who is near") { nav.push(Place(Kind.Friends)) }
+        SideWay(Glass.Scan, "Scan", "A code someone shared, or any cover to find its song") { nav.push(Place(Kind.Scan)) }
+        Chapter("The", "app", 16.dp)
         DevicesWay { nav.show(Sheet.Devices) }
-        Way(Ion.settings, "Settings and privacy", "Playback, lyrics, look and what is saved", true) { nav.push(Place(Kind.Settings)) }
-        Way(Ion.info, "About LuvLyrics", "Who made it, help and credits", true) { nav.push(Place(Kind.About)) }
+        SideWay(Glass.Settings, "Settings", "Playback, lyrics, look and what is saved") { nav.push(Place(Kind.Settings)) }
+        SideWay(Glass.About, "About", "Who made it, help and credits") { nav.push(Place(Kind.About)) }
     }
     Say("LuvLyrics ${BuildConfig.VERSION_NAME}", type(12, color = Ink.faint), Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
 }
-@Composable private fun Label(text: String) = Say(text, type(12, FontWeight.SemiBold, Ink.faint), Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp))
-@Composable private fun Way(icon: Path, title: String, under: String, solid: Boolean = false, run: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).press(title, RoundedCornerShape(Bend.card), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-    if (solid) Solid(icon, 22.dp) else Icon(icon, 22.dp); Column(Modifier.weight(1f)) { Say(title, type(15, FontWeight.SemiBold, line = 20f), lines = 2); Say(under, Type.meta, lines = 4) }; Icon(Glyph.forward, 14.dp, Ink.faint) }
+@Composable internal fun SideWay(icon: Glass, title: String, under: String, run: () -> Unit) { val touch = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).press(title, RoundedCornerShape(Bend.card), give = .985f, feel = touch, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    GlassIcon(icon, 36.dp, touch); Column(Modifier.weight(1f)) { Say(title, type(16, FontWeight.SemiBold, line = 21f), lines = 2); Say(under, Type.meta, lines = 4) }; Icon(Glyph.forward, 14.dp, Ink.faint) } }
 
 /** The app's own mark, top right on Stream. It opens the updates, and a dot says there is a newer LuvLyrics. */
 @Composable fun Logo(modifier: Modifier = Modifier) { val app = LocalApp.current
@@ -106,5 +103,5 @@ import kotlinx.coroutines.launch
     val news by produceState(false, app.started) { if (app.started) { delay(2_500); androidx.compose.runtime.snapshotFlow { app.updates.waiting }.collect { value = it } } }
     val name = if (news) "App updates, a new version is ready" else "App updates"
     Box(modifier.size(Gap.touch).spot(MarkSpot).semantics { contentDescription = name }.press(name, CircleShape, give = .92f) { app.nav.show(Sheet.News) }, Alignment.Center) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black).border(1.dp, Color.White.copy(alpha = .18f), CircleShape), Alignment.Center) { Image(painterResource(R.drawable.logo), null, Modifier.size(24.dp)) }
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black).border(1.dp, Color.White.copy(alpha = .18f), CircleShape), Alignment.Center) { AppMark(32.dp) }
         if (news) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(CircleShape).background(Ink.text).border(2.dp, Ink.ground, CircleShape)) } }

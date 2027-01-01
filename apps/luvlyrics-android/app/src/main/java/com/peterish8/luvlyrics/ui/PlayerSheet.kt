@@ -127,7 +127,9 @@ import kotlin.math.roundToInt
         if (split) { words.snapTo(0f); line.snapTo(0f); return@LaunchedEffect }
         launch { words.animateTo(if (nav.deck == Deck.Lyrics) 1f else 0f, turn(520)) }; line.animateTo(if (nav.deck == Deck.Queue) 1f else 0f, moves.open())
     }
-    val aside = remember { Animatable(0f) }; val put = nav.sheet == Sheet.Create && nav.deck == Deck.Closed; LaunchedEffect(put) { aside.animateTo(if (put) 1f else 0f, moves.settle()) }
+    // On a wide tablet the player rests beside the page. It walks there from the foot of the page and back, still the one object.
+    val docked = space.panel > 0.dp; val dock = remember { Animatable(if (docked) 1f else 0f) }; LaunchedEffect(docked) { dock.animateTo(if (docked) 1f else 0f, moves.open()) }
+    val aside = remember { Animatable(0f) }; val put = nav.sheet == Sheet.Create && nav.deck == Deck.Closed && !docked; LaunchedEffect(put) { aside.animateTo(if (put) 1f else 0f, moves.settle()) }
     // The first song brings the player up from the bar. One that was restored is simply there.
     LaunchedEffect(Unit) { born.animateTo(1f, moves.open()) }
     // The wheel takes the place of the buttons while the big cover is up. Words and queue have the plain buttons.
@@ -164,7 +166,12 @@ import kotlin.math.roundToInt
         // The song's side of the player: all of it, or the left half. [column] is how wide its controls get, [at] how far in they start.
         val laneDp = if (split) maxWidth / 2 else maxWidth; val lane = if (split) w / 2 else w; val column = minOf(laneDp, if (space.tablet) 560.dp else 640.dp); val at = (laneDp - column) / 2
         val miniStart = with(d) { space.miniStart.toPx() }; val miniEnd = w - with(d) { space.miniEnd.toPx() }
-        val mini = with(d) { Gap.mini.toPx() }; val top0 = h - with(d) { (foot + space.bar + 8.dp).toPx() } - mini; val inset = LocalEdges.current.top
+        val inset = LocalEdges.current.top; val mini = with(d) { Gap.mini.toPx() }; val footTop = h - with(d) { (foot + space.bar + 8.dp).toPx() } - mini
+        // The side player's own place, and the one it has at this moment on its way between the two.
+        val sideTop = with(d) { (inset + 8.dp).toPx() }; val sideStart = w - with(d) { (space.dock - 4.dp).toPx() }; val sideEnd = w - with(d) { 12.dp.toPx() }; val sideTall = (h - sideTop - with(d) { (foot + 12.dp).toPx() }).coerceAtLeast(mini)
+        val sideCover = with(d) { val s = minOf(sideEnd - sideStart - 32.dp.toPx(), sideTall * .32f); Rect(Offset((sideStart + sideEnd - s) / 2, SideHead.toPx()), Size(s, s)) }
+        val top0 by remember(footTop, sideTop) { derivedStateOf { lerp(footTop, sideTop, dock.value.coerceIn(0f, 1f)) } }; val pull = if (docked) h * .6f else footTop
+        androidx.compose.runtime.SideEffect { Flight.side = sideCover.translate(0f, sideTop) }
         /** Where a part of the song's side stands, hung from the top or from the foot. A phone on its side keeps the right half for it. */
         fun Modifier.seat(top: Boolean): Modifier = if (split) align(if (top) Alignment.TopStart else Alignment.BottomStart).padding(start = at).width(column)
             else if (wide) align(if (top) Alignment.TopEnd else Alignment.BottomEnd).fillMaxWidth(.52f) else align(if (top) Alignment.TopCenter else Alignment.BottomCenter).width(column)
@@ -172,6 +179,8 @@ import kotlin.math.roundToInt
         // On its side a phone gives the list the whole height, and the buttons step back for it.
         val panelTop = if (wide && low) with(d) { (inset + 14.dp).toPx() } else h * .5f; val under = maxOf(foot, 16.dp); val b = remember(d) { Body(d, words, line, round, bare, scrub) }; b.at(h, wide, under)
         val spots = remember(w, h, wide, d, foot, inset, miniStart) { Spots(w, h, d, wide, inset, foot, mini, miniStart) }
+        /** Where the cover of the resting player lies, on it. */
+        fun low() = StageMath.mix(spots.mini, sideCover, dock.value.coerceIn(0f, 1f))
         /** The framed cover of a tablet: as large as stands between the handle and the song's name, and never larger than a record. */
         fun frame(): Rect = with(d) {
             val top = (inset + 44.dp).toPx(); val end = h - b.tall + b.titleAt - b.raise * round.value - 24.dp.toPx()
@@ -181,9 +190,9 @@ import kotlin.math.roundToInt
         fun rest(): Rect = if (framed) frame() else StageMath.mix(spots.card, spots.hero, full.value)
         fun put(shift: Float = 0f): Rect { val card = if (framed) frame() else spots.card; val breathed = card.inflate(-card.width * .05f * (1 - breath.value)); val stageAt = (if (framed) breathed else StageMath.mix(breathed, spots.hero, full.value)).translate(shift, 0f)
             val dock = if (wide) stageAt else with(d) { Rect(Offset((w - column.toPx()) / 2 + Over.side.toPx(), h - b.tall + b.titleAt + (b.titleTall - Over.thumb.toPx()) / 2 + b.up()), Size(Over.thumb.toPx(), Over.thumb.toPx())) }
-            val k = open.value.coerceIn(0f, 1f); val wd = words.value; val wx = if (wide) wd else lerp(wd, wd * wd * wd, fill()); val to = StageMath.mix(stageAt, dock, wd).let { Rect(lerp(stageAt.left, dock.left, wx), it.top, lerp(stageAt.right, dock.right, wx), it.bottom) }; val r = StageMath.mix(spots.mini, to, k)
+            val k = open.value.coerceIn(0f, 1f); val wd = words.value; val wx = if (wide) wd else lerp(wd, wd * wd * wd, fill()); val to = StageMath.mix(stageAt, dock, wd).let { Rect(lerp(stageAt.left, dock.left, wx), it.top, lerp(stageAt.right, dock.right, wx), it.bottom) }; val rest = low(); val r = StageMath.mix(rest, to, k)
             // A cover that will fill the player reaches both sides first and then grows down, so no strip of it stands beside the room.
-            val far = fill() * (1 - words.value) * if (wide) 0f else 1f; if (far <= 0f || k >= 1f) return r; val x = lerp(k, 1 - (1 - k) * (1 - k) * (1 - k), far); return Rect(lerp(spots.mini.left, to.left, x), r.top, lerp(spots.mini.right, to.right, x), r.bottom) }
+            val far = fill() * (1 - words.value) * if (wide) 0f else 1f; if (far <= 0f || k >= 1f) return r; val x = lerp(k, 1 - (1 - k) * (1 - k) * (1 - k), far); return Rect(lerp(rest.left, to.left, x), r.top, lerp(rest.right, to.right, x), r.bottom) }
         fun melt() = if (wide) 0f else fill() * (1 - words.value) * (open.value * 1.7f).coerceIn(0f, 1f)
         fun corner() = with(d) { lerp(13.dp.toPx(), lerp(lerp(12.dp.toPx(), 0f, fill()),8.dp.toPx(), if (wide) 0f else words.value), open.value.coerceIn(0f, 1f)) }
         fun named() = h - b.tall + b.titleAt + b.up() - b.sink * bare.value
@@ -191,9 +200,9 @@ import kotlin.math.roundToInt
         fun overlaid(at: Rect) = if (wide) 0f else ((at.bottom - named()) / (28 * d.density)).coerceIn(0f, 1f) * (round.value * (1 - fill()) * (1 - words.value) * (1 - line.value) * ((open.value - .5f) * 2)).coerceIn(0f, 1f)
         fun seen() = ((open.value - .6f) / .4f).coerceIn(0f, 1f) * (1 - words.value) * (1 - .86f * line.value)
 
-        val shape = remember(w, h, miniStart, miniEnd, mini) { object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-            val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(Bend.card.toPx(), 0f, k) }; return Outline.Rounded(RoundRect(Rect(lerp(miniStart, 0f, k), 0f, lerp(miniEnd, w, k), lerp(mini, h, k)), CornerRadius(r))) } } }
-        val drag = rememberDraggableState { by -> run.follow { open.snapTo((open.value - by / top0).coerceIn(0f, 1f)) } }
+        val shape = remember(w, h, miniStart, miniEnd, mini, sideStart, sideEnd, sideTall) { object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+            val k = open.value.coerceIn(0f, 1f); val r = with(density) { lerp(Bend.card.toPx(), 0f, k) }; val s = dock.value.coerceIn(0f, 1f); return Outline.Rounded(RoundRect(Rect(lerp(lerp(miniStart, sideStart, s), 0f, k), 0f, lerp(lerp(miniEnd, sideEnd, s), w, k), lerp(lerp(mini, sideTall, s), h, k)), CornerRadius(r))) } } }
+        val drag = rememberDraggableState { by -> run.follow { open.snapTo((open.value - by / pull).coerceIn(0f, 1f)) } }
         // `size` in the layer is what the outline is made from, so reading `open` there redraws without laying anything out again.
         Box(Modifier.fillMaxSize().graphicsLayer { val k = open.value; translationY = top0 * (1 - k) + aside.value * 24.dp.toPx() + Flight.give.value.dp.toPx() * (1 - k) + (1 - born.value) * 48.dp.toPx(); alpha = (1 - aside.value) * born.value.coerceIn(0f, 1f); this.shape = Grown(shape); clip = true }
             .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
@@ -201,9 +210,9 @@ import kotlin.math.roundToInt
                 if (nav.deck == Deck.Player && open.value > .98f && v < -800) { launch { open.animateTo(1f, moves.open()) }; nav.deck(Deck.Queue); return@draggable }
                 val to = if (v < -800) true else if (v > 800) false else open.value > if (nav.deck == Deck.Closed) .25f else .75f
                 // The spring starts at the speed the finger had.
-                launch { open.animateTo(if (to) 1f else 0f, moves.open(), -v / top0) }; if (to != (nav.deck != Deck.Closed)) nav.deck(if (to) Deck.Player else Deck.Closed)
+                launch { open.animateTo(if (to) 1f else 0f, moves.open(), -v / pull) }; if (to != (nav.deck != Deck.Closed)) nav.deck(if (to) Deck.Player else Deck.Closed)
             })
-            .drawBehind { drawRect(Ink.raised); room(stage, 1f); drawRect(Color.Black, alpha = .34f * (1 - open.value.coerceIn(0f, 1f))); if (open.value < .01f) caught(spots.mini.center, size.width) }) {
+            .drawBehind { drawRect(Ink.raised); room(stage, 1f); drawRect(Color.Black, alpha = .34f * (1 - open.value.coerceIn(0f, 1f))); if (open.value < .01f) caught(low().center, size.width) }) {
             if (grown) {
                 val lit by remember { derivedStateOf { words.value > 0f } }
                 if (lit) FlowLight((stage.now?.tones ?: Tones.plain), p.playing && !app.thrift.battery, { words.value * open.value.coerceIn(0f, 1f) }, Modifier.fillMaxSize())
@@ -267,7 +276,9 @@ import kotlin.math.roundToInt
             val sideways = wide && low && !split; if (sideways && grown) { val songs = remember(p.queue) { p.queue.map { it.song } }; val shown by remember { derivedStateOf { words.value < .99f && line.value < .99f } }
                 if (shown) Sideways(leafing.leaf, songs, p.index, Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .35f) / .65f).coerceIn(0f, 1f) * (1 - words.value) * (1 - line.value) }) }
             // Two lines have to stand in it whole, so the largest letters stop growing here. The player itself lets them grow.
-            if (small) CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.35f))) { MiniRow(song, Modifier.padding(start = space.miniStart, end = space.miniEnd).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) } }
+            if (small && docked) CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.2f))) { with(d) {
+                SidePlayer(song, stage, sideCover.width.toDp(), Modifier.padding(start = sideStart.toDp()).width((sideEnd - sideStart).toDp()).height(sideTall.toDp()).graphicsLayer { alpha = ((dock.value - .5f) * 2).coerceIn(0f, 1f) * (1 - open.value * 5.5f).coerceIn(0f, 1f) }) } }
+            else if (small) CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.35f))) { MiniRow(song, Modifier.padding(start = space.miniStart, end = space.miniEnd).graphicsLayer { alpha = (1 - open.value * 5.5f).coerceIn(0f, 1f) * (1 - dock.value * 2).coerceIn(0f, 1f) }) { nav.deck(Deck.Player) } }
         }
         PlayerExtras(song)
     }
@@ -398,6 +409,7 @@ private class Spots(w: Float, h: Float, d: Density, wide: Boolean, top: Dp, foot
                     val under = if (p.trouble != null && p.outside == null) (if (p.trouble == com.peterish8.luvlyrics.play.Trouble.Away) "LuvLyrics isn’t answering" else "Didn’t play") else if (slow) (if (app.online) "Loading" else "Waiting for the network") else if (p.outside?.away == true) "On ${p.outside?.name}" else s.by
                     Rolls(under, Modifier.fillMaxWidth()) { Passing(it, type(13, color = Over.second, line = 18f), move = false) } } } }
             if (app.connect.view.far) Key("Devices", { app.nav.show(Sheet.Devices) }) { Solid(Ion.devices, 20.dp) }
+            if (LocalSpace.current.docks) Key("Show the side player", { app.settings.sidePlayer(true) }) { Solid(Ion.list, 20.dp) }
             val spot = remember { Spot() }
             Key(if (liked) "Saved. Choose playlists" else "Add to Liked songs", { if (!liked) Flight.light(spot); if (liked) app.nav.show(Sheet.SaveTo(listOf(s))) else { app.library.toggleLike(s); app.say("Added to Liked songs") { app.library.toggleLike(s) } } }) { Beat(liked) { Solid(if (liked) Ion.added else Ion.add, 24.dp, modifier = Modifier.spot(spot)) } }
             Key(playName(), rememberPlay()) { if (p.trouble != null && p.outside == null) Icon(Glyph.again, 22.dp, Color.White) else PlayMark(p.playing, 26.dp) }

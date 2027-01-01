@@ -56,9 +56,10 @@ class Connect(private val app: App) : Port {
     private val other = object : Outside {
         override val now get() = view.now
         override val name get() = view.active?.name ?: "another device"
-        override val away = true
+        override val away get() = !view.following
         override fun position() = session?.position() ?: 0.0
-        override fun send(cue: Cue) { shareable(cue)?.let { session?.send(it) } ?: app.say("That song is only on this phone") }
+        // Where both sound, each keeps a loudness of its own.
+        override fun send(cue: Cue) { if (cue is Cue.Volume && view.following) app.player.here { changeVolume(cue.level.toFloat()) } else shareable(cue)?.let { session?.send(it) } ?: app.say("That song is only on this phone") }
     }
     /** Songs only this phone has cannot travel. */
     private fun shareable(c: Cue): Cue? = when (c) { is Cue.Start -> if (c.song.onPhone) null else c.copy(queue = c.queue.filter { !it.onPhone }.take(QUEUE_LIMIT)); is Cue.Add -> c.songs.filter { !it.onPhone }.take(QUEUE_LIMIT).takeIf { it.isNotEmpty() }?.let { c.copy(songs = it) }; else -> c }
@@ -115,8 +116,11 @@ class Connect(private val app: App) : Port {
 
     /** Moves the music to [id], this phone included. Returns what to tell the listener when it did not work. */
     suspend fun move(id: String): String? = session?.move(id)?.problem
+    /** Lets [ids] sound at once with the one that plays; empty leaves the music on that one alone. Returns what to tell the listener when it did not work. */
+    suspend fun together(ids: Set<String>): String? { val s = session ?: return "Connect is offline."; return s.together(ids).problem }
     /** This phone's own id in the list of devices. */
-    fun isMe(d: Device) = d.id == box.getString("id:${app.account.owner}", null)
+    val myId get() = box.getString("id:${app.account.owner}", null)
+    fun isMe(d: Device) = d.id == myId
     fun volume(level: Float) { if (view.far) session?.send(Cue.Volume(level.toDouble())) else app.player.here { changeVolume(level) } }
 
     /* ---------- this phone's player ---------- */
@@ -138,4 +142,6 @@ class Connect(private val app: App) : Port {
     override suspend fun shuffle(on: Boolean) { app.player.here { changeShuffle(on) } }
     override suspend fun repeat(mode: Repeat) { app.player.here { changeRepeat(mode) } }
     override suspend fun queue(songs: List<Song>) { app.player.here { follow(songs) }; dressPlayer(songs) }
+    override val ready get() = app.player.loaded
+    override fun nudge(rate: Float?) { if (!app.room.on) app.player.nudge(rate ?: app.player.speed) }
 }

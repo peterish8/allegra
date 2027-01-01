@@ -474,6 +474,54 @@ describe('Connect backend', () => {
     await expectCode(asUser(t, 'users:someone-else').mutation(api.connect.disconnect, { deviceId: 'laptop' }), 'device_owned_by_another_account');
   });
 
+  it('lets own devices sound together until one that is not among them plays', async () => {
+    const t = backend();
+    const client = asUser(t, 'users:together');
+    for (const id of ['phone', 'tablet', 'spare']) await registerV2Device(client, id, true, 4);
+    await registerV2Device(client, 'browser', true, 3);
+    const both = { deviceId: 'tablet', deviceIds: ['phone', 'tablet'] };
+    await expectCode(client.mutation(api.connect.setTogether, both), 'player_state_missing');
+    const claim = await client.mutation(api.connect.claim, { deviceId: 'phone', snapshot: playerSnapshot });
+    await expectCode(client.mutation(api.connect.setTogether, { deviceId: 'tablet', deviceIds: ['tablet', 'spare'] }), 'target_not_active');
+    await expectCode(client.mutation(api.connect.setTogether, { deviceId: 'phone', deviceIds: ['phone', 'browser'] }), 'update_required');
+    await expectCode(client.mutation(api.connect.setTogether, { deviceId: 'phone', deviceIds: ['phone'] }), 'invalid_command');
+
+    await client.mutation(api.connect.setTogether, both);
+    expect(await client.query(api.connect.state, {})).toMatchObject({ activeDeviceId: 'phone', together: ['phone', 'tablet'], ownershipEpoch: claim.ownershipEpoch, rev: claim.rev });
+    // The one that follows still does not own the state.
+    await expectCode(client.mutation(api.connect.report, { deviceId: 'tablet', patch: { isPlaying: false }, rev: claim.rev }), 'device_not_active');
+
+    await client.mutation(api.connect.claim, { deviceId: 'tablet', snapshot: playerSnapshot });
+    expect(await client.query(api.connect.state, {})).toMatchObject({ activeDeviceId: 'tablet', together: ['phone', 'tablet'] });
+    await client.mutation(api.connect.claim, { deviceId: 'browser', snapshot: playerSnapshot });
+    expect((await client.query(api.connect.state, {}))?.together).toBeUndefined();
+  });
+
+  it('ends together when it is switched off, left, or a device joins a room', async () => {
+    const t = backend();
+    const client = asUser(t, 'users:together-ends');
+    for (const id of ['phone', 'tablet', 'spare']) await registerV2Device(client, id, true, 4);
+    await client.mutation(api.connect.claim, { deviceId: 'phone', snapshot: playerSnapshot });
+    const together = async () => (await client.query(api.connect.state, {}))?.together;
+    const all = { deviceId: 'phone', deviceIds: ['phone', 'tablet', 'spare'] };
+
+    await client.mutation(api.connect.setTogether, all);
+    await client.mutation(api.connect.setTogether, { deviceId: 'tablet', deviceIds: [] });
+    expect(await together()).toBeUndefined();
+    expect(await client.query(api.connect.state, {})).toMatchObject({ activeDeviceId: 'phone', isPlaying: true });
+
+    await client.mutation(api.connect.setTogether, all);
+    await client.mutation(api.connect.disconnect, { deviceId: 'spare' });
+    expect(await together()).toEqual(['phone', 'tablet']);
+    await registerV2Device(client, 'tablet', false, 4);
+    expect(await together()).toBeUndefined();
+
+    await expectCode(client.mutation(api.connect.setTogether, { deviceId: 'phone', deviceIds: ['phone', 'tablet'] }), 'target_cannot_play');
+    await expectCode(client.mutation(api.connect.setTogether, { deviceId: 'phone', deviceIds: ['phone', 'spare'] }), 'offline');
+    await expectCode(asUser(t, 'users:stranger').mutation(api.connect.setTogether, { deviceId: 'phone', deviceIds: [] }), 'device_owned_by_another_account');
+    expect((await client.mutation(api.connect.clock, { deviceId: 'phone' })).serverNow).toBeGreaterThan(0);
+  });
+
   it('queues queue edits for a device that understands them and refuses them for an older app', async () => {
     const t = backend();
     const client = asUser(t, 'users:queue-edits');

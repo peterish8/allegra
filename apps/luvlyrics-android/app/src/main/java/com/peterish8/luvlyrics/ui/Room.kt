@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -72,7 +73,7 @@ enum class Span { Compact, Medium, Expanded }
  * The one place that decides how the screen is laid out, by the window and never by the machine. [width] and [height] are in the
  * app's own dp, so a listener who made everything larger gets the layout that still fits.
  */
-data class Space(val width: Dp, val height: Dp) {
+data class Space(val width: Dp, val height: Dp, val docked: Boolean = false) {
     // A phone on its side is wide but has no height for two of anything.
     val span = if (width < 600.dp || height < 480.dp) Span.Compact else if (width < 840.dp) Span.Medium else Span.Expanded
     val tablet get() = span != Span.Compact
@@ -81,8 +82,15 @@ data class Space(val width: Dp, val height: Dp) {
     /** The player has two halves: the song on the left, its words or what comes next on the right. */
     val split get() = rail && width > height
     val side get() = if (rail) 88.dp else 0.dp
-    /** How wide a page is, beside the rail where there is one. */
-    val page get() = width - side
+    /** Wide enough for the player to stand beside the page instead of over its foot. */
+    val docks get() = split && width >= 1000.dp && height >= 600.dp
+    /** How wide the side player is where there is one, and what of the window it takes now. */
+    val dock get() = (width * .28f).coerceIn(300.dp, 360.dp)
+    val panel get() = if (docked && docks) dock else 0.dp
+    /** How wide a page is, beside the rail and the side player where there are any. */
+    val page get() = width - side - panel
+    /** Room for a page to put two things next to each other. */
+    val two get() = split && page >= 760.dp
     /** How tall the bar along the bottom is. */
     val bar get() = if (rail) 0.dp else Gap.nav
     /** The mini player's distance from the screen's two sides: on a tablet it keeps a hand's width in the middle of the page. */
@@ -108,8 +116,9 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
     val hasSong = app.player.song != null
     // Every page reads this one. A new one each time would draw all of them anew at each change of tab, song or player.
     val window = androidx.compose.ui.platform.LocalConfiguration.current; val scale = app.settings.scale
-    val space = remember(window.screenWidthDp, window.screenHeightDp, scale) { val asIs = Space(window.screenWidthDp.dp, window.screenHeightDp.dp); if (!asIs.tablet) asIs else Space(asIs.width / scale, asIs.height / scale) }
-    val top = safe.calculateTopPadding(); val bottom = foot + space.bar + (if (hasSong) Gap.mini + 16.dp else 0.dp) + 16.dp; val edges = remember(top, bottom) { Edges(top, bottom) }
+    val docked = hasSong && app.settings.sidePlayer
+    val space = remember(window.screenWidthDp, window.screenHeightDp, scale, docked) { val asIs = Space(window.screenWidthDp.dp, window.screenHeightDp.dp, docked); if (!asIs.tablet) asIs else Space(asIs.width / scale, asIs.height / scale, docked) }
+    val top = safe.calculateTopPadding(); val bottom = foot + space.bar + (if (hasSong && space.panel == 0.dp) Gap.mini + 16.dp else 0.dp) + 16.dp; val edges = remember(top, bottom) { Edges(top, bottom) }
     // The first real frame is on the glass: only now does the rest of the app start.
     val clock = androidx.compose.runtime.rememberCoroutineScope(); androidx.compose.runtime.SideEffect { app.uiClock = clock.coroutineContext.minusKey(kotlinx.coroutines.Job) }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready() }
@@ -132,7 +141,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             val keep = rememberSaveableStateHolder()
             // How far the player is open. The page rides on top of it: it is pushed up and out as the player rises, and comes down with it.
             val rise = remember { Animatable(if (nav.deck == Deck.Closed) 0f else 1f) }
-            Box(Modifier.fillMaxSize().pushed(rise, foot, space.bar, still).padding(start = space.side)) {
+            Box(Modifier.fillMaxSize().pushed(rise, foot, space.bar, still, space.panel > 0.dp).padding(start = space.side, end = space.panel)) {
             // A page under the player or a sheet is not read out and cannot be stepped into.
             @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class) androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().then(if (nav.deck == Deck.Closed && nav.sheet == null) Modifier else Modifier.clearAndSetSemantics { })) { val floor = this
             Box(Modifier.fillMaxSize()) { KeptPages(floor, keep, still) { lean.value } }
@@ -210,7 +219,9 @@ private val KEPT = listOf(Tab.Stream, Tab.Search, Tab.Library)
 /** A page with what it remembered. One that broke waits here until it is asked for again, and starts with nothing of what it held when it did. */
 @Composable private fun Safe(keep: androidx.compose.runtime.saveable.SaveableStateHolder, tab: Tab, place: Place?, key: String) { val app = LocalApp.current
     val widest = widest(place, LocalSpace.current)
-    keep.SaveableStateProvider(key) { Box(Modifier.fillMaxSize().background(Ink.ground), Alignment.TopCenter) { Box(Modifier.widthIn(max = widest).fillMaxSize()) {
+    // A page that stands in the middle can be scrolled from the empty sides too.
+    val sides = if (widest == Dp.Unspecified) Modifier else Modifier.scrollable(app.nav.list(key), androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true)
+    keep.SaveableStateProvider(key) { Box(Modifier.fillMaxSize().background(Ink.ground).then(sides), Alignment.TopCenter) { Box(Modifier.widthIn(max = widest).fillMaxSize()) {
         var hurt by remember { mutableStateOf(app.trouble.page == key) }
         if (hurt) TroublePage { keep.removeState(key); app.trouble.over(); hurt = false } else Page(tab, place, key) } } } }
 
@@ -219,9 +230,9 @@ private fun widest(place: Place?, space: Space): Dp = if (!space.tablet) Dp.Unsp
     null -> Dp.Unspecified
     // These use the whole width: more covers across, or two columns of their own.
     Kind.Records, Kind.Scan, Kind.Releases, Kind.WorldCup -> Dp.Unspecified
-    Kind.Album, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden -> if (space.split) Dp.Unspecified else 840.dp
-    Kind.Artist, Kind.Downloads, Kind.Phone, Kind.SharedPlaylist, Kind.LyricsEditor, Kind.Stats, Kind.StatsTop -> 840.dp
-    else -> 640.dp
+    Kind.Album, Kind.Playlist, Kind.Liked, Kind.Mix, Kind.QuickPicks, Kind.Hidden, Kind.SharedPlaylist, Kind.Artist -> if (space.split) Dp.Unspecified else 840.dp
+    Kind.Downloads, Kind.Phone, Kind.LyricsEditor, Kind.Stats, Kind.StatsTop -> 960.dp
+    else -> 720.dp
 }
 
 @Composable private fun Page(tab: Tab, place: Place?, key: String) {
@@ -234,9 +245,12 @@ private fun widest(place: Place?, space: Space): Dp = if (!space.tablet) Dp.Unsp
  * Down again it is a page like any other, with no layer of its own: one that stayed behind with its clip taken off kept the page
  * black on a phone until something else drew it anew.
  */
-@Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, bar: Dp, still: Boolean): Modifier {
+@Composable private fun Modifier.pushed(rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, foot: Dp, bar: Dp, still: Boolean, beside: Boolean): Modifier {
     val card = remember(foot, bar) { Pushed(foot, bar) { rise.value } }; val up by remember { androidx.compose.runtime.derivedStateOf { rise.value > .001f } }
-    return if (still || !up) this else graphicsLayer { val k = rise.value; translationY = -card.way(size, this) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true }
+    return if (still || !up) this
+    // A player that stands beside the page grows over it from the side, and the page sinks back a little under it.
+    else if (beside) graphicsLayer { val k = rise.value.coerceIn(0f, 1f); scaleX = 1 - .05f * k; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f); alpha = 1 - .6f * k }
+    else graphicsLayer { val k = rise.value; translationY = -card.way(size, this) * k; alpha = 1 - .45f * k.coerceIn(0f, 1f); shape = Grown(card); clip = true }
 }
 /** All four corners are the same and the upper two lie above the screen: every Android cuts that shape by itself, without a path. */
 internal class Pushed(private val foot: Dp, private val bar: Dp = Gap.nav, private val rise: () -> Float) : androidx.compose.ui.graphics.Shape {

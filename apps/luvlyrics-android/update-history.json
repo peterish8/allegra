@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "version": "2.2.0",
+      "description": "Made for your tablet, and for all your devices at once",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Play on both: with LuvLyrics open on your phone and tablet, one small button plays the same song on both, in step. Both need this version.",
+            "On a wide tablet the player now stands beside the page, with what comes next and the lyrics. Tap its cover to open the full player.",
+            "Artists and search answers use the whole width of a tablet, side by side.",
+            "A new glass logo and glass icons, with light that moves across them.",
+            "Your circle flows in colours you choose, in Settings or on your profile, and your friend name shows beside it."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Tap the icon of the tab you are in to go to the top of the page. Tap it again to go back.",
+            "Songs you love in Search are a row you can swipe, and its arrow opens the whole list.",
+            "The side menu is easier to read.",
+            "Pages you left open for a while tidy themselves up, and the ones worth keeping stay."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.1.1",
       "description": "Lyrics found more often",
       "changelog": [
@@ -56,43 +81,6 @@
             "Liked YouTube songs and YouTube songs in playlists are no longer removed when your library syncs.",
             "Songs that arrive from another device without a cover now get one, and a saved cover is no longer blanked by a sync.",
             "Songs you streamed in the old LuvLyrics come back to Recently played."
-          ]
-        }
-      ]
-    },
-    {
-      "version": "2.0.1",
-      "description": "Covers follow your music",
-      "changelog": [
-        {
-          "title": "Fixed",
-          "items": [
-            "A downloaded song now shows its cover when you move your music to another device."
-          ]
-        }
-      ]
-    },
-    {
-      "version": "2.0.0",
-      "description": "A faster LuvLyrics, rebuilt for Android",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "LuvLyrics has been rebuilt so songs start faster and use far less mobile data.",
-            "Download songs and whole playlists and listen without a connection.",
-            "Tap the song name in the player to open its album.",
-            "Liked songs is now a tile of moving light that takes the colour of what is playing.",
-            "Moods like Calm, Drive and Focus are now made mostly from songs you already play, in your languages."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Search finds original songs and leaves out remixes and covers unless you ask for them.",
-            "Artist pages show their own songs and albums.",
-            "The buttons under the lyrics are smaller and tidier.",
-            "Importing from Spotify is simpler: one tap brings your playlists and liked songs over."
           ]
         }
       ]

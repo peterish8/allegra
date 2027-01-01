@@ -27,8 +27,8 @@ import org.json.JSONObject
  * network only refreshes it. It reads the listener's own plays, and never takes anything from the Luvs feed.
  */
 class Discover(private val scope: CoroutineScope, private val api: Api, private val library: Library, private val files: SafeFiles, private val languages: () -> List<String>, private val taste: TasteStore) {
-    /** One picked list with a true reason for it. */
-    data class Feature(val title: String, val why: String, val songs: List<Song>)
+    /** One picked list. */
+    data class Feature(val title: String, val songs: List<Song>)
     data class Suggestion(val text: String, val why: String, val art: String, val artist: Boolean)
 
     var trending by mutableStateOf<List<Song>>(emptyList()); private set
@@ -49,9 +49,9 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
     val feature: Feature? get() {
         val loved = library.liked.orEmpty()
         return when {
-            loved.size >= 6 -> Feature("From songs you love", "Picked from your Liked songs", loved.shuffled(kotlin.random.Random(at / DAY)).take(30))
-            forYou.size >= 3 -> Feature("Made for you", if (library.recent.isEmpty()) "A good place to start" else "Close to what you play", forYou)
-            trending.size >= 3 -> Feature("What people play now", "Popular today", trending)
+            loved.size >= 6 -> Feature("From songs you love", loved.shuffled(kotlin.random.Random(at / DAY)).take(30))
+            forYou.size >= 3 -> Feature("Made for you", forYou)
+            trending.size >= 3 -> Feature("What people play now", trending)
             else -> null
         }
     }

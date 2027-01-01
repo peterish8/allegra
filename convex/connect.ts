@@ -34,15 +34,22 @@ const rateLimiter = new RateLimiter(components.rateLimiter, {
   connectReport: { kind: 'token bucket', rate: 60, period: MINUTE, capacity: 20 },
   connectRegister: { kind: 'token bucket', rate: 10, period: MINUTE, capacity: 5 },
   connectHeartbeat: { kind: 'token bucket', rate: 4, period: MINUTE, capacity: 3 },
-  connectDisconnect: { kind: 'token bucket', rate: 10, period: MINUTE, capacity: 5 }
+  connectDisconnect: { kind: 'token bucket', rate: 10, period: MINUTE, capacity: 5 },
+  connectTogether: { kind: 'token bucket', rate: 20, period: MINUTE, capacity: 8 },
+  connectClock: { kind: 'token bucket', rate: 20, period: MINUTE, capacity: 10 }
 });
-type DeviceLimit = 'connectClaim' | 'connectReport' | 'connectRegister' | 'connectHeartbeat' | 'connectDisconnect';
+type DeviceLimit =
+  | 'connectClaim' | 'connectReport' | 'connectRegister' | 'connectHeartbeat' | 'connectDisconnect'
+  | 'connectTogether' | 'connectClock';
 
 /** Devices that send this or more use the V2 functions. A device with no version is legacy (1). */
 const PROTOCOL_V2 = 2;
 const MCP_SOURCE = 'mcp';
 /** Devices that send this or more run `queue_remove`, `queue_move` and `queue_clear`; older apps drop them unread. */
 const PROTOCOL_QUEUE_EDIT = 3;
+/** Devices that send this or more can sound together with the active one. */
+const PROTOCOL_TOGETHER = 4;
+const TOGETHER_LIMIT = 8;
 const QUEUE_LIMIT = 50;
 const HEARTBEAT_INTERVAL_MS = 60_000;
 /** How long a command may wait before it must not run: controls, then anything that loads a song. */
@@ -73,7 +80,8 @@ const stateView = v.object({
   repeat: repeatMode,
   rev: v.number(),
   ownershipEpoch: v.number(),
-  handoff: v.optional(v.object({ commandId: v.id('connectCommands'), toDeviceId: v.string() }))
+  handoff: v.optional(v.object({ commandId: v.id('connectCommands'), toDeviceId: v.string() })),
+  together: v.optional(v.array(v.string()))
 });
 
 const deviceView = v.object({
@@ -510,7 +518,9 @@ async function moveOwnership(
 ): Promise<number> {
   const epoch = own.epoch + 1;
   if (own.row) {
-    await ctx.db.patch('connectOwnership', own.row._id, { activeDeviceId: toDeviceId, epoch, handoff: undefined });
+    // Music that moves between devices that sound together keeps them together; anywhere else it plays alone.
+    const together = own.row.together?.includes(toDeviceId) ? own.row.together : undefined;
+    await ctx.db.patch('connectOwnership', own.row._id, { activeDeviceId: toDeviceId, epoch, handoff: undefined, together });
   } else {
     await ctx.db.insert('connectOwnership', { userId, activeDeviceId: toDeviceId, epoch });
   }
@@ -678,6 +688,8 @@ export const register = mutation({
         protocolVersion: args.protocolVersion,
         retentionCheckedAt: now
       });
+      // A device that joined a room with other people no longer sounds with the listener's own.
+      if (!args.canPlay) await leaveTogether(ctx, await findOwnershipRow(ctx, userId), args.deviceId);
     } else {
       await ctx.db.insert('devices', {
         userId,
@@ -729,11 +741,65 @@ export const disconnect = mutation({
     const { sessionToken } = await presence.heartbeat(ctx, roomOf(userId), deviceId, deviceId, HEARTBEAT_INTERVAL_MS);
     await presence.disconnect(ctx, sessionToken);
     const player = await findPlayerState(ctx, userId);
-    if (player?.isPlaying) {
-      const own = await readOwnership(ctx, userId, player);
-      if (own.activeDeviceId === deviceId) await applyPatch(ctx, player, { isPlaying: false }, now);
-    }
+    const own = await readOwnership(ctx, userId, player);
+    if (player?.isPlaying && own.activeDeviceId === deviceId) await applyPatch(ctx, player, { isPlaying: false }, now);
+    await leaveTogether(ctx, own.row, deviceId);
     return { serverNow: now };
+  }
+});
+
+/** Takes a device out of the ones that sound together. Without the active one, or with one left, there is no together. */
+async function leaveTogether(ctx: MutationCtx, row: Doc<'connectOwnership'> | null, deviceId: string): Promise<void> {
+  if (!row?.together?.includes(deviceId)) return;
+  const rest = row.together.filter((id) => id !== deviceId);
+  await ctx.db.patch('connectOwnership', row._id, {
+    together: rest.length > 1 && row.activeDeviceId !== deviceId ? rest : undefined
+  });
+}
+
+/**
+ * Lets several of the listener's own devices sound at the same time. The active device still owns
+ * the state and runs the commands; the others follow its song and position. An empty list ends it,
+ * and the music stays on the active device.
+ */
+export const setTogether = mutation({
+  args: { deviceId: v.string(), deviceIds: v.array(v.string()) },
+  returns: v.object({ serverNow: v.number() }),
+  handler: async (ctx, { deviceId, deviceIds }) => {
+    const userId = await requireUser(ctx);
+    await requireOwnedDevice(ctx, userId, deviceId);
+    const wanted = [...new Set(deviceIds)];
+    if (wanted.length === 1 || wanted.length > TOGETHER_LIMIT) fail('invalid_command');
+    await limitDevice(ctx, 'connectTogether', userId, deviceId);
+    const player = await findPlayerState(ctx, userId);
+    const own = await readOwnership(ctx, userId, player);
+    if (wanted.length === 0) {
+      if (own.row?.together) await ctx.db.patch('connectOwnership', own.row._id, { together: undefined });
+      return { serverNow: Date.now() };
+    }
+    if (!player?.song) fail('player_state_missing');
+    if (!own.activeDeviceId || !wanted.includes(own.activeDeviceId)) fail('target_not_active');
+    for (const id of wanted) {
+      const device = await requireOwnedDevice(ctx, userId, id);
+      if (!device.canPlay) fail('target_cannot_play');
+      if ((device.protocolVersion ?? 1) < PROTOCOL_TOGETHER) fail('update_required');
+      if (!(await isDeviceOnline(ctx, userId, id))) fail('offline');
+    }
+    if (own.row) await ctx.db.patch('connectOwnership', own.row._id, { together: wanted });
+    else await ctx.db.insert('connectOwnership', { userId, activeDeviceId: own.activeDeviceId, epoch: own.epoch, together: wanted });
+    return { serverNow: Date.now() };
+  }
+});
+
+/** The server's time. Devices that sound together ask a few times and keep the quickest answer. */
+export const clock = mutation({
+  args: { deviceId: v.string() },
+  returns: v.object({ serverNow: v.number() }),
+  handler: async (ctx, { deviceId }) => {
+    const userId = await requireUser(ctx);
+    await requireOwnedDevice(ctx, userId, deviceId);
+    await limitDevice(ctx, 'connectClock', userId, deviceId);
+    return { serverNow: Date.now() };
   }
 });
 
@@ -763,7 +829,8 @@ async function readStateView(ctx: QueryCtx | MutationCtx, userId: string): Promi
     repeat: player.repeat,
     rev: player.rev,
     ownershipEpoch: own.epoch,
-    ...(own.handoff ? { handoff: { commandId: own.handoff.commandId, toDeviceId: own.handoff.toDeviceId } } : {})
+    ...(own.handoff ? { handoff: { commandId: own.handoff.commandId, toDeviceId: own.handoff.toDeviceId } } : {}),
+    ...(own.row?.together ? { together: own.row.together } : {})
   };
 }
 

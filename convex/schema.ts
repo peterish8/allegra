@@ -576,7 +576,9 @@ export default defineSchema({
       commandId: v.id('connectCommands'),
       toDeviceId: v.string(),
       executeBefore: v.number()
-    }))
+    })),
+    /** The devices that sound at the same time, the active one among them. Absent when only one plays. */
+    together: v.optional(v.array(v.string()))
   }).index('by_userId', ['userId']),
 
   playerState: defineTable({
@@ -782,7 +784,9 @@ export default defineSchema({
   // ── Friends (convex/friends.ts, moments.ts, knocks.ts, nearby.ts) ──────────
   /** A listener's `@name`, kept in lower case. Having one also records that they said they are 16 or over. */
   handles: defineTable({
-    userId: v.string(), name: v.string(), displayName: v.string(), adultAt: v.number(), changedAt: v.number(), showListening: v.boolean()
+    userId: v.string(), name: v.string(), displayName: v.string(), adultAt: v.number(), changedAt: v.number(), showListening: v.boolean(),
+    /** The picture friends see, by its name on Cloudflare (faces.ts), and one that is still on its way there. */
+    face: v.optional(v.string()), pendingFace: v.optional(v.string())
   }).index('by_userId', ['userId']).index('by_name', ['name']),
   /** One row for each side: `userId` asked, was asked by, or is friends with `otherId`. */
   friendships: defineTable({

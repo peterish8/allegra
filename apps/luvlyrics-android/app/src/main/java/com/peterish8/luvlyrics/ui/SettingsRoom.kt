@@ -137,11 +137,11 @@ fun <T> sought(query: String, all: List<T>, name: (T) -> String, words: (T) -> S
 }
 
 /** Who is signed in and what this phone is called, so neither has to be hunted for. */
-@Composable private fun Who(app: App) { val a = app.account; val name = if (a.signedIn) a.name ?: "Your account" else "Not signed in"; val first = if (a.signedIn) a.name?.trim()?.firstOrNull()?.uppercase() else null
+@Composable private fun Who(app: App) { val a = app.account; val name = if (a.signedIn) a.name ?: "Your account" else "Not signed in"
     val does = if (a.signedIn) "Your account" else "Sign in"
     Row(Modifier.padding(horizontal = Gap.gutter, vertical = 2.dp).fillMaxWidth().heightIn(min = Gap.row).press(does, RoundedCornerShape(Bend.card), give = .985f) { if (a.signedIn) app.nav.push(Place(Kind.Profile)) else app.signIn() }.padding(horizontal = 4.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.glass).rim(100.dp), Alignment.Center) { if (first != null) Say(first, type(16, FontWeight.SemiBold)) else Icon(Glyph.person, 20.dp, Ink.soft) }
-        Column(Modifier.weight(1f)) { Say(name, Type.rowOn, lines = 2); Say("This phone is ${app.settings.deviceName.ifBlank { android.os.Build.MODEL }}", Type.meta, lines = 3) }
+        OwnFace(36.dp)
+        Column(Modifier.weight(1f)) { Say(name, Type.rowOn, lines = 2); app.self?.takeIf { a.signedIn }?.let { Say("@${it.name}", Type.meta) }; Say("This phone is ${app.settings.deviceName.ifBlank { android.os.Build.MODEL }}", Type.meta, lines = 3) }
         Icon(Glyph.forward, 14.dp, Ink.faint) }
 }
 
@@ -223,6 +223,7 @@ private fun size(v: Float) = when (v) { .85f -> "Small"; 1f -> "Normal"; 1.15f -
         add(Part.Voice, "Answer out loud", "voice reply speak talk") { Toggle("Answer out loud", "A few words after the music has started", s.spokenReplies) { s.spokenReplies(it) } }
         if (app.allegra.wakeAble) add(Part.Voice, "Listen for “Allegra”", "wake word hands free microphone battery") { Toggle("Listen for “Allegra”", "Only while the app is open. The sound stays on this phone. Uses more battery.", s.wakeWord) { on -> if (!on) s.wakeWord(false) else permit(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) s.wakeWord(true) else app.say("LuvLyrics isn’t allowed to use the microphone") } } }
         add(Part.Touch, "Display size", "text font big small zoom scale") { Choice("Display size", "", Settings.SCALES.map { it to size(it) }, { it == s.scale }) { s.scale(it) } }
+        add(Part.Touch, "Your colours", "profile picture circle avatar glass flow colour color shader") { FlowPick(app) }
         add(Part.Touch, "Vibration", "haptic touch buzz feedback") { Toggle("Vibration", "Small ticks when you hold or move something", s.haptics) { s.haptics(it) } }
         add(Part.Touch, "Less motion", "animation reduce speed fast calm") { Toggle("Less motion", "Things appear instead of moving", s.lessMotion) { s.lessMotion(it) } }
         add(Part.Taste, "Learning, history and languages", "privacy recommendation account data") { Way("Learning, history and languages", if (s.learning) "It learns from what you play" else "Learning is off", Glyph.heart, Place(Kind.Privacy)) }

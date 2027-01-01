@@ -51,7 +51,7 @@ clock; online status comes from Presence.
 
 | Function | Contract |
 | --- | --- |
-| `register({deviceId,name,kind,appVersion,canPlay,protocolVersion?})` | Upsert registration metadata, record the protocol version (default 1 for old clients), heartbeat Presence in the same mutation, and return `{serverNow}`. Current clients send protocol version 3 (queue edits, see Commands); builds up to `d8253ed` send 2. `name` is whatever the listener called the device, so registering again is also how a rename reaches the server. A device ID already owned by another account fails with `device_owned_by_another_account`. |
+| `register({deviceId,name,kind,appVersion,canPlay,protocolVersion?})` | Upsert registration metadata, record the protocol version (default 1 for old clients), heartbeat Presence in the same mutation, and return `{serverNow}`. LuvLyrics for Android sends protocol version 4 (several devices at once, see below), other current clients 3 (queue edits, see Commands); builds up to `d8253ed` send 2. `name` is whatever the listener called the device, so registering again is also how a rename reaches the server. A device ID already owned by another account fails with `device_owned_by_another_account`. |
 | `heartbeat({deviceId})` | Require an owned registered device, update Presence in the account room with a 60-second interval, return `{serverNow}`. |
 | `disconnect({deviceId})` | Require an owned registered device. Mark it offline in Presence now (a graceful disconnect of its session) instead of 2.5 heartbeats later, and return `{serverNow}`. If it is the active device and the stored state is playing, pause the state at the position the song has reached and bump `rev`: its sound has stopped. Clients call it when they stop listening (signed out, tab closed, app in the background with nothing playing). Best effort: an unsent call only means the old 150-second wait. Coming back is an ordinary `register`. |
 | `devices()` | Return at most 100 owned devices that Presence marks online, plus the active device even if it has gone offline. Each row includes `isOnline`, `isActive`, `canPlay`, and `protocolVersion` (default 1). |
@@ -70,6 +70,24 @@ clock; online status comes from Presence.
 | `prepareV2({deviceId,commandId,reservationToken})` | Transfer destination calls after it has loaded the song paused. If a different owner is still playing, Presence counts it online, and it is a legacy (protocol 1) client, record a handoff and wait for its confirmed pause. Otherwise make the destination active at the next epoch, paused, and return the resume intent: at the saved position when the state was paused, or at the position the song has reached when the owner is playing (see below). |
 | `releaseV2({deviceId,commandId,expectedOwnershipEpoch,positionSec,resume})` | Current owner calls only after its player confirms pause. Atomically set the exact paused position, move ownership to the destination, increment epoch, clear the handoff, and record the release data. A transfer whose online owner does not confirm within 15 seconds fails `owner_unreachable`. |
 | `completeV2({deviceId,commandId,reservationToken,outcome,patch?,rev?})` | Complete or fail a reserved command idempotently. Successful patches require the target to be active and the exact revision; conflicts return `currentRev` without finalizing so the client can retry completion without replaying audio. Failed outcomes never apply patches and clear a matching handoff. |
+
+### Playing on several devices at once
+
+Added 2027-01-02, protocol 4, LuvLyrics for Android only. `connectOwnership.together` is an optional list of 2 to 8 device
+IDs, always with the active one in it, and `state()` returns it as `together`.
+
+| Function | Contract |
+| --- | --- |
+| `setTogether({deviceId,deviceIds})` | Replace the list, or end it with `[]`; the music then stays on the active device. Every device must be owned, online, able to play and on protocol 4. Fails with `invalid_command`, `player_state_missing`, `target_not_active`, `target_cannot_play`, `update_required` or `offline`. |
+| `clock({deviceId})` | Return `{serverNow}` and nothing else. Members ask a few times at the start and then every 30 seconds, and keep the answer with the shortest round trip. |
+
+The active device stays the only owner: it reports, runs commands and decides what comes next. The others mirror its song,
+queue and repeat, and hold their sound to the position the stored state implies. A gap under 0.6 seconds is closed by playing
+up to 6 percent faster or slower; a larger one by a jump. Only the active device reports, and while together it does so from
+0.6 seconds of drift instead of 1.5. A pause, play or next from a follower's headset goes to the active device as a command. A
+follower does not count listens and does not fill the queue. Ownership that moves to a member keeps the list; ownership that
+moves anywhere else, a member that disconnects or one that joins a LuvLink changes or ends it. If the active device goes
+offline, a follower that is sounding claims playback and carries on.
 
 ### Taking playback from an owner that has gone
 

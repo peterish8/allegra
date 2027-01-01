@@ -54,8 +54,11 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** What a device looks like. */
-internal enum class Shape3 { Phone, Computer, Browser }
+internal enum class Shape3 { Phone, Tablet, Computer, Browser }
+/** Tablets are known by their names: the makers say Tab or Pad, and Samsung's own numbers start with SM-T or SM-X. */
+private val TABLET = Regex("\\btab|pad\\b|^sm-[tx]\\d", RegexOption.IGNORE_CASE)
 internal fun shapeOf(kind: String, name: String) = when {
+    kind == "android" && TABLET.containsMatchIn(name) -> Shape3.Tablet
     kind == "desktop" || kind == "windows" || name.contains("windows", true) -> Shape3.Computer
     kind == "web" -> Shape3.Browser
     else -> Shape3.Phone
@@ -70,6 +73,7 @@ internal fun DrawScope.device(what: Shape3, color: Color, lit: Color? = null) {
         drawRoundRect(color, at, s, c, line) }
     when (what) {
         Shape3.Phone -> { val wide = minOf(w, h * .52f); val at = Offset((w - wide) / 2, 0f); screen(at, Size(wide, h), wide * .2f); drawRoundRect(color, Offset(w / 2 - wide * .16f, h * .07f), Size(wide * .32f, 1.6.dp.toPx()), CornerRadius(2f)) }
+        Shape3.Tablet -> { val wide = minOf(w, h * 1.38f); val high = wide / 1.38f; val at = Offset((w - wide) / 2, (h - high) / 2); screen(at, Size(wide, high), high * .11f); drawCircle(color, 1.2.dp.toPx(), at + Offset(wide * .045f, high / 2)) }
         Shape3.Computer -> { val wide = minOf(w, h * 1.45f); val x = (w - wide) / 2; screen(Offset(x, h * .04f), Size(wide, h * .72f), h * .08f)
             drawLine(color, Offset(w / 2, h * .76f), Offset(w / 2, h * .94f), 1.6.dp.toPx()); drawLine(color, Offset(w / 2 - wide * .22f, h * .95f), Offset(w / 2 + wide * .22f, h * .95f), 1.6.dp.toPx()) }
         Shape3.Browser -> { val wide = minOf(w, h * 1.45f); val x = (w - wide) / 2; screen(Offset(x, h * .08f), Size(wide, h * .84f), h * .12f)
@@ -77,15 +81,11 @@ internal fun DrawScope.device(what: Shape3, color: Color, lit: Color? = null) {
     }
 }
 
-/** The side bar's way to Devices: what is true now, with the device that sounds drawn beside it, glowing in the song's colour. */
+/** The side bar's way to Devices says what is true now. */
 @Composable internal fun DevicesWay(run: () -> Unit) {
     val app = LocalApp.current; val v = app.connect.view; val far = v.far; val sound = if (far) v.now.playing else app.player.playing
-    val a = v.active; val what = if (far && a != null) shapeOf(a.kind, a.name) else Shape3.Phone
-    val under = if (far) "Playing on ${a?.name}" else if (sound) "Playing on this phone" else "Play on another phone or computer"
-    val light = LocalLight.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).press("Devices", RoundedCornerShape(Bend.card), give = .985f, run = run).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(22.dp, 26.dp).drawBehind { if (sound) drawCircle(Brush.radialGradient(listOf(light.main.copy(alpha = .5f), Color.Transparent), center, size.height), size.height); device(what, Ink.text, if (sound) light.main else null) })
-        Column(Modifier.weight(1f)) { Say("Devices", type(15, FontWeight.SemiBold, line = 20f)); Say(under, Type.meta, lines = 4) }; Icon(Glyph.forward, 14.dp, Ink.faint) }
+    val under = if (far) "Playing on ${v.active?.name}" else if (sound) "Playing on this phone" else "Play on another phone or computer"
+    SideWay(Glass.Devices, "Devices", under, run)
 }
 
 /** Two drawings side by side, for the states with nothing to choose from: how a second device looks. */
@@ -133,7 +133,9 @@ private const val HOW_TO = "Open Allegra in a browser, or LuvLyrics on another p
                 }
             } else Box(Modifier.fillMaxWidth())
         }
-        if (v.far) { Say("Volume on ${a?.name}", Type.meta, Modifier.padding(start = 20.dp, top = 6.dp).clearAndSetSemantics { })
+        val many = v.together.size
+        if (many > 1 || on != null && app.mates().isNotEmpty()) Act(Glyph.devices, if (many > 1) "Playing on $many devices at once" else "Play on both", if (many > 1) "They keep in step with each other" else "The same song here and there, in step", on = many > 1, close = false) { app.nav.show(Sheet.Both) }
+        if (v.far && !v.following) { Say("Volume on ${a?.name}", Type.meta, Modifier.padding(start = 20.dp, top = 6.dp).clearAndSetSemantics { })
             Slide("Volume on ${a?.name}", v.now.volume.toFloat(), "Quiet", "Loud", { "${(it * 100).roundToInt()}%" }) { c.volume(it) } }
         if (!v.ready && app.online && v.devices.isEmpty()) Waiting(2)
         if (!v.ready && !app.online) Pair2(true)

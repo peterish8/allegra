@@ -119,6 +119,12 @@ internal fun App.openAlbum(s: Song) { scope.launch {
             val far = app.connect.view.far
             Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = if (far) "Devices" else "Sound and player tools" }.press(if (far) "Devices" else "Sound and player tools", CircleShape) { if (far) nav.show(Sheet.Devices) else nav.show(Sheet.Tools) }.padding(horizontal = 16.dp), Alignment.Center) { Solid(if (far) Ion.devices else Ion.speaker, 22.dp, if (far) Color.White else Over.quiet) }
             Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = .3f)))
+            // Only there while another phone or tablet of the listener's is.
+            val both = app.connect.view.together.size > 1
+            if (both || app.mates().isNotEmpty()) {
+                Box(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Play on both"; stateDescription = if (both) "On" else "Off" }.press("Play on both", CircleShape) { nav.show(Sheet.Both) }.padding(horizontal = 16.dp), Alignment.Center) { Box(Modifier.size(24.dp).drawBehind { bothSign(if (both) Color.White else Over.quiet, both) }) }
+                Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = .3f)))
+            }
             val left = if (p.sleepLeft > 0) clock((p.sleepLeft / 1000).toInt()) else if (p.pauseAtEnd) "End" else null
             Row(Modifier.widthIn(min = 64.dp).fillMaxHeight().semantics { contentDescription = "Sleep timer"; stateDescription = if (p.pauseAtEnd) "Until the end of this song" else left?.let { "$it left" } ?: "Off" }.press("Sleep timer", CircleShape) { nav.show(Sheet.Sleep) }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Solid(Ion.timer, 21.dp, if (left != null) Color.White else Over.quiet); if (left != null) { val t = type(13, FontWeight.SemiBold, Color.White); if (p.pauseAtEnd) Say(left, t) else Digits(left, t) } }
         }

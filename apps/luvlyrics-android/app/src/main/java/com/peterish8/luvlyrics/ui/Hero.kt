@@ -13,8 +13,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import coil3.request.crossfade
@@ -111,25 +109,25 @@ private fun rgb(c: Int) = floatArrayOf((c shr 16 and 255) / 255f, (c shr 8 and 2
     return tint
 }
 
-/** The last picture drawn, so a page that is just opening has the light from its first frame. */
-private var carried: androidx.compose.ui.graphics.ImageBitmap? = null
+/** The last picture drawn of each light, so a page that is just opening has it from its first frame. */
+private val carried = HashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
 
 /**
  * One window of the shader, drawn off the main thread into one of three bitmaps in turn, so the one on screen is never
  * the one being written. The bitmap is stretched to whatever the window is, so a tile growing into a page stays one picture.
  */
-@Composable private fun Shaded(modifier: Modifier, still: Boolean, small: Boolean, plain: DrawScope.() -> Unit, frame: () -> LightShader.Look) {
+@Composable private fun Shaded(modifier: Modifier, still: Boolean, small: Boolean, plain: DrawScope.() -> Unit, name: String = "liked", wide: Int = 270, high: Int = 360, again: Any? = null, frame: () -> LightShader.Look) {
     val context = LocalContext.current.applicationContext
-    var shown by remember { mutableStateOf(carried) }
+    var shown by remember(name) { mutableStateOf(carried[name]) }
     val now by rememberUpdatedState(frame)
-    LaunchedEffect(still) {
-        val sheets = List(3) { android.graphics.Bitmap.createBitmap(270, 360, android.graphics.Bitmap.Config.ARGB_8888) }
+    LaunchedEffect(still, name, again) {
+        val sheets = List(3) { android.graphics.Bitmap.createBitmap(wide, high, android.graphics.Bitmap.Config.ARGB_8888) }
         var next = 0
         while (true) {
             val look = now()
             val sheet = sheets[next]
             if (!kotlinx.coroutines.withContext(LightShader.thread) { LightShader.paint(context, sheet, look) }) break
-            shown = sheet.asImageBitmap(); carried = shown; next = (next + 1) % sheets.size
+            sheet.asImageBitmap().let { shown = it; carried[name] = it }; next = (next + 1) % sheets.size
             if (still) break
             // The frame clock stops with the app, so nothing is drawn for a screen nobody sees.
             // A thumbnail keeps moving at about 15 pictures a second, which at its size is not seen and costs a quarter.
@@ -153,6 +151,17 @@ private var carried: androidx.compose.ui.graphics.ImageBitmap? = null
         val t = android.os.SystemClock.uptimeMillis() % 3_600_000 / 1000f
         LightShader.Look(t, foot(), rgb(tint.toArgb()), rgb(turned(tint, 48f)))
     }
+}
+
+/** The same light in a small round, in the colours of [flow]. */
+@Composable internal fun FlowWash(flow: Tide, modifier: Modifier, awake: Boolean) {
+    val still = LocalMoves.current.calm || !LocalAwake.current.value || !awake; val song = flow == Tide.Song
+    val tint = if (song) likedTint() else animateColorAsState(flow.main, tween(700, easing = Standard), label = "flow").value
+    val other = if (song) Color(turned(tint, 48f) or (0xFF shl 24)) else animateColorAsState(flow.other, tween(700, easing = Standard), label = "under").value
+    val plain: DrawScope.() -> Unit = { drawRect(Brush.verticalGradient(0f to Color.Black, .55f to tint, .85f to other, 1f to Color.White)) }
+    // Standing still it is drawn again only for other colours, and then in the ones it is going to.
+    Shaded(modifier, still, true, plain, "flow ${flow.name}", 96, 96, if (still && song) tint else null) {
+        LightShader.Look(android.os.SystemClock.uptimeMillis() % 3_600_000 / 1000f, 1f, rgb((if (still && !song) flow.main else tint).toArgb()), rgb((if (still && !song) flow.other else other).toArgb())) }
 }
 
 /** 0 to 1 once, as the Liked page opens; already 1 when somebody comes back to it, or has turned movement down. */
