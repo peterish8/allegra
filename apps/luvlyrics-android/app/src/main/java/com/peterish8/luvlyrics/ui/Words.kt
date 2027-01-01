@@ -188,7 +188,7 @@ import kotlinx.coroutines.launch
         })
         Title("No lyrics yet", style = Type.section.copy(textAlign = TextAlign.Center))
         Say(if (online) "Nobody has written this one down." else "You’re offline. Lyrics load when you’re back.", Type.meta.copy(textAlign = TextAlign.Center), lines = 3)
-        if (online) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) { Pill("Add lyrics", main = true, onClick = add); Pill("Try again", icon = Glyph.again, onClick = retry) }
+        if (online) Either(Modifier.padding(top = 16.dp), Alignment.CenterHorizontally) { Pill("Add lyrics", main = true, onClick = add); Pill("Try again", icon = Glyph.again, onClick = retry) }
     }
 }
 
