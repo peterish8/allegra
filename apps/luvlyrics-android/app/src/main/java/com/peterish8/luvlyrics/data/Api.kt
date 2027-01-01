@@ -224,7 +224,11 @@ class Api(private val who: () -> Identity) {
             is JSONArray -> d.objects(); is JSONObject -> (d.optJSONArray("alternatives") ?: d.optJSONArray("results")).objects(); else -> emptyList()
         }.filter { it.optJSONArray("lines").objects().isNotEmpty() }
         var got = choices(s.title, s.artist, s.album, "${s.duration}")
-        for (t in LyricSearch.retries(s.title, s.artist)) { if (got.isNotEmpty()) break; got = choices(t.title, t.artist, null, if (t.altered) null else "${s.duration}") }
+        for (t in LyricSearch.retries(s.title, s.artist)) {
+            if (got.isNotEmpty()) break
+            got = choices(t.title, t.artist, null, if (t.altered) null else "${s.duration}")
+            if (t.altered) got.forEach { it.put("type", "plain") }
+        }
         return got
     }
 

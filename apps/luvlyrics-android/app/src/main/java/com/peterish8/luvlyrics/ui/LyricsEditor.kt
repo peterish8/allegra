@@ -192,9 +192,9 @@ private fun mark(t: Float) = "%d:%04.1f".format(java.util.Locale.US, t.toInt() /
         } }
 }
 /** One of the few things to do with a song's words: a pane of glass with its sign over its name. Lit while it is on. */
-@Composable private fun Key(text: String, name: String, modifier: Modifier, on: Boolean = false, icon: @Composable () -> Unit, run: () -> Unit) =
-    Column(modifier.heightIn(min = 68.dp).semantics { contentDescription = name; if (on) stateDescription = "On" }.press(name, RoundedCornerShape(Bend.card), give = .95f, run = run).background(if (on) Color.White.copy(alpha = .18f) else Ink.glass).rim(Bend.card).padding(vertical = 12.dp),
-        Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { icon(); Say(text, type(12, FontWeight.SemiBold, if (on) Color.White else Ink.soft)) }
+@Composable private fun Key(text: String, name: String, modifier: Modifier, on: Boolean? = null, icon: @Composable () -> Unit, run: () -> Unit) =
+    Column(modifier.heightIn(min = 68.dp).semantics { contentDescription = name; if (on != null) stateDescription = if (on) "On" else "Off" }.press(name, RoundedCornerShape(Bend.card), give = .95f, run = run).background(if (on == true) Color.White.copy(alpha = .18f) else Ink.glass).rim(Bend.card).padding(vertical = 12.dp),
+        Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { icon(); Say(text, type(12, FontWeight.SemiBold, if (on == true) Color.White else Ink.soft)) }
 
 /** One set of words somebody has: how it begins, and whether it keeps time with the song. */
 @Composable private fun Found(c: JSONObject, open: () -> Unit) {

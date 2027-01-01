@@ -155,7 +155,7 @@ class LinkRoom(private val app: App) {
         val room = id ?: return; val bye = token; if (bye != null) app.scope.launch { runCatching { app.live.ask("luvLink:disconnectPresence", JSONObject().put("roomId", room).put("sessionToken", bye)) } }
         stops.forEach { it() }; stops = emptyList(); scope?.cancel(); scope = null; applying = null; id = null; this.room = null; people = emptyList(); entries = emptyList(); anchor = null; known = false; picks = null; present = emptySet(); token = null; ended = -1; handed = -1; seen = null
         box.edit().remove("id:$meId").remove("code:$meId").apply(); code = null
-        app.player.nudge(1f); app.player.outside = null; app.player.onEnd = {}; app.player.here { changeRepeat(loop) }; if (app.player.sounding) app.autoplay.fill()
+        app.player.nudge(app.player.speed); app.player.outside = null; app.player.onEnd = {}; app.player.here { changeRepeat(loop) }; if (app.player.sounding) app.autoplay.fill()
     }
     /** Signing out: the seat is given up, and this phone forgets the room. */
     suspend fun stop() { if (on) { withTimeoutOrNull(2_000) { runCatching { if (hosting) call("closeRoom") else call("leaveRoom") } }; exit() }; left = null }
@@ -188,7 +188,7 @@ class LinkRoom(private val app: App) {
         if (a.pending) { if (!r.speaker || r.leader == meId) call("reportReady", "trackEpoch" to a.track, "ready" to true); return }
         val now = anchor?.takeIf { !it.pending } ?: return; val at = now.position(time.now); hold()
         // Anything smaller is closed without a break, by [keepTogether].
-        if (abs(p.ownPosition() - at) > (if (now.playing) .25 else .1)) p.here { seek((if (now.playing) at + lead else at).toFloat()) }
+        if (abs(p.ownPosition() - at) > (if (now.playing) .25 else .1)) p.here { seek((if (now.playing) minOf(at + lead, maxOf(at, song.duration - 1.0)) else at).toFloat()) }
         if (p.sounding != now.playing) p.here { toggle() }
         if (r.speaker && now.applied < now.sequence) { if (withTimeoutOrNull(1_800) { while (p.sounding != now.playing) delay(40); true } == true) call("acknowledgePlaybackIntent", "sequence" to now.sequence, "leaderEpoch" to now.epoch) }
     }
@@ -202,7 +202,9 @@ class LinkRoom(private val app: App) {
         while (true) {
             delay(400)
             val a = anchor; val p = app.player
-            if (a == null || !a.playing || a.pending || !output || room?.handoffFrom != null || !p.sounding || !p.loaded || p.ownSong?.ref != a.song?.ref) { p.nudge(a?.rate?.toFloat() ?: 1f); gaps.clear(); continue }
+            // A song's last moments are left to end by themselves.
+            val ending = a?.song?.let { it.duration > 0 && a.position(time.now) > it.duration - 2 } == true
+            if (a == null || !a.playing || a.pending || ending || !time.synced || !output || room?.handoffFrom != null || !p.sounding || !p.loaded || p.ownSong?.ref != a.song?.ref) { p.nudge(a?.rate?.toFloat() ?: 1f); gaps.clear(); jumped = false; continue }
             gaps.addLast(a.position(time.now) - p.ownPosition()); if (gaps.size < 3) continue
             if (gaps.size > 3) gaps.removeFirst()
             // The middle one of the last three, so one odd reading moves nothing.

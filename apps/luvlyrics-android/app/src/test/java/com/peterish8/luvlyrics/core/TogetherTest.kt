@@ -16,7 +16,7 @@ class TogetherTest {
 
     @Test fun aGapOfHalfASecondClosesInSeconds() {
         var drift = .5; var seconds = 0
-        while (abs(drift) >= Together.CLOSE) { drift -= Together.rate(drift) - 1; seconds++ }
+        while (abs(drift) >= Together.CLOSE && seconds < 100) { drift -= Together.rate(drift) - 1; seconds++ }
         assertTrue(seconds < 25)
     }
 
@@ -26,7 +26,7 @@ class TogetherTest {
     }
 
     @Test fun theLeadGrowsByWhatAJumpMissedAndStaysSane() {
-        assertTrue(Together.lead(.2, .2) > .2)
+        assertEquals(.32, Together.lead(.2, .2), 1e-9)
         assertEquals(0.0, Together.lead(.1, -1.0), 0.0)
         assertEquals(1.0, Together.lead(.9, 1.0), 0.0)
     }

@@ -33,7 +33,8 @@ class WordsStore(private val scope: CoroutineScope, private val api: Api, privat
         job?.cancel(); of = s.ref; lyrics = null; plain = null; foreign = false; centred = null; done = false; shift = 0f
         job = scope.launch {
             val row = db.songs().lyrics(s.ref); if (row != null) show(row, read(row))
-            if (row == null) fetch(s, null, timed = false)
+            // A kept copy without timing may have been improved since. A chosen one is final.
+            if (row == null || (!row.picked && lyrics?.synced != true && System.currentTimeMillis() - row.at > WEEK)) fetch(s, row, timed = false)
             done = true
             // Words without timing go up at once and timed ones are looked for behind them, once a run. A chosen copy is final.
             if (lyrics?.synced == false && row?.picked != true && s.ref !in looked) fetch(s, row, timed = true)
@@ -66,6 +67,7 @@ class WordsStore(private val scope: CoroutineScope, private val api: Api, privat
     /** Moves the words against the song by [seconds]. */
     fun nudge(s: Song, seconds: Float) { val to = (shift + seconds).coerceIn(-15f, 15f); shift = to; scope.launch { db.songs().lyrics(s.ref)?.let { db.songs().putLyrics(it.copy(shiftMs = (to * 1000).toInt())) } } }
     /** Back to what the server has. */
-    fun reset(s: Song) { scope.launch { db.songs().dropLyrics(s.ref); want(s, true) } }
+    fun reset(s: Song) { looked.remove(s.ref); scope.launch { db.songs().dropLyrics(s.ref); want(s, true) } }
     suspend fun saved(ref: String): LyricsRow? = db.songs().lyrics(ref)
+    private companion object { const val WEEK = 7 * 86_400_000L }
 }

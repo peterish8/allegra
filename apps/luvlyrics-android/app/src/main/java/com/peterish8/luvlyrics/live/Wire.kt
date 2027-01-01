@@ -165,6 +165,8 @@ private fun List<Song>.wire() = JSONArray().also { a -> forEach { a.put(it.snaps
 class ServerTime(private val wall: () -> Long, private val steady: () -> Long) {
     private var server = 0.0; private var at = 0.0; private var trip = Long.MAX_VALUE; private var taken = 0L; private var offset = 0.0
     fun sent() = steady()
+    /** True once the server's clock has answered; until then [now] is only this phone's. */
+    val synced: Boolean get() = trip != Long.MAX_VALUE
     fun heard(sent: Long, serverNow: Double) {
         val got = steady(); val round = (got - sent).coerceAtLeast(0); if (trip != Long.MAX_VALUE && got - taken < 600_000 && round > trip) return
         server = serverNow; at = got - round / 2.0; trip = round; taken = got; offset = serverNow - (wall() - round / 2.0)
