@@ -87,6 +87,54 @@ export function needsSeek(currentSec: number, targetSec: number, playing: boolea
   return Math.abs(currentSec - targetSec) > (playing ? PLAYING_DRIFT_SEC : PAUSED_DRIFT_SEC);
 }
 
+/** Closer to the room than this and nothing is done. */
+const CLOSE_SEC = 0.03;
+/** Further than this and the element jumps; anything less is closed by speed, which is not heard. */
+const FAR_SEC = 0.6;
+const MOST_SPEED_CHANGE = 0.06;
+
+/** True while the element is still where a correction put it, so the seek it reports is not the listener's. */
+export function isOwnSeek(audio: { currentTime: number }, jumpedTo: number | null): boolean {
+  return jumpedTo !== null && Math.abs(audio.currentTime - jumpedTo) < 0.5;
+}
+
+/**
+ * Holds a playing element to where the room says the song is, not only when something changes.
+ * The Android app does the same in `core/Together.kt`: change both together.
+ */
+export function createDriftCorrector() {
+  let gaps: number[] = [];
+  // How far ahead a jump aims, learnt from where this device's jumps land.
+  let lead = 0.2;
+  let jumped = false;
+  let quietUntil = 0;
+  return {
+    /** The listener moved the song here: leave it alone while the room hears of it. */
+    userSeeked(nowMs: number): void { gaps = []; jumped = false; quietUntil = nowMs + 3_000; },
+    /** `targetSec` is null when there is nothing to follow. True when the element jumped. */
+    tick(audio: { currentTime: number; playbackRate: number }, targetSec: number | null, roomRate: number, nowMs: number): boolean {
+      const setRate = (rate: number): void => { if (Math.abs(audio.playbackRate - rate) > 0.001) audio.playbackRate = rate; };
+      if (targetSec === null || nowMs < quietUntil) { gaps = []; setRate(roomRate); return false; }
+      gaps = [...gaps.slice(-2), targetSec - audio.currentTime];
+      if (gaps.length < 3) return false;
+      // The middle one of the last three, so one odd reading moves nothing.
+      const gap = [...gaps].sort((a, b) => a - b)[1]!;
+      if (jumped) { lead = Math.max(0, Math.min(1, lead + gap * 0.6)); jumped = false; }
+      if (Math.abs(gap) > FAR_SEC) {
+        audio.currentTime = targetSec + lead;
+        jumped = true;
+        gaps = [];
+        quietUntil = nowMs + 1_500;
+        setRate(roomRate);
+        return true;
+      }
+      const change = Math.max(-MOST_SPEED_CHANGE, Math.min(MOST_SPEED_CHANGE, gap * 0.5));
+      setRate(Math.abs(gap) < CLOSE_SEC ? roomRate : roomRate * (1 + change));
+      return false;
+    },
+  };
+}
+
 /** Errors the server raised on purpose (ConvexError with a code) will fail the same way again. */
 export function isRetryableLuvLinkError(error: unknown): boolean {
   const data = error && typeof error === 'object' ? (error as { data?: unknown }).data : undefined;
