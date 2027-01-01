@@ -23,13 +23,17 @@ float layer(vec2 p, float base, float soft, float t, float seed) {
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
   float t = uTime;
-  vec2 p = vec2(uv.x, uv.y / uFoot * (uFoot < .99 ? 1.10 : 1.));
+  float drawn = clamp((1. - uFoot) * 8., 0., 1.);   // how far the foot has drawn up
+  vec2 p = vec2(uv.x, uv.y / uFoot * (1. + .10 * drawn));
   vec3 out3 = mix(vec3(.055, .063, .075), uA * .10, smoothstep(0., .6, p.y));
   out3 = mix(out3, uA, layer(p, .60, .30, t, 0.));
   out3 = mix(out3, uB, layer(p, .79, .19, t * 1.15, 2.1));
-  out3 += vec3(.90) * layer(p, .925, .11, t * 1.35, 4.4);
+  // On the tile the white stands as it is. On the open page it is a softer glow with a little of the colour in it.
+  out3 += mix(vec3(.90), mix(uB, vec3(1), .7) * .86, drawn) * layer(p, mix(.925, .93, drawn), mix(.11, .16, drawn), t * 1.35, 4.4);
   out3 = min(out3, vec3(1));
-  out3 *= 1. - smoothstep(uFoot - .17, uFoot, uv.y) * step(uFoot, .99);
+  // The foot goes out over a long, gently waving way, not along a ruled line.
+  float last = uFoot + .05 + .02 * sin(uv.x * 4.2 + t * .62);
+  out3 *= 1. - smoothstep(uFoot - .20, last, uv.y) * drawn;
   // A grain too fine to see, so the dark has no steps in it.
   out3 += (hash(gl_FragCoord.xy) - .5) / 140.;
   gl_FragColor = vec4(out3, 1);

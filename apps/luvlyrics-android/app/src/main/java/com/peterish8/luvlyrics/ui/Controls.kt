@@ -88,7 +88,9 @@ internal fun Modifier.ring(on: Boolean, shape: Shape = RoundedCornerShape(Bend.s
 /** On or off, with the whole row as the target. */
 @Composable fun Toggle(text: String, under: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) { val touch = remember { MutableInteractionSource() }; val focused by touch.collectIsFocusedAsState()
     Row(Modifier.fillMaxWidth().ring(focused).toggleable(on, touch, null, enabled, Role.Switch, set).heightIn(min = Gap.row).padding(horizontal = Gap.gutter, vertical = 10.dp).graphicsLayer { alpha = if (enabled) 1f else .45f }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Say(text, Type.row, lines = 3); if (under.isNotEmpty()) Say(under, Type.meta, Modifier.padding(top = 2.dp), 5) }
+        val long = under.length > 48
+        Column(Modifier.weight(1f)) { Say(text, Type.row, lines = 3); if (under.isNotEmpty() && !long) Say(under, Type.meta, Modifier.padding(top = 2.dp), 5) }
+        if (long) InfoButton("About $text", text, under, emptyList(), { false })
         Lever(on, touch) }
 }
 /**

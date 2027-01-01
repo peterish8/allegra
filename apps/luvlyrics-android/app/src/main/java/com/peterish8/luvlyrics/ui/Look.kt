@@ -143,6 +143,20 @@ object Type {
     val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.didOverflowWidth }, TextOverflow.Clip, false, 1) }
 @Composable fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 1) { if (lines > 1) return BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
     val long = remember { mutableStateOf(false) }; BasicText(text, modifier.softEnd(long), style, { long.value = it.didOverflowWidth }, TextOverflow.Clip, false, 1) }
+/** Clear frosted glass: a thin white wash, brighter at the top, and a hairline that catches the light. */
+fun Modifier.frost(round: androidx.compose.ui.unit.Dp = Bend.card) = clip(RoundedCornerShape(round)).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .09f), Color.White.copy(alpha = .03f))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .28f), Color.White.copy(alpha = .05f))), RoundedCornerShape(round))
+/** What scrolls under the end of a row goes out softly, not at a hard edge. Only while there is more to scroll to. */
+fun Modifier.fadeEnd(wide: androidx.compose.ui.unit.Dp = 36.dp, start: () -> Boolean = { false }, on: () -> Boolean) = drawWithContent {
+    val back = start(); val ahead = on()
+    if (!back && !ahead) { drawContent(); return@drawWithContent }
+    // The layer reaches past the row above and below, so a glow round a pill is not cut to a hard band.
+    val spill = 40.dp.toPx(); val canvas = drawContext.canvas
+    canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, -spill, size.width, size.height + spill), androidx.compose.ui.graphics.Paint())
+    drawContent()
+    if (ahead) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - wide.toPx(), size.width), androidx.compose.ui.geometry.Offset(size.width - wide.toPx(), -spill), androidx.compose.ui.geometry.Size(wide.toPx(), size.height + spill * 2), blendMode = BlendMode.DstIn)
+    if (back) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, wide.toPx()), androidx.compose.ui.geometry.Offset(0f, -spill), androidx.compose.ui.geometry.Size(wide.toPx(), size.height + spill * 2), blendMode = BlendMode.DstIn)
+    canvas.restore() }
 /** Only a line that is too long pays for its own layer. */
 private fun Modifier.softEnd(long: androidx.compose.runtime.State<Boolean>) = graphicsLayer { compositingStrategy = if (long.value) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent { drawContent()
     if (long.value) { val w = minOf(28.dp.toPx(), size.width * .4f); drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), blendMode = BlendMode.DstIn) } }
@@ -210,7 +224,7 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
         Say(text, type(14, FontWeight.SemiBold, if (on) Color.White else Ink.soft)) }
 }
 /** What a lit pill throws on the black around it. */
-fun DrawScope.halo(c: Color, k: Float) { if (k <= 0f) return; val r = size.width * .5f + size.height * .75f; withTransform({ scale(1f, size.height * 1.25f / r, center) }) { drawCircle(Brush.radialGradient(0f to c.copy(alpha = .46f * k), .5f to c.copy(alpha = .20f * k), 1f to Color.Transparent, center = center, radius = r), r) } }
+fun DrawScope.halo(c: Color, k: Float) { if (k <= 0f) return; val r = size.width * .5f + size.height * .4f; withTransform({ scale(1f, size.height * 1.05f / r, center) }) { drawCircle(Brush.radialGradient(0f to c.copy(alpha = .28f * k), .5f to c.copy(alpha = .10f * k), 1f to Color.Transparent, center = center, radius = r), r) } }
 /** The pill itself: dark glass with a hairline, and when lit a light that stands low in it. White text stays readable on every colour. */
 fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); drawRoundRect(Color.White, cornerRadius = r, alpha = .055f)
     if (k > 0f) { drawRoundRect(lerp(c, Color.Black, .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)); drawRoundRect(Brush.radialGradient(listOf(lerp(c, Color.Black, .30f), Color.Transparent), Offset(size.width / 2, size.height), size.width * .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)) }

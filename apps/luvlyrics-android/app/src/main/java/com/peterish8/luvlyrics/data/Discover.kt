@@ -96,8 +96,21 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
         /** What a mood asks the catalog the [turn]th time: first as it is, then in each language the listener has, then for newer and older songs. */
         fun ask(mood: String, turn: Int, languages: List<String>): String { val more = languages.map { it.lowercase() }.filter { it !in mood }.ifEmpty { listOf("hindi", "tamil", "english") } + listOf("new", "classic"); return if (turn == 0) mood else "$mood ${more[(turn - 1) % more.size]}" }
         private val Asleep = "Sleep" to "sleep lullaby soft songs"
-        /** The moods, with the ones that suit [hour] in front. The others keep their places, so nobody has to look for one. */
-        fun moods(hour: Int, weekend: Boolean): List<Pair<String, String>> { val first = when (hour) { in 5..10 -> listOf("Devotional", "Calm", "Focus"); in 11..16 -> listOf("Focus", "Drive", "Calm"); in 17..20 -> if (weekend) listOf("Party", "Drive", "Romance") else listOf("Drive", "Romance", "Workout"); else -> listOf("Calm", "Sleep", "Heartbreak") }
-            val all = MOODS + Asleep; return first.mapNotNull { n -> all.firstOrNull { it.first == n } } + MOODS.filter { it.first !in first } }
+        /**
+         * The pills of Stream. What the listener really plays leads: [weights] for feelings, then their top [artists] as pills of
+         * their own. Without that, the feelings that suit [hour] are in front. Devotional joins the front only for somebody who
+         * plays it; the languages stay at the end, the most heard of [tongues] first.
+         */
+        fun moods(hour: Int, weekend: Boolean, weights: Map<String, Double> = emptyMap(), tongues: Map<String, Double> = emptyMap(), artists: List<String> = emptyList()): List<Pair<String, String>> {
+            val first = when (hour) { in 5..10 -> listOf("Calm", "Focus", "Drive"); in 11..16 -> listOf("Focus", "Drive", "Calm"); in 17..20 -> if (weekend) listOf("Party", "Drive", "Romance") else listOf("Drive", "Romance", "Workout"); else -> listOf("Calm", "Sleep", "Heartbreak") }
+            val all = MOODS + Asleep; val now = first.mapNotNull { n -> all.firstOrNull { it.first == n } } + MOODS.filter { it.first !in first }
+            val languages = listOf("Tamil", "Hindi", "Malayalam", "Telugu", "Punjabi", "English")
+            fun played(name: String) = (weights[name] ?: 0.0) >= 3
+            val tail = now.filter { it.first in languages || it.first == "Devotional" && !played(it.first) }
+            val front = (now - tail.toSet()).sortedByDescending { if (played(it.first)) weights.getValue(it.first) else 0.0 }.toMutableList()
+            // An artist named like a pill would be dropped with it, so the next artist takes the place.
+            artists.filter { a -> all.none { it.first.equals(a, ignoreCase = true) } }.take(2).forEachIndexed { i, a -> front.add(minOf(1 + i * 2, front.size), a to "$a hits") }
+            return (front + tail.filter { it.first == "Devotional" } + tail.filter { it.first != "Devotional" }.sortedByDescending { tongues[it.first.lowercase()] ?: 0.0 }).distinctBy { it.first }
+        }
     }
 }

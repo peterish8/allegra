@@ -90,11 +90,14 @@ private class Kept(val key: String, val title: String, val under: String, val to
     LaunchedEffect(nav.again) { if (seen[0] == nav.again) return@LaunchedEffect; seen[0] = nav.again; if (!awake.value) return@LaunchedEffect; val list = nav.list("$key#${Shelf.entries[now].name}")
         if (list.canScrollBackward) { if (moves.calm) list.scrollToItem(0) else list.animateScrollToItem(0) } else if (now != 0) go(0) }
     Column(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) }) {
-        Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f), Type.page)
+        Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(0.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f).padding(start = 4.dp), Type.page)
             IconKey(Glyph.more, "More in Library") { nav.show(Sheet.LibraryMore) }
             IconKey(Glyph.search, "Search your library") { app.search.narrow(Scope.Library); nav.open(Tab.Search); nav.errand = Tab.Library; app.search.summon() }; IconKey(Glyph.plus, "New playlist") { nav.show(Sheet.NewPlaylist()) } }
-        LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp).selectableGroup()) {
-            items(Shelf.entries) { Chip(it.label, now == it.ordinal) { go(it.ordinal) } } }
+        // Your records stand at the end of the shelves, where large words cannot push them or the title off the page.
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(state = chips, contentPadding = PaddingValues(start = Gap.gutter, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).fadeEnd(start = { chips.canScrollBackward }) { chips.canScrollForward }.selectableGroup()) {
+                items(Shelf.entries) { Chip(it.label, now == it.ordinal) { go(it.ordinal) } } }
+            IconKey(Shelved, "Your records") { nav.push(Place(Kind.Records)) } }
         // A row that stops at one shelf at a time. Not a pager: covers cannot find their way home into one when a page closes.
         val one = remember(pages) { val by = SnapLayoutInfoProvider(pages, SnapPosition.Start); object : SnapLayoutInfoProvider by by { override fun calculateApproachOffset(velocity: Float, decayOffset: Float) = 0f } }
         LazyRow(Modifier.fillMaxSize(), pages, flingBehavior = rememberSnapFlingBehavior(one)) { items(Shelf.entries, { it.name }) { Box(Modifier.fillParentMaxSize()) { Shelves(app, it, "$key#${it.name}") } } }
@@ -190,4 +193,4 @@ private fun LazyListScope.kept(app: App, says: String, all: List<Kept>, across: 
 private val LibraryView.said get() = when (this) { LibraryView.Two -> "two columns"; LibraryView.Three -> "three columns"; LibraryView.List -> "a list" }
 /** Liked songs have no cover of their own: a window of moving light, here and at the top of their page. */
 @Composable fun LikedCover(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) Bend.card else Bend.small)), Alignment.Center) {
-    LikedWash(Modifier.matchParentSize(), fade = false, live = size > 90.dp); Icon(Glyph.heart, size * .36f, Color.White, fill = true) }
+    LikedWash(Modifier.matchParentSize(), fade = false, small = size <= 90.dp); Icon(Glyph.heart, size * .36f, Color.White, fill = true) }

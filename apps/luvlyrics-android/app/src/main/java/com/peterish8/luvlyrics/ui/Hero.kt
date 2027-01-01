@@ -118,7 +118,7 @@ private var carried: androidx.compose.ui.graphics.ImageBitmap? = null
  * One window of the shader, drawn off the main thread into one of three bitmaps in turn, so the one on screen is never
  * the one being written. The bitmap is stretched to whatever the window is, so a tile growing into a page stays one picture.
  */
-@Composable private fun Shaded(modifier: Modifier, still: Boolean, plain: DrawScope.() -> Unit, frame: () -> LightShader.Look) {
+@Composable private fun Shaded(modifier: Modifier, still: Boolean, small: Boolean, plain: DrawScope.() -> Unit, frame: () -> LightShader.Look) {
     val context = LocalContext.current.applicationContext
     var shown by remember { mutableStateOf(carried) }
     val now by rememberUpdatedState(frame)
@@ -132,24 +132,24 @@ private var carried: androidx.compose.ui.graphics.ImageBitmap? = null
             shown = sheet.asImageBitmap(); carried = shown; next = (next + 1) % sheets.size
             if (still) break
             // The frame clock stops with the app, so nothing is drawn for a screen nobody sees.
-            kotlinx.coroutines.delay(8); withInfiniteAnimationFrameNanos { }
+            // A thumbnail keeps moving at about 15 pictures a second, which at its size is not seen and costs a quarter.
+            kotlinx.coroutines.delay(if (small) 60 else 8); withInfiniteAnimationFrameNanos { }
         }
     }
     Box(modifier.drawBehind { val image = shown; if (image == null) plain() else drawImage(image, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium) })
 }
 
 /**
- * The moving light behind Liked songs. It rests when movement is turned down. [live] is off for thumbnails too small to read.
+ * The moving light behind Liked songs. It rests when movement is turned down.
  * [open] runs from 0, where it looks like the tile that was touched, to 1, where its foot has drawn up to make room for the list.
  */
-@Composable internal fun LikedWash(modifier: Modifier, fade: Boolean = true, live: Boolean = true, open: () -> Float = { 1f }) {
+@Composable internal fun LikedWash(modifier: Modifier, fade: Boolean = true, small: Boolean = false, open: () -> Float = { 1f }) {
     val still = LocalMoves.current.calm || !LocalAwake.current.value
     val tint = likedTint()
     fun foot() = if (fade) 1f - .28f * open() else 1f
     val plain: DrawScope.() -> Unit = { val foot = foot(); drawRect(Brush.verticalGradient(0f to Color.Black, foot * .45f to tint.copy(alpha = .28f).compositeOver(Color.Black), foot * .9f to tint, foot to if (fade) Color.Black else tint)) }
-    if (!live) { Box(modifier.drawBehind(plain)); return }
     // One clock for every window, so the tile and the page it opens show the same wave at the same moment.
-    Shaded(modifier, still, plain) {
+    Shaded(modifier, still, small, plain) {
         val t = android.os.SystemClock.uptimeMillis() % 3_600_000 / 1000f
         LightShader.Look(t, foot(), rgb(tint.toArgb()), rgb(turned(tint, 48f)))
     }
@@ -196,9 +196,9 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
             drawContent(); val k = melt?.value ?: 1f; drawRect(top, alpha = k); if (!liked) drawRect(dark, alpha = k) }) {
             if (liked) LikedWash(Modifier.matchParentSize(), open = opening)
             if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).crossfade(260).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else if (liked) Box(Modifier.align(Alignment.Center)) { LikedHeart(glyph, 44.dp) }
+            else if (liked) Box(Modifier.align(Alignment.Center).revealed(0)) { LikedHeart(glyph, 44.dp) }
         }
-        Column(Modifier.fillMaxWidth().onSizeChanged { if (cards == null) words = it.height }.padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().revealed(1).onSizeChanged { if (cards == null) words = it.height }.padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); val said = type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center)
             // With more to tell, the count and the button that tells it stand on one line.
             if (about != null) Row(Modifier.heightIn(min = Gap.touch), Arrangement.Center, Alignment.CenterVertically) { val l = lines.filter { it.isNotEmpty() }.joinToString(" · "); if (l.isNotEmpty()) Say(l, said, Modifier.weight(1f, false).padding(end = 2.dp), 2); about() }
@@ -222,6 +222,6 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
 /** Stays at the top of such a page: the way back, and the title on black once the picture has gone. [plain] where the title stands in its own column. */
 @Composable fun HeroBar(title: String, art: Boolean, list: LazyListState, plain: Boolean = false, end: @Composable RowScope.() -> Unit = {}) {
     val nav = LocalApp.current.nav; val far = with(LocalDensity.current) { heroHeight(art).toPx() }; val on = { if (plain) 0f else ((list.past(far) / far - .55f) / .25f).coerceIn(0f, 1f) }
-    Row(Modifier.fillMaxWidth().drawBehind { val k = on(); if (k > 0f) drawRect(Color.Black, alpha = k) }.padding(top = LocalEdges.current.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().drawBehind { val k = on(); if (k > 0f) drawRect(Color.Black, alpha = k) }.revealed(1).padding(top = LocalEdges.current.top, start = 4.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         IconKey(Glyph.chevron, "Back") { nav.back() }; Say(title, type(16, androidx.compose.ui.text.font.FontWeight.SemiBold), Modifier.weight(1f).graphicsLayer { alpha = on() }); end() }
 }

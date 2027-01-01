@@ -1,5 +1,11 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
@@ -106,8 +112,11 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 /** The songs of "Jump back in". A tap on one of them never moves it: the row under a finger stays where it is until the page is out of sight. */
 @Composable private fun steady(now: List<Song>): List<Song> { var kept by remember { mutableStateOf(now) }; if (kept !== now && kept.take(6).none { it.ref == now.firstOrNull()?.ref }) kept = now; val awake = LocalAwake.current; OnLeave { kept = now }; LaunchedEffect(now) { if (!awake.value) kept = now }; return kept }
 
-/** The line to friends for this page, only while it is looked at. It stands alone so that opening and closing it builds nothing else again. */
-@Composable private fun HearFriends() { val app = LocalApp.current; val awake by LocalAwake.current; if (awake && app.inFront) { Needs(Friends.ME); if (app.friends.me?.name != null) Needs(Friends.LIST, Friends.HEARING) } }
+/**
+ * The line to friends for this page. Who they are and what they hear is asked for only while they have been pulled down
+ * ([open]); the rest of the time only your own name is, so the app knows Friends is there.
+ */
+@Composable private fun HearFriends(open: Boolean) { val app = LocalApp.current; val awake by LocalAwake.current; if (awake && app.inFront) { Needs(Friends.ME); if (open && app.friends.me?.name != null) Needs(Friends.LIST, Friends.HEARING) } }
 
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current
@@ -116,24 +125,35 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     val far = with(LocalDensity.current) { 96.dp.toPx() }
     val refresh = { d.load(true); app.scope.launch { app.pullRecent() }; if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
     // The page comes along with less and less, and the room's light comes down with it. Past the mark it is caught: a tick, and the words say so.
-    val pull = rememberPull(list, far, refresh); val pulled = pull.by; val caught = pull.caught
-    fun ofNow() = Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) }
-    var moods by remember { mutableStateOf(ofNow()) }; OnShow { moods = ofNow() }
+    var friendsOpen by rememberSaveable { mutableStateOf(false) }
+    val pull = rememberPull(list, far, { friendsOpen = true }, refresh); val pulled = pull.by; val caught = pull.caught
+    // The pills follow the listening: feelings played from their pages or named in songs, then favourite artists and languages.
+    fun ofNow(): List<Pair<String, String>> { val heard = (lib.recent + lib.liked.orEmpty()).distinctBy { it.ref }; val book = app.taste.book
+        val named = heard.map { "${it.title} ${it.album.orEmpty()}".lowercase().split(Regex("[^\\p{L}\\p{M}]+")) }
+        val weights = com.peterish8.luvlyrics.taste.Mood.entries.associate { m -> m.label to app.taste.moods.weight(m) + named.count { words -> words.any { it in m.words } } }
+        val artists = book?.topArtists.orEmpty().filter { it.second >= 3 }.map { it.first }
+        return Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY), weights, book?.languages.orEmpty(), artists) } }
+    // Worked out on each visit and once when the taste is first known, never while a finger is on the row.
+    var moods by remember { mutableStateOf(ofNow()) }; OnShow(app.taste.book == null) { moods = ofNow() }
     // The mood that was touched lights up and stays lit while its page is open, so coming back shows where it came from.
     var asked by rememberSaveable { mutableStateOf("") }; OnShow { if (asked.isNotEmpty()) { delay(700); asked = "" } }
     val songs = steady(remember(lib.recent, app.player.song?.ref) { (listOfNotNull(app.player.song) + lib.recent).distinctBy { it.ref } })
     // Decided once for each visit, when the library is known: the first song somebody plays must not move the page under their finger.
     val first = remember { mutableStateOf<Boolean?>(null) }; OnLeave { if (first.value == true) first.value = null }; if (first.value == null && lib.liked != null && lib.playlists != null) first.value = songs.isEmpty() && lib.playlists.isNullOrEmpty() && lib.liked.isNullOrEmpty(); val new = first.value == true
-    // Only somebody with a friend name asks, and only a friend makes a row.
-    val mine = app.started && app.account.signedIn; if (mine) HearFriends()
+    val mine = app.started && app.account.signedIn; if (mine) HearFriends(friendsOpen)
+    OnLeave { friendsOpen = false }
     val pals = if (mine) app.friends.circle.friends else emptyList()
+    // A swipe up puts the friends away; that swipe does only that, so the page does not run on underneath.
+    val away = remember { object : NestedScrollConnection { var taken = false
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (available.y >= 0f || !(friendsOpen || taken)) return Offset.Zero; friendsOpen = false; taken = true; return Offset(0f, available.y) }
+        override suspend fun onPreFling(available: Velocity): Velocity { if (!taken) return Velocity.Zero; taken = false; return available } } }
+    val headTop by animateDpAsState(if (friendsOpen) 0.dp else edges.top, spring(1f, 300f), label = "head")
     Box(Modifier.fillMaxSize().nestedScroll(pull).drawBehind { val by = pulled.value; headerGlow(light.now, if (list.firstVisibleItemIndex > 0) 1e6f else list.firstVisibleItemScrollOffset - by * 1.5f, edges.top.toPx(), light.power * (1 + .5f * (by / far).coerceAtMost(1.2f))) }) {
-    val drawn by remember { derivedStateOf { pulled.value > 1f } }; if (drawn) Box(Modifier.fillMaxWidth().padding(top = edges.top).height(48.dp).graphicsLayer { val k = (pulled.value / far - .2f) / .4f; alpha = k.coerceIn(0f, 1f); translationY = pulled.value * .5f - 24.dp.toPx() }, Alignment.Center) { Roll(if (!app.online) "You’re offline" else if (caught) "Let go for fresh picks" else "Pull for fresh picks", type(13, FontWeight.SemiBold, if (caught) Ink.text else Ink.soft)) }
-    LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pulled.value }.semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }) }, list, PaddingValues(bottom = edges.bottom)) {
-        item("head", "head") { StreamHead(recent, edges.top) { nav.push(Place(Kind.Records)) } }
+    val drawn by remember { derivedStateOf { pulled.value > 1f } }; if (drawn) Box(Modifier.fillMaxWidth().padding(top = edges.top).height(48.dp).graphicsLayer { val k = (pulled.value / far - .2f) / .4f; alpha = k.coerceIn(0f, 1f); translationY = pulled.value * .5f - 24.dp.toPx() }, Alignment.Center) { Roll(if (!app.online) "You’re offline" else if (friendsOpen) "Your friends are here" else if (caught) "Hold for friends, let go to refresh" else "Pull for fresh picks", type(13, FontWeight.SemiBold, if (caught) Ink.text else Ink.soft)) }
+    LazyColumn(Modifier.fillMaxSize().nestedScroll(away).graphicsLayer { translationY = pulled.value }.semantics { customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true }, CustomAccessibilityAction("Show friends") { friendsOpen = true; list.requestScrollToItem(0); true }) }, list, PaddingValues(bottom = edges.bottom)) {
+        item("head", "head") { Column { FriendsWall(friendsOpen, pals, app.account.signedIn, edges.top) { friendsOpen = false }; StreamHead(recent, headTop) } }
         item("moods", "moods") { LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(moods, { it.first }) { (name, ask) -> Chip(name, asked == name) { asked = name; nav.push(Place(Kind.Mix, ask, name)) } } } }
-        if (pals.isNotEmpty()) item("friends", "friends") { FriendRecords(pals) }
-        if (new) item("recent", "first") { Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = 28.dp, bottom = 12.dp).semantics(mergeDescendants = true) { heading() }) { Say("Start", type(44, FontWeight.Bold, line = 46f)); Say("anywhere", type(44, line = 48f)); Say("Touch a cover and it plays. What you play waits for you here.", Type.meta, Modifier.padding(top = 10.dp), 3) } }
+        if (new) item("recent", "first") { Column(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = Gap.gutter, top = 28.dp, bottom = 12.dp).semantics(mergeDescendants = true) { heading() }) { Say("Start", type(44, FontWeight.Bold, line = 46f)); Say("anywhere", type(44, line = 48f)) } }
         else item("recent", "recent") { Column { Chapter("Jump", "back in", top = 14.dp); if (lib.liked == null && songs.size < 6) RecentPlaces() else RecentShelf(recent, songs, lib.playlists.orEmpty(), lib.liked.orEmpty().size) } }
         if (d.forYou.isNotEmpty()) item("for", "shelf") { Chapter("Made", "for you") { nav.push(Place(Kind.QuickPicks, "", "Made for you")) }; if (d.forYou.size >= 6) Mosaic(d.forYou, "Made for you") else SongShelf(d.forYou, "Made for you") }
         listOfNotNull(d.going, app.cups.going).maxByOrNull { it.updatedAt }?.let { c -> item("cup now", "cup now") { CupCard(c, app.cups.all.firstOrNull { it.id == c.id }?.cup()?.current?.sides.orEmpty().map { it.song }, Modifier.padding(horizontal = Gap.gutter).padding(top = 12.dp)) { nav.push(Place(Kind.WorldCup, c.id, c.name)) } } }
@@ -152,16 +172,16 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 }
 
 /** A record half out of its sleeve. */
-private val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6 0 0 1 0 12M17 12v.01").toPath()
+internal val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6 0 0 1 0 12M17 12v.01").toPath()
 
 /**
- * The top of Stream: you, songs or playlists, your records, and the app's mark. Where the words are too large for one line,
+ * The top of Stream: you, songs or playlists, and the app's mark. Where the words are too large for one line,
  * the switch takes a line of its own instead of pushing something off the screen.
  */
-@Composable private fun StreamHead(recent: RecentView, top: androidx.compose.ui.unit.Dp, records: () -> Unit) {
-    val wide = LocalSpace.current.page.value.toInt(); val two = 240 + 100 * LocalDensity.current.fontScale > wide
+@Composable private fun StreamHead(recent: RecentView, top: androidx.compose.ui.unit.Dp) {
+    val wide = LocalSpace.current.page.value.toInt(); val two = 200 + 100 * LocalDensity.current.fontScale > wide
     Column(Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 8.dp, end = 12.dp)) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); if (!two) RecentSwitch(recent, Modifier.padding(start = 4.dp)); if (!two) IconKey(Shelved, "Your records", Modifier.padding(start = 4.dp), onClick = records); Box(Modifier.weight(1f)); if (two) IconKey(Shelved, "Your records", onClick = records); Logo() }
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) { Me(); if (!two) RecentSwitch(recent, Modifier.padding(start = 4.dp)); Box(Modifier.weight(1f)); Logo() }
         if (two) RecentSwitch(recent, Modifier.padding(start = 8.dp, bottom = 4.dp))
     }
 }
@@ -236,7 +256,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
 
 /** A list of songs with a head: an album, a playlist, a mix. The cover's own light runs down behind it into the page. */
 @Composable fun Songs(key: String, title: String, under: String, art: String, songs: List<Song>?, problem: String? = null, again: () -> Unit = {}, numbered: Boolean = false, playlist: String? = null, empty: String = "There’s nothing here yet.", menu: (() -> Unit)? = null, fresh: (() -> Unit)? = null, about: (@Composable () -> Unit)? = null, end: (@Composable (Song) -> Unit)? = null, extra: LazyListScope.() -> Unit = {}) {
-    val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key); val came = rememberArrival(key, songs != null); val calm = LocalMoves.current.calm
+    val app = LocalApp.current; val list = app.nav.list(key); val edges = LocalEdges.current; FindAgain(list, key); val opensLiked = key.substringAfter('/').startsWith("Liked"); val came = rememberArrival(key, songs != null, opensLiked); val calm = LocalMoves.current.calm; val reveal = rememberReveal(key, opensLiked)
     val (order, sortBy) = order(playlist ?: key, Order.Custom)
     val added by remember(playlist) { playlist?.let(app.library::addedIn) ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
     var finding by rememberSaveable(key) { mutableStateOf(false) }; var typed by rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -279,14 +299,15 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
             SongRow(s, playlist = playlist, number = if (numbered) i + 1 else null, pick = pick, end = if (end != null) ({ end(s) }) else if (!drag) null else ({ Grip(s, playlist!!, shown, carry, { l -> moving = l to s.ref }, { moving?.let { m -> app.library.reorder(playlist, m.first.map { it.ref }) } }) }), play = { if (pick != null) chosen = if (pick) chosen - s.ref else chosen + s.ref else app.player.play(shown, shown.indexOf(s), title) }) } }
         extra()
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalReveal provides reveal) {
     Box(Modifier.fillMaxSize().then(if (beside) Modifier.drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) } else Modifier)) {
     if (beside) Row(Modifier.fillMaxSize().padding(top = edges.top + 56.dp)) {
         Column(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp, bottom = edges.bottom), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             Cover340(page, pic, from.ifEmpty { pic }, hand, waiting, glyph, liked, play)
-            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3)
+            Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.revealed(1).semantics { heading() }, 3)
             for (l in lines) if (l.isNotEmpty()) Say(l, type(14, color = Ink.soft).copy(textAlign = TextAlign.Center), lines = 2)
             about?.invoke()
-            keys(Modifier)
+            keys(Modifier.revealed(2))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) { Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
             if (finding) Entry(typed, { typed = it }, "Find in this list", true)
@@ -296,7 +317,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
         item("head", "head") { Column {
             Hero(page, pic, from.ifEmpty { pic }, title, lines, list, glyph, liked, hand = hand, waiting = waiting, about = about, play = play)
             if (finding) Entry(typed, { typed = it }, "Find in this list", true)
-            keys(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
+            keys(Modifier.align(Alignment.CenterHorizontally).revealed(2).padding(vertical = 8.dp))
         } }
         songRows()
     }
@@ -307,6 +328,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
     }
     // Once the saved order arrives, the list is the library's again.
     LaunchedEffect(songs) { moving = null }
+    }
 }
 /** What can be done with the songs that are ticked. It stands where the page's own buttons were. */
 @Composable private fun ChooseBar(picked: List<Song>, all: List<Song>, choose: (Set<String>) -> Unit, playlist: String?, liked: Boolean, leave: () -> Unit) { val app = LocalApp.current; val any = picked.isNotEmpty(); val some = countOf(picked.size, "song")

@@ -63,6 +63,8 @@ class Friends(private val wire: Wire, private val named: (Boolean) -> Unit = {})
     var there by mutableStateOf(false); private set
     var me by mutableStateOf<Me?>(null); private set
     var circle by mutableStateOf(Circle()); private set
+    /** The server has said who the friends are, so an empty list means there are none. */
+    var listed by mutableStateOf(false); private set
     var mine by mutableStateOf<Left?>(null); private set
     var moments by mutableStateOf<List<Theirs>>(emptyList()); private set
     var hearing by mutableStateOf<List<Hearing>>(emptyList()); private set
@@ -86,7 +88,7 @@ class Friends(private val wire: Wire, private val named: (Boolean) -> Unit = {})
         val o = v as? JSONObject; val a = v as? JSONArray
         when (path) {
             ME -> { there = true; me = o?.let(Read::me); if (me != null) named(me?.name != null) }
-            LIST -> circle = o?.let(Read::circle) ?: Circle()
+            LIST -> { circle = o?.let(Read::circle) ?: Circle(); listed = true }
             MINE -> mine = Read.left(o)
             THEIRS -> moments = Read.theirs(a)
             HEARING -> hearing = Read.hearing(a)
@@ -98,7 +100,7 @@ class Friends(private val wire: Wire, private val named: (Boolean) -> Unit = {})
     /** Signed out: nothing of the account stays here. */
     fun forget() {
         open.values.toList().also { open.clear() }.forEach { it.stop() }
-        me = null; circle = Circle(); mine = null; moments = emptyList(); hearing = emptyList(); incoming = emptyList(); sent = emptyList(); knocking = null; opened = null; named(false)
+        me = null; circle = Circle(); listed = false; mine = null; moments = emptyList(); hearing = emptyList(); incoming = emptyList(); sent = emptyList(); knocking = null; opened = null; named(false)
     }
 
     /** One change. Throws [com.peterish8.luvlyrics.live.Refused] with the server's own words. */

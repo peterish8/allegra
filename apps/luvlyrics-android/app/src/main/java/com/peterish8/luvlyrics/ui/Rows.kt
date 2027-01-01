@@ -1,5 +1,7 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
@@ -171,15 +173,33 @@ suspend fun LazyListState.show(i: Int, calm: Boolean) { val at = layoutInfo.visi
             drawLine(soft, Offset(at, y + 15.dp.toPx()), Offset(at + (190 - i * 14).dp.toPx(), y + 15.dp.toPx()), 2.dp.toPx(), StrokeCap.Round, alpha = a); drawLine(soft, Offset(at, y + 31.dp.toPx()), Offset(at + 110.dp.toPx(), y + 31.dp.toPx()), line * 1.5f, StrokeCap.Round, alpha = a * .7f) } }, Alignment.BottomCenter) {
         Say(what, Type.meta, Modifier.padding(bottom = 14.dp).graphicsLayer { alpha = said.value }.clearAndSetSemantics { }) } }
 
+/** The parts of a page that opens in steps. Null where a page simply appears. */
+val LocalReveal = androidx.compose.runtime.compositionLocalOf<Animatable<Float, androidx.compose.animation.core.AnimationVector1D>?> { null }
+/** 0 to 1 once, after the picture that opened the page has landed. */
+@Composable fun rememberReveal(key: String, on: Boolean): Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? {
+    if (!on || LocalMoves.current.calm) return null
+    var seen by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(false) }; val k = remember(key) { Animatable(if (seen) 1f else 0f) }
+    LaunchedEffect(key) { if (!seen) { kotlinx.coroutines.delay(200); k.animateTo(1f, tween(800, easing = LinearEasing)); seen = true } }; return k }
+/** Part [step] of such a page: it fades in and rises a little, after the parts before it. */
+@Composable fun Modifier.revealed(step: Int): Modifier { val k = LocalReveal.current ?: return this
+    // A part that can't be seen yet can't be touched or read out either.
+    val unseen by remember(k, step) { androidx.compose.runtime.derivedStateOf { k.value * 1.8f - step * .22f <= 0f } }
+    return graphicsLayer { val x = (k.value * 1.8f - step * .22f).coerceIn(0f, 1f); val e = 1 - (1 - x) * (1 - x) * (1 - x); alpha = e; translationY = (1 - e) * 22.dp.toPx() }
+        .then(if (!unseen) Modifier else Modifier.clearAndSetSemantics { }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } } }) }
+
 /** Rows that come after the page did: each rises a little into its own place, one after the other. Only the first time; coming back shows them at once. */
-@Composable fun rememberArrival(key: String, here: Boolean): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val moves = LocalMoves.current; var seen by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(here) }; val k = remember(key) { Animatable(if (seen) 1f else 0f) }
-    LaunchedEffect(key, here) { if (here && !seen) { if (moves.calm) k.animateTo(1f, moves.fade()) else k.animateTo(1f, tween(520, easing = LinearEasing)); seen = true } }; return k }
+@Composable fun rememberArrival(key: String, here: Boolean, slow: Boolean = false): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val moves = LocalMoves.current; var seen by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(here && !slow) }; val k = remember(key) { Animatable(if (seen) 1f else 0f) }
+    LaunchedEffect(key, here) { if (here && !seen) { if (moves.calm) k.animateTo(1f, moves.fade()) else { if (slow) kotlinx.coroutines.delay(480); k.animateTo(1f, tween(if (slow) 1_200 else 520, easing = LinearEasing)) }; seen = true } }; return k }
 fun Modifier.arrives(k: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, i: Int, calm: Boolean) = graphicsLayer { val x = if (calm) k.value else ((k.value * 1.6f - (i.coerceAtMost(9)) * .065f)).coerceIn(0f, 1f); val e = 1 - (1 - x) * (1 - x) * (1 - x); alpha = e; if (!calm) translationY = (1 - e) * 18.dp.toPx() }
 
 /** Nothing here, or it failed: what happened and the one thing to do about it. */
 @Composable fun Empty(title: String, text: String, action: String? = null, modifier: Modifier = Modifier, lit: Boolean = false, run: () -> Unit = {}) =
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (lit) 8.dp else 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Title(title, style = (if (lit) Type.page else Type.section).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)); Say(text, Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), lines = 6); if (action != null) Pill(action, Modifier.padding(top = 10.dp), main = lit, onClick = run) }
+        // A long explanation waits behind the "i", so the page says one thing and offers one thing to do.
+        val long = text.length > 48
+        Row(verticalAlignment = Alignment.CenterVertically) { Say(title, (if (lit) Type.page else Type.section).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.weight(1f, false).semantics { heading() }, 5); if (long) InfoButton("About $title", title, text, emptyList(), { false }) }
+        if (!long) Say(text, Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), lines = 4)
+        if (action != null) Pill(action, Modifier.padding(top = 10.dp), main = lit, onClick = run) }
 
 /** The page's own head: back, a title, and room for one or two actions. */
 @Composable fun Head(title: String, modifier: Modifier = Modifier, big: Boolean = false, end: @Composable () -> Unit = {}) { val nav = LocalApp.current.nav

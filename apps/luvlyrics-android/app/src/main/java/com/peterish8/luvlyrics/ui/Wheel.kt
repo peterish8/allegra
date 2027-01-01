@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.peterish8.luvlyrics.core.clock
 import com.peterish8.luvlyrics.core.Song
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
@@ -90,43 +91,56 @@ const val LANDED = .012f
     // The next song may begin under a finger that is turning, which must not take the wheel out of its hand.
     val count by androidx.compose.runtime.rememberUpdatedState(n)
     fun act(k: Ring.Key) { when (k) {
-        Ring.Key.Up -> { l.end(); nav.deck(Deck.Queue) }; Ring.Key.Down -> { l.end(); nav.deck(Deck.Lyrics) }; Ring.Key.Next -> { l.end(); p.next() }; Ring.Key.Back -> { l.end(); p.back() }
+        Ring.Key.Up -> { l.end(); nav.deck(Deck.Queue) }; Ring.Key.Down -> { l.end(); nav.show(Sheet.Sleep) }; Ring.Key.Next -> { l.end(); p.next() }; Ring.Key.Back -> { l.end(); p.back() }
         Ring.Key.Middle -> { if (l.on && l.leaf.front(n) != at) choose(l.leaf.pos.value.roundToInt()) else { l.end(); if (!p.playing) permit(Manifest.permission.POST_NOTIFICATIONS) {}; p.toggle() } } } }
     val press by androidx.compose.runtime.rememberUpdatedState(::act)
+    // Previous and next wait a moment for a second tap. Kept down on that second tap and turned, the wheel winds the song.
+    var waiting by remember { mutableStateOf<Pair<Ring.Key, kotlinx.coroutines.Job>?>(null) }; var wound by remember { mutableStateOf<Float?>(null) }
     BoxWithConstraints(modifier.fillMaxWidth().height(WheelTall)) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val ring = remember(w, h) { Ring(Offset(w / 2, h / 2), h / 2 - with(d) { 16.dp.toPx() }) }; val key = with(d) { 36.dp.toPx() } / ring.radius
         fun size() = androidx.compose.ui.util.lerp(key, 1f, here().coerceIn(0f, 1f))
         fun rest() = ((here() - .55f) / .45f).coerceIn(0f, 1f)
         val plate = RoundedCornerShape(Bend.sheet); Box(Modifier.fillMaxSize().graphicsLayer { alpha = rest(); translationY = (1 - here()) * 40.dp.toPx() }.clip(plate).background(Color.Black.copy(alpha = .46f)).rim(Bend.sheet))
         Box(Modifier.fillMaxSize().graphicsLayer { val k = size(); scaleX = k; scaleY = k; translationY = away() * (1 - here()); alpha = if (here() > LANDED) 1f else 0f }.pointerInput(ring) { awaitEachGesture { val n = count; val first = awaitFirstDown(requireUnconsumed = false); val side = ring.key(first.position) ?: return@awaitEachGesture
-            down = side; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); var last = first.position; var then = first.uptimeMillis; var total = 0f; var speed = 0f; var turning = false; var kept = true
-            while (true) { val c = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == first.id } ?: break
+            val skips = side == Ring.Key.Next || side == Ring.Key.Back; val twice = skips && waiting?.let { it.first == side && it.second.isActive } == true; if (twice) { waiting?.second?.cancel(); waiting = null }
+            wound = null; down = side; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); var last = first.position; var then = first.uptimeMillis; var total = 0f; var speed = 0f; var turning = false; var kept = true
+            // However the gesture ends, even by being taken away, nothing of it is left on the wheel.
+            try { while (true) { val c = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == first.id } ?: break
                 if (side == Ring.Key.Middle) { if (c.isConsumed || (c.position - first.position).getDistance() > viewConfiguration.touchSlop) { kept = false; break } }
                 else if (c.position != last) { val by = ring.turned(last, c.position); val ms = (c.uptimeMillis - then).coerceAtLeast(1); speed = speed * .6f + by / ms * 1000 * .4f; last = c.position; then = c.uptimeMillis; total += by; c.consume()
-                    if (!turning && abs(total) > Ring.START && n > 1) { turning = true; down = null; l.touch() }
-                    if (turning) { finger = last; l.moved++; run.follow { l.leaf.by(by * Ring.gain(speed) / Ring.NOTCH, n) } } }
+                    if (!turning && abs(total) > Ring.START && (twice || n > 1)) { turning = true; down = null; if (twice) { l.end(); wound = p.position() } else l.touch() }
+                    // A turn of the wheel is a minute and a half of the song, more for a quick finger.
+                    if (turning && twice) { finger = last; val was = wound ?: 0f; val now = (was + by / 360f * 90f * Ring.gain(speed)).coerceIn(0f, p.length().coerceAtLeast(0f)); wound = now; if ((was / 5).toInt() != (now / 5).toInt()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+                    else if (turning) { finger = last; l.moved++; run.follow { l.leaf.by(by * Ring.gain(speed) / Ring.NOTCH, n) } } }
                 // A finger that stopped before it lifted throws nothing.
                 else if (c.uptimeMillis - then > 80) speed = 0f
                 if (!c.pressed) { if (c.uptimeMillis - then > 80) speed = 0f; break } }
-            down = null; finger = null; if (turning) { l.moved++; val to = Rack.held((l.leaf.pos.value + Ring.throws(speed)).roundToInt().toFloat(), n).roundToInt(); run.launch { l.leaf.to(to, moves, speed / Ring.NOTCH) } } else if (kept) { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); press(side) } } }
+            if (twice && turning) wound?.let { p.seek(it) } } finally { down = null; finger = null; wound = null }
+            if (twice && turning) Unit
+            else if (turning) { l.moved++; val to = Rack.held((l.leaf.pos.value + Ring.throws(speed)).roundToInt().toFloat(), n).roundToInt(); run.launch { l.leaf.to(to, moves, speed / Ring.NOTCH) } }
+            else if (kept) { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                // Two quick taps that never turn are two skips.
+                if (twice) { press(side); press(side) } else if (skips) waiting = side to run.launch { delay(280); press(side) } else press(side) } } }
             .drawBehind { val r = ring.radius; val c = ring.centre; val lit = l.up.value.coerceIn(0f, 1f)
                 drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = .17f), Color.White.copy(alpha = .08f)), c.y - r, c.y + r), r, c); drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = .26f), Color.White.copy(alpha = .03f)), c.y - r, c.y + r), r, c, style = Stroke(1.dp.toPx()))
                 // The light is under the finger: on the side it presses, and round with it when it turns.
                 val mid = (r + ring.hole) / 2; val on = finger?.let { f -> val v = f - c; c + v / v.getDistance().coerceAtLeast(1f) * mid } ?: when (down) { Ring.Key.Up -> c + Offset(0f, -mid); Ring.Key.Down -> c + Offset(0f, mid); Ring.Key.Next -> c + Offset(mid, 0f); Ring.Key.Back -> c + Offset(-mid, 0f); else -> null }
                 if (on != null) drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (finger != null) .34f else .24f), Color.Transparent), on, r * .42f), r * .42f, on)
                 drawCircle(Color.Black.copy(alpha = .40f * rest()), ring.hole, c); drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = .04f), Color.White.copy(alpha = .18f)), c.y - ring.hole, c.y + ring.hole), ring.hole, c, alpha = rest())
+                wound?.let { at -> val rim = ring.hole + 5.dp.toPx(); drawArc(Color.White, -90f, 360f * (at / p.length().coerceAtLeast(1f)), false, Offset(c.x - rim, c.y - rim), androidx.compose.ui.geometry.Size(rim * 2, rim * 2), style = Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)) }
                 if (lit > 0f) drawCircle(Color.White, ring.hole * (.82f + .18f * lit), c, alpha = lit * .96f); if (down == Ring.Key.Middle) drawCircle(if (lit > .5f) Color.Black.copy(alpha = .14f) else Color.White.copy(alpha = .14f), ring.hole, c) }) {
             val mid = with(d) { ((ring.radius + ring.hole) / 2).toDp() }; val far = Modifier.graphicsLayer { alpha = rest() }
             Mark(Ion.list, "Up next", 24.dp, 0.dp, -mid, down == Ring.Key.Up, far) { act(Ring.Key.Up) }; Mark(Ion.next, "Next song", 30.dp, mid, 0.dp, down == Ring.Key.Next, far) { act(Ring.Key.Next) }
-            Mark(Ion.quote, "Lyrics", 23.dp, 0.dp, mid, down == Ring.Key.Down, far) { act(Ring.Key.Down) }; Mark(Ion.back, "Previous song", 30.dp, -mid, 0.dp, down == Ring.Key.Back, far) { act(Ring.Key.Back) }
+            Mark(Ion.timer, if (p.sleepLeft > 0 || p.pauseAtEnd) "Sleep timer, on" else "Sleep timer", 23.dp, 0.dp, mid, down == Ring.Key.Down, far) { act(Ring.Key.Down) }; Mark(Ion.back, "Previous song", 30.dp, -mid, 0.dp, down == Ring.Key.Back, far) { act(Ring.Key.Back) }
             val front by remember(songs) { androidx.compose.runtime.derivedStateOf { l.leaf.front(n) } }; val other = l.on && front != at
             // The sign stays as large as a finger expects while the ring closes round it.
             Spoke(if (other) "Play ${songs.getOrNull(front)?.name}" else playName(), 0.dp, 0.dp, down == Ring.Key.Middle, Modifier.graphicsLayer { val k = androidx.compose.ui.util.lerp(36f / 34f, 1f, here().coerceIn(0f, 1f)) / size(); scaleX = k; scaleY = k }, if (p.waiting) "Waiting for the network" else null, { act(Ring.Key.Middle) }) {
-                val ink = androidx.compose.ui.graphics.lerp(Color.White, Ink.ground, l.up.value.coerceIn(0f, 1f)); if (p.waiting && !l.on) Pulse() else if (p.trouble != null && p.outside == null && !l.on) Icon(Glyph.again, 32.dp, ink) else PlayMark(p.playing && !other, 34.dp, ink) }
+                val ink = androidx.compose.ui.graphics.lerp(Color.White, Ink.ground, l.up.value.coerceIn(0f, 1f)); val at = wound; if (at != null) Say(clock(at.toInt()), type(19, androidx.compose.ui.text.font.FontWeight.Bold, Color.White)) else if (p.waiting && !l.on) Pulse() else if (p.trouble != null && p.outside == null && !l.on) Icon(Glyph.again, 32.dp, ink) else PlayMark(p.playing && !other, 34.dp, ink) }
         }
         val corner = Modifier.graphicsLayer { alpha = rest() }
         Corner(Ion.speaker, if (app.connect.view.far) "Devices" else "Sound and player tools", corner.align(Alignment.BottomStart)) { if (app.connect.view.far) nav.show(Sheet.Devices) else nav.show(Sheet.Tools) }
-        Corner(Ion.timer, "Sleep timer", corner.align(Alignment.BottomEnd), p.sleepLeft > 0 || p.pauseAtEnd) { nav.show(Sheet.Sleep) }
+        // The words are in the bottom right corner in every kind of player. From the wheel they open over the whole screen.
+        Corner(Ion.quote, "Lyrics", corner.align(Alignment.BottomEnd)) { l.end(); nav.deck(Deck.Lyrics); PlayerTools.fullLyrics = true }
     }
 }
 @Composable private fun androidx.compose.foundation.layout.BoxScope.Mark(icon: Path, name: String, size: Dp, x: Dp, y: Dp, down: Boolean, modifier: Modifier, run: () -> Unit) = Spoke(name, x, y, down, modifier, null, run) { Solid(icon, size, Color.White.copy(alpha = if (down) 1f else .88f)) }
