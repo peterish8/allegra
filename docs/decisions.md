@@ -3,6 +3,32 @@
 Choices that are easy to undo by accident. Each says what was decided, why, and what would change
 it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-LOG.md`.
 
+## 2027-01-01
+
+### The Kotlin app replaces LuvLyrics on `apk-latest`, released by hand
+**Decided:** from 2.0.0 (versionCode 1065001) `luvlyrics-android-release.yml` publishes `apk-latest`,
+`luvlyrics-android-latest` and `v<version>`; `mobile-apk.yml` runs only by hand.
+**Why:** both write the same `apk-latest` file, so an automatic old build would undo the replacement.
+**Changes if:** the React Native app is meant to ship again.
+
+### The Liked light is a GLSL shader drawn off screen into a bitmap
+**Decided:** `res/raw/liked.frag` is drawn with OpenGL ES 2 by `ui/LightShader.kt`; the Liked tile
+and page show that bitmap.
+**Why:** `RuntimeShader` needs Android 13; a bitmap also clips, rounds and travels between pages.
+**Changes if:** the minimum Android version reaches 13.
+
+### LuvLyrics keeps source answers on the phone
+**Decided:** stream addresses 6 hours (never used stale), searches 12 hours, song, album and artist
+pages 2 days (`data/AnswerCache.kt`, `data/Extension.kt`).
+**Why:** the song service is a free Cloudflare Worker with a daily request limit.
+**Changes if:** the service moves to a plan without that limit, or stream addresses start to expire.
+
+### Mood lists are made mostly from the listener's own songs
+**Decided:** `taste/MoodMix.kt` builds 30 songs with about 15% new ones; under 10 own songs, all are
+used and related songs in their languages fill the rest.
+**Why:** plain mood searches returned the same famous Hindi songs to everyone.
+**Changes if:** the owner wants moods to be for discovery.
+
 ## 2026-12-31 — Direct playback and shared catalog responses
 
 Sending every byte through the API exhausted the hosting allowance. Resolve the file on the server,
