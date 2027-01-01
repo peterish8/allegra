@@ -198,6 +198,51 @@ sends the listener's top played languages and a Settings → Browse region. Tami
 deployment, the device. Passing service tests alone did not prove the API boundary or release;
 refresh the checkout and release evidence before handing work to the next session.
 
+## 2027-01-01 — LuvLyrics 2.0.0 (Kotlin): what went wrong
+
+**24. YouTube Music search returned no songs in the app.** "The Book of Love" could not be found,
+although earlier `curl` checks had looked fine.
+*Cause:* the response used a different renderer, and `text()` in `yt/YTMusic.kt` did not accept a
+`runs` array; `curl` never exercised the parser. *Fix:* `songsIn()` collects
+`musicResponsiveListItemRenderer` anywhere, with `yt/YTMusicTest.kt`. *Rule:* check a reader with the
+app's own parser, not with the raw response.
+
+**25. Unit tests hung until the 590 s timeout.** *Cause:* the Liked light asked for a frame on every
+frame, so `TroubleTest`'s main looper never went idle. *Fix:* a `delay()` between frames in
+`ui/Hero.kt`. *Rule:* an endless Compose animation waits between frames.
+
+**26. The Liked shader took several rebuilds.** Dotted wave, curling liquid and a page-wide opening
+arch were each built and then rejected. The wanted picture was three blurred waves (the listener's
+own sample), opening from the tapped tile. *Cause:* the reference pins were read as the spec without
+first agreeing which part of them was meant. *Fix:* `res/raw/liked.frag`, one clock for tile and page.
+*Rule:* show rendered frames before wiring a new visual into the app.
+
+**27. The shader window would have restarted on every frame of the opening flight.** Caught before
+shipping. *Cause:* its effect was keyed on the window size, which a shared element changes each
+frame. *Fix:* fixed-size bitmaps stretched to the window.
+
+**28. The old app's workflow would have replaced 2.0.0 on `apk-latest`.** Caught before the merge.
+*Cause:* `mobile-apk.yml` published on every `apps/mobile` or `packages` change. *Fix:* it runs by
+hand only (commit 7300726b).
+
+**29. An empty Vercel project was reported as a broken website.** The `allegramusic` project's build
+failed after the merge, and the session told the owner to add `CONVEX_DEPLOY_KEY` there.
+*Cause:* the project was taken to serve `allegramusic.vercel.app` from its name; the domain belongs to
+the `allegra` project, which had deployed. *Fix:* checked both projects' domains; the spare project was
+removed. *Rule:* check which project holds a domain before calling the site broken.
+
+**30. The live site showed "Music service is having a moment".** Home and search returned 502 while
+playback routes were deployed correctly. *Cause:* Production `SAAVN_API_URL` still named a service
+that did not answer; only the phone app had moved to the Worker. *Fix:* pointed it at the Worker and
+redeployed. *Rule:* after moving a music source, change it for the website too and request `/api/home`.
+
+**31. A downloaded song lost its cover on the other device.** *Cause:* `SongRow.song()` shows the
+cover file on the phone, and `Song.snapshot()` sends only web links. *Fix:* `Song.web` keeps the web
+cover (`live/CoverTravelTest.kt`). *Rule:* what travels to another device is never a file path.
+
+**Would do differently:** look at the real output (parsed songs, rendered frames, every deployment)
+before calling a step done.
+
 ---
 
 ---

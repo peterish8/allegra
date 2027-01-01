@@ -35,10 +35,10 @@ data class SongRow(
     val file: String? = null, val cover: String? = null, @ColumnInfo(defaultValue = "0") val bytes: Long = 0,
     @ColumnInfo(defaultValue = "0") val addedAt: Long = 0, @ColumnInfo(defaultValue = "0") val playlistOnly: Boolean = false,
 ) {
-    fun song() = Song(ref, title, artist, album, albumId, cover ?: artwork, file ?: stream, duration, language)
+    fun song() = Song(ref, title, artist, album, albumId, cover ?: artwork, file ?: stream, duration, language, artwork)
     companion object {
         fun of(s: Song, saved: Boolean = false, file: String? = null, at: Long = 0) =
-            SongRow(s.ref, s.title, s.artist, s.album, s.albumId, s.artwork, s.stream, s.duration, s.language, saved, file = file, addedAt = at)
+            SongRow(s.ref, s.title, s.artist, s.album, s.albumId, s.web.ifEmpty { s.artwork }, s.stream, s.duration, s.language, saved, file = file, addedAt = at)
     }
 }
 

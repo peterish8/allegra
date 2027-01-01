@@ -37,8 +37,8 @@ missing in production.
 
 For V6 mobile work, read `apps/mobile/DESIGN.md`, `apps/mobile/CLAUDE.md` and
 `apps/mobile/src/ui/AGENTS.md`. Use the shared tokens/components and preserve the existing
-Android audio owner. GitHub Actions owns release APK builds; `apk-latest` publishes only from
-main after checks and emulator launch pass. Physical-phone evidence is tracked separately in
+Android audio owner. GitHub Actions owns release APK builds; `apk-latest` now carries the Kotlin app
+(`apps/luvlyrics-android/CLAUDE.md`). Physical-phone evidence is tracked separately in
 `.planning/mobile-ui-review/IMPLEMENTATION-STATUS.md`.
 
 ## Run it (don't go searching)

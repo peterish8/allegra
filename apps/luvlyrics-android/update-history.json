@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "2.0.1",
+      "description": "Covers follow your music",
+      "changelog": [
+        {
+          "title": "Fixed",
+          "items": [
+            "A downloaded song now shows its cover when you move your music to another device."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.0.0",
       "description": "A faster LuvLyrics, rebuilt for Android",
       "changelog": [
