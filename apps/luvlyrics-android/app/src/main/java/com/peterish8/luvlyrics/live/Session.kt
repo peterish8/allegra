@@ -9,7 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -391,7 +393,9 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
             val last = here.song; if (last != null && here.playing && n.playing && here.queue.firstOrNull()?.ref == song.ref && reached < 2 && last.duration - here.second < 1.2) { hush(); delay(1_200); here = port.now() }
         }
         if (here.song?.ref != song.ref) {
-            hushed = Long.MAX_VALUE; val got = port.load(song, n.queue, clamp(state?.reached(time.now) ?: n.second, song.duration), n.playing); hush()
+            hushed = Long.MAX_VALUE; val got = port.load(song, n.queue, clamp(state?.reached(time.now) ?: n.second, song.duration), n.playing)
+            // Newer news took this load's place while it ran: what follows is for that one to say.
+            currentCoroutineContext().ensureActive(); hush()
             if (!got) { problem = "Couldn’t load ${song.name} here yet. Trying again."; tell(); return false }
             here = port.now()
         } else if (here.queue.map { it.ref } != n.queue.map { it.ref }) port.queue(n.queue)
