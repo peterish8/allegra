@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { LuvLinkPlaybackAnchor } from '@shared/luvLink';
 import { waitForAudioMetadata, waitForAudioReady, waitForAudioSource } from '../components/luvLink/audioReady';
 import {
-  createDriftCorrector, isRetryableLuvLinkError, liveRoomPosition, needsSeek, planAnchorApplication, readableLuvLinkError, retryLuvLink, startDelayMs,
+  createDriftCorrector, isOwnSeek, isRetryableLuvLinkError,liveRoomPosition, needsSeek, planAnchorApplication, readableLuvLinkError, retryLuvLink, startDelayMs,
 } from '../components/luvLink/sync';
 
 const song = { ref: 'saavn:a', title: 'A', artist: 'Artist', artwork: '', duration: 200 };
@@ -219,6 +219,15 @@ test('a song the listener moved, or nothing to follow, is left at the room speed
   corrector.userSeeked(0);
   assert.deepEqual(drive(audio, corrector, 10, 0), [false, false, false]);
   assert.deepEqual([audio.currentTime, audio.playbackRate], [90, 1]);
-  drive(audio, createDriftCorrector(), null, 5_000);
-  assert.equal(audio.currentTime, 90);
+  // Once the three quiet seconds are over it follows the room again.
+  assert.deepEqual(drive(audio, corrector, 10, 3_000), [false, false, true]);
+  audio.playbackRate = 1.06;
+  corrector.tick(audio, null, 1, 10_000);
+  assert.equal(audio.playbackRate, 1);
+});
+
+test('only a seek that lands where the correction jumped counts as its own', () => {
+  assert.equal(isOwnSeek({ currentTime: 14.3 }, 14.2), true);
+  assert.equal(isOwnSeek({ currentTime: 40 }, 14.2), false);
+  assert.equal(isOwnSeek({ currentTime: 14.2 }, null), false);
 });

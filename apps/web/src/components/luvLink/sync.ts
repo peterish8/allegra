@@ -93,6 +93,11 @@ const CLOSE_SEC = 0.03;
 const FAR_SEC = 0.6;
 const MOST_SPEED_CHANGE = 0.06;
 
+/** True while the element is still where a correction put it, so the seek it reports is not the listener's. */
+export function isOwnSeek(audio: { currentTime: number }, jumpedTo: number | null): boolean {
+  return jumpedTo !== null && Math.abs(audio.currentTime - jumpedTo) < 0.5;
+}
+
 /**
  * Holds a playing element to where the room says the song is, not only when something changes.
  * The Android app does the same in `core/Together.kt`: change both together.
