@@ -406,7 +406,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
 
     private fun fresh(s: Song) = Item(UUID.randomUUID().toString().take(8), s)
     /** A song that has a new name or a new picture shows it wherever it stands in the queue. The sound goes on: only what is told about it changes. */
-    fun renew(s: Song) { if (list.none { it.song.ref == s.ref }) return; val at = list.indices.filter { list[it].song.ref == s.ref }; list = list.map { if (it.song.ref == s.ref) it.copy(song = it.song.copy(title = s.title, artist = s.artist, album = s.album, artwork = s.artwork)) else it }
+    fun renew(s: Song) { if (list.none { it.song.ref == s.ref }) return; val at = list.indices.filter { list[it].song.ref == s.ref }; list = list.map { if (it.song.ref == s.ref) it.copy(song = it.song.copy(title = s.title, artist = s.artist, album = s.album, artwork = s.artwork, web = s.web)) else it }
         with { m -> if (m.mediaItemCount == list.size) for (k in at) m.replaceMediaItem(k, media(list[k], uris[list[k].id])); persist(); uris.keys.retainAll(list.map { it.id }.toSet()) } }
     /** Where the sound of each place comes from, as it was handed over. */
     private val uris = HashMap<String, String>()

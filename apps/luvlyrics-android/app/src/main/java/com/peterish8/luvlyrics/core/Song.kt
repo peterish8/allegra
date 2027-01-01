@@ -12,6 +12,8 @@ import java.net.URLEncoder
 data class Song(
     val ref: String, val title: String, val artist: String, val album: String? = null, val albumId: String? = null,
     val artwork: String = "", val stream: String = "", val duration: Int = 0, val language: String? = null,
+    /** The web picture, kept when [artwork] is a file on this phone: other devices can only load this one. */
+    val web: String = "",
 ) {
     /** "Badass (From "Leo")" is the song Badass. */
     val name: String by lazy(LazyThreadSafetyMode.NONE) { title.replace(FROM, "").trim().ifEmpty { title } }
@@ -29,14 +31,18 @@ data class Song(
 
     fun json(): JSONObject = JSONObject().put("ref", ref).put("title", title).put("artist", artist).putOpt("album", album).putOpt("albumId", albumId)
         .put("artwork", artwork).put("stream", stream).put("duration", duration).putOpt("language", language)
+        .putOpt("web", web.ifEmpty { null })
 
     /** What another device needs to show and find this song. Never call it for a song only this phone has. */
     fun snapshot(): JSONObject = JSONObject().put("ref", ref).put("title", title).put("artist", artist).putOpt("album", album)
-        .put("artwork", if (artwork.startsWith("https://")) artwork else "").put("duration", duration)
+        .put("artwork", shareable(artwork, web)).put("duration", duration)
 
     companion object {
         private val FROM = Regex("""\s*[(\[]\s*from\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
         private val ASIDE = Regex("""\s*(?:\([^)]*\)|\[[^\]]*])""")
+        /** The same hosts and rule as packages/shared/artwork.ts: these serve https as well, so an http link to one is upgraded. */
+        private val UPGRADABLE = Regex("""^http://(?:[a-z0-9-]+\.)*(?:saavncdn\.com|gaanacdn\.com|ytimg\.com|googleusercontent\.com|mzstatic\.com)/""", RegexOption.IGNORE_CASE)
+        private fun shareable(vararg covers: String): String = covers.map { if (UPGRADABLE.containsMatchIn(it)) "https" + it.substring(4) else it }.firstOrNull { it.startsWith("https://") }.orEmpty()
         private val SIZE =Regex("""-(?:50|150|500)x(?:50|150|500)\.""")
         /** Apple's image host names the size last. */
         private val STORE = Regex("""/\d+x\d+bb\.""")
@@ -64,7 +70,7 @@ data class Song(
         fun restore(o: JSONObject): Song? {
             val ref = o.optString("ref"); if (ref.isEmpty()) return null
             val title = o.optString("title"); val artist = o.optString("artist")
-            return Song(ref, title, artist, o.text("album"), o.text("albumId"), o.optString("artwork"), workerStream(ref, o.optString("stream"), title, artist), seconds(o), o.text("language"))
+            return Song(ref, title, artist, o.text("album"), o.text("albumId"), o.optString("artwork"), workerStream(ref, o.optString("stream"), title, artist), seconds(o), o.text("language"), o.optString("web"))
         }
 
         /** What another device or the account said about a song. Saavn plays through the Worker; others keep our route. */
