@@ -1,6 +1,6 @@
 /**
  * Where the Allegra account lives. Release builds talk to production — the same
- * Convex deployment and API the website at allegravibe.vercel.app uses, so a
+ * Convex deployment and API the website at allegramusic.vercel.app uses, so a
  * Google sign-in here is the same listener as on the web.
  *
  * A dev build can point at a dev deployment and a local API instead:
@@ -14,4 +14,4 @@ export const ALLEGRA_CONVEX_URL = trimSlash(
   process.env.EXPO_PUBLIC_ALLEGRA_CONVEX_URL || 'https://neighborly-ocelot-786.convex.cloud',
 );
 
-export const ALLEGRA_API_URL = trimSlash(process.env.EXPO_PUBLIC_ALLEGRA_API_URL || 'https://allegravibe.vercel.app');
+export const ALLEGRA_API_URL = trimSlash(process.env.EXPO_PUBLIC_ALLEGRA_API_URL || 'https://allegramusic.vercel.app');

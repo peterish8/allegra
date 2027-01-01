@@ -30,7 +30,7 @@ export interface UnifiedSong {
    *  Absent for Gaana rows and when `album` was replaced by a canonical release name. */
   albumId?: string;
   artwork: string;        // 1000x1000 when available
-  streamUrl: string;      // ALWAYS our proxy: /api/stream/:id — never a CDN URL
+  streamUrl: string;      // Stable entry point /api/stream/:id
   duration: number;       // SECONDS
   hasLyrics: boolean;
   language?: string;
@@ -68,6 +68,9 @@ export interface LyricsPayload {
 `q` (required) · `limit`=20 · `page`=0
 `→ ApiResponse<{ results: UnifiedSong[]; source: 'Saavn'|'Gaana' }>`
 Empty results → `success: true` with `results: []`, **not** an error.
+`artwork` may be on Apple's image host as well as Saavn's: a song carries the cover of the record it was
+released on when the store knows it, never a playlist's by choice. When that record differs from the
+provider's, `album` names it and `albumId` is absent.
 Cache 1 h. Budget: <800 ms cold, <200 ms cached.
 
 ### `POST /api/ai/dj/turn`
@@ -362,7 +365,13 @@ interface VerifiedLyrics {
 Hidden (reported or moderated) versions are left out; where the words came from is never returned.
 
 ### `GET /api/stream/:songId` ⭐⭐ — not JSON
-Returns **audio bytes**.
+Returns a **302** to the resolved file after a one-byte probe. Follow the redirect with the
+requested Range. When the host blocks cross-origin reads and Sec-Fetch-Mode is cors, the API
+serves the bytes directly using the table below.
+
+Public catalog and lyrics search responses use a 60-second client cache and a shared cache of
+10 minutes for fresh results or six hours for stable details. Home varies by country and region.
+Keep personalized lyrics and listener data out of shared caches.
 
 | Request | Response |
 |---|---|
@@ -371,6 +380,11 @@ Returns **audio bytes**.
 
 Also sets `Cross-Origin-Resource-Policy: cross-origin` (needed for Web Audio).
 **A `206` must never be collapsed to `200` — seeking dies silently.**
+
+`?quality=64|128|160|320` (optional) asks for a smaller file: the best version no larger than that many
+kbps, or the smallest the song has. Any other value is ignored. Without it the answer is the best version,
+as before. Versions are separate files whose bytes do not line up, so a client keeps one value for the whole
+song, its Range requests included, and changes it only between songs.
 Frontend usage: `<audio src={`${API}/api/stream/${song.id}`} crossOrigin="anonymous" />`
 
 ### `POST /api/auth/anon`
@@ -739,6 +753,34 @@ disconnect stays; it is the listener's own idempotent import). Disconnect keeps 
 tombstone (account ID and generation) and can't be re-enabled for daily runs without reconnecting.
 Account erase removes all connections, tombstones and checkpoints. Missing configuration is an
 explicit unavailable state.
+
+## Friends (Convex, live) — additive, 2026-12-31
+
+The phone calls these over the live connection, like LuvLink (`docs/luvlink-contract.md`). Signed in only; refusals are
+`ConvexError({ code, message })`. People are named by handle, never by user id or email. Everything that shows one listener
+something of another requires that they are friends and neither has blocked the other. Times are epoch milliseconds and a
+query does not rerun when time passes, so clients compare `endsAt`/`until` themselves.
+
+| Function | Args → result |
+|---|---|
+| `friends:me` (query) | → `null` signed out, else `{ name \| null, displayName, showListening, changeAtMs }` |
+| `friends:claim` | `{ name, displayName?, adult? }` → name. 3-20 of `a-z 0-9 . _`; `adult: true` the first time; change every 14 days. The same name with another `displayName` changes only what is shown, at any time |
+| `friends:search` | `{ prefix }` (3+) → up to 10 `{ name, displayName }`, 60 an hour |
+| `friends:list` (query) | → `{ friends, asks, sent, blocked }` |
+| `friends:ask` / `answer` / `remove` / `block` / `unblock` | `{ name }` (`answer` adds `yes`). 20 open asks, 20 asks a day, 200 friends |
+| `friends:report` / `moments:report` | `{ name \| id, reason, details? }` → the `reports` table, code `person:…` / `moment:…` |
+| `friends:setShowListening` | `{ on }`, off at first |
+| `moments:leave` | `{ song, startSec, line? (≤140), words? (≤60) }`, 10 a day; ends the previous one |
+| `moments:friends` / `mine` / `diary` (queries) | live ones only for friends; `diary { before? }` is the owner's, 10 at a time |
+| `moments:react` / `remove` | `{ id, emoji? \| song? }` (six stickers: ❤️ 🔥 🥹 😂 ✨ 🎧) / `{ id }` |
+| `knocks:playing` | `{ song \| null, positionSec? }`, on song change and pause only |
+| `knocks:listening` / `incoming` / `sent` (queries) | friends listening / knocks at your door / yours, with `code` once let in |
+| `knocks:knock` | `{ name, token? }` → `{ id, endsAt }`; 60 s, one open per pair, 6 an hour |
+| `knocks:letIn` / `later` / `cancel` | `{ id, code }` (a LuvLink room you host) / `{ id }` / `{ id }`. `later` is invisible to the knocker |
+| `nearby:open` / `close` / `who` | → `{ token (32 hex), expiresAt }` for 3 minutes / `{ tokens (≤8) }` → friends only |
+
+The data export (`GET /api/me/export`) gains `friends: { name, friends, moments }`. Deleting the account removes all rows above
+except reports.
 
 ## Errors
 

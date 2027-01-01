@@ -6,12 +6,14 @@ import { collapseRecordings, isCompilationAlbum, isOwnReleaseOf, normalizeAlbumD
 import { scoreCandidate } from '../services/importMatch.js';
 import { creditedArtists } from '../shared/identity.js';
 import type { GaanaProvider } from '../providers/gaana.js';
+import type { ItunesProvider, StoreRelease } from '../providers/itunes.js';
 import type { CanonicalRelease, ReleaseAuthority } from '../providers/musicbrainz.js';
 import type { ProviderResult, SaavnAsset, SaavnProvider, SaavnSong } from '../providers/saavn.js';
 import { decodeHtml, repairMojibake } from '../lib/decodeHtml.js';
 import { inLanguages, languagesKey } from '../lib/languages.js';
 import type { AlbumDetail, AlbumSummary, ArtistProfile, ArtistSummary, HomePayload, UnifiedSong } from '../types.js';
 import { parseSongRef } from '../shared/songRef.js';
+import { withOfficialCover } from './officialCover.js';
 
 export interface CatalogSearch {
   readonly results: UnifiedSong[];
@@ -24,6 +26,8 @@ export interface CatalogOptions {
   readonly cache: CacheStore;
   /** Names the record a song was released on. Unset leaves the provider's album and cover alone. */
   readonly releaseAuthority?: ReleaseAuthority;
+  /** The record store whose covers replace the provider's. Unset leaves only the authority. */
+  readonly store?: Pick<ItunesProvider, 'releases'>;
   /** How long a search waits for the release authority. Default `RELEASE_WAIT_MS`. */
   readonly releaseWaitMs?: number;
 }
@@ -46,6 +50,20 @@ const RELEASE_MISS_TTL_SECONDS = 86_400;
  * the next search beats a search that hangs (MusicBrainz' own timeout is 6 s).
  */
 const RELEASE_WAIT_MS = 1_200;
+/** What a store sells changes slowly; a new single should still show within the day. */
+const STORE_TTL_SECONDS = 43_200;
+const LATE = Symbol('late');
+
+/** The answer, or `LATE` once `ms` have passed. The work itself goes on. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | typeof LATE> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof LATE>((resolve) => { timer = setTimeout(() => resolve(LATE), ms); });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 /** A typeahead answer later than this is worse than none: the listener has typed on. */
 const SUGGEST_TIMEOUT_MS = 4_000;
 /** How far down a shelf's search a row is checked for its own release: enough to fill 10 after drops. */
@@ -88,8 +106,12 @@ export class CatalogService {
   private readonly releaseWaitMs: number;
   private readonly saavnBreaker = new CircuitBreaker();
   private readonly gaanaBreaker = new CircuitBreaker();
+  private readonly store: Pick<ItunesProvider, 'releases'> | undefined;
+  /** The store refuses an address that asks too often; asking on would only keep it refusing. */
+  private readonly storeBreaker = new CircuitBreaker(2);
 
   public constructor(options: CatalogOptions) {
+    this.store = options.store;
     this.saavn = options.saavn;
     this.gaana = options.gaana;
     this.cache = options.cache;
@@ -106,11 +128,15 @@ export class CatalogService {
     // name can look right while its cover is still a playlist or fan-uploaded thumbnail.
     // v9: a row on the release the song names (its film, its single) is elected over any play
     // count, and "… Classics" and decade sets count as compilations.
-    const key = cacheKey('search', 'v10', query, String(limit), String(page), options.source ?? 'any', options.enrich === false ? 'lean' : 'enriched');
+    // v11: every row takes the cover of the record it was released on (`officialCover.ts`).
+    const key = cacheKey('search', 'v11', query, String(limit), String(page), options.source ?? 'any', options.enrich === false ? 'lean' : 'enriched');
     const cached = await this.cache.get<CatalogSearch>(key);
     if (cached) {
       return cached;
     }
+
+    // Asked beside the provider, not after it: the two take about as long as each other.
+    const releases = options.enrich === false ? undefined : this.storeReleases(query);
 
     // Over-fetch so collapse still fills `limit` when the provider repeats releases.
     const fetchLimit = Math.min(Math.max(limit * 3, limit), 50);
@@ -134,7 +160,7 @@ export class CatalogService {
     }
 
     const ordered = originalsFirst(collapseRecordings(normalizeMany(raw, source, 'relevance')), query).slice(0, limit);
-    const enriched = options.enrich === false ? { results: ordered, settled: true } : await this.withCanonicalRelease(ordered);
+    const enriched = options.enrich === false ? { results: ordered, settled: true } : await this.withRealCovers(ordered, releases);
     const value = { results: enriched.results, source } satisfies CatalogSearch;
     // A release still on its way is cached by itself when it lands; keeping this answer would
     // serve the provider's cover for an hour, so the next search is built afresh instead.
@@ -166,6 +192,44 @@ export class CatalogService {
     return value;
   }
 
+  /** What the record store has for these words. Null when it did not answer; undefined without a store. */
+  private storeReleases(query: string): Promise<readonly StoreRelease[] | null> | undefined {
+    const store = this.store;
+    if (!store) return undefined;
+    return (async () => {
+      const key = cacheKey('store', 'v1', query);
+      const cached = await this.cache.get<readonly StoreRelease[]>(key);
+      if (cached) return cached;
+      if (this.storeBreaker.isOpen) return null;
+      const found = await store.releases(query);
+      if (!found) {
+        this.storeBreaker.failure();
+        return null;
+      }
+      this.storeBreaker.success();
+      // Kept by itself, so an answer that came too late for this search is there for the next one.
+      await this.cache.set(key, found, STORE_TTL_SECONDS);
+      return found;
+    })().catch(() => null);
+  }
+
+  /**
+   * Every row on the record it was released on, by one request to the store for the whole page. The
+   * slower release authority is asked only when the store does not know the top row.
+   */
+  private async withRealCovers(
+    results: readonly UnifiedSong[],
+    asked: Promise<readonly StoreRelease[] | null> | undefined
+  ): Promise<{ readonly results: UnifiedSong[]; readonly settled: boolean }> {
+    if (!asked) return this.withCanonicalRelease(results);
+    const releases = await within(asked, this.releaseWaitMs);
+    if (releases === LATE) return { results: [...results], settled: false };
+    if (!releases) return this.withCanonicalRelease(results);
+    const found = results.map((song) => withOfficialCover(song, releases));
+    const covered = results.map((song, index) => found[index] ?? song);
+    return found[0] ? { results: covered, settled: true } : this.withCanonicalRelease(covered);
+  }
+
   /**
    * Put the real record's name and cover on the top row.
    *
@@ -195,11 +259,8 @@ export class CatalogService {
         await this.cache.set(key, found, found ? RELEASE_TTL_SECONDS : RELEASE_MISS_TTL_SECONDS);
         return found;
       })().catch(() => false as const);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), this.releaseWaitMs); });
-      const answer = await Promise.race([lookup, late]);
-      clearTimeout(timer);
-      if (answer === null) {
+      const answer = await within(lookup, this.releaseWaitMs);
+      if (answer === LATE) {
         return { results: [...results], settled: false };
       }
       canonical = answer;

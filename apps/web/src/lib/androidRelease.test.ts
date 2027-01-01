@@ -81,8 +81,18 @@ test('only a later build replaces the one showing', () => {
 test('an open page picks up a build published after it loaded', async () => {
   const answers = [build('2026-10-04T06:00:00Z'), build('2026-10-04T06:00:00Z'), build('2026-10-04T09:00:00Z')];
   const heard: string[] = [];
-  const stop = watchAndroidRelease(r => heard.push(r.publishedAt.toISOString()), 5, async () => answers.shift() ?? null);
-  await new Promise(resolve => setTimeout(resolve, 60));
-  stop();
+  let done!: () => void;
+  const updated = new Promise<void>(resolve => { done = resolve; });
+  const stop = watchAndroidRelease(release => {
+    heard.push(release.publishedAt.toISOString());
+    if (heard.length === 2) done();
+  }, 5, async () => answers.shift() ?? null);
+  const timeout = setTimeout(done, 5000);
+  try {
+    await updated;
+  } finally {
+    clearTimeout(timeout);
+    stop();
+  }
   assert.deepEqual(heard, ['2026-10-04T06:00:00.000Z', '2026-10-04T09:00:00.000Z']);
 });

@@ -160,7 +160,7 @@ function makeCode(): string {
   return Array.from(bytes, byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('');
 }
 
-async function hashCode(code: string): Promise<string> {
+export async function hashCode(code: string): Promise<string> {
   const bytes = new TextEncoder().encode(code.toUpperCase());
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');

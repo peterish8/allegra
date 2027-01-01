@@ -16,7 +16,7 @@ const envPath = resolve(root, 'apps/api/.env');
 const SKIP = new Set(['NODE_ENV', 'PORT']);
 /** Same-origin serverless SPA — blank base uses /api via vercel.json rewrite. */
 const FORCE = {
-  ALLEGRA_ORIGIN: 'https://allegravibe.vercel.app',
+  ALLEGRA_ORIGIN: 'https://allegramusic.vercel.app',
   NEXT_PUBLIC_API_BASE_URL: ''
 };
 

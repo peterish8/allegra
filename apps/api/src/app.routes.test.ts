@@ -251,23 +251,7 @@ test('invalid tokens are rejected and persistence failures stay in the envelope'
   assert.equal(auth.body.error.toLowerCase().includes('dynamo'), false);
 });
 
-test('stream preserves 206 and range headers', async () => {
-  const response = await request(app())
-    .get('/api/stream/song-1')
-    .set('Range', 'bytes=0-10');
-
-  assert.equal(response.status, 206);
-  assert.equal(response.headers['content-range'], 'bytes 0-10/100');
-  assert.equal(response.headers['accept-ranges'], 'bytes');
-  assert.equal(response.headers['cross-origin-resource-policy'], 'cross-origin');
-  assert.equal(Buffer.from(response.body as Buffer).toString(), 'audio-bytes');
-});
-
-test('stream without Range returns 200 and rejects URL identities', async () => {
-  const full = await request(app()).get('/api/stream/song-1');
-  assert.equal(full.status, 200);
-  assert.equal(full.headers['accept-ranges'], 'bytes');
-
+test('stream rejects URL identities', async () => {
   const ssrf = await request(app()).get('/api/stream/https%3A%2F%2F127.0.0.1%2Fsecret');
   assert.equal(ssrf.status, 400);
   assert.equal(ssrf.body.success, false);

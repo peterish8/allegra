@@ -1,0 +1,121 @@
+name: LuvLyrics for Android (Kotlin)
+
+# Tests the new Kotlin app, then opens its release build on an emulator. It publishes nothing: the public download is
+# still the one mobile-apk.yml makes from apps/mobile. It runs only when this app or this file changes.
+
+on:
+  pull_request:
+    paths: &paths
+      - "apps/luvlyrics-android/**"
+      - "!apps/luvlyrics-android/**/*.md"
+      - ".github/workflows/luvlyrics-android.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the older check pointless, except on main, where each commit keeps its own result.
+concurrency:
+  group: luvlyrics-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/luvlyrics-android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/luvlyrics-android
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Checks the Gradle wrapper and restores downloads. Only main writes the cache, so branches cannot fill it up.
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
+      # Robolectric fetches this itself while the tests run and gives up at the first "too many requests". Here it may wait.
+      - name: Android for the unit tests
+        shell: bash
+        run: |
+          v=14-robolectric-10818077-i7; d=~/.m2/repository/org/robolectric/android-all-instrumented/$v; f=android-all-instrumented-$v; mkdir -p "$d"
+          # Maven sends large files on to another address, so redirects are followed; what arrives has to be this exact file. A line that goes quiet is tried again.
+          for e in pom jar; do curl -sSfL --proto '=https' --connect-timeout 15 --speed-limit 50000 --speed-time 20 --retry 12 --retry-delay 8 --retry-all-errors -w "$e: %{http_code}, %{num_redirects} redirects, %{size_download} bytes\n" -o "$d/$f.$e" "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$v/$f.$e"; done
+          echo "7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455  $d/$f.jar" | sha512sum -c -
+
+      # One Gradle run, so nothing is compiled twice. --continue reports every failing part, not only the first.
+      - name: Unit tests, lint and both builds
+        shell: bash
+        # Maven Central sometimes answers "too many requests" to shared runners. Only that is tried again, once.
+        run: |
+          build() { ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --continue --console=plain 2>&1 | tee build.log; }
+          build || { grep -q "status code 429" build.log && sleep 60 && build; }
+
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: luvlyrics-android-reports
+          path: apps/luvlyrics-android/app/build/reports/
+          retention-days: 7
+
+      # Test builds, signed with a throwaway key. They install beside the real LuvLyrics.
+      - name: Keep the builds
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: luvlyrics-android-builds
+          path: apps/luvlyrics-android/app/build/outputs/apk/*/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  launch:
+    name: Launch on an emulator
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/luvlyrics-android/tools
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: luvlyrics-android-builds
+          path: builds
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Open the release build without internet
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          # The release holds code for phone chips only. This image can run that, the plain one refuses to install it.
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash apps/luvlyrics-android/tools/launch-check.sh builds/release/app-release.apk launch
+
+      - name: Keep the picture and the log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: luvlyrics-android-launch
+          path: launch/
+          retention-days: 7

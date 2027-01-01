@@ -147,6 +147,11 @@ function needsSession(path: string): boolean {
   return path.startsWith('/api/me/') || path.startsWith('/api/libraries') || path === '/api/auth/me';
 }
 
+/** Answers that are the same for everyone. The edge shares them between listeners only when no token is sent along. */
+export function isShared(path: string, method = 'GET'): boolean {
+  return method === 'GET' && /^\/api\/(?:search|albums|artists|songs|home|charts|artwork)(?:[/?]|$)/.test(path);
+}
+
 async function send(path: string, init?: RequestInit, canRenew = true): Promise<Response> {
   // A browser with no token yet used to send a dozen of these, take a dozen 401s, and retry them
   // all. Start the guest session first (one shared request) and they go out signed once.
@@ -165,7 +170,7 @@ async function send(path: string, init?: RequestInit, canRenew = true): Promise<
   }
   const timeoutId = window.setTimeout(() => controller.abort(TIMEOUT_REASON), DEFAULT_TIMEOUT_MS);
   try {
-    const token = currentToken();
+    const token = isShared(path, init?.method) ? null : currentToken();
     response = await fetch(resolveApiUrl(path), {
       ...init,
       signal: controller.signal,

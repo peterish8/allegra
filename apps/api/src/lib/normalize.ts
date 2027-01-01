@@ -154,7 +154,7 @@ function electCanonical(
 }
 
 /** The film or album a title credits: `Tum Hi Ho (From "Aashiqui 2")` → "aashiqui 2". */
-function creditedRelease(title: string): string | null {
+export function creditedRelease(title: string): string | null {
   const named = title.match(/[([]\s*from\s+["“'‘]?([^"”'’)\]]+)["”'’]?\s*[)\]]/iu)?.[1];
   return named ? flatten(named) || null : null;
 }
@@ -170,7 +170,7 @@ function onRelease(album: string | undefined, credited: string | null): boolean 
  * True when `row` sits on the song's own release, by the song's own words: the album `title` (the
  * song as asked for) or the row's title credits, or the song's single (a film's advance single too).
  */
-export function isOwnReleaseOf(title: string, row: UnifiedSong): boolean {
+export function isOwnReleaseOf(title: string, row: Pick<UnifiedSong, 'title' | 'album'>): boolean {
   if (!row.album || isCompilationAlbum(row.album)) return false;
   return onRelease(row.album, creditedRelease(title)) || onRelease(row.album, creditedRelease(row.title)) || albumMatchesTitle(row);
 }
@@ -185,7 +185,7 @@ export function releaseYear(song: UnifiedSong): number | null {
 }
 
 /** True when album is the song's own single (title ≈ album), not a playlist placement. */
-function albumMatchesTitle(song: UnifiedSong): boolean {
+function albumMatchesTitle(song: Pick<UnifiedSong, 'title' | 'album'>): boolean {
   if (!song.album) return false;
   const title = flatten(song.title.replace(/[([][^)\]]*[)\]]/gu, ' '));
   const album = flatten(song.album);

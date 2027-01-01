@@ -248,7 +248,7 @@ describe('Allegra and JioSaavn', () => {
   };
 
   it('lists every listener-synced version, English first, labelled by script', async () => {
-    const f = mockFetch([['https://allegravibe.vercel.app/api/lyrics/verified', verified]]);
+    const f = mockFetch([['https://allegramusic.vercel.app/api/lyrics/verified', verified]]);
     const hits = await allegraVersions(mozhiye);
     f.restore();
     expect(hits.map(h => h.label)).toEqual(['Allegra · English', 'Allegra · Tamil']);
@@ -259,7 +259,7 @@ describe('Allegra and JioSaavn', () => {
 
   it('puts a listener sync ahead of every other provider', async () => {
     const f = mockFetch([
-      ['https://allegravibe.vercel.app/api/lyrics/verified', verified],
+      ['https://allegramusic.vercel.app/api/lyrics/verified', verified],
       ['https://lrclib.net/api/get', { trackName: 'Mozhiye', syncedLyrics: '[00:05.00]someone else' }],
     ]);
     const hit = await EchoLyricsCascade.fetchBest(mozhiye);

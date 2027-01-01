@@ -90,6 +90,7 @@ export class ConvexUserStore implements UserStore {
       Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null) : [];
     return {
       complete: record.complete === true,
+      ...(typeof record.friends === 'object' && record.friends !== null ? { friends: record.friends } : {}),
       shares: rows(record.shares).flatMap((share) =>
         typeof share.code === 'string' && typeof share.libraryId === 'string' && typeof share.createdAt === 'string'
           ? [{ code: share.code, libraryId: share.libraryId, createdAt: share.createdAt }]

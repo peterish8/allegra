@@ -20,6 +20,7 @@
 //! `ALLEGRA_URL` in the environment overrides the site, e.g. `http://localhost:5173` in dev.
 
 mod link;
+mod place;
 mod update;
 mod win;
 
@@ -486,6 +487,26 @@ impl App {
         self.link.window(shown, self.window.is_focused());
     }
 
+    /// Writes down where the window is and what it shows. A maximised or minimised window keeps the
+    /// size it had before, so it is not opened later at the size of a screen or off it.
+    fn remember(&self, site: &str) {
+        let before = place::Place::load();
+        let path = self.view.url().ok().and_then(|u| place::page_of(&u, site));
+        let (spot, size) = (self.window.outer_position(), self.window.inner_size());
+        let whole = self.window.is_maximized() || self.window.is_minimized();
+        let mut p = match (before, spot) {
+            (Some(p), _) if whole => p,
+            (_, Ok(at)) => {
+                let s: LogicalSize<f64> = size.to_logical(self.window.scale_factor());
+                place::Place { x: at.x, y: at.y, w: s.width, h: s.height, maximized: false, path: "/".into() }
+            }
+            _ => return,
+        };
+        p.maximized = self.window.is_maximized();
+        p.path = path.unwrap_or_else(|| "/".into());
+        p.save();
+    }
+
     fn is_mini(&self, id: WindowId) -> bool {
         self.mini.as_ref().is_some_and(|m| m.window.id() == id)
     }
@@ -502,21 +523,35 @@ fn main() -> wry::Result<()> {
     // Only the first window updates; a second launch has already handed its command over and left.
     update::check_in_background(exe.clone());
     let site = std::env::var("ALLEGRA_URL").unwrap_or_else(|_| ALLEGRA_URL.into());
+    let last = place::Place::load();
     let start = match &first {
         Some(Cmd::Open(p)) => format!("{}{p}", site.trim_end_matches('/')),
-        _ => site,
+        // Opened by itself: back to the page it was closed on.
+        _ => match &last {
+            Some(p) => format!("{}{}", site.trim_end_matches('/'), p.path),
+            None => site.clone(),
+        },
     };
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-    let window = WindowBuilder::new()
+    let screens: Vec<_> = event_loop
+        .available_monitors()
+        .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height))
+        .collect();
+    let mut frame = WindowBuilder::new()
         .with_title(TITLE)
         .with_window_icon(Icon::from_resource(1, None).ok())
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(880.0, 600.0))
-        .with_theme(Some(Theme::Dark))
-        .build(&event_loop)
-        .expect("window");
+        .with_theme(Some(Theme::Dark));
+    if let Some(p) = last.as_ref().filter(|p| p.reachable(&screens)) {
+        frame = frame
+            .with_inner_size(LogicalSize::new(p.w, p.h))
+            .with_position(PhysicalPosition::new(p.x, p.y))
+            .with_maximized(p.maximized);
+    }
+    let window = frame.build(&event_loop).expect("window");
     win::style_frame(window.hwnd(), BG);
     let p = proxy.clone();
     win::hook(window.hwnd(), move |h| {
@@ -591,7 +626,10 @@ fn main() -> wry::Result<()> {
                     return;
                 }
                 match event {
-                    WindowEvent::CloseRequested => *flow = ControlFlow::Exit,
+                    WindowEvent::CloseRequested => {
+                        app.remember(&site);
+                        *flow = ControlFlow::Exit;
+                    }
                     WindowEvent::Focused(_) | WindowEvent::Resized(_) => app.report_window(),
                     _ => {}
                 }

@@ -69,9 +69,9 @@ describe('player menu actions', () => {
     const after = usePlayerStore.getState().playlistQueue!;
     expect(after.map(s => s.id)).toEqual(['a', 'stream:saavn:h1']);
     // Not the saved CDN link, which is signed and runs out.
-    expect(after[1].audioUri).toBe('https://allegravibe.vercel.app/api/stream/h1');
+    expect(after[1].audioUri).toBe('https://allegramusic.vercel.app/api/stream/h1');
     expect(mockRegister).toHaveBeenCalledTimes(1);
-    expect(mockRegister.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'h1', source: 'Saavn', streamUrl: 'https://allegravibe.vercel.app/api/stream/h1' })]);
+    expect(mockRegister.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'h1', source: 'Saavn', streamUrl: 'https://allegramusic.vercel.app/api/stream/h1' })]);
   });
 
   it('Discover registers nothing from the stream history', () => {
@@ -103,11 +103,11 @@ describe('player menu actions', () => {
   // 1.44.0: our own link, which opens LuvLyrics where it is installed and the website elsewhere.
   it('shares the song’s LuvLyrics link: its catalog id when it has one, else its name', async () => {
     await shareSong(song('stream:saavn:B4-hLCKJ', { title: 'cardigan', artist: 'Taylor Swift' }));
-    expect(Share.share).toHaveBeenLastCalledWith({ message: 'cardigan — Taylor Swift\nhttps://allegravibe.vercel.app/song/saavn/B4-hLCKJ?t=cardigan&a=Taylor%20Swift' });
+    expect(Share.share).toHaveBeenLastCalledWith({ message: 'cardigan — Taylor Swift\nhttps://allegramusic.vercel.app/song/saavn/B4-hLCKJ?t=cardigan&a=Taylor%20Swift' });
     await shareSong(song('x', { title: 'cardigan', artist: 'Taylor Swift', originId: 'saavn:abc' }));
-    expect(Share.share).toHaveBeenLastCalledWith({ message: 'cardigan — Taylor Swift\nhttps://allegravibe.vercel.app/song/saavn/abc?t=cardigan&a=Taylor%20Swift' });
+    expect(Share.share).toHaveBeenLastCalledWith({ message: 'cardigan — Taylor Swift\nhttps://allegramusic.vercel.app/song/saavn/abc?t=cardigan&a=Taylor%20Swift' });
     await shareSong(song('x', { title: 'cardigan', artist: 'Taylor Swift' }));
-    expect(Share.share).toHaveBeenLastCalledWith({ message: 'cardigan — Taylor Swift\nhttps://allegravibe.vercel.app/song/find?t=cardigan&a=Taylor%20Swift' });
+    expect(Share.share).toHaveBeenLastCalledWith({ message: 'cardigan — Taylor Swift\nhttps://allegramusic.vercel.app/song/find?t=cardigan&a=Taylor%20Swift' });
   });
 
   it('offers ringtones only for songs saved on the phone', async () => {

@@ -86,6 +86,8 @@ export interface AccountExtras {
   readonly shares: readonly { readonly code: string; readonly libraryId: string; readonly createdAt: string }[];
   readonly devices: readonly { readonly name: string; readonly kind: string; readonly appVersion: string; readonly createdAt: number }[];
   readonly luvLinks: readonly { readonly roomId: string; readonly role: 'host' | 'member'; readonly joinedAtMs: number }[];
+  /** The listener's handle, friends' handles and moments (convex/account.ts), passed on as stored. */
+  readonly friends?: object;
 }
 
 /** A playlist someone shared. It points at the owner's playlist, so it stays live. */

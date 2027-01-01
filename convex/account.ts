@@ -16,6 +16,7 @@ import { components, internal } from './_generated/api';
 import { internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { leaveBlend } from './blends';
 import { roomOf } from './connect';
+import { eraseFriends, friendsOf, handleRow } from './friends';
 import { requireSecret } from './profiles';
 
 const presence = new Presence(components.presence);
@@ -144,6 +145,8 @@ async function eraseSome(ctx: MutationCtx, userId: string): Promise<boolean> {
     .take(BATCH);
   for (const row of blendOperations) await ctx.db.delete('blendOperations', row._id);
   more ||= blendOperations.length === BATCH;
+
+  more = await eraseFriends(ctx, userId) || more;
 
   // Spotify authorization, playlist scan checkpoints and source-song receipts are personal data.
   // Remove the credential immediately; the bounded account erase passes clean any large receipt set.
@@ -327,7 +330,17 @@ export const extras = query({
         .withIndex('by_userId_and_joinedAtMs', (q) => q.eq('userId', args.userId))
         .take(101)
     ]);
+    const handle = await handleRow(ctx, args.userId);
+    const moments = await ctx.db.query('moments')
+      .withIndex('by_userId_and_createdAt', (q) => q.eq('userId', args.userId))
+      .order('desc')
+      .take(501);
     return {
+      friends: {
+        name: handle?.name ?? null,
+        friends: (await friendsOf(ctx, args.userId)).map((friend) => friend.name),
+        moments: moments.slice(0, 500).map(({ song, startSec, line, words, createdAt }) => ({ song, startSec, line, words, createdAt }))
+      },
       complete: shares.length <= 100 && devices.length <= 50 && luvLinkMemberships.length <= 100,
       shares: shares.slice(0, 100).map((share) => ({ code: share.code, libraryId: share.libraryId, createdAt: share.createdAt })),
       devices: devices.slice(0, 50).map((device) => ({ name: device.name, kind: device.kind, appVersion: device.appVersion, createdAt: device.createdAt })),

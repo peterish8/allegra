@@ -7,6 +7,7 @@ import { v } from 'convex/values';
 
 import { REPORT_CONTACT_MAX, REPORT_DETAILS_MAX } from '../packages/shared/legal';
 import { internalMutation, internalQuery, mutation, type MutationCtx } from './_generated/server';
+import { removeMoment } from './moments';
 import { requireSecret } from './profiles';
 
 /** Reports kept per link. Past this a new one is dropped: the officer already has plenty to act on. */
@@ -84,6 +85,9 @@ export const takeDown = internalMutation({
       if (id && (await ctx.db.system.get('_storage', id))) await ctx.storage.delete(id);
     }
     if (share) await ctx.db.delete('shares', share._id);
+    // A reported moment (convex/moments.ts) is taken down the same way.
+    const moment = args.code.startsWith('moment:') ? ctx.db.normalizeId('moments', args.code.slice(7)) : null;
+    if (moment && (await ctx.db.get('moments', moment))) await removeMoment(ctx, moment);
     return closeFor(ctx, args.code);
   }
 });

@@ -1,0 +1,13 @@
+<resources>
+    <!-- Android 12+ draws its own first frame. Same colour, no icon, no hold: the app's sweep is the only opening. -->
+    <style name="Theme.LuvLyrics" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_none</item>
+    </style>
+    <dimen name="widget_corner">@android:dimen/system_app_widget_background_radius</dimen>
+    <dimen name="widget_inner">@android:dimen/system_app_widget_inner_radius</dimen>
+</resources>

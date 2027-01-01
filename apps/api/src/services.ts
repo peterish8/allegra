@@ -156,7 +156,8 @@ export function createServices(options: ServiceOptions): AppServices {
           ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {})
         })
       : undefined);
-  const catalog = new CatalogService({ saavn, gaana, cache, ...(releaseAuthority ? { releaseAuthority } : {}) });
+  const itunes = new ItunesProvider({ ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  const catalog = new CatalogService({ saavn, gaana, cache, store: itunes, ...(releaseAuthority ? { releaseAuthority } : {}) });
   // With both set, listener data lives in Convex; otherwise it stays in memory.
   const convex = options.convexUrl && options.convexServerSecret
     ? new ConvexGateway({ url: options.convexUrl, serverSecret: options.convexServerSecret, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) })
@@ -198,7 +199,7 @@ export function createServices(options: ServiceOptions): AppServices {
   const importMatcher = new ImportMatcher(catalog, cache);
   const spotifyProvider = options.spotifyClientId ? new SpotifyProvider(options.spotifyClientId, options.fetchImpl ?? fetch) : undefined;
   const spotifyStore = new SpotifyStore(convex, options.convexServerSecret ?? options.jwtSecret);
-  const spotify = new SpotifyTransferService(spotifyProvider, options.spotifyClientId, options.spotifyRedirectUri ?? 'https://allegravibe.vercel.app/api/spotify/callback', spotifyStore, auth, importMatcher);
+  const spotify = new SpotifyTransferService(spotifyProvider, options.spotifyClientId, options.spotifyRedirectUri ?? 'https://allegramusic.vercel.app/api/spotify/callback', spotifyStore, auth, importMatcher);
   const blends = options.blends ?? (convex ? new ConvexBlendStore(convex) : new MemoryBlendStore());
   const blendBuilder = new BlendBuildService({
     blends,
@@ -215,7 +216,7 @@ export function createServices(options: ServiceOptions): AppServices {
     catalog,
     worldCups: new WorldCupService(catalog, () => auth.library, convex),
     stream,
-    artwork: new ArtworkService(new ItunesProvider({ ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) }), catalog, cache),
+    artwork: new ArtworkService(itunes, catalog, cache),
     lyrics: new LyricsService(new LrclibProvider({
       ...(options.lrclibApiUrl ? { baseUrl: options.lrclibApiUrl } : {}),
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {})

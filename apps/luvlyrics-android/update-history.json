@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "version": "2.0.0",
+      "description": "A faster LuvLyrics, rebuilt for Android",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "LuvLyrics has been rebuilt so songs start faster and use far less mobile data.",
+            "Download songs and whole playlists and listen without a connection.",
+            "Tap the song name in the player to open its album.",
+            "Liked songs is now a tile of moving light that takes the colour of what is playing.",
+            "Moods like Calm, Drive and Focus are now made mostly from songs you already play, in your languages."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Search finds original songs and leaves out remixes and covers unless you ask for them.",
+            "Artist pages show their own songs and albums.",
+            "The buttons under the lyrics are smaller and tidier.",
+            "Importing from Spotify is simpler: one tap brings your playlists and liked songs over."
+          ]
+        }
+      ]
+    }
+  ]
+}

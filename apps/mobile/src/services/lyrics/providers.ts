@@ -425,7 +425,7 @@ const versionLabel = (version: VerifiedVersion): string =>
   version.script === 'native' ? `Allegra · ${LANGUAGE_NAMES[version.language ?? ''] ?? 'Native script'}` : 'Allegra · English';
 
 /**
- * Every version listeners synced for the song on allegravibe.vercel.app (`GET /api/lyrics/verified`),
+ * Every version listeners synced for the song on allegramusic.vercel.app (`GET /api/lyrics/verified`),
  * English first, then the song's own script. By ref; a download with no ref is matched by title,
  * artist and length.
  */

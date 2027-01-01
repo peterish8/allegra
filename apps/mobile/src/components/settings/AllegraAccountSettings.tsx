@@ -1,6 +1,6 @@
 /**
  * Settings → Allegra account: sign in with the same Google account as
- * allegravibe.vercel.app. Optional; it is what lets this phone and the website
+ * allegramusic.vercel.app. Optional; it is what lets this phone and the website
  * see and control each other (Connect) and share likes and playlists.
  *
  * A phone that already has likes or playlists asks once, after signing in, how to
@@ -81,7 +81,7 @@ export const AllegraAccountSettings: React.FC<{ onLayout?: (e: LayoutChangeEvent
       summary={account.loading ? 'Checking your account' : account.signedIn ? (who ? `Signed in as ${who}` : 'Signed in') : 'Not signed in'}
       icon="person-circle-outline"
       title="Allegra account"
-      lead="Use this phone and allegravibe.vercel.app as one: same account, and each can play or control the other."
+      lead="Use this phone and allegramusic.vercel.app as one: same account, and each can play or control the other."
       onLayout={onLayout}
     >
       {account.loading ? (

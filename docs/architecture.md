@@ -48,9 +48,7 @@ That ordering is load-bearing and invisible when wrong: the site renders perfect
 call 404s, so it reads as a frontend bug. `tests/infra/infra-files.test.mjs` asserts the rewrite
 exists, and `vercel build` can be run locally to inspect the generated route table.
 
-Express was kept rather than ported to route handlers because `GET /api/stream/:songId` forwards the
-client's `Range` header and preserves the upstream status. A `206` must stay a `206`. Rewriting that
-path would risk the highest-consequence, least-visible bug in the product (see below).
+Express resolves the stream location and handles byte ranges when browsers need a same-origin fallback.
 
 ## Playback
 
@@ -229,6 +227,5 @@ profile. Songs queued with Play next stay ahead of any radio.
 7. **TypeScript strict, no `any`.** Provider responses get narrow interfaces covering consumed fields.
 8. **Every outbound call** gets an `AbortController` timeout and its own try/catch returning empty —
    that is what keeps the provider cascade alive.
-9. **The byte-range rule.** `GET /api/stream/:songId` preserves the upstream status and passes through
-   `Content-Range` and `Accept-Ranges`. Collapse a `206` to `200` and audio plays perfectly while
-   seeking silently does nothing — the highest-risk failure in the product, because it looks fine.
+9. **The byte-range rule.** Clients follow the 302 and seek at the destination. For hosts that block
+   browser reads, the API forwards Range and preserves 206, Content-Range and Accept-Ranges.

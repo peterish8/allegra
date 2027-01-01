@@ -233,8 +233,8 @@ older phone build keeps calling the same functions after the new ones ship.
 Smoke the production alias afterwards:
 
 ```bash
-curl -s https://allegravibe.vercel.app/api/health
-curl -sI -H "Range: bytes=0-1023" https://allegravibe.vercel.app/api/stream/<songId>
+curl -s https://allegramusic.vercel.app/api/health
+curl -sI -H "Range: bytes=0-1023" https://allegramusic.vercel.app/api/stream/<songId>
 ```
 
 Preview deployments sit behind Vercel's SSO protection, so a public `curl` against one returns a

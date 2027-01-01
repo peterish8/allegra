@@ -28,7 +28,7 @@ describe('account song stream URLs', () => {
   };
 
   it('uses only the same-origin Allegra stream proxy path', () => {
-    expect(toPlayableAllegraSong(song)?.streamUrl).toMatch(/^https:\/\/allegravibe\.vercel\.app\/api\/stream\/song-1$/);
+    expect(toPlayableAllegraSong(song)?.streamUrl).toMatch(/^https:\/\/allegramusic\.vercel\.app\/api\/stream\/song-1$/);
     expect(toPlayableAllegraSong({ ...song, streamUrl: 'https://cdn.example/song.mp3' })).toBeNull();
     expect(toPlayableAllegraSong({ ...song, streamUrl: '/api/stream/../auth/me' })).toBeNull();
     expect(toPlayableAllegraSong({ ...song, streamUrl: '/api/stream/gaana%3Asong-1' })).toBeNull();

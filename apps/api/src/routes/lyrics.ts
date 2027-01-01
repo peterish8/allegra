@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import type { LyricsService, SongHints } from '../services/lyrics.js';
-import { sendFailure, sendSuccess, boundedString } from './common.js';
+import { FRESH_SECONDS, sendFailure, sendShared, sendSuccess, boundedString } from './common.js';
 
 /**
  * The optional song details a lyrics lookup can use: `ref` ("saavn:<id>") for listener-synced and
@@ -31,6 +31,7 @@ export function lyricsRouter(lyrics: LyricsService): Router {
         response.status(404).json({ success: false, data: null, error: 'No lyrics found for this song.' });
         return;
       }
+      // Not shared, like the versions below: both start with what listeners synced, which must show at once.
       sendSuccess(response, value);
     } catch (error) {
       sendFailure(response, error);
@@ -79,7 +80,7 @@ export function lyricsRouter(lyrics: LyricsService): Router {
       return;
     }
     try {
-      sendSuccess(response, await lyrics.search(title, artist, Number.isFinite(duration) ? duration : undefined));
+      sendShared(response, await lyrics.search(title, artist, Number.isFinite(duration) ? duration : undefined), FRESH_SECONDS);
     } catch (error) {
       sendFailure(response, error);
     }

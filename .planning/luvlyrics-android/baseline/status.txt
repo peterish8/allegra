@@ -1,0 +1,57 @@
+ M .gitignore
+ M .planning/connect-and-sync/HANDOFF.md
+ M apps/api/src/app.ts
+ M apps/api/src/db/convexGateway.ts
+ M apps/api/src/mcp/tools.ts
+ M apps/api/src/services.ts
+ M apps/api/src/services/recommendations.ts
+ M apps/api/src/shared/moodPrompts.ts
+ M apps/mobile/src/navigation/TabNavigator.tsx
+ M apps/mobile/src/screens/StreamScreen.tsx
+ M apps/mobile/src/services/blend/blendApi.ts
+ M apps/mobile/src/types/navigation.ts
+ M apps/web/src/App.tsx
+ M apps/web/src/components/DynamicAura.tsx
+ M apps/web/src/lib/api.ts
+ M apps/web/src/lib/palette.test.ts
+ M apps/web/src/lib/palette.ts
+ M apps/web/src/lib/routes.ts
+ M apps/web/src/styles/app.css
+ M apps/web/src/styles/tokens.css
+ M convex/_generated/api.d.ts
+ M convex/account.ts
+ M convex/schema.ts
+ M docs/api-contract.md
+ M docs/mcp-contract.md
+ M package.json
+ M scripts/sync-shared.mjs
+?? .agents/skills/ponytail-entirecodebase-allegra/SKILL.md
+?? .agents/skills/ponytail-entirecodebase-allegra/references/allegra.md
+?? .agents/skills/ponytail-entirecodebase-allegra/references/contract.md
+?? .agents/skills/ponytail-entirecodebase-allegra/references/liveness.md
+?? .agents/skills/ponytail-entirecodebase-allegra/references/report-template.md
+?? .agents/skills/ponytail-session-allegra/SKILL.md
+?? .planning/cleanup/PONYTAIL-THREE-SKILLS-OPUS-HANDOFF.md
+?? .planning/luvlyrics-android/baseline/status.txt
+?? .planning/luvlyrics-native-2026-12-30/00-START-HERE.md
+?? .planning/luvlyrics-native-2026-12-30/01-SESSION.md
+?? .planning/luvlyrics-native-2026-12-30/02-DECISIONS.md
+?? .planning/luvlyrics-native-2026-12-30/03-RESEARCH.md
+?? .planning/luvlyrics-native-2026-12-30/04-IMPLEMENTATION.md
+?? .planning/luvlyrics-native-2026-12-30/05-VERIFICATION.md
+?? .planning/mcp-control/HANDOFF-2026-12-17-assistant-playlist-taste.md
+?? .planning/mcp-control/STARTER-PROMPT-assistant-playlist-taste.md
+?? apps/api/src/app.worldCup.test.ts
+?? apps/api/src/routes/worldCup.ts
+?? apps/api/src/services/worldCup.ts
+?? apps/api/src/shared/worldCup.ts
+?? apps/mobile/src/components/stream/WorldCupShelf.tsx
+?? apps/mobile/src/screens/WorldCupScreen.tsx
+?? apps/mobile/src/services/worldCup.ts
+?? apps/web/src/components/AiConnectPage.tsx
+?? apps/web/src/components/WorldCupPage.tsx
+?? apps/web/src/components/aiConnect.css
+?? apps/web/src/styles/worldCup.css
+?? convex/worldCup.test.ts
+?? convex/worldCup.ts
+?? packages/shared/worldCup.ts

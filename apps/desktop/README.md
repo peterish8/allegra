@@ -22,6 +22,7 @@ play / pause / next / previous / seek handlers. The site has no desktop-specific
 | Shortcuts from any app: Ctrl+Alt+Space play/pause, Ctrl+Alt+Right/Left next/previous, Ctrl+Alt+M mini player | `win.rs` `HOTKEYS` |
 | Right-click the taskbar icon: recent playlists, play/pause, next, previous, mini player | `win.rs` `set_jump_list`, `%APPDATA%\Allegra\recent.txt` |
 | `allegra://playlist/<id>` (any site path) opens in the app without stopping the music | `main.rs` `link_path`, `win.rs` `register_protocol` |
+| Opens where it was closed: window size, position and page | `place.rs`, `%APPDATA%\Allegra\place.json` |
 | Mini player: small always-on-top card, bottom-right, draggable | `mini.html`, `main.rs` `open_mini` |
 | Link to the Notch: song and window state out, transport and catalog picks in | `link.rs` |
 | Notch song selection starts this app's web player and keeps the selected queue | `link.rs`, `bridge.js`, `apps/web/src/App.tsx` |

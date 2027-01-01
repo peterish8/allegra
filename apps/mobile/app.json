@@ -2,7 +2,7 @@
   "expo": {
     "name": "LuvLyrics",
     "slug": "lyricflow",
-    "version": "1.82.2",
+    "version": "1.82.3",
     "orientation": "portrait",
     "icon": "./assets/luvlyrics-icon-white.png",
     "userInterfaceStyle": "dark",
@@ -64,7 +64,11 @@
             { "scheme": "https", "host": "allegravibe.vercel.app", "pathPrefix": "/song/" },
             { "scheme": "https", "host": "allegravibe.vercel.app", "pathPrefix": "/shared/" },
             { "scheme": "https", "host": "allegravibe.vercel.app", "pathPrefix": "/blend/join/" },
-            { "scheme": "https", "host": "allegravibe.vercel.app", "pathPrefix": "/luvlink/join/" }
+            { "scheme": "https", "host": "allegravibe.vercel.app", "pathPrefix": "/luvlink/join/" },
+            { "scheme": "https", "host": "allegramusic.vercel.app", "pathPrefix": "/song/" },
+            { "scheme": "https", "host": "allegramusic.vercel.app", "pathPrefix": "/shared/" },
+            { "scheme": "https", "host": "allegramusic.vercel.app", "pathPrefix": "/blend/join/" },
+            { "scheme": "https", "host": "allegramusic.vercel.app", "pathPrefix": "/luvlink/join/" }
           ]
         }
       ]

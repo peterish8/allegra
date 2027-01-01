@@ -27,7 +27,7 @@ describe('what a song shares', () => {
 
   it('sends the name and the link in one message', () => {
     const target = songShareTarget({ id: 'stream:saavn:B4-hLCKJ', title: 'Mozhiye', artist: 'Sai Abhyankkar' });
-    expect(shareMessage(target, 'Mozhiye · Sai Abhyankkar')).toBe('Mozhiye · Sai Abhyankkar\nhttps://allegravibe.vercel.app/song/saavn/B4-hLCKJ?t=Mozhiye&a=Sai%20Abhyankkar');
+    expect(shareMessage(target, 'Mozhiye · Sai Abhyankkar')).toBe('Mozhiye · Sai Abhyankkar\nhttps://allegramusic.vercel.app/song/saavn/B4-hLCKJ?t=Mozhiye&a=Sai%20Abhyankkar');
   });
 
   it('draws a code for a JioSaavn song or a public playlist, and a scanned code opens the same thing', () => {
@@ -132,12 +132,16 @@ describe('a link opens the app', () => {
     const manifest = read('android/app/src/main/AndroidManifest.xml');
     const filter = /<intent-filter android:autoVerify="true">([\s\S]*?)<\/intent-filter>/.exec(manifest)?.[1] ?? '';
     for (const prefix of ['/song/', '/shared/', '/blend/join/', '/luvlink/join/']) expect(filter).toContain(`android:pathPrefix="${prefix}"`);
+    expect(filter).toContain('android:host="allegramusic.vercel.app"');
     expect(filter).toContain('android:host="allegravibe.vercel.app"');
     expect(filter).toContain('android.intent.category.BROWSABLE');
-    const config = JSON.parse(read('app.json')) as { expo: { android: { intentFilters: { autoVerify: boolean; data: { pathPrefix: string }[] }[] } } };
+    const config = JSON.parse(read('app.json')) as { expo: { android: { intentFilters: { autoVerify: boolean; data: { host: string; pathPrefix: string }[] }[] } } };
     const filters = config.expo.android.intentFilters;
     expect(filters[0].autoVerify).toBe(true);
-    expect(filters[0].data.map(d => d.pathPrefix)).toEqual(['/song/', '/shared/', '/blend/join/', '/luvlink/join/']);
+    for (const host of ['allegramusic.vercel.app', 'allegravibe.vercel.app']) {
+      const paths = filters[0].data.filter(d => d.host === host).map(d => d.pathPrefix);
+      expect(paths).toEqual(['/song/', '/shared/', '/blend/join/', '/luvlink/join/']);
+    }
     // The website vouches for this app's package and signing certificate.
     const links = JSON.parse(fs.readFileSync(path.join(ROOT, '../web/public/.well-known/assetlinks.json'), 'utf8')) as { target: { package_name: string; sha256_cert_fingerprints: string[] } }[];
     expect(links[0].target.package_name).toBe('com.lyricflow.app');

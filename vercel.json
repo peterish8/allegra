@@ -3,6 +3,14 @@
   "installCommand": "ONNXRUNTIME_NODE_INSTALL=skip npm install",
   "buildCommand": "node scripts/vercel-build.mjs",
   "outputDirectory": "apps/web/.next",
+  "redirects": [
+    {
+      "source": "/((?!api/|api$|\\.well-known/|_next/).*)",
+      "has": [{ "type": "host", "value": "allegravibe.vercel.app" }],
+      "destination": "https://allegramusic.vercel.app/$1",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

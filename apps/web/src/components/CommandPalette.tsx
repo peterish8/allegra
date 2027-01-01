@@ -12,6 +12,8 @@ import { PrefixCache, TYPEAHEAD_DEBOUNCE_MS, matchesQuery } from '@shared/typeah
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { suggestSongs } from '../lib/api';
 import { webPerformanceTrace } from '../lib/performanceTrace';
+import { forgetSearches, recentSearches, rememberSearch } from '../lib/recentSearches';
+import { onBeforeSignOut } from '../lib/signOutHooks';
 import { motionTokens, spring } from '../motion';
 
 /**
@@ -50,11 +52,16 @@ interface CommandItem {
   readonly icon: ReactNode;
   readonly art?: string;
   readonly run: () => void;
+  /** Only fills the field: the sheet stays open. */
+  readonly stays?: boolean;
 }
 
 const SHEET_ID = 'command-palette';
 /** Typeahead answers for the whole visit, so backspacing and retyping never waits. */
 const answers = new PrefixCache<UnifiedSong>();
+/** Reopening soon carries on where it was left; later it starts clean. */
+const RESUME_MS = 30 * 60_000;
+let left: { readonly query: string; readonly at: number } | null = null;
 const songText = (song: UnifiedSong): string => `${song.title} ${song.artist}`;
 
 export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onPlaySong, onPlayFromSearch, onOpenArtist, onNavigate, onSearchAll, onClearSearch, onAskDj, variant = 'pill' }: CommandPaletteProps) {
@@ -63,7 +70,9 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
   const [results, setResults] = useState<UnifiedSong[]>([]);
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [active, setActive] = useState(0);
+  // The row is remembered, not its place: an answer that lands late must not move the choice to another song.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [searched, setSearched] = useState<readonly string[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -76,6 +85,8 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
   const preserveTraceOnCloseRef = useRef(false);
 
   const trimmed = query.trim();
+  const queryRef = useRef(query);
+  queryRef.current = query;
 
   const close = useCallback((): void => {
     const attempt = traceAttemptRef.current;
@@ -108,19 +119,23 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
     };
   }, [open]);
 
-  // Fresh sheet each time it opens; hand focus back to the pill when it closes.
+  useEffect(() => onBeforeSignOut(async () => { left = null; forgetSearches(); }), []);
+
+  // Coming back soon finds the last search, selected so typing replaces it. Focus goes back to the pill on closing.
   useEffect(() => {
     if (open) {
-      setQuery('');
+      setQuery(left && Date.now() - left.at < RESUME_MS ? left.query : '');
       setResults([]);
       setFailed(false);
-      setActive(0);
-      const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
+      setActiveId(null);
+      setSearched(recentSearches());
+      const timer = window.setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 60);
       wasOpen.current = true;
       return () => window.clearTimeout(timer);
     }
     if (wasOpen.current) {
       wasOpen.current = false;
+      left = { query: queryRef.current, at: Date.now() };
       const attempt = traceAttemptRef.current;
       if (attempt && !preserveTraceOnCloseRef.current) webPerformanceTrace?.finish(attempt, 'aborted');
       preserveTraceOnCloseRef.current = false;
@@ -235,6 +250,9 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
       });
 
     if (!trimmed) {
+      searched.slice(0, 4).forEach((text) => {
+        list.push({ id: `searched-${text}`, section: 'Recent searches', title: text, icon: <Search size={16} />, stays: true, run: () => setQuery(text) });
+      });
       recent.slice(0, 4).forEach((song) => {
         list.push({ id: `recent-${song.id}`, section: 'Recently played', title: song.title, hint: song.artist, icon: <Clock size={16} />, ...(song.artwork ? { art: song.artwork } : {}), run: () => onPlaySong(song, [...recent]) });
       });
@@ -257,7 +275,7 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
       if (!needle || item.title.toLowerCase().includes(needle)) list.push(item);
     });
     return list;
-  }, [trimmed, results, recent, activeQuery, go, onSearchAll, onPlaySong, onPlayFromSearch, onOpenArtist, onClearSearch, onAskDj, variant]);
+  }, [trimmed, results, recent, searched, activeQuery, go, onSearchAll, onPlaySong, onPlayFromSearch, onOpenArtist, onClearSearch, onAskDj, variant]);
 
   const sections = useMemo(() => {
     const map = new Map<string, CommandItem[]>();
@@ -265,9 +283,9 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
     return [...map.entries()];
   }, [items]);
 
-  useEffect(() => {
-    setActive(0);
-  }, [trimmed, results]);
+  const active = Math.max(0, items.findIndex((item) => item.id === activeId));
+  const setActive = (index: number): void => setActiveId(items[index]?.id ?? null);
+  useEffect(() => { setActiveId(null); }, [trimmed]);
 
   // Keep the highlighted row in view while arrowing through a long list.
   useEffect(() => {
@@ -276,6 +294,12 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
 
   const choose = useCallback((item: CommandItem | undefined) => {
     if (!item) return;
+    if (item.stays) {
+      item.run();
+      inputRef.current?.focus();
+      return;
+    }
+    if (trimmed && (item.id === 'all' || item.id.startsWith('song-') || item.id.startsWith('artist-'))) rememberSearch(trimmed);
     const attempt = traceAttemptRef.current;
     const selectedSearchSong = item.id.startsWith('song-') && trimmed.length > 0 && results.some((song) => `song-${song.id}` === item.id);
     if (attempt && (selectedSearchSong || item.id === 'all')) preserveTraceOnCloseRef.current = true;
@@ -287,10 +311,10 @@ export function CommandPalette({ open, onOpen, onClose, activeQuery, recent, onP
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActive((index) => (items.length === 0 ? 0 : (index + 1) % items.length));
+      setActive(items.length === 0 ? 0 : (active + 1) % items.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActive((index) => (items.length === 0 ? 0 : (index - 1 + items.length) % items.length));
+      setActive(items.length === 0 ? 0 : (active - 1 + items.length) % items.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       choose(items[active]);
