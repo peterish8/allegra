@@ -34,12 +34,22 @@ class WordsStore(private val scope: CoroutineScope, private val api: Api, privat
         job = scope.launch {
             val row = db.songs().lyrics(s.ref); if (row != null) show(row, read(row))
             // A kept copy without timing may have been improved since. A chosen one is final.
-            if (row == null || (!row.picked && lyrics?.synced != true && System.currentTimeMillis() - row.at > WEEK)) {
-                val got = try { api.lyrics(s) } catch (_: ApiProblem) { null }
-                if (got != null) { val r = LyricsRow(s.ref, got.toString(), shiftMs = row?.shiftMs ?: 0, at = System.currentTimeMillis()); db.songs().putLyrics(r); show(r, read(r)) }
-            }
+            if (row == null || (!row.picked && lyrics?.synced != true && System.currentTimeMillis() - row.at > WEEK)) fetch(s, row, timed = false)
             done = true
+            // Words without timing go up at once and timed ones are looked for behind them, once a run. A chosen copy is final.
+            if (lyrics?.synced == false && row?.picked != true && s.ref !in looked) fetch(s, row, timed = true)
         }
+    }
+    /** Songs already asked about for timed words since the app started. */
+    private val looked = HashSet<String>()
+    private suspend fun fetch(s: Song, old: LyricsRow?, timed: Boolean) {
+        val got = try { api.lyrics(s, timed) } catch (_: ApiProblem) { return }
+        if (timed) looked.add(s.ref)
+        if (got == null) return
+        val r = LyricsRow(s.ref, got.toString(), shiftMs = old?.shiftMs ?: 0, align = old?.align, at = System.currentTimeMillis()); val l = read(r)
+        // Never trade words on screen for ones that are no better.
+        if (timed && l?.synced != true) return
+        db.songs().putLyrics(r); show(r, l)
     }
     private suspend fun show(r: LyricsRow, l: Lyrics?) { val other = l != null && Script.able && withContext(Dispatchers.Default) { Script.foreign(l) }; val shown = if (l != null && other && settings.latin) withContext(Dispatchers.Default) { Script.latin(l) } else l
         if (of != r.ref) return; plain = l; foreign = other; lyrics = shown; shift = r.shiftMs / 1000f; centred = r.align?.let { it == "center" } }
@@ -57,7 +67,7 @@ class WordsStore(private val scope: CoroutineScope, private val api: Api, privat
     /** Moves the words against the song by [seconds]. */
     fun nudge(s: Song, seconds: Float) { val to = (shift + seconds).coerceIn(-15f, 15f); shift = to; scope.launch { db.songs().lyrics(s.ref)?.let { db.songs().putLyrics(it.copy(shiftMs = (to * 1000).toInt())) } } }
     /** Back to what the server has. */
-    fun reset(s: Song) { scope.launch { db.songs().dropLyrics(s.ref); want(s, true) } }
+    fun reset(s: Song) { looked.remove(s.ref); scope.launch { db.songs().dropLyrics(s.ref); want(s, true) } }
     suspend fun saved(ref: String): LyricsRow? = db.songs().lyrics(ref)
     private companion object { const val WEEK = 7 * 86_400_000L }
 }

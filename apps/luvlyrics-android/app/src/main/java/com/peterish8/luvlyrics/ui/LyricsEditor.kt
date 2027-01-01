@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -162,8 +164,10 @@ private fun mark(t: Float) = "%d:%04.1f".format(java.util.Locale.US, t.toInt() /
 @Composable fun WordsSheet(s: Song, take: ((JSONObject) -> Unit)? = null) {
     val app = LocalApp.current; val w = app.words; var title by remember { mutableStateOf(filled(s.title)) }; var artist by remember { mutableStateOf(filled(s.artist)) }; var look by remember { mutableIntStateOf(0) }
     var got by remember { mutableStateOf<List<JSONObject>?>(null) }; var bad by remember { mutableStateOf<String?>(null) }; var open by remember { mutableStateOf<JSONObject?>(null) }; val list = rememberLazyListState()
+    // The name to search by waits out of the way until somebody wants to change it.
+    var naming by remember { mutableStateOf(false) }
     LaunchedEffect(title.text, artist.text, look, app.online) { got = null; bad = null; if (title.text.isBlank()) { got = emptyList(); return@LaunchedEffect }; if (title.text != s.title || artist.text != s.artist) delay(600)
-        try { got = app.api.lyricsChoices(s.copy(title = title.text.trim(), artist = artist.text.trim())).filter { it.optJSONArray("lines").objects().isNotEmpty() } } catch (e: ApiProblem) { bad = if (e.offline) "Connect to the internet to look for lyrics." else e.text } }
+        try { got = app.api.lyricsChoices(s.copy(title = title.text.trim(), artist = artist.text.trim())) } catch (e: ApiProblem) { bad = if (e.offline) "Connect to the internet to look for lyrics." else e.text } }
     fun use(o: JSONObject) { if (take != null) { take(o); app.nav.show(null); app.say("These words are in the page now"); return }
         app.scope.launch { val old = w.saved(s.ref); w.choose(s, o); app.nav.show(null); app.say("Lyrics changed") { if (old != null) w.put(s, old) else w.reset(s) } } }
     BackHandler(open != null) { open = null }
@@ -173,15 +177,35 @@ private fun mark(t: Float) = "%d:%04.1f".format(java.util.Locale.US, t.toInt() /
         Pill("Use these words", Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth(), true) { use(o) }
     }
     Column { SheetTitle(if (take == null) "Lyrics" else "Find lyrics", "${s.name} · ${s.by}")
-        LazyColumn(Modifier.weight(1f, false), list) {
-            if (take == null) { item("write") { Act(Glyph.edit, "Write, correct or time them", close = false) { app.write(s) } }
-                if (w.of == s.ref && w.foreign) item("latin") { Toggle("Latin letters", "Shows how the words sound", app.settings.latin) { w.latin(it) } }
-                if (w.of == s.ref && w.lyrics?.synced == true) item("shift") { Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconKey(Glyph.back, "Words earlier") { w.nudge(s, .25f) }; Say(if (w.shift == 0f) "In time with the song" else "Words %.2f s %s".format(kotlin.math.abs(w.shift), if (w.shift > 0) "earlier" else "later"), Type.meta.copy(textAlign = TextAlign.Center), Modifier.weight(1f), 2); IconKey(Glyph.skip, "Words later") { w.nudge(s, -.25f) } } }
-                item("h") { Section("Other lyrics", tight = true) } }
-            item("t") { Entry(title, { title = it }, "Song", label = true) }; item("a") { Entry(artist, { artist = it }, "Artist", label = true) }
+        LazyColumn(Modifier.weight(1f, false), list, PaddingValues(horizontal = Gap.gutter, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // What can be done with them, side by side.
+            item("keys") { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                if (take == null) Key("Write", "Write, correct or time them", Modifier.weight(1f), icon = { Icon(Glyph.edit, 20.dp) }) { app.write(s) }
+                Key("Rename", "Search by another name", Modifier.weight(1f), naming, { Icon(Glyph.search, 20.dp) }) { naming = !naming }
+                if (take == null && w.of == s.ref && w.foreign) Key("Latin", "Latin letters, shows how the words sound", Modifier.weight(1f), app.settings.latin, { Say("Aa", type(17, FontWeight.Bold)) }) { w.latin(!app.settings.latin) }
+            } }
+            if (take == null && w.of == s.ref && w.lyrics?.synced == true) item("shift") { Row(Modifier.fillMaxWidth().clip(CircleShape).background(Ink.glass).rim(100.dp).padding(horizontal = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconKey(Glyph.back, "Words earlier") { w.nudge(s, .25f) }; Say(if (w.shift == 0f) "In time with the song" else "Words %.2f s %s".format(kotlin.math.abs(w.shift), if (w.shift > 0) "earlier" else "later"), Type.meta.copy(textAlign = TextAlign.Center), Modifier.weight(1f), 2); IconKey(Glyph.skip, "Words later") { w.nudge(s, -.25f) } } }
+            if (naming) { item("t") { Box(Modifier.bleed()) { Entry(title, { title = it }, "Song", label = true) } }; item("a") { Box(Modifier.bleed()) { Entry(artist, { artist = it }, "Artist", label = true) } } }
             val all = got
             if (bad != null) item("bad") { Empty("This didn’t load", bad.orEmpty(), "Try again") { look++ } } else if (all == null) item("w") { Waiting(3, "Looking for lyrics") } else if (all.isEmpty()) item("n") { Empty("Nothing found", "Try the name as it is on the album, or write the words yourself.") }
-            else items(all) { c -> val first = c.optJSONArray("lines").objects().map { it.optString("text") }.filter { it.isNotBlank() && it != "♪" && it != "[INSTRUMENTAL]" }.take(2).joinToString(" / "); Line(first, "", { open = c }, name = "Look at: $first", below = { Say(about(c), Type.meta, lines = 2) }) }
+            else items(all) { c -> Found(c) { open = c } }
         } }
 }
+/** One of the few things to do with a song's words: a pane of glass with its sign over its name. Lit while it is on. */
+@Composable private fun Key(text: String, name: String, modifier: Modifier, on: Boolean? = null, icon: @Composable () -> Unit, run: () -> Unit) =
+    Column(modifier.heightIn(min = 68.dp).semantics { contentDescription = name; if (on != null) stateDescription = if (on) "On" else "Off" }.press(name, RoundedCornerShape(Bend.card), give = .95f, run = run).background(if (on == true) Color.White.copy(alpha = .18f) else Ink.glass).rim(Bend.card).padding(vertical = 12.dp),
+        Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { icon(); Say(text, type(12, FontWeight.SemiBold, if (on == true) Color.White else Ink.soft)) }
+
+/** One set of words somebody has: how it begins, and whether it keeps time with the song. */
+@Composable private fun Found(c: JSONObject, open: () -> Unit) {
+    val first = c.optJSONArray("lines").objects().map { it.optString("text") }.filter { it.isNotBlank() && it != "♪" && it != "[INSTRUMENTAL]" }.take(2)
+    Column(Modifier.fillMaxWidth().press("Look at: ${first.joinToString(" / ")}", RoundedCornerShape(Bend.card), give = .98f, run = open).background(Ink.glass).rim(Bend.card).padding(16.dp), Arrangement.spacedBy(4.dp)) {
+        first.forEachIndexed { i, l -> Say(l, type(16, FontWeight.SemiBold, if (i == 0) Ink.text else Ink.soft), lines = 1) }
+        Say(about(c), type(12, color = Ink.faint), Modifier.padding(top = 4.dp), 2)
+    }
+}
+
+/** Out to both edges of a list that keeps a gutter, for a field that has its own. */
+private fun Modifier.bleed() = layout { m, c -> val more = Gap.gutter.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * more, maxWidth = c.maxWidth + 2 * more)); layout(c.maxWidth, p.height) { p.place(-more, 0) } }
+
 private fun about(o: JSONObject) = listOfNotNull(o.text("source"), if (o.optString("type") == "synced") "In time with the song" else "Words only", countOf(o.optJSONArray("lines").objects().count { l -> l.optString("text").let { it.isNotBlank() && it != "♪" && it != "[INSTRUMENTAL]" } }, "line")).joinToString(" · ")

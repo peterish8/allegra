@@ -1,5 +1,9 @@
 package com.peterish8.luvlyrics.ui
 
+import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.verticalScroll
@@ -97,7 +101,20 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class) @Composable fun LyricsPage(s: Song, modifier: Modifier, scrub: Scrub) {
     val app = LocalApp.current; val p = app.player; val w = app.words; val list = rememberLazyListState(); val calm = LocalMoves.current.calm
     LaunchedEffect(s.ref) { w.want(s) }
-    val set = app.settings; val lyrics = w.lyrics.takeIf { w.of == s.ref }; val shift = w.shift + set.lyricsDelay; val verse = remember(s.ref, lyrics) { Verse() }
+    val set = app.settings; val latest = w.lyrics.takeIf { w.of == s.ref }; val shift = w.shift + set.lyricsDelay; val verse = remember(s.ref) { Verse() }
+    // New words don't jump into place: the old ones dim, and the new ones rise line by line out of soft focus.
+    var held by remember(s.ref) { mutableStateOf(latest) }; val lyrics = held; val arrive = remember(s.ref) { Animatable(if (latest != null) 1f else 0f) }
+    LaunchedEffect(latest, verse.on) {
+        val old = held
+        if (latest !== old) {
+            // Somebody choosing lines keeps them until the choice is over.
+            if (verse.on && latest != null) return@LaunchedEffect
+            if (old != null && latest != null) arrive.animateTo(0f, tween(220, easing = Standard))
+            if (old?.synced == false && latest?.synced == true) app.say("The words now follow the song")
+            held = latest; verse.end(); arrive.snapTo(0f)
+        }
+        if (held != null) arrive.animateTo(1f, tween(if (calm) 200 else 900, easing = LinearEasing))
+    }
     val time = { (if (scrub.on) scrub.at * p.length() else p.position()) + shift }
     val centred = w.centred ?: set.lyricsCentred
     val now by remember(lyrics, shift) { derivedStateOf { p.beat; lyrics?.at(time()) ?: -1 } }
@@ -120,7 +137,7 @@ import kotlinx.coroutines.launch
     BackHandler(verse.on) { verse.end() }
     fun picture(from: Int = -1) { if (from >= 0) verse.begin(from); left = System.currentTimeMillis() }
     Box(modifier.fillMaxWidth()) {
-        if (lyrics == null) { if (w.of == s.ref && w.done) NoWords(app.online, { app.write(s) }, { w.want(s, true) }) else Coming(); return@Box }
+        if (lyrics == null) { if (w.of == s.ref && w.done && latest == null) NoWords(app.online, { app.write(s) }, { w.want(s, true) }) else Coming(); return@Box }
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }.drawWithContent { drawContent(); val edge = (56.dp.toPx() / size.height).coerceAtMost(.3f); drawRect(Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
             val room = maxHeight; val glide = remember(lyrics) { Glide(lyrics.lines.size + 1) }; val density = LocalDensity.current; val anchor = if (PlayerTools.fullLyrics) .42f else .35f
             LaunchedEffect(now, left, set.lyricsFollow, room, anchor, verse.on, scrub.on) { if (dragged || !lyrics.synced || now < 0 || verse.on || (!scrub.on && (!set.lyricsFollow || System.currentTimeMillis() - left < 3_500))) return@LaunchedEffect; follow(list, now, with(density) { (AFAR + room * anchor).toPx() }, glide, calm) }
@@ -128,7 +145,9 @@ import kotlinx.coroutines.launch
             // The list is a little taller than what shows of it, so a row that glides away or in is there for the whole way.
             LazyColumn(Modifier.fillMaxWidth().layout { m, c -> val more = AFAR.roundToPx(); val it = m.measure(c.copy(minHeight = c.maxHeight + 2 * more, maxHeight = c.maxHeight + 2 * more)); layout(it.width, c.maxHeight) { it.place(0, -more) } }, list, PaddingValues(start = 14.dp, end = 14.dp, top = AFAR + if (lyrics.synced) room * anchor else 24.dp, bottom = AFAR + room * (1 - anchor))) {
                 itemsIndexed(lyrics.lines) { i, l -> val gap = 9.dp + set.lyricsSpacing.dp / 2; val chosen = verse.on && i in verse.lines
-                    val base = Modifier.fillMaxWidth().graphicsLayer { translationY = glide.of(i) }.semantics { if (chosen) stateDescription = "Chosen" }
+                    val base = Modifier.fillMaxWidth().graphicsLayer { val k = risen(arrive.value, i - list.firstVisibleItemIndex); alpha = k
+                        translationY = glide.of(i) + if (calm) 0f else (1 - k) * 22.dp.toPx()
+                        renderEffect = if (!calm && k < 1f && Build.VERSION.SDK_INT >= 31) BlurEffect((1 - k) * 14.dp.toPx() + .01f, (1 - k) * 14.dp.toPx() + .01f, TileMode.Decal) else null }.semantics { if (chosen) stateDescription = "Chosen" }
                         // Chosen lines that touch are one piece of light, round only at its ends.
                         .drawBehind { if (chosen) { val up = if (i == verse.from) 0f else 40.dp.toPx(); val down = if (i == verse.to) 0f else 40.dp.toPx(); clipRect { drawRoundRect(Color.White, Offset(0f, -up), Size(size.width, size.height + up + down), CornerRadius(Bend.card.toPx()), alpha = .16f) } } }
                         .press(if (verse.on) (if (chosen) "Leave out: ${l.text}" else "Choose: ${l.text}") else if (lyrics.synced) if (l.rest) "Go to: the music" else "Go to: ${l.text}" else l.text, RoundedCornerShape(Bend.small), enabled = !(verse.on && l.rest), hold = if (l.rest) null else ({ picture(i) }), holdName = "Make a picture of this line", give = .985f) {
@@ -185,6 +204,9 @@ private suspend fun follow(list: LazyListState, now: Int, anchor: Float, glide: 
     val by = off() ?: return; if (kotlin.math.abs(by) < 1f) return
     val moved = list.scrollBy(by); if (near && !calm) glide.shift(moved, now)
 }
+
+/** How far the line in [place] from the top has come in, when the whole arrival is at [t]: each a little after the one above. */
+private fun risen(t: Float, place: Int) = Standard.transform(((t - place.coerceIn(0, 9) * .06f) / .46f).coerceIn(0f, 1f))
 
 /** How bright a waiting line is: the last one still glows, the next one is ready, the rest step back but can be read. While reading, all are clear. */
 private fun rest(far: Int, reading: Boolean) = when { far == 0 -> 1f; reading -> .8f; far == -1 || far == 1 -> .64f; far == -2 || far == 2 -> .55f; else -> .48f }

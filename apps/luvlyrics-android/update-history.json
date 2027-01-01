@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "version": "2.1.1",
+      "description": "Lyrics found more often",
+      "changelog": [
+        {
+          "title": "Improved",
+          "items": [
+            "Lyrics without timing show right away, then switch smoothly to timed ones when they are found.",
+            "When a song has no lyrics under its full name, the first artist alone and a shorter name are tried.",
+            "The lyrics menu is cleaner, with its main actions side by side.",
+            "Up next now follows YouTube Music's radio.",
+            "Phones in a LuvLink stay much closer together."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.1.0",
       "description": "Friends and moods, closer at hand",
       "changelog": [
