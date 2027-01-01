@@ -33,9 +33,12 @@ data class Song(
         .put("artwork", artwork).put("stream", stream).put("duration", duration).putOpt("language", language)
         .putOpt("web", web.ifEmpty { null })
 
+    /** The cover anyone else can load, or "". */
+    val sharedArtwork: String get() = shareable(artwork, web)
+
     /** What another device needs to show and find this song. Never call it for a song only this phone has. */
     fun snapshot(): JSONObject = JSONObject().put("ref", ref).put("title", title).put("artist", artist).putOpt("album", album)
-        .put("artwork", shareable(artwork, web)).put("duration", duration)
+        .put("artwork", sharedArtwork).put("duration", duration)
 
     companion object {
         private val FROM = Regex("""\s*[(\[]\s*from\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)

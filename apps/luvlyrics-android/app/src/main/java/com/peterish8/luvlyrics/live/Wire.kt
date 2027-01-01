@@ -171,3 +171,9 @@ class ServerTime(private val wall: () -> Long, private val steady: () -> Long) {
     }
     val now: Double get() = if (trip == Long.MAX_VALUE) wall() + offset else server + (steady() - at)
 }
+
+/** Songs that came without a cover, with the one found for them since. */
+fun Now.dressed(found: Map<String, String>): Now {
+    fun dress(s: Song) = if (s.artwork.isEmpty()) found[s.ref]?.let { s.copy(artwork = it) } ?: s else s
+    return copy(song = song?.let(::dress), queue = queue.map(::dress))
+}

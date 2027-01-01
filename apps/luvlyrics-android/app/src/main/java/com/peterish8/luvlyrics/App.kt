@@ -82,6 +82,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -221,8 +222,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         // In the records room the needle has just come down: the page itself is the player there.
         player.onPick = { if (settings.openPlayer && nav.top?.kind != Kind.Records) nav.deck(Deck.Player) }
         player.open()
-        if (oldApp.waiting) scope.launch { oldApp.bring { player.adopt(it.songs, it.at, it.second) } }
-        library.onNew = { player.renew(it) }; library.onChange = sync::changed; downloads.resume(); taste.start()
+        scope.launch { if (oldApp.waiting) oldApp.bring { player.adopt(it.songs, it.at, it.second) } else oldApp.bringStreamed() }
+        library.onNew = { player.renew(it) }; library.onChange = sync::changed
+        var toldStaysHere = false; library.onStaysHere = { if (!toldStaysHere) { toldStaysHere = true; say("Liked on this phone. YouTube songs don’t sync yet.") } }; downloads.resume(); taste.start()
         // Pictures that are missing are looked for once everything else has settled.
         scope.launch { snapshotFlow { online }.collectLatest { if (it) { delay(15_000); coverFill.run({ online }) } } }
         scope.launch { snapshotFlow { settings.adventure }.drop(1).collect { autoplay.again() } }
@@ -240,6 +242,14 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
             search.remember(answers)
         }
         scope.launch { snapshotFlow { account.owner }.collect { who -> connect.stop(); if (who.isNotEmpty()) { connect.start(who); room.start(who) } } }
+        // Each time the app comes to the front: what other devices played since is read from the account.
+        scope.launch { snapshotFlow { inFront to online }.combine(library.owners) { (front, up), who -> Triple(who, front, up) }.distinctUntilChanged().collectLatest { (who, front, up) ->
+            // Keyed on the library's owner, so it also runs once a guest has answered the join question.
+            if (who.isEmpty() || !front || !up) return@collectLatest
+            delay(1_500); pullRecent()
+        } }
+        // While this phone shows another device's music, each new song there is added here too. The server counts it after 5 s.
+        scope.launch { snapshotFlow { connect.view.let { if (it.far && inFront) it.now.song?.ref else null } }.distinctUntilChanged().collectLatest { if (it != null) { delay(8_000); pullRecent() } } }
         scope.launch { snapshotFlow { inFront }.collect { connect.visible(it); if (it) live.nudge() } }
         watchFriends()
         scope.launch { snapshotFlow { settings.deviceName }.drop(1).collectLatest { delay(800); connect.rename() } }
@@ -256,6 +266,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
             }
         }
     }
+
+    /** Reads the account's Recently played; a guest has none. */
+    suspend fun pullRecent() = library.pull { com.peterish8.luvlyrics.core.Song.list(api.ask("/api/me/recently-played", own = true) as? org.json.JSONArray) }
 
     /** For somebody with a friend name: knocks are heard while the app is on screen, and friends are told the song when that is switched on. */
     private fun watchFriends() {

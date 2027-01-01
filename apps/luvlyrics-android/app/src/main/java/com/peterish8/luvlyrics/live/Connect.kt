@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.data.ApiProblem
 import com.peterish8.luvlyrics.play.Outside
 import com.peterish8.luvlyrics.play.Repeat
 import com.peterish8.luvlyrics.ui.Sheet
@@ -71,7 +72,24 @@ class Connect(private val app: App) : Port {
     fun rename() { session?.rename(myName) }
     fun canPlay(on: Boolean) { session?.canPlay(on); show(view) }
 
-    private fun show(v: View) {
+    /** Covers for songs that arrived without one, and the songs already asked about. */
+    private val found = HashMap<String, String>()
+    private val asked = HashSet<String>()
+    /** A sender may have no cover to give (connect-contract.md: look it up). This phone's own copy first, then the catalog. */
+    private fun findCovers(songs: List<Song>, then: () -> Unit) {
+        val need = songs.filter { it.artwork.isEmpty() && !it.onPhone && it.ref !in found && asked.add(it.ref) }.take(QUEUE_LIMIT); if (need.isEmpty()) return
+        app.scope.launch {
+            val refs = need.map { it.ref }
+            for (row in app.db.songs().some(refs)) row.song().artwork.takeIf { it.isNotEmpty() }?.let { found[row.ref] = it }
+            val rest = refs.filter { it !in found && (it.startsWith("saavn:") || it.startsWith("gaana:")) }
+            if (rest.isNotEmpty()) try { for (s in app.api.songs(rest)) if (s.artwork.isNotEmpty()) found[s.ref] = s.artwork } catch (e: ApiProblem) { asked.removeAll(rest.toSet()) }
+            then()
+        }
+    }
+
+    private fun show(told: View) {
+        val v = told.copy(now = told.now.dressed(found))
+        if (v.far) findCovers(listOfNotNull(v.now.song) + v.now.queue) { view = view.copy(now = view.now.dressed(found)); app.player.pulse() }
         view = v; if (v.ready) elsewhere = v.far
         if (!app.room.on) app.player.outside = other.takeIf { v.far }
         if (v.notice != null && v.noticeAt != noticed) { noticed = v.noticeAt; app.say(v.notice) }
@@ -109,10 +127,15 @@ class Connect(private val app: App) : Port {
     override suspend fun pause() { app.player.silence() }
     override suspend fun seek(second: Double) { app.player.here { seek(second.toFloat()) } }
     override suspend fun volume(level: Double) { app.player.here { changeVolume(level.toFloat()) } }
-    override suspend fun load(song: Song, queue: List<Song>, second: Double, play: Boolean) = app.player.lay(listOf(song) + queue, second, play)
+    override suspend fun load(song: Song, queue: List<Song>, second: Double, play: Boolean): Boolean {
+        val songs = listOf(song) + queue
+        return app.player.lay(songs, second, play).also { ok -> if (ok) dressPlayer(songs) }
+    }
+    /** The music starts at once; a missing cover is put on when it is found. */
+    private fun dressPlayer(songs: List<Song>) = findCovers(songs) { songs.forEach { s -> if (s.artwork.isEmpty()) found[s.ref]?.let { app.player.renew(s.copy(artwork = it)) } } }
     override suspend fun next() { app.player.here { next() } }
     override suspend fun back() { app.player.here { back() } }
     override suspend fun shuffle(on: Boolean) { app.player.here { changeShuffle(on) } }
     override suspend fun repeat(mode: Repeat) { app.player.here { changeRepeat(mode) } }
-    override suspend fun queue(songs: List<Song>) { app.player.here { follow(songs) } }
+    override suspend fun queue(songs: List<Song>) { app.player.here { follow(songs) }; dressPlayer(songs) }
 }

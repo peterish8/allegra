@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "version": "2.0.2",
+      "description": "Your music, on every device",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Recently played now includes what you played on your other devices, and opens straight away, even offline.",
+            "Songs you play offline reach your account when you are back online, while the app stays open."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Liked YouTube songs and YouTube songs in playlists are no longer removed when your library syncs.",
+            "Songs that arrive from another device without a cover now get one, and a saved cover is no longer blanked by a sync.",
+            "Songs you streamed in the old LuvLyrics come back to Recently played."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.0.1",
       "description": "Covers follow your music",
       "changelog": [

@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -71,6 +72,17 @@ class OldAppTest {
     }
 
     @After fun close() { scope.cancel(); db.close() }
+
+    @Test fun `somebody who already updated still gets the old Stream history, once`() = runBlocking {
+        context.getSharedPreferences("oldapp", Context.MODE_PRIVATE).edit().clear().putBoolean("done", true).commit()
+        SQLiteDatabase.openDatabase(context.getDatabasePath("RKStorage").path, null, SQLiteDatabase.OPEN_READWRITE).use { d ->
+            d.execSQL("INSERT INTO catalystLocalStorage VALUES (?, ?)", arrayOf("luvlyrics-stream-history", """{"state":{"plays":[{"song":{"id":"s9","source":"Saavn","title":"Streamed","artist":"Nine","highResArt":"","duration":120},"playedAt":1000,"plays":2},{"song":{"id":"w","source":"Wynk","title":"No"},"playedAt":900,"plays":1}]},"version":0}"""))
+        }
+        val old = OldApp(context, library, Settings(context))
+        old.bringStreamed(); old.bringStreamed()
+        assertEquals(listOf("saavn:s9"), db.history().recent("", 6).first().map { it.ref })
+        assertEquals(1, db.history().plays("", 0).size)
+    }
 
     @Test fun bringsEverythingOnceAndLeavesTheOldFilesAlone() = runBlocking {
         val before = originals.map { it.readBytes() }

@@ -39,6 +39,23 @@ class LibraryTest {
     private suspend fun saved() = db.songs().library().first().map { it.title }
     private suspend fun liked() = db.songs().likedSongs("").first().map { it.title }
 
+    @Test fun `a whole copy of the account does not take the songs it can never hold`() = runBlocking {
+        val yt = Song("yt:abc", "y", "A", stream = "yt:abc", duration = 200)
+        lib.change("u"); lib.toggleLike(yt); done(); val id = lib.create("one", listOf(yt, a)); done()
+        // The server refused the YouTube changes, so nothing is left waiting to be sent.
+        lib.sent(lib.waiting("u").map { it.opId })
+        lib.apply("u", listOf(org.json.JSONObject().put("kind", "playlist").put("playlistId", id).put("name", "one")), emptyMap(), true, 5)
+        assertEquals(listOf("y"), db.songs().likedSongs("u").first().map { it.title })
+        assertEquals("the catalog song the account no longer lists goes", listOf(yt.ref), db.playlists().rows(id).map { it.ref })
+    }
+
+    @Test fun `the account's recently played is there again after a restart, and not after signing out`() = runBlocking {
+        lib.change("u"); lib.pull { listOf(a, b) }
+        val later = Library(db, scope, "u")
+        withTimeout(30_000) { while (later.recent.map { it.title } != listOf("a", "b")) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); delay(5) } }
+        lib.leave("u"); assertEquals(null, db.jobs().meta("recent:u"))
+    }
+
     @Test fun `a like taken back is where it was`() = runBlocking {
         for (s in listOf(a, b, c)) { lib.toggleLike(s); done(); delay(3) }
         assertEquals(listOf("c", "b", "a"), liked()); val undo = lib.toggleLike(b); done(); assertEquals(listOf("c", "a"), liked()); undo(); done(); assertEquals(listOf("c", "b", "a"), liked())

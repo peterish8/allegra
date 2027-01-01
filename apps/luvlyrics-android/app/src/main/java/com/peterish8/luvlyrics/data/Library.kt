@@ -1,5 +1,6 @@
 package com.peterish8.luvlyrics.data
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import org.json.JSONArray
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -43,9 +47,11 @@ data class Made(val likes: Int, val lists: Int)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class Library(private val db: Db, private val scope: CoroutineScope, first: String) {
-    private val owners = MutableStateFlow(first)
+    private val shown = MutableStateFlow(first)
+    /** Each change of [owner]. */
+    val owners: StateFlow<String> get() = shown
     /** The account whose rows are shown, or "" for a guest. */
-    val owner: String get() = owners.value
+    val owner: String get() = shown.value
 
     /** Null until the first read, so a page can wait instead of claiming there is nothing. */
     var songs by mutableStateOf<List<Song>?>(null); private set
@@ -54,7 +60,10 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     var playlists by mutableStateOf<List<Playlist>?>(null); private set
     var downloaded by mutableStateOf<List<Song>>(emptyList()); private set
     var hidden by mutableStateOf<List<Song>>(emptyList()); private set
-    var recent by mutableStateOf<List<Song>>(emptyList()); private set
+    private var played by mutableStateOf<List<Song>>(emptyList())
+    private var cloud by mutableStateOf<List<Song>?>(null)
+    private var gone by mutableStateOf<Set<String>>(emptySet())
+    val recent by derivedStateOf { recentShown(cloud, played, gone) }
     var searches by mutableStateOf<List<SearchRow>>(emptyList()); private set
     var follows by mutableStateOf<List<FollowRow>>(emptyList()); private set
     /** Where each downloaded song is, for the player. */
@@ -63,6 +72,8 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     var learning = true
     /** Something is waiting for the account. */
     var onChange: () -> Unit = {}
+    /** A signed-in listener liked a song the account cannot hold. */
+    var onStaysHere: () -> Unit = {}
     private val writes = Mutex()
 
     init {
@@ -71,14 +82,31 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
         watch({ o -> db.playlists().all(o).map { rows -> rows.map { Playlist(it.row.id, it.row.name, it.row.description, it.row.cover, it.songs, it.seconds, it.row.offline, it.row.updatedAt) } } }) { playlists = it }
         watch({ db.songs().downloaded() }) { rows -> downloaded = rows.songs(); files = rows.mapNotNull { r -> r.file?.let { r.ref to it } }.toMap() }
         watch({ db.songs().hidden().map { it.songs() } }) { hidden = it }
-        watch({ o -> db.history().recent(o, 60).map { it.songs() } }) { recent = it }
+        watch({ o -> db.history().recent(o, 60).map { it.songs() } }) { played = it }
         watch({ o -> db.history().searches(o) }) { searches = it }
         watch({ o -> db.songs().follows(o) }) { follows = it }
+        // The last account list is kept, so Recently played opens as it was left, offline too.
+        scope.launch { owners.collectLatest { who ->
+            if (who.isEmpty()) return@collectLatest
+            val kept = db.jobs().meta("recent:$who"); val removed = db.jobs().meta("gone:$who")?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+            if (owner == who) { gone = gone + removed; if (cloud == null && kept != null) cloud = Song.restoreList(JSONArray(kept)) }
+        } }
     }
     private fun <T> watch(from: (String) -> Flow<T>, show: (T) -> Unit) { scope.launch { owners.flatMapLatest(from).flowOn(Dispatchers.Default).collect { show(it) } } }
     private fun List<SongRow>.songs() = map(SongRow::song)
 
-    fun change(owner: String) { owners.value = owner }
+    fun change(owner: String) { if (owner != owners.value) { cloud = null; gone = emptySet() }; shown.value = owner }
+
+    /** Reads the account's Recently played, so what was played on another device is here too. [fetch] may fail: the last list stays. */
+    suspend fun pull(fetch: suspend () -> List<Song>) {
+        val who = owner; if (who.isEmpty()) return
+        val got = try { fetch() } catch (e: ApiProblem) { return }
+        if (owner == who) { cloud = got; keepRecent() }
+    }
+    private fun keepRecent() { val o = owner; val list = cloud ?: return; if (o.isEmpty()) return
+        scope.launch { writes.withLock { db.jobs().setMeta(MetaRow("recent:$o", JSONArray(list.take(25).map { it.json() }).toString())) } } }
+    /** The account has no way to remove one, so this phone remembers what not to show. */
+    private fun hideRecent(change: (Set<String>) -> Set<String>) { gone = change(gone); val kept = gone.joinToString("\n"); write { o -> db.jobs().setMeta(MetaRow("gone:$o", kept)) } }
 
     /* ---------- reading one thing ---------- */
 
@@ -97,6 +125,7 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
         val on = !isLiked(s); val at = now(); var was: Long? = null
         // The heart answers the finger; the database follows.
         likedRefs = if (on) likedRefs + s.ref else likedRefs - s.ref
+        if (on && owner.isNotEmpty() && !s.onPhone && mine(s.ref)) onStaysHere()
         write { o ->
             if (on) { db.songs().learn(listOf(s)); db.songs().like(LikeRow(o, s.ref, at)) } else { was = db.songs().likedAt(o, s.ref); db.songs().unlike(o, s.ref) }
             if (!s.onPhone) tell(o, if (on) SyncPlan.likeOp(s.ref, s.snapshot(), at) else SyncPlan.unlikeOp(s.ref, at))
@@ -210,7 +239,9 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
 
     /* ---------- what they did ---------- */
 
-    fun heard(l: Listen) { if (!learning || l.heardSec < 1) return; write { o -> db.songs().learn(listOf(l.song)); db.history().played(PlayRow(owner = o, ref = l.song.ref, startedAt = l.startedAt, heardSec = l.heardSec, positionSec = l.positionSec, durationSec = l.song.duration, exit = l.exit.word, from = l.from)) } }
+    fun heard(l: Listen) { if (!learning || l.heardSec < 1) return
+        if (l.heardSec >= 5) { cloud = cloud?.let { c -> listOf(l.song) + c.filter { it.ref != l.song.ref } }; if (l.song.ref in gone) hideRecent { it - l.song.ref }; keepRecent() }
+        write { o -> db.songs().learn(listOf(l.song)); db.history().played(PlayRow(owner = o, ref = l.song.ref, startedAt = l.startedAt, heardSec = l.heardSec, positionSec = l.positionSec, durationSec = l.song.duration, exit = l.exit.word, from = l.from)) } }
     /** Remembers a search the listener acted on, not every letter on the way to it. */
     fun searched(text: String) {
         val key = Words.key(text); if (!learning || Words.letters(key) < 2) return
@@ -218,9 +249,9 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     }
     fun forgetSearch(key: String): () -> Unit { var was: SearchRow? = null; write { o -> was = db.history().search(o, key); db.history().forgetSearch(o, key) }; return { write { was?.let { db.history().putSearch(it) } } } }
     fun forgetSearches(): () -> Unit { var was: List<SearchRow> = emptyList(); write { o -> was = db.owners().searches(o); db.history().forgetSearches(o) }; return { write { was.forEach { db.history().putSearch(it) } } } }
-    fun forgetPlays() = write { o -> db.history().forgetPlays(o) }
+    fun forgetPlays() { hideRecent { g -> g + cloud.orEmpty().map { it.ref } }; write { o -> db.history().forgetPlays(o) } }
     /** Every listen of one song: it leaves "recently played" and the numbers. Calling the result brings them back. */
-    fun forgetPlays(s: Song): () -> Unit { var was: List<PlayRow> = emptyList(); write { o -> was = db.history().playsOf(o, s.ref); db.history().forgetPlaysOf(o, s.ref) }; return { write { db.history().playedAll(was) } } }
+    fun forgetPlays(s: Song): () -> Unit { var was: List<PlayRow> = emptyList(); hideRecent { it + s.ref }; write { o -> was = db.history().playsOf(o, s.ref); db.history().forgetPlaysOf(o, s.ref) }; return { hideRecent { it - s.ref }; write { db.history().playedAll(was) } } }
     suspend fun plays(sinceDays: Int): List<PlayRow> = db.history().plays(owner, now() - sinceDays * 86_400_000L)
 
     /** Listens of the last [days], with the songs they were of. */
@@ -284,7 +315,7 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
             db.owners().move("", user)
         }
     }
-    suspend fun leave(user: String) = writes.withLock { db.withTransaction { db.owners().drop(user); db.jobs().dropMeta(rev(user)); db.jobs().dropNotes("note:%:$user") } }
+    suspend fun leave(user: String) = writes.withLock { db.withTransaction { db.owners().drop(user); db.jobs().dropMeta(rev(user)); db.jobs().dropMeta("recent:$user"); db.jobs().dropMeta("gone:$user"); db.jobs().dropNotes("note:%:$user") } }
 
     suspend fun revision(user: String) = db.jobs().meta(rev(user))?.toLongOrNull() ?: 0L
     suspend fun waiting(user: String) = db.jobs().waiting(user, SyncPlan.BATCH)
@@ -323,8 +354,9 @@ class Library(private val db: Db, private val scope: CoroutineScope, first: Stri
     }
 
     /** Songs only this phone has. */
-    private fun mine(ref: String) = ref.startsWith("local:") || ref.startsWith("file:")
-    private suspend fun tell(o: String, op: JSONObject) { if (o.isNotEmpty()) db.jobs().queue(OutboxRow(opId = UUID.randomUUID().toString(), owner = o, kind = "library", body = op.toString(), at = op.optLong("at"))) }
+    /** A song the account cannot hold: only catalog songs are kept there, so a YouTube song or a file is this phone's to keep. */
+    private fun mine(ref: String) = !(ref.startsWith("saavn:") || ref.startsWith("gaana:"))
+    private suspend fun tell(o: String, op: JSONObject) { val ref = op.optString("ref"); if (o.isNotEmpty() && (ref.isEmpty() || !mine(ref))) db.jobs().queue(OutboxRow(opId = UUID.randomUUID().toString(), owner = o, kind = "library", body = op.toString(), at = op.optLong("at"))) }
 
     /** Changes run one after another, each whole or not at all, under the listener who made it. */
     private fun write(run: suspend (String) -> Unit) { val o = owner; scope.launch { writes.withLock { db.withTransaction { run(o) } }; if (o.isNotEmpty()) onChange() } }

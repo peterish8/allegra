@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.peterish8.luvlyrics.core.Lyrics
+import com.peterish8.luvlyrics.core.Exit
 import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.core.Words
 import com.peterish8.luvlyrics.core.objects
@@ -53,7 +54,7 @@ class OldApp(private val context: Context, private val library: Library, private
             val (result, kept) = withContext(Dispatchers.IO) { carry() }
             // Settings and the queue are screen state, so they are set back on the caller's thread.
             if (result.problem == null) {
-                apply(kept); left?.let(resume); state.edit().putBoolean("done", true).apply()
+                apply(kept); left?.let(resume); state.edit().putBoolean("done", true).putBoolean("streamed", !storage.exists() || kept.isNotEmpty()).apply()
                 withContext(Dispatchers.IO) { for (name in listOf("stream-cache", "luvs-http")) File(context.cacheDir, name).deleteRecursively() }
             }
             last = result; result
@@ -183,6 +184,8 @@ class OldApp(private val context: Context, private val library: Library, private
             } while (read == CHUNK)
         }
 
+        streamed(kept, songs, plays)
+
         val lyrics = LinkedHashMap<String, LyricsRow>(); val shift = (delay(kept) * 1000).toInt()
         optional {
             for (o in own) {
@@ -199,6 +202,33 @@ class OldApp(private val context: Context, private val library: Library, private
         val follows = kept.stored("luvlyrics-followed-artists")?.optJSONArray("artists").objects().map { FollowRow("", it.optString("name"), it.text("thumbnail"), it.optLong("followedAt")) }.filter { it.name.isNotEmpty() }
         left = optionally { queue(songs, ids) }
         return Crate(songs.values.toList(), likes.map { it.key to it.value }, lists, plays, searches, follows, lyrics.values.toList())
+    }
+
+    /** What was only streamed is in the old app's Stream history, not in listen_log. Each counts as heard for five seconds: enough to be recent, not enough to be a most played. */
+    private fun streamed(kept: Map<String, String>, songs: LinkedHashMap<String, SongRow>, plays: MutableList<PlayRow>) {
+        for (e in kept.stored("luvlyrics-stream-history")?.optJSONArray("plays").objects()) {
+            val o = e.optJSONObject("song") ?: continue; val at = e.optLong("playedAt"); val id = o.optString("id")
+            val ref = catalog(id) ?: catalog("${o.optString("source").lowercase()}:$id") ?: continue
+            if (at <= 0) continue
+            if (ref !in songs) songs[ref] = SongRow.of(Song(ref, o.optString("title"), o.optString("artist"), o.text("album"), null, o.optString("highResArt"), stream(ref), o.optDouble("duration", 0.0).toInt()))
+            plays += PlayRow(owner = "", ref = ref, startedAt = at, heardSec = 5.0, positionSec = 5.0, durationSec = o.optDouble("duration", 0.0).toInt(), exit = Exit.Lost.word, origin = "old")
+        }
+    }
+
+    /** For somebody who updated before the Stream history came along: brought once, from the files the old app left. */
+    suspend fun bringStreamed() = turn.withLock {
+        if (!state.getBoolean("done", false) || state.getBoolean("streamed", false) || !storage.exists()) return@withLock
+        val ok = withContext(Dispatchers.IO) {
+            val work = File(context.cacheDir, "oldapp")
+            try {
+                work.deleteRecursively(); work.mkdirs()
+                val songs = LinkedHashMap<String, SongRow>(); val plays = ArrayList<PlayRow>()
+                streamed(copy(storage, work).use(::pairs), songs, plays)
+                if (plays.isNotEmpty()) library.bring(Crate(songs.values.toList(), emptyList(), emptyList(), plays, emptyList(), emptyList(), emptyList()))
+                true
+            } catch (e: IOException) { false } catch (e: android.database.SQLException) { false } finally { work.deleteRecursively() }
+        }
+        if (ok) state.edit().putBoolean("streamed", true).apply()
     }
 
     /** The queue as the old player last wrote it down. A song neither in the library nor in the catalog had a link that has long expired. */

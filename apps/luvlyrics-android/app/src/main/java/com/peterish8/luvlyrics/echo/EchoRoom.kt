@@ -367,7 +367,7 @@ class EchoRoom(private val app: App, private val player: EchoPlayer) {
     private fun broadcast(song: Song) {
         val id = trackByRef.getOrPut(song.ref) { song.ref }; refByTrack[id] = song.ref
         val length = player.length().takeIf { it > 0 } ?: song.duration.toFloat()
-        val track = EchoTrack(id, song.name, song.artist, song.album, if (length > 0) (length * 1000f).roundToLong() else 180_000, song.art(500).takeIf { it.startsWith("https://") })
+        val track = EchoTrack(id, song.name, song.artist, song.album, if (length > 0) (length * 1000f).roundToLong() else 180_000, song.copy(artwork = song.sharedArtwork).art(500).takeIf { it.isNotEmpty() })
         lastRef = song.ref; lastPlaying = false
         action("change_track", "track_info" to track.wire(), "queue_title" to "LuvLink")
         if (player.playing) { lastPlaying = true; action("play", "position" to positionMs()) }

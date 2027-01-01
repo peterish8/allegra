@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import com.peterish8.luvlyrics.social.CupLine
 import androidx.compose.ui.text.font.FontWeight
@@ -113,7 +114,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
     LaunchedEffect(app.online) { d.fill() }; FindAgain(list, key); LaunchedEffect(app.account.signedIn, app.inFront, app.online) { if (app.inFront && app.online) d.lookAtCups(app.account.signedIn) }; LaunchedEffect(app.started, app.account.owner) { if (app.started) app.cups.open() }
     // Pulling down past the top asks for the page again. The kept one stays until the new one is here.
     val far = with(LocalDensity.current) { 96.dp.toPx() }
-    val refresh = { d.load(true); if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
+    val refresh = { d.load(true); app.scope.launch { app.pullRecent() }; if (app.online) app.say("Refreshing", Busy({ d.loading }) { d.problem?.let { After(it, false) } ?: After("Fresh picks are in") }) else app.say("You’re offline") }
     // The page comes along with less and less, and the room's light comes down with it. Past the mark it is caught: a tick, and the words say so.
     val pull = rememberPull(list, far, refresh); val pulled = pull.by; val caught = pull.caught
     fun ofNow() = Calendar.getInstance().let { Discover.moods(it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)) }
