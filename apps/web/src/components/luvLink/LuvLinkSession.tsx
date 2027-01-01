@@ -12,7 +12,7 @@ import { parseSongRef } from '@shared/songRef';
 import { useConvexAppClient } from '../../../app/ConvexSignInProvider';
 import { waitForAudioReady } from './audioReady';
 import { isAppliedLuvLinkPlayerEcho, type AppliedLuvLinkAnchor } from './playerEcho';
-import { liveRoomPosition, needsSeek, planAnchorApplication, readableLuvLinkError, retryLuvLink, startDelayMs } from './sync';
+import { createDriftCorrector, liveRoomPosition, needsSeek, planAnchorApplication, readableLuvLinkError, retryLuvLink, startDelayMs } from './sync';
 
 const emptyQueue: LuvLinkQueueSnapshot = { revision: 0, entries: [] };
 const emptyPicks: LuvLinkGroupPicks = { revision: 0, picks: [] };
@@ -453,6 +453,30 @@ export function LuvLinkSessionProvider(props: LuvLinkSessionProviderProps) {
     return () => window.clearInterval(timer);
   }, [room?.roomId, isLeader, canControl, isPlaying, currentSongKey, publish, isApplying]);
 
+  // While the room plays, every device that sounds is held to it.
+  const ownSeekUntil = useRef(0);
+  useEffect(() => {
+    const audio = props.audioRef.current;
+    if (!audio || !room?.roomId) return;
+    const corrector = createDriftCorrector();
+    const onSeeking = (): void => { if (Date.now() >= ownSeekUntil.current) corrector.userSeeked(Date.now()); };
+    const timer = window.setInterval(() => {
+      const { room: currentRoom, playback: anchor, clockOffsetMs: offset } = latest.current;
+      const now = Date.now();
+      const follows = Boolean(currentRoom && anchor?.song && anchor.playing && !anchor.barrierPending && !currentRoom.handoffFromUserId
+        && (currentRoom.mode !== 'speaker' || currentRoom.leaderUserId === propsRef.current.userId)
+        && propsRef.current.currentSong?.ref === anchor.song.ref
+        && !audio.paused && !audio.seeking && audio.readyState >= 3
+        && !isApplying() && !tapToListenRef.current && anchor.effectiveAtMs <= now + offset);
+      const target = follows ? projectLuvLinkPosition(anchor!, now, offset) : null;
+      // A song's last moments are left to end by themselves.
+      const usable = target !== null && target < anchor!.song!.duration - 2 ? target : null;
+      if (corrector.tick(audio, usable, anchor?.playbackRate ?? 1, now)) ownSeekUntil.current = Date.now() + 1_500;
+    }, 400);
+    audio.addEventListener('seeking', onSeeking);
+    return () => { window.clearInterval(timer); audio.removeEventListener('seeking', onSeeking); audio.playbackRate = 1; };
+  }, [props.audioRef, room?.roomId, isApplying]);
+
   // A seek at the elected output moves the room; one the room caused, or one that lands where the room already is, does not.
   useEffect(() => {
     const audio = props.audioRef.current;
@@ -460,7 +484,7 @@ export function LuvLinkSessionProvider(props: LuvLinkSessionProviderProps) {
     const onSeeked = (): void => {
       const song = propsRef.current.currentSong;
       const anchor = latest.current.playback;
-      if (!song || isApplying() || tapToListenRef.current || latest.current.room?.handoffFromUserId) return;
+      if (!song || isApplying() || Date.now() < ownSeekUntil.current || tapToListenRef.current || latest.current.room?.handoffFromUserId) return;
       if (anchor && (anchor.barrierPending || anchor.song?.ref !== song.ref)) return;
       const playingNow = !audio.paused;
       const expected = anchor ? liveRoomPosition(anchor, Date.now(), latest.current.clockOffsetMs, null) : null;

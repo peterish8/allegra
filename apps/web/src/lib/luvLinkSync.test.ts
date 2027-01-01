@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { LuvLinkPlaybackAnchor } from '@shared/luvLink';
 import { waitForAudioMetadata, waitForAudioReady, waitForAudioSource } from '../components/luvLink/audioReady';
 import {
-  isRetryableLuvLinkError, liveRoomPosition, needsSeek, planAnchorApplication, readableLuvLinkError, retryLuvLink, startDelayMs,
+  createDriftCorrector, isRetryableLuvLinkError, liveRoomPosition, needsSeek, planAnchorApplication, readableLuvLinkError, retryLuvLink, startDelayMs,
 } from '../components/luvLink/sync';
 
 const song = { ref: 'saavn:a', title: 'A', artist: 'Artist', artwork: '', duration: 200 };
@@ -192,4 +192,33 @@ test('a seek waits for the new stream and then for its metadata', async () => {
   assert.equal(await metadata, true);
   assert.equal(await waitForAudioSource(new FakeAudio().asElement(), '/never', 15), false);
   assert.equal(await waitForAudioMetadata(new FakeAudio().asElement(), 15), false);
+});
+
+const drive = (audio: { currentTime: number; playbackRate: number }, corrector: ReturnType<typeof createDriftCorrector>, target: number | null, now: number) =>
+  [0, 400, 800].map(at => corrector.tick(audio, target, 1, now + at));
+
+test('a small gap is closed by speed, not by a jump', () => {
+  const behind = { currentTime: 10, playbackRate: 1 };
+  assert.deepEqual(drive(behind, createDriftCorrector(), 10.4, 0), [false, false, false]);
+  assert.equal(behind.currentTime, 10);
+  assert.equal(behind.playbackRate, 1.06);
+  const ahead = { currentTime: 10.05, playbackRate: 1 };
+  drive(ahead, createDriftCorrector(), 10, 0);
+  assert.ok(ahead.playbackRate < 1);
+});
+
+test('a large gap jumps, aiming a little ahead', () => {
+  const audio = { currentTime: 10, playbackRate: 1 };
+  assert.deepEqual(drive(audio, createDriftCorrector(), 14, 0), [false, false, true]);
+  assert.equal(audio.currentTime, 14.2);
+});
+
+test('a song the listener moved, or nothing to follow, is left at the room speed', () => {
+  const audio = { currentTime: 90, playbackRate: 1.06 };
+  const corrector = createDriftCorrector();
+  corrector.userSeeked(0);
+  assert.deepEqual(drive(audio, corrector, 10, 0), [false, false, false]);
+  assert.deepEqual([audio.currentTime, audio.playbackRate], [90, 1]);
+  drive(audio, createDriftCorrector(), null, 5_000);
+  assert.equal(audio.currentTime, 90);
 });
