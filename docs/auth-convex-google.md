@@ -105,7 +105,14 @@ so every route accepts either without knowing the difference.
 | Signed in, but the API still says guest | `CONVEX_URL` missing on the API, so no `CONVEX_SITE_URL` is derived and the token cannot be verified |
 | Signed in, but the library is empty | `CONVEX_SERVER_SECRET` differs between the API and Convex |
 
-## The phone app (LuvLyrics, `apps/mobile`)
+## LuvLyrics for Android (`apps/luvlyrics-android`)
+
+The same Convex deployment and the same Google account as the website. Google comes back to a one-use address
+on the phone, `http://127.0.0.1:<port>/allegra-auth`, which `convex/authRedirect.ts` allows. The session is kept
+encrypted with a key from the Android Keystore. Code: `account/Account.kt`. Build with `-PconvexUrl` and
+`-PapiUrl` to sign in against another deployment.
+
+## The retired phone app (`apps/mobile`)
 
 The phone signs in to the **same** Convex deployment as the website, so one Google account is one
 listener on both. There is no Android OAuth client: Google redirects to Convex (the URI from step 3,

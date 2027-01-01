@@ -57,7 +57,8 @@ images.find(i => i.quality === '500x500')   || images[images.length - 1]
 an explicitly configured self-hosted LibreTranslate instance is fallback only. Recommendations rank
 catalog suggestions with listener taste; neither feature calls an LLM or paid AI provider.
 
-**14. YouTube Music is a pointer, never a source.** `providers/youtubeMusic.ts` sends the plain
+**14. On the server, YouTube Music is a pointer, never a source.** (LuvLyrics for Android has its own reader,
+`yt/YTMusic.kt`, and does play from it.) `providers/youtubeMusic.ts` sends the plain
 `WEB_REMIX` web client (what music.youtube.com itself sends) to `search` and `next` only — no
 `player` call, no stream URLs, no client impersonation or PoToken. For each recommendation seed it
 finds the song, reads its radio (`RDAMVM<videoId>`), and `services/youtubeRelated.ts` matches every

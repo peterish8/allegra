@@ -75,7 +75,30 @@ audible/native/background acceptance remains required even when deterministic tr
 | Durable user data + Google sign-in | `CONVEX_URL`, `CONVEX_SERVER_SECRET` (+ `NEXT_PUBLIC_CONVEX_URL` in `apps/web/.env.local`) — see [auth-convex-google.md](./auth-convex-google.md) |
 | Recommendations, lyric translation | No key. Recommendations use catalog + listener taste; MyMemory translates lyrics. Set `LIBRETRANSLATE_API_URL` only for a self-hosted fallback. |
 
-### The phone app (LuvLyrics, `apps/mobile`)
+### LuvLyrics for Android (`apps/luvlyrics-android`)
+
+Kotlin and Gradle, with JDK 17 in `JAVA_HOME` and the Android SDK in `ANDROID_HOME`. From its folder:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*SessionTest'                            # one test class
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --continue    # the whole gate
+```
+
+- A build of your own has its own app id, so it installs beside the real LuvLyrics. `-PapiUrl` and
+  `-PconvexUrl` point it at other servers; without them it talks to production.
+- Run one Gradle build at a time. `tools/mock-api.mjs` is a test server with invented songs.
+- Pull requests: `luvlyrics-android.yml` runs the gate and opens the release build on an emulator.
+- Release, after the merge: add the version to `update-history.json` in the same pull request, then run the
+  workflow with a versionCode higher than the last one in `luvlyrics.json` on `luvlyrics-android-latest`.
+
+  ```bash
+  gh workflow run luvlyrics-android-release.yml -f version=<version> -f versionCode=<higher>
+  ```
+
+  It signs the APK and publishes `apk-latest`, `luvlyrics-android-latest` and `v<version>`.
+- Rules: [`apps/luvlyrics-android/CLAUDE.md`](../apps/luvlyrics-android/CLAUDE.md).
+
+### The retired phone app (`apps/mobile`)
 
 `apps/mobile` is Expo / React Native and is **not** a root workspace: it has its own lockfile and
 pins React for React Native, so it installs separately.
@@ -229,6 +252,10 @@ command to succeed before publishing. It needs `CONVEX_DEPLOY_KEY` (Convex dashb
 **Production** environment and stops the build without it. Preview builds only build the website,
 against whichever Convex deployment their env points at. Convex changes must stay additive: an
 older phone build keeps calling the same functions after the new ones ship.
+
+Profile pictures need one more deployment, which has not been done: `wrangler deploy` in `workers/faces`, the
+same `FACES_SECRET` on the worker and in production Convex, and `FACES_URL` (the worker's address) in Convex.
+Until then the phone does not offer pictures.
 
 Smoke the production alias afterwards:
 

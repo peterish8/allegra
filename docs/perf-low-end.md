@@ -1,5 +1,8 @@
 # Phone performance baseline (LuvLyrics, Android)
 
+> This page is about the React Native app, retired at 2.0.0. For the Kotlin app see
+> [its measurements](../.planning/luvlyrics-android/measurement/MEASUREMENT.md).
+
 How to measure whether the phone app got faster. Use this before and after any performance change.
 Emulator numbers are not evidence: the emulator shares the host's CPU and GPU. Use a real phone, and label
 emulator runs as emulator-only.

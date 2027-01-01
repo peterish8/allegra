@@ -42,6 +42,12 @@ production deployment URL + that secret into the Vercel project's environment va
 
 ## Functions
 
+`convex/connect.ts` holds the devices, who plays, and which devices sound together
+([contract](../docs/connect-contract.md)). `convex/friends.ts` holds friend names and friendships.
+`convex/faces.ts` hands out short permits for profile pictures, which live on Cloudflare (`workers/faces`);
+it needs `FACES_URL` and `FACES_SECRET`, and without them pictures are off. To take a reported one down:
+`npx convex run faces:takeDown '{"name":"their_name"}'`.
+
 `convex/profiles.ts` provides the profile read, lookup, save, and identity functions.
 `convex/covers.ts` creates upload URLs and manages cover storage. `convex/oauth.ts` atomically
 consumes a grant token id once; its expiry sweep is internal. Server-only functions reject an invalid

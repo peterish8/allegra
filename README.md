@@ -9,8 +9,7 @@ in time. **Allegra** is the player on the web and on Windows, and **LuvLyrics** 
 Android. All three ship from this repository.
 
 [![CI](https://github.com/peterish8/allegra/actions/workflows/ci.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/ci.yml)
-[![Mobile CI](https://github.com/peterish8/allegra/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/mobile-ci.yml)
-[![Mobile APK](https://github.com/peterish8/allegra/actions/workflows/mobile-apk.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/mobile-apk.yml)
+[![LuvLyrics for Android](https://github.com/peterish8/allegra/actions/workflows/luvlyrics-android.yml/badge.svg)](https://github.com/peterish8/allegra/actions/workflows/luvlyrics-android.yml)
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-informational)](./LICENSE)
 
 ## Get it
@@ -25,9 +24,8 @@ The APK installs outside the Play Store, so Android asks once to allow installs 
 or file manager. Allegra for Windows needs the WebView2 runtime, which Windows 11 and most
 Windows 10 PCs already have.
 
-The `*-latest` releases are rebuilt from `main` once their checks pass. The
-[`smoke-latest` release](https://github.com/peterish8/allegra/releases/tag/smoke-latest) holds
-screenshots from the latest emulator walk-through of the Android app.
+`desktop-latest` is rebuilt from `main` once its checks pass. LuvLyrics releases are started by hand, and each
+one also gets its own `v<version>` tag.
 
 ## What it does
 
@@ -42,6 +40,7 @@ screenshots from the latest emulator walk-through of the Android app.
 
 - A live catalog with search, artists, albums and moods, plus voice search on Android.
 - Native Android playback (Kotlin and Media3), with a mini player you can swipe and scrub.
+- A tablet layout on Android: the player stands beside the page, and artists and search use the whole width.
 - Downloads and offline playlists on Android, so music keeps playing without a connection.
 - Luvs: a swipeable feed of songs for finding something new.
 
@@ -57,6 +56,8 @@ screenshots from the latest emulator walk-through of the Android app.
 
 - Share a song or playlist as a link or as a scannable LuvLyrics code.
 - Connect: control playback on another of your devices, or move the music to it.
+- Play on both: your Android phone and tablet play the same song in step (both need LuvLyrics 2.2.0).
+- Friends: see what your friends are listening to on Android.
 - LuvLink: listen along with friends in a shared room.
 - Blends: one playlist made from two people's taste.
 
@@ -70,8 +71,10 @@ screenshots from the latest emulator walk-through of the Android app.
 ```
 apps/web          Allegra on the web: Next.js 16 App Router, React 19, Tailwind v4, Motion
 apps/api          Node 22, Express and TypeScript, deployed as one Vercel Function with the site
-apps/mobile       LuvLyrics for Android: Expo, React Native, Kotlin (Media3 playback, native views)
+apps/luvlyrics-android  LuvLyrics for Android: Kotlin, Jetpack Compose, Media3
+apps/mobile       the React Native LuvLyrics before 2.0.0, retired and kept for reference
 apps/desktop      Allegra for Windows: Rust, tao and wry, a WebView2 window around the live site
+workers/faces     Cloudflare Worker for profile pictures (not deployed yet)
 packages/shared   types and pure rules shared by the web, API and phone
 packages/connect  playback routing, sessions and queue rules for Connect
 convex/           Google sign-in, listener data, Connect, LuvLink, Blends and retention
@@ -82,7 +85,7 @@ tests/            contract, infra, Convex, browser end-to-end and performance te
 ## Architecture
 
 ```
-Browser (Next.js, React 19)            Android (React Native, Kotlin Media3)
+Browser (Next.js, React 19)            Android (Kotlin, Compose, Media3)
           |                                         |
           `--------------------+--------------------'
                                |
@@ -95,7 +98,7 @@ Browser (Next.js, React 19)            Android (React Native, Kotlin Media3)
 
 - **On the web, every provider call is server-side.** These providers expect a mobile client, which
   has no origin and no CORS preflight. A browser has both, so the API makes the calls. The Android
-  app's Luvs feed also searches YouTube Music directly.
+  app also asks YouTube Music and a small song service directly.
 - **Seeking depends on byte ranges.** Clients follow a 302 from /api/stream/:id and request ranges
   directly. The browser fallback forwards Range and preserves the upstream 206.
 - **Each device plays its own audio.** Connect and LuvLink send player state and commands through
@@ -109,7 +112,7 @@ More: [architecture](docs/architecture.md) · [API contract](docs/api-contract.m
 
 ## Run it locally
 
-Node 20 or newer. The Android app's checks need Node 22.
+Node 22 is what CI uses.
 
 ```bash
 git clone https://github.com/peterish8/allegra && cd allegra
@@ -128,14 +131,15 @@ Keyboard on the web: `Space` play or pause, `←` `→` seek 5 seconds, `Ctrl K`
 
 ### The Android app
 
-`apps/mobile` has its own lockfile and installs separately. A native build needs JDK 17 and the
-Android SDK.
+`apps/luvlyrics-android` needs JDK 17 and the Android SDK. A build of your own installs beside the real
+LuvLyrics and cannot reach its data.
 
 ```bash
-npm ci --prefix apps/mobile
-npm run android --prefix apps/mobile    # build, install and open it on a phone or emulator
-npm run dev:mobile                      # later: Metro alone for the installed dev build
+cd apps/luvlyrics-android && ./gradlew :app:installDebug
 ```
+
+Its rules are in [`apps/luvlyrics-android/CLAUDE.md`](apps/luvlyrics-android/CLAUDE.md), and its
+[code map](.planning/luvlyrics-android/CODEMAP.md) says where each feature lives.
 
 ### Allegra for Windows
 
@@ -149,19 +153,19 @@ cd apps/desktop && cargo build --release
 
 ```bash
 npm run typecheck && npm run lint && npm test   # web, API, shared packages and Convex
-npm run mobile:check                            # the Android app: lint, typecheck, tests
+cd apps/luvlyrics-android && ./gradlew :app:testDebugUnitTest :app:lintDebug   # the Android app
 ```
 
-Pull requests run these checks for the apps they touch, plus CodeQL. On `main`, the APK build,
-the emulator walk-through and the Windows build run when a change touches their app, and publish
-the matching releases. [Workflows](docs/workflows.md) explains each trigger and what each gate
+Pull requests run these checks for the apps they touch, plus CodeQL. The Android app's release build is
+also opened on an emulator. On `main`, the Windows build runs when a change touches it and publishes its
+release. [Workflows](docs/workflows.md) explains each trigger and what each gate
 proves.
 
 ## Docs
 
 - [Codebase map](docs/current-codebase.md): where each feature lives and what changed recently.
 - [Docs index](docs/README.md): architecture, contracts, workflows and setup.
-- [Web design system](DESIGN.md) and [LuvLyrics design system](apps/mobile/DESIGN.md).
+- [Web design system](DESIGN.md) and [LuvLyrics style guide](.planning/luvlyrics-android/DESIGN.md).
 - [Audit reference](audit/CODEBASE-KNOWLEDGE.md) and [fix backlog](audit/FIX-BACKLOG.md).
 
 ## Providers and licence

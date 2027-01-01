@@ -16,8 +16,9 @@ findings. The audit describes its captured checkout. Recheck the live diff when 
 ```
 apps/web          Next.js 16 App Router · React 19 · Tailwind v4 · Motion
 apps/api          Node 22 · Express · TypeScript — ships as one Vercel Function
-apps/mobile       LuvLyrics — Expo · React Native (Android). NOT a root workspace: own
-                  lockfile, `npm install` inside it. Rules in apps/mobile/CLAUDE.md
+apps/luvlyrics-android  LuvLyrics for Android — Kotlin · Compose · Media3. Gradle. Rules in its CLAUDE.md
+apps/mobile       the LuvLyrics before 2.0.0 (Expo · React Native), retired. Own lockfile and CLAUDE.md
+workers/faces     Cloudflare Worker for profile pictures; not deployed yet
 apps/desktop      Allegra for Windows — Rust + WebView2 window around the live site.
                   NOT a workspace: `cargo build --release` inside it. See its README
 packages/shared   DTOs and pure cross-client rules; named API copies via sync:shared
@@ -35,11 +36,9 @@ missing in production.
 
 ## Mobile frontend
 
-For V6 mobile work, read `apps/mobile/DESIGN.md`, `apps/mobile/CLAUDE.md` and
-`apps/mobile/src/ui/AGENTS.md`. Use the shared tokens/components and preserve the existing
-Android audio owner. GitHub Actions owns release APK builds; `apk-latest` now carries the Kotlin app
-(`apps/luvlyrics-android/CLAUDE.md`). Physical-phone evidence is tracked separately in
-`.planning/mobile-ui-review/IMPLEMENTATION-STATUS.md`.
+LuvLyrics is the Kotlin app: read `apps/luvlyrics-android/CLAUDE.md` and the code map and design guide it links.
+Touch `apps/mobile` only when asked for the old app; then read its `CLAUDE.md` and `DESIGN.md`.
+GitHub Actions builds and signs every release APK.
 
 ## Run it (don't go searching)
 
@@ -125,7 +124,8 @@ Each of these shipped once looking finished; the stories are in `.planning/LEARN
   `createApp` that hits a route. Unit tests on the service will not notice a 404.
 - **Edited `packages/shared`:** run `npm run sync:shared`; the API compiles its own copies.
 - **Edited `convex/`:** `npx convex dev --once` pushes the dev deployment and regenerates
-  `convex/_generated`. Never hand-edit `_generated`. Production deploys from the Vercel build.
+  `convex/_generated` (`npx convex codegen` regenerates without pushing; a new file fails typecheck until then,
+  item 35). Never hand-edit `_generated`. Production deploys from the Vercel build.
 - **Changed a matcher or scorer:** bump its cache key version, or old results outlive the fix.
 - **Generated playlist IDs:** exercise `parseLibraryOps` in `apps/api/src/services/spotifyTransfer.test.ts`; direct store writes can bypass its alphabet (learning log item 17).
 - **Invite parser fixtures:** use a valid code with the production generator's length and alphabet in `apps/mobile/src/hooks/useDeepLinks.test.ts` (item 19).
@@ -180,7 +180,7 @@ put features in the website, not in `apps/desktop`, unless only a native window 
 Release notes in LuvLyrics (Stream or About -> Updates) are listener-facing. Use short, specific, everyday
 English that explains what changed or what someone can now do. Keep implementation names, conventional-commit
 prefixes, PR numbers, build details, and engineering jargon out of phone copy. Describe a fix by its visible
-result. Keep `apps/mobile/update-history.json` in version order, newest first, with up to four releases. CI
+result. Keep `apps/luvlyrics-android/update-history.json` in version order, newest first, with up to four releases. CI
 publishes this copy with `apk-latest`; it does not put commit subjects in the phone.
 
 ## Commits
@@ -189,11 +189,9 @@ Conventional commits: `feat(api):`, `fix(web):`, `chore(infra):`. Short imperati
 when the *why* needs explaining. Keep the configured project author identity. Do not add tool-origin
 notes, co-author lines, or authorship disclosures to commit metadata, PRs, source, or documentation.
 
-**New phone build = new version number.** Anything reaching `main` that rebuilds the APK
-(see the paths in [mobile-apk.yml](.github/workflows/mobile-apk.yml)) bumps `expo.version` in
-`apps/mobile/app.json` in the same change. Use patch for fixes and minor for features. About → Updates
-displays that version. The updater also uses build commit and timestamp to determine eligibility.
-See [the mobile rules](apps/mobile/CLAUDE.md) for signing and installer behavior.
+**New phone release = new version number.** Add it to `apps/luvlyrics-android/update-history.json` (patch for
+fixes, minor for features), merge, then run `luvlyrics-android-release.yml` with it and a higher versionCode.
+Installed phones update only to a higher versionCode.
 
 **New desktop build = new version number.** A change under `apps/desktop/` bumps `version` in
 `apps/desktop/Cargo.toml` (patch for fixes, minor for features). Installed apps update only to a

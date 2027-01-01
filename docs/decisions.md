@@ -20,6 +20,16 @@ it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-
 **Why:** it is the same object as the mini player, so there is one owner of the cover, the drag and the keys.
 **Changes if:** listeners mostly put it away.
 
+### A tab lets go of a page after as long as that kind of page is worth keeping
+**Decided:** `Stay` in `ui/Nav.kt` gives every page a time: the camera none, a setting 20 seconds, stats 2 minutes, music 5, a game 30, anything typed for ever.
+**Why:** the owner wanted Settings gone when Library is opened again, without losing an album or half-written lyrics.
+**Changes if:** listeners miss a page they expected to find.
+
+### Tapping the open tab goes to the top, then back
+**Decided:** `Nav.tap` scrolls the page to its top, and the next tap goes one page back. `Nav.open` still clears a tab, for links and voice.
+**Why:** the owner asked for it; the two callers want different things.
+**Changes if:** the bar gains a back button.
+
 ## 2027-01-01
 
 ### The phone shows the account's Recently played, and keeps the last copy

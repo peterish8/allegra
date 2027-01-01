@@ -34,6 +34,7 @@ This page explains the stable service boundaries and ownership rules.
 | Cross-device library rows | **Convex** | Revisioned likes, playlist metadata/items, and tombstones use provider-qualified song refs; the phone's SQLite outbox retries offline writes. |
 | Active playback session | **Convex Connect** | One authenticated device owns the player lease; other devices send acknowledged commands and can transfer a song, queue, and position. Audio always streams locally. |
 | Song suggestions and radio | **Express catalog and relation lookup**, with per-instance cache | The active API derives suggestions from the catalog. Convex retains the older `songRelations` schema and secret-gated functions. |
+| Profile pictures | **Cloudflare** (`workers/faces`), named in **Convex** (`convex/faces.ts`) | Built, not deployed: off until Convex has `FACES_URL` and `FACES_SECRET`. Only friends are sent a picture's address. |
 | Karaoke output | **Browser memory / device storage** | The worker separates audio locally. A model may be cached locally; no stems or track audio are persisted by the API. |
 
 Everything else — search results, lyrics, artwork, recommendations — is cache, and is allowed to be lost.
@@ -78,16 +79,21 @@ No API route starts a separation job, no track audio is uploaded, and no cloud G
 exists. The model may be cached in browser storage, but the derived audio remains local to the
 listener's session.
 
-## Android native rendering
+## LuvLyrics for Android
 
-Android's React Native app uses registered Expo native views for selected high-frequency surfaces.
-The JavaScript app continues to own navigation, queue edits and playback actions; native views draw
-their assigned surface and report user actions through the existing JavaScript handlers. Now
-Playing's Apple-style cover/background stage is rendered by `NativeAppleBackdropView` on Android.
-iOS and Android builds without the module keep the Skia `AppleBackdrop` renderer. A renderer port is
-not evidence of a performance gain; compare frame timing, CPU and image memory on the same device
-before making that claim. The active migration checklist lives in
-`.planning/performance-kotlin/HANDOFF-ANDROID-NATIVE-UI.md`.
+`apps/luvlyrics-android` is one Kotlin module in Jetpack Compose. It replaced the React Native app
+(`apps/mobile`, retired) from 2.0.0. The owners, with files in its
+[code map](../.planning/luvlyrics-android/CODEMAP.md):
+
+- **Sound and queue:** `play/Player.kt` over a Media3 service. It is the only queue owner.
+- **Library:** `data/Library.kt` over a Room database, where every row carries its owner. An outbox table
+  retries changes made offline (`data/LibrarySync.kt`).
+- **Where the listener is:** `ui/Nav.kt`, one stack of pages per tab. A page left alone longer than its
+  `Stay` is let go of; anything typed is kept.
+- **Layout:** `Space` in `ui/Room.kt` decides everything from the window's size. From 840 dp wide there is a rail
+  at the left; from 1000 dp wide, on its side, the player rests beside the page and grows into the full
+  player from there. It is the same object as the mini player.
+- **Songs:** YouTube Music and a small song service are asked directly, and answers are kept on the phone.
 
 ## Authentication
 
@@ -121,8 +127,14 @@ sound itself only when the listener chooses it, in the device list or by confirm
 phone" for a song only that phone has. A device that has not heard from the server since it
 started listening (just opened, back from the background) waits up to 1.5 seconds before deciding,
 because the state it holds may say it is the one playing. `decidePlaybackRoute` in
-`packages/connect/src/routing.ts` is that rule for both clients; the phone looks a download it
-cannot name yet up in the catalog first (`services/connect/pickRouter.ts`).
+`packages/connect/src/routing.ts` is that rule on the web; `live/Connect.kt` is the phone's own version of it.
+
+LuvLyrics for Android speaks the same protocol from its own Kotlin session (`live/Session.kt`), not from
+`packages/connect`. From 2.2.0 it can also let several of the account's devices **sound at once**. One
+device stays the owner: it reports the state and runs the commands. The others mirror its song and queue and
+hold their sound to the position the stored state implies, by playing slightly faster or slower. They
+measure the server's clock with `connect:clock`. This is for one listener's devices; LuvLink is for
+several people. See [the contract](connect-contract.md#playing-on-several-devices-at-once).
 
 A song's cover crosses devices as a link every device can load (`docs/connect-contract.md`), never
 as one device's file, and a receiver looks a missing cover up by the song's ref.
@@ -185,10 +197,8 @@ pool is cached for 30 minutes per seed set.
 The website mixes these picks with recent plays, likes and trending songs on Home. A signed-in phone
 reads the same endpoint for its Stream screen.
 
-Without an account, the phone builds its own Stream home (`apps/mobile/src/services/stream/homeFeed.ts`,
-after Echo Music). It takes radios from the songs it played most, using YouTube Music's automix
-resolved to catalog audio with the catalog's suggestions as fallback (`services/stream/recommend.ts`).
-Audio never comes from YouTube; see `docs/provider-integration.md` rule 14.
+The phone's Stream page is built by `data/Discover.kt` in `apps/luvlyrics-android`, and its mood lists mostly
+from the listener's own songs (`taste/MoodMix.kt`).
 
 The **most-played tally** is separate. It lives in `convex/taste.ts`, behind `TasteTally`, and keeps
 200 songs per listener with weights that halve every 45 days. Blend and the account export read it;
