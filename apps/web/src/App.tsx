@@ -649,6 +649,16 @@ export default function App() {
 
   // A remote track change can write recent history on the phone. Give that
   // write a moment to land, then refresh once for this track instead of polling.
+  // Another device may have played since this tab was last looked at.
+  useEffect(() => {
+    const refresh = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      void ensureSession().then(() => fetchRecentlyPlayed()).then(setRecentlyPlayed).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+
   useEffect(() => {
     if (!remotePlayback) return undefined;
     const controller = new AbortController();

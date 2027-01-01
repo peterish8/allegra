@@ -27,8 +27,16 @@ fun Account.listened(api: Api, l: Listen) {
     tell { api.ask("/api/me/taste/signal", body = about(l.song).put("seconds", l.heardSec).put("playedAt", Instant.ofEpochMilli(l.startedAt).toString()).put("exit", l.exit.word).put("exitPositionSec", l.positionSec), own = true) }
 }
 
-/** Tried for a few minutes. The start time makes a repeat harmless, and a change of listener drops it. */
+/** Tried for a few minutes, and for as long as the phone is offline and the app is running. The start time makes a repeat harmless, and a change of listener drops it. */
 private fun Account.tell(send: suspend () -> Unit) {
     val who = owner; if (who.isEmpty()) return
-    line.launch { for (wait in listOf(0L, 5_000L, 30_000L, 120_000L)) { delay(wait); if (owner != who) return@launch; try { send(); return@launch } catch (e: ApiProblem) { if (e.code in 400..499 && e.code != 401 && e.code != 429) return@launch } } }
+    line.launch {
+        val waits = longArrayOf(5_000, 30_000, 120_000); var tries = 0
+        while (owner == who) {
+            try { send(); return@launch } catch (e: ApiProblem) {
+                if (e.code in 400..499 && e.code != 401 && e.code != 429) return@launch
+                if (e.offline) delay(30_000) else { if (tries == waits.size) return@launch; delay(waits[tries++]) }
+            }
+        }
+    }
 }

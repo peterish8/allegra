@@ -29,5 +29,12 @@ class CoverTravelTest {
         assertEquals("HTTPS://host/a.jpg", sent(Song("saavn:1", "T", "A", artwork = "HTTPS://host/a.jpg")))
     }
 
+    @Test fun aSongThatArrivedBlankWearsTheCoverFoundForIt() {
+        val blank = Song("saavn:1", "T", "A"); val has = Song("saavn:2", "U", "A", artwork = cover)
+        val n = Now(blank, listOf(has, blank)).dressed(mapOf("saavn:1" to "https://x/a.jpg", "saavn:2" to "https://x/b.jpg"))
+        assertEquals("https://x/a.jpg", n.song?.artwork)
+        assertEquals(listOf(cover, "https://x/a.jpg"), n.queue.map { it.artwork })
+    }
+
     @Test fun aFileWithNoWebCoverSendsNothing() = assertEquals("", sent(Song("saavn:1", "T", "A", artwork = "file:///d/a.jpg")))
 }

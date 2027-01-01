@@ -5,6 +5,11 @@ it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-
 
 ## 2027-01-01
 
+### The phone shows the account's Recently played, and keeps the last copy
+**Decided:** signed in, the phone shows `GET /api/me/recently-played` in its order, cached on the phone. Songs the account cannot hold (YouTube Music, files) keep their place from local history. Removing one hides it on that phone only.
+**Why:** every device writes to that list, so reading it is what makes the six match. The server has no delete route.
+**Changes if:** the server gains a delete route or holds YouTube Music songs.
+
 ### The Kotlin app replaces LuvLyrics on `apk-latest`, released by hand
 **Decided:** from 2.0.0 (versionCode 1065001) `luvlyrics-android-release.yml` publishes `apk-latest`,
 `luvlyrics-android-latest` and `v<version>`; `mobile-apk.yml` runs only by hand.
