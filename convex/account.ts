@@ -16,7 +16,7 @@ import { components, internal } from './_generated/api';
 import { internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { leaveBlend } from './blends';
 import { roomOf } from './connect';
-import { eraseFriends, friendsOf, handleRow } from './friends';
+import { eraseFriends, friendsOf, handleRow, personOf } from './friends';
 import { requireSecret } from './profiles';
 
 const presence = new Presence(components.presence);
@@ -338,6 +338,7 @@ export const extras = query({
     return {
       friends: {
         name: handle?.name ?? null,
+        picture: handle ? personOf(handle).picture ?? null : null,
         friends: (await friendsOf(ctx, args.userId)).map((friend) => friend.name),
         moments: moments.slice(0, 500).map(({ song, startSec, line, words, createdAt }) => ({ song, startSec, line, words, createdAt }))
       },

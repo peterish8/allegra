@@ -9,6 +9,7 @@ import { REPORT_DETAILS_MAX } from '../packages/shared/legal';
 import { components } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { dropFaces } from './faces';
 import { liveAuthUserId } from './liveUser';
 
 const HOUR = 60 * 60 * 1000;
@@ -23,7 +24,8 @@ const limiter = new RateLimiter(components.rateLimiter, {
   playing: { kind: 'fixed window', rate: 120, period: HOUR },
   knock: { kind: 'fixed window', rate: 6, period: HOUR },
   nearbyOpen: { kind: 'fixed window', rate: 40, period: HOUR },
-  nearbyWho: { kind: 'fixed window', rate: 120, period: HOUR }
+  nearbyWho: { kind: 'fixed window', rate: 120, period: HOUR },
+  face: { kind: 'fixed window', rate: 10, period: HOUR }
 });
 
 export const HANDLE_CHANGE_MS = 14 * DAY;
@@ -44,7 +46,7 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<string> 
   return id;
 }
 
-export async function limit(ctx: MutationCtx, name: 'handle' | 'search' | 'ask' | 'report' | 'moment' | 'react' | 'playing' | 'knock' | 'nearbyOpen' | 'nearbyWho', userId: string): Promise<void> {
+export async function limit(ctx: MutationCtx, name: 'handle' | 'search' | 'ask' | 'report' | 'moment' | 'react' | 'playing' | 'knock' | 'nearbyOpen' | 'nearbyWho' | 'face', userId: string): Promise<void> {
   const result = await limiter.limit(ctx, name, { key: userId });
   if (!result.ok) fail('rate_limited', 'That is a lot at once. Try again later.');
 }
@@ -96,8 +98,12 @@ export async function requireFriend(ctx: QueryCtx | MutationCtx, me: string, nam
   return other;
 }
 
-export const person = v.object({ name: v.string(), displayName: v.string() });
-export const personOf = (row: Doc<'handles'>) => ({ name: row.name, displayName: row.displayName });
+export const person = v.object({ name: v.string(), displayName: v.string(), picture: v.optional(v.string()) });
+const pictureOf = (row: Doc<'handles'>): { picture?: string } => row.face && process.env.FACES_URL ? { picture: `${process.env.FACES_URL}/${row.face}` } : {};
+/** Somebody who is not a friend (yet): no picture. */
+const strangerOf = (row: Doc<'handles'>) => ({ name: row.name, displayName: row.displayName });
+/** A friend, or the listener themselves. */
+export const personOf = (row: Doc<'handles'>) => ({ ...strangerOf(row), ...pictureOf(row) });
 
 /** Removes what two people still hold of each other that would otherwise outlive the friendship. */
 async function forgetKnocks(ctx: MutationCtx, a: string, b: string): Promise<void> {
@@ -113,14 +119,16 @@ const shownName = (typed: string): string => [...typed.normalize('NFC').replace(
 /** Null when nobody is signed in, so a guest's phone can still tell that this server has friends at all. */
 export const me = query({
   args: {},
-  returns: v.union(v.null(), v.object({ name: v.union(v.string(), v.null()), displayName: v.string(), showListening: v.boolean(), changeAtMs: v.number() })),
+  returns: v.union(v.null(), v.object({ name: v.union(v.string(), v.null()), displayName: v.string(), showListening: v.boolean(), changeAtMs: v.number(), picture: v.optional(v.string()), pictures: v.boolean() })),
   handler: async (ctx) => {
     const userId = await liveAuthUserId(ctx);
     if (!userId) return null;
     const row = await handleRow(ctx, userId);
+    // Whether this server has anywhere to keep a picture, so a phone never offers what cannot work.
+    const pictures = !!process.env.FACES_URL && !!process.env.FACES_SECRET;
     return row
-      ? { name: row.name, displayName: row.displayName, showListening: row.showListening, changeAtMs: row.changedAt + HANDLE_CHANGE_MS }
-      : { name: null, displayName: '', showListening: false, changeAtMs: 0 };
+      ? { ...personOf(row), showListening: row.showListening, changeAtMs: row.changedAt + HANDLE_CHANGE_MS, pictures }
+      : { name: null, displayName: '', showListening: false, changeAtMs: 0, pictures };
   }
 });
 
@@ -178,7 +186,7 @@ export const search = mutation({
     const out: { name: string; displayName: string }[] = [];
     for (const row of rows) {
       if (out.length === 10) break;
-      if (row.userId !== mine.userId && !(await blockedEither(ctx, mine.userId, row.userId))) out.push(personOf(row));
+      if (row.userId !== mine.userId && !(await blockedEither(ctx, mine.userId, row.userId))) out.push(strangerOf(row));
     }
     return out;
   }
@@ -194,7 +202,7 @@ export const list = query({
       const out: { name: string; displayName: string }[] = [];
       for (const row of rows) {
         const handle = await handleRow(ctx, row.otherId);
-        if (handle && !(await blockedEither(ctx, userId, row.otherId))) out.push(personOf(handle));
+        if (handle && !(await blockedEither(ctx, userId, row.otherId))) out.push(strangerOf(handle));
       }
       return out;
     };
@@ -327,7 +335,7 @@ export const report = mutation({
     const other = await named(ctx, args.name);
     if (!other || other.userId === me) fail('not_found', 'Nobody has that name.');
     await limit(ctx, 'report', me);
-    await fileReport(ctx, `person:${other.userId}`, other.userId, args.reason, `@${other.name} (${other.displayName}) ${args.details ?? ''}`.trim());
+    await fileReport(ctx, `person:${other.userId}`, other.userId, args.reason, [`@${other.name} (${other.displayName})`, pictureOf(other).picture, args.details].filter(Boolean).join(' '));
     return null;
   }
 });
@@ -339,7 +347,9 @@ export async function eraseFriends(ctx: MutationCtx, userId: string): Promise<bo
     for (const row of rows) await ctx.db.delete(row._id);
     more ||= rows.length === BATCH;
   };
-  await drop(await ctx.db.query('handles').withIndex('by_userId', q => q.eq('userId', userId)).take(BATCH));
+  const mine = await handleRow(ctx, userId);
+  if (mine) await dropFaces(ctx, mine.face, mine.pendingFace);
+  await drop(mine ? [mine] : []);
   await drop(await ctx.db.query('friendships').withIndex('by_userId_and_otherId', q => q.eq('userId', userId)).take(BATCH));
   await drop(await ctx.db.query('friendships').withIndex('by_otherId', q => q.eq('otherId', userId)).take(BATCH));
   await drop(await ctx.db.query('blocks').withIndex('by_userId_and_otherId', q => q.eq('userId', userId)).take(BATCH));

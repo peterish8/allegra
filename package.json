@@ -12,7 +12,7 @@
     "dev:mobile": "npm --prefix apps/mobile start",
     "mock": "node mocks/server.mjs",
     "contract-test": "node tests/contract/contract-smoke.mjs",
-    "infra:test": "node --test tests/infra/infra-files.test.mjs tests/infra/mobile-release-notes.test.mjs tests/infra/workflow-pins.test.mjs tests/infra/allegra-benchmark.test.mjs",
+    "infra:test": "node --test tests/infra/infra-files.test.mjs tests/infra/mobile-release-notes.test.mjs tests/infra/workflow-pins.test.mjs tests/infra/allegra-benchmark.test.mjs tests/infra/faces-worker.test.mjs",
     "bench:baseline": "node scripts/bench/allegra-baseline.mjs",
     "convex:test": "node --import tsx --test tests/convex/authRedirect.test.ts && vitest run --maxWorkers=1 convex/connect.test.ts convex/account.test.ts convex/retention.test.ts convex/taste.test.ts convex/library.test.ts convex/blends.test.ts convex/luvLink.test.ts convex/friends.test.ts convex/verifiedLyrics.test.ts convex/spotify.test.ts convex/transfers.test.ts convex/worldCup.test.ts",
     "sync:shared": "node scripts/sync-shared.mjs",

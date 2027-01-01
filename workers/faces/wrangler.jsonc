@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "luvlyrics-faces",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  // No id: the first deploy makes the store and keeps using it.
+  "kv_namespaces": [{ "binding": "FACES" }]
+}
