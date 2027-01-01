@@ -121,14 +121,14 @@ private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost
  * Friends on Stream, as small round records. One that is listening turns slowly, and a touch knocks. With less motion it
  * carries a ring instead. A row that is scrolled away is not composed, so nothing turns off screen.
  */
-@Composable fun FriendRecords(pals: List<Pal>) {
+@Composable fun FriendRecords(pals: List<Pal>, live: Set<String>) {
     val app = LocalApp.current; val f = app.friends; val calm = LocalMoves.current.calm
     val row = rememberLazyListState()
     // Whoever starts listening moves to the front, where they are seen without a swipe.
-    LaunchedEffect(pals.firstOrNull()?.name) { if (!row.isScrollInProgress) row.scrollToItem(0) }
+    LaunchedEffect(live, pals.firstOrNull()?.name) { if (!row.isScrollInProgress) row.scrollToItem(0) }
     LazyRow(Modifier.fadeEnd(start = { row.canScrollBackward }) { row.canScrollForward }, row, PaddingValues(horizontal = Gap.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(pals, { it.name }) { p ->
-            val on = f.hearing.firstOrNull { it.from.name == p.name && it.until > System.currentTimeMillis() }
+            val on = if (p.name in live) f.hearing.firstOrNull { it.from.name == p.name } else null
             val turn = remember { Animatable(0f) }
             OnShow(on != null, calm, app.inFront) { if (on != null && !calm && app.inFront) turn.animateTo(turn.value + 360f, infiniteRepeatable(tween(9_000, easing = LinearEasing))) }
             val said = if (on != null) "${p.displayName} is listening to ${on.song.name}. Knock" else p.displayName

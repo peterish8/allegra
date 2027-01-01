@@ -36,6 +36,8 @@ class Pull(private val far: Float, private val run: CoroutineScope, private val 
     LaunchedEffect(pull) { snapshotFlow { pull.caught }.drop(1).collect { if (it) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
     // Kept past the mark for one second more, there is something else behind the page.
     LaunchedEffect(pull) { snapshotFlow { pull.caught }.collectLatest { if (it) { kotlinx.coroutines.delay(1_000); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); more() } } }
+    // Leaving the page lets go of the pull, so the wait above never runs out somewhere else.
+    OnLeave { pull.by.snapTo(0f) }
     LaunchedEffect(pull, list, moves) { snapshotFlow { list.isScrollInProgress }.collectLatest { if (!it && pull.by.value > 0f) pull.by.animateTo(0f, moves.release()) } }
     return pull
 }

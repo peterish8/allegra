@@ -104,7 +104,8 @@ const val LANDED = .012f
         Box(Modifier.fillMaxSize().graphicsLayer { val k = size(); scaleX = k; scaleY = k; translationY = away() * (1 - here()); alpha = if (here() > LANDED) 1f else 0f }.pointerInput(ring) { awaitEachGesture { val n = count; val first = awaitFirstDown(requireUnconsumed = false); val side = ring.key(first.position) ?: return@awaitEachGesture
             val skips = side == Ring.Key.Next || side == Ring.Key.Back; val twice = skips && waiting?.let { it.first == side && it.second.isActive } == true; if (twice) { waiting?.second?.cancel(); waiting = null }
             wound = null; down = side; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); var last = first.position; var then = first.uptimeMillis; var total = 0f; var speed = 0f; var turning = false; var kept = true
-            while (true) { val c = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == first.id } ?: break
+            // However the gesture ends, even by being taken away, nothing of it is left on the wheel.
+            try { while (true) { val c = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == first.id } ?: break
                 if (side == Ring.Key.Middle) { if (c.isConsumed || (c.position - first.position).getDistance() > viewConfiguration.touchSlop) { kept = false; break } }
                 else if (c.position != last) { val by = ring.turned(last, c.position); val ms = (c.uptimeMillis - then).coerceAtLeast(1); speed = speed * .6f + by / ms * 1000 * .4f; last = c.position; then = c.uptimeMillis; total += by; c.consume()
                     if (!turning && abs(total) > Ring.START && (twice || n > 1)) { turning = true; down = null; if (twice) { l.end(); wound = p.position() } else l.touch() }
@@ -114,8 +115,8 @@ const val LANDED = .012f
                 // A finger that stopped before it lifted throws nothing.
                 else if (c.uptimeMillis - then > 80) speed = 0f
                 if (!c.pressed) { if (c.uptimeMillis - then > 80) speed = 0f; break } }
-            down = null; finger = null
-            if (twice && turning) { wound?.let { p.seek(it) }; wound = null }
+            if (twice && turning) wound?.let { p.seek(it) } } finally { down = null; finger = null; wound = null }
+            if (twice && turning) Unit
             else if (turning) { l.moved++; val to = Rack.held((l.leaf.pos.value + Ring.throws(speed)).roundToInt().toFloat(), n).roundToInt(); run.launch { l.leaf.to(to, moves, speed / Ring.NOTCH) } }
             else if (kept) { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 // Two quick taps that never turn are two skips.

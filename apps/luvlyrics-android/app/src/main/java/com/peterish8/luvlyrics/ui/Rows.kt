@@ -1,6 +1,7 @@
 package com.peterish8.luvlyrics.ui
 
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
@@ -181,7 +182,10 @@ val LocalReveal = androidx.compose.runtime.compositionLocalOf<Animatable<Float, 
     LaunchedEffect(key) { if (!seen) { kotlinx.coroutines.delay(200); k.animateTo(1f, tween(800, easing = LinearEasing)); seen = true } }; return k }
 /** Part [step] of such a page: it fades in and rises a little, after the parts before it. */
 @Composable fun Modifier.revealed(step: Int): Modifier { val k = LocalReveal.current ?: return this
-    return graphicsLayer { val x = (k.value * 1.8f - step * .22f).coerceIn(0f, 1f); val e = 1 - (1 - x) * (1 - x) * (1 - x); alpha = e; translationY = (1 - e) * 22.dp.toPx() } }
+    // A part that can't be seen yet can't be touched or read out either.
+    val unseen by remember(k, step) { androidx.compose.runtime.derivedStateOf { k.value * 1.8f - step * .22f <= 0f } }
+    return graphicsLayer { val x = (k.value * 1.8f - step * .22f).coerceIn(0f, 1f); val e = 1 - (1 - x) * (1 - x) * (1 - x); alpha = e; translationY = (1 - e) * 22.dp.toPx() }
+        .then(if (!unseen) Modifier else Modifier.clearAndSetSemantics { }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } } }) }
 
 /** Rows that come after the page did: each rises a little into its own place, one after the other. Only the first time; coming back shows them at once. */
 @Composable fun rememberArrival(key: String, here: Boolean, slow: Boolean = false): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val moves = LocalMoves.current; var seen by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(here && !slow) }; val k = remember(key) { Animatable(if (seen) 1f else 0f) }

@@ -193,4 +193,4 @@ private fun LazyListScope.kept(app: App, says: String, all: List<Kept>, across: 
 private val LibraryView.said get() = when (this) { LibraryView.Two -> "two columns"; LibraryView.Three -> "three columns"; LibraryView.List -> "a list" }
 /** Liked songs have no cover of their own: a window of moving light, here and at the top of their page. */
 @Composable fun LikedCover(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) Bend.card else Bend.small)), Alignment.Center) {
-    LikedWash(Modifier.matchParentSize(), fade = false); Icon(Glyph.heart, size * .36f, Color.White, fill = true) }
+    LikedWash(Modifier.matchParentSize(), fade = false, small = size <= 90.dp); Icon(Glyph.heart, size * .36f, Color.White, fill = true) }
