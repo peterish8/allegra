@@ -25,6 +25,8 @@ enum class Mood(val label: String, val ask: String, vararg val words: String) {
 class MoodMemory(o: JSONObject? = null) {
     private val kept = HashMap<Mood, HashMap<String, Double>>()
     init { o?.keys()?.forEach { k -> Mood.entries.firstOrNull { it.name == k }?.let { m -> o.optJSONObject(k)?.let { a -> kept[m] = HashMap<String, Double>().also { x -> a.keys().forEach { n -> x[n] = a.optDouble(n, 0.0) } } } } } }
+    /** How much listening this feeling has had. */
+    fun weight(m: Mood) = kept[m]?.values?.sumOf { it.coerceAtLeast(0.0) } ?: 0.0
     val moods get() = kept.filterValues { it.values.any { v -> v > 0 } }.keys
 
     fun record(m: Mood, artist: String, v: Verdict) {

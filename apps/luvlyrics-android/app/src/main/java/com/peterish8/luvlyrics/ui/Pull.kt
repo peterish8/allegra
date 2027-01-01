@@ -30,9 +30,12 @@ class Pull(private val far: Float, private val run: CoroutineScope, private val 
 }
 
 /** The pull of [list]. Whenever no finger draws the page it goes back, so no touch on the way can leave it hanging. */
-@Composable fun rememberPull(list: ScrollableState, far: Float, asked: () -> Unit): Pull {
+@Composable fun rememberPull(list: ScrollableState, far: Float, held: () -> Unit = {}, asked: () -> Unit): Pull {
+    val more by rememberUpdatedState(held)
     val run = rememberCoroutineScope(); val moves = LocalMoves.current; val view = LocalView.current; val go by rememberUpdatedState(asked); val pull = remember(far) { Pull(far, run) { go() } }
     LaunchedEffect(pull) { snapshotFlow { pull.caught }.drop(1).collect { if (it) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
+    // Kept past the mark for one second more, there is something else behind the page.
+    LaunchedEffect(pull) { snapshotFlow { pull.caught }.collectLatest { if (it) { kotlinx.coroutines.delay(1_000); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); more() } } }
     LaunchedEffect(pull, list, moves) { snapshotFlow { list.isScrollInProgress }.collectLatest { if (!it && pull.by.value > 0f) pull.by.animateTo(0f, moves.release()) } }
     return pull
 }

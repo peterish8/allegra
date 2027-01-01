@@ -1,6 +1,5 @@
 package com.peterish8.luvlyrics.ui
 
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -63,9 +62,12 @@ class RecentView(val at: Animatable<Float, androidx.compose.animation.core.Anima
 
 /** The two words are as wide as they need to be, at any text size, and the white pill takes the width of the one it stands on. */
 @Composable fun RecentSwitch(v: RecentView, modifier: Modifier = Modifier) { val moves = LocalMoves.current; val run = rememberCoroutineScope(); val at = remember { mutableStateListOf(0f, 0f, 1f, 1f) }; val pad = with(LocalDensity.current) { 3.dp.toPx() }
+    // The white pill follows a finger from one word to the other and settles on the nearer one.
+    val drag = rememberDraggableState { by -> run.follow { v.at.snapTo((v.at.value + by / ((at[1] + at[3]) / 2).coerceAtLeast(1f)).coerceIn(0f, 1f)) } }
     Row(modifier.heightIn(min = 40.dp).height(IntrinsicSize.Min).clip(CircleShape).background(Color.White.copy(alpha = .08f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).selectableGroup()
-        .drawBehind { val k = v.at.value; val x = at[0] + (at[2] - at[0]) * k; val w = at[1] + (at[3] - at[1]) * k; drawRoundRect(Ink.text, Offset(pad + x, pad), Size(w, size.height - 2 * pad), CornerRadius(size.height / 2)) }.padding(3.dp)) {
-        for ((i, name) in listOf("Songs", "Playlists").withIndex()) Box(Modifier.fillMaxHeight().onPlaced { at[i * 2] = it.positionInParent().x - pad; at[i * 2 + 1] = it.size.width.toFloat() }.semantics { selected = v.lists == (i == 1) }.press("Recent ${name.lowercase()}", CircleShape, give = .96f, role = Role.RadioButton) { v.keep(i == 1); run.launch { v.at.animateTo(i.toFloat(), moves.open()) } }.padding(horizontal = 16.dp), Alignment.Center) {
+        .draggable(drag, Orientation.Horizontal, onDragStopped = { x -> val to = if (abs(x) > 500) x > 0 else v.at.value >= .5f; v.keep(to); v.at.animateTo(if (to) 1f else 0f, moves.open()) })
+        .drawBehind { val k = v.at.value; val x = at[1] * k; val w = at[1] + (at[3] - at[1]) * k; drawRoundRect(Ink.text, Offset(pad + x, pad), Size(w, size.height - 2 * pad), CornerRadius(size.height / 2)) }.padding(3.dp)) {
+        for ((i, name) in listOf("Songs", "Playlists").withIndex()) Box(Modifier.fillMaxHeight().onPlaced { at[i * 2] = 0f; at[i * 2 + 1] = it.size.width.toFloat() }.semantics { selected = v.lists == (i == 1) }.press("Recent ${name.lowercase()}", CircleShape, give = .96f, role = Role.RadioButton) { v.keep(i == 1); run.launch { v.at.animateTo(i.toFloat(), moves.open()) } }.padding(horizontal = 16.dp), Alignment.Center) {
             BasicText(name, style = type(13, FontWeight.SemiBold, line = 19f), color = { lerp(Ink.ground, Ink.soft, abs(v.at.value - i).coerceIn(0f, 1f)) }, maxLines = 1) }
     } }
 

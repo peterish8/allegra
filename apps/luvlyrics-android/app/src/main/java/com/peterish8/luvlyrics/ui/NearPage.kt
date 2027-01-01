@@ -110,8 +110,8 @@ private class Seen(val rssi: Int, val at: Long)
     val moves = LocalMoves.current; val light = LocalLight.current
     val at by animateFloatAsState(close, if (moves.calm) snap() else moves.settle(), label = "near")
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 10.dp)) {
-        val far = if (moves.calm) 0f else with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth / 3).toPx() }
-        Row(Modifier.graphicsLayer { translationX = far * (1 - at); alpha = .55f + .45f * at }.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        val far = if (moves.calm) 0.dp else maxWidth / 6
+        Row(Modifier.padding(start = far * (1 - at).coerceIn(0f, 1f)).graphicsLayer { alpha = .55f + .45f * at }.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).drawBehind { if (glows) drawCircle(Brush.radialGradient(listOf(light.main.copy(alpha = .55f), Color.Transparent))) }, Alignment.Center) { Initial(pal) }
             Say("${pal.displayName} is here. Jam?", Type.row, Modifier.weight(1f).widthIn(min = 80.dp), 4)
             Pill("Jam", main = true, onClick = jam)
