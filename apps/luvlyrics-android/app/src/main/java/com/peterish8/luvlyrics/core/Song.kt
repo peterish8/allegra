@@ -3,6 +3,7 @@ package com.peterish8.luvlyrics.core
 import com.peterish8.luvlyrics.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 
 /**
  * One track. [ref] is its only identity in this app and across devices: "saavn:<id>", "gaana:<id>", "local:<MediaStore id>"
@@ -41,26 +42,38 @@ data class Song(
         private val STORE = Regex("""/\d+x\d+bb\.""")
         private fun absolute(path: String) = if (path.startsWith("/api/") || path.startsWith("/art/")) BuildConfig.API_URL + path else path
 
+        /** Saavn songs play through the Worker: old relay links (/api/stream/...) become js:<id>, with the song's name for a YouTube fallback. */
+        private fun workerStream(ref: String, stream: String, title: String = "", artist: String = ""): String {
+            if (!ref.startsWith("saavn:")) return stream
+            val id = ref.removePrefix("saavn:")
+            if (!(stream.isEmpty() || stream.startsWith("/api/stream/"))) return stream
+            val q = listOf(title, artist.substringBefore(',')).joinToString(" ").trim()
+            return "js:$id" + if (q.isNotEmpty()) "?q=" + URLEncoder.encode(q, "UTF-8") else ""
+        }
+
         /** A row from the server. Only our own stream route is ever played. */
         fun of(o: JSONObject): Song? {
             val id = o.optString("id"); val stream = o.optString("streamUrl")
             if (id.isEmpty() || !stream.startsWith("/api/stream/")) return null
             val ref = if (':' in id) id else "${o.optString("source", "Saavn").lowercase()}:$id"
-            return Song(ref, o.optString("title"), o.optString("artist"), o.text("album"), o.text("albumId"), o.optString("artwork"), stream, seconds(o), o.text("language"))
+            val title = o.optString("title"); val artist = o.optString("artist")
+            return Song(ref, title, artist, o.text("album"), o.text("albumId"), o.optString("artwork"), workerStream(ref, stream, title, artist), seconds(o), o.text("language"))
         }
 
         /** A row this phone wrote itself. */
         fun restore(o: JSONObject): Song? {
             val ref = o.optString("ref"); if (ref.isEmpty()) return null
-            return Song(ref, o.optString("title"), o.optString("artist"), o.text("album"), o.text("albumId"), o.optString("artwork"), o.optString("stream"), seconds(o), o.text("language"))
+            val title = o.optString("title"); val artist = o.optString("artist")
+            return Song(ref, title, artist, o.text("album"), o.text("albumId"), o.optString("artwork"), workerStream(ref, o.optString("stream"), title, artist), seconds(o), o.text("language"))
         }
 
-        /** What another device or the account said about a song. The stream is always our own route for that ref. */
+        /** What another device or the account said about a song. Saavn plays through the Worker; others keep our route. */
         fun fromSnapshot(o: JSONObject): Song? {
             val ref = o.optString("ref"); val provider = ref.substringBefore(':', ""); val id = ref.substringAfter(':', "")
-            if (provider !in CATALOGS || id.isEmpty()) return null
-            return Song(ref, o.optString("title"), o.optString("artist"), o.text("album"), null, o.optString("artwork"),
-                "/api/stream/" + if (provider == "saavn") id else ref, seconds(o))
+            if ((provider !in CATALOGS && provider != "yt") || id.isEmpty()) return null
+            val title = o.optString("title"); val artist = o.optString("artist")
+            return Song(ref, title, artist, o.text("album"), null, o.optString("artwork"),
+                when (provider) { "saavn" -> workerStream(ref, "", title, artist); "yt" -> ref; else -> "/api/stream/$ref" }, seconds(o))
         }
 
         fun list(a: JSONArray?): List<Song> = a.objects().mapNotNull(::of)

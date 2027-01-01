@@ -1,5 +1,9 @@
 package com.peterish8.luvlyrics.ui
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -116,7 +120,7 @@ import kotlinx.coroutines.launch
     BackHandler(verse.on) { verse.end() }
     fun picture(from: Int = -1) { if (from >= 0) verse.begin(from); left = System.currentTimeMillis() }
     Box(modifier.fillMaxWidth()) {
-        if (lyrics == null) { if (w.of == s.ref && w.done) Column(Modifier.padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) { Empty("No lyrics yet", if (app.online) "Nobody has the words for this one. You can add them." else "You’re offline. Lyrics load when you’re back.", if (app.online) "Add lyrics" else null) { app.write(s) }; if (app.online) Pill("Try again") { w.want(s, true) } } else Coming(); return@Box }
+        if (lyrics == null) { if (w.of == s.ref && w.done) NoWords(app.online, { app.write(s) }, { w.want(s, true) }) else Coming(); return@Box }
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }.drawWithContent { drawContent(); val edge = (56.dp.toPx() / size.height).coerceAtMost(.3f); drawRect(Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
             val room = maxHeight; val glide = remember(lyrics) { Glide(lyrics.lines.size + 1) }; val density = LocalDensity.current; val anchor = if (PlayerTools.fullLyrics) .42f else .35f
             LaunchedEffect(now, left, set.lyricsFollow, room, anchor, verse.on, scrub.on) { if (dragged || !lyrics.synced || now < 0 || verse.on || (!scrub.on && (!set.lyricsFollow || System.currentTimeMillis() - left < 3_500))) return@LaunchedEffect; follow(list, now, with(density) { (AFAR + room * anchor).toPx() }, glide, calm) }
@@ -131,7 +135,16 @@ import kotlinx.coroutines.launch
                         if (verse.on) verse.touch(i) else if (lyrics.synced) { left = 0; p.seek((l.at - shift).coerceAtLeast(0f)) } }.padding(horizontal = 14.dp)
                     if (lyrics.synced) Box(base.heightIn(min = Gap.touch).padding(vertical = gap), Alignment.CenterStart) { SungLine(l, i - now, centred, dragged || verse.on || System.currentTimeMillis() - left < 3_500, { lyrics.rested(i, time()) }, time) }
                     else BasicText(l.text, base.padding(vertical = 7.dp), type((set.lyricSize * .84f).roundToInt(), FontWeight.SemiBold, Color.White, set.lyricSize * 1.18f, if (centred) TextAlign.Center else TextAlign.Start)) }
-                item { FlowRow(Modifier.graphicsLayer { translationY = glide.of(lyrics.lines.size) }.padding(start = 14.dp, end = 14.dp, top = 28.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { if (w.foreign) Pill(if (set.latin) "Original letters" else "Latin letters") { w.latin(!set.latin) }; Pill("Other lyrics") { app.nav.show(Sheet.LyricsChoices(s)) }; Pill("Edit", icon = Glyph.edit) { app.write(s) }; Pill("Make a picture", icon = Glyph.share) { picture(now.coerceAtLeast(0).let { n -> (n..lyrics.lines.lastIndex).firstOrNull { !lyrics.lines[it].rest } ?: lyrics.lines.indexOfFirst { !it.rest } }); run.launch { list.animateScrollToItem(verse.from.coerceAtLeast(0)) } } }; if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", type(13, color = Over.second), Modifier.padding(start = 14.dp, top = 12.dp), 2) }
+                // What can be done with the words: one quiet row of glass keys, so the words stay the page.
+                item { Column(Modifier.graphicsLayer { translationY = glide.of(lyrics.lines.size) }.padding(start = 9.dp, end = 14.dp, top = 28.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (w.foreign) Round(if (set.latin) "Original letters" else "Latin letters", run = { w.latin(!set.latin) }) { Say(if (set.latin) "அ" else "Aa", type(14, FontWeight.SemiBold)) }
+                        Round("Other lyrics", run = { app.nav.show(Sheet.LyricsChoices(s)) }) { Icon(Glyph.search, 17.dp) }
+                        Round("Edit the words", run = { app.write(s) }) { Icon(Glyph.edit, 17.dp) }
+                        Round("Make a picture", run = { picture(now.coerceAtLeast(0).let { n -> (n..lyrics.lines.lastIndex).firstOrNull { !lyrics.lines[it].rest } ?: lyrics.lines.indexOfFirst { !it.rest } }); run.launch { list.animateScrollToItem(verse.from.coerceAtLeast(0)) } }) { Icon(Glyph.share, 17.dp) }
+                    }
+                    if (lyrics.source.isNotEmpty()) Say("Words from ${lyrics.source}", type(12, color = Over.second), Modifier.padding(start = 5.dp, top = 6.dp), 2)
+                } }
             }
         }
         val near = LocalDensity.current; val away by remember(lyrics) { derivedStateOf { val at = now; lyrics.synced && at >= 0 && list.layoutInfo.run { val afar = with(near) { AFAR.toPx() };  visibleItemsInfo.none { it.index == at && it.offset + it.size > viewportStartOffset + afar && it.offset < viewportEndOffset - afar } } } }
@@ -146,6 +159,20 @@ import kotlinx.coroutines.launch
 }
 
 /** The words are on their way: lines of the length that lines have, breathing. */
+/** A song nobody has the words for: three unsung lines where they would be, what happened, and both ways on, side by side. */
+@Composable internal fun NoWords(online: Boolean, add: () -> Unit, retry: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Box(Modifier.padding(bottom = 20.dp).size(132.dp, 48.dp).drawBehind {
+            val tall = 8.dp.toPx()
+            listOf(.62f to .16f, 1f to .55f, .44f to .16f).forEachIndexed { i, (wide, lit) -> val w = size.width * wide
+                drawRoundRect(Color.White, Offset((size.width - w) / 2, i * (size.height - tall) / 2), Size(w, tall), CornerRadius(tall / 2), alpha = lit) }
+        })
+        Title("No lyrics yet", style = Type.section.copy(textAlign = TextAlign.Center))
+        Say(if (online) "Nobody has written this one down." else "You’re offline. Lyrics load when you’re back.", Type.meta.copy(textAlign = TextAlign.Center), lines = 3)
+        if (online) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) { Pill("Add lyrics", main = true, onClick = add); Pill("Try again", icon = Glyph.again, onClick = retry) }
+    }
+}
+
 @Composable private fun Coming() { val calm = LocalMoves.current.calm; val k = remember { Animatable(.5f) }; LaunchedEffect(calm) { if (!calm) k.animateTo(1f, infiniteRepeatable(tween(900, easing = Standard), RepeatMode.Reverse)) }
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Finding the words" }.padding(start = 28.dp, end = 28.dp, top = 96.dp), Arrangement.spacedBy(26.dp)) { for ((i, part) in listOf(.82f, .58f, .74f, .46f, .66f, .52f).withIndex()) Box(Modifier.fillMaxWidth(part).height(22.dp).graphicsLayer { alpha = k.value * (1 - i * .12f) }.clip(CircleShape).background(Color.White.copy(alpha = .16f))) } }
 

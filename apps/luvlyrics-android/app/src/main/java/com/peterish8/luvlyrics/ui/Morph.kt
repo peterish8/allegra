@@ -52,7 +52,7 @@ class Lift(val id: String, private val app: App) {
 
 @OptIn(ExperimentalSharedTransitionApi::class) @Composable private fun Modifier.travels(key: String): Modifier {
     val floor = LocalFloor.current; val leaf = LocalLeaf.current; if (floor == null || LocalMoves.current.calm) return this
-    val way = BoundsTransform { _, _ -> spring(.9f, 380f) }
+    val way = BoundsTransform { _, _ -> if (key == Place(Kind.Liked).key) spring(1f, 170f) else spring(.9f, 380f) }
     // A kept page has no coming and going of its own, so it says itself whether it is the one on show.
     return with(floor) { val state = rememberSharedContentState("cover:$key"); if (leaf != null) sharedElement(state, leaf, way) else sharedElementWithCallerManagedVisibility(state, LocalAwake.current.value, boundsTransform = way) }
 }

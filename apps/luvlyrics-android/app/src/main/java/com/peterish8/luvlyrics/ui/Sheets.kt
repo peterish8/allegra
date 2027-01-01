@@ -72,8 +72,18 @@ import kotlinx.coroutines.launch
     is Sheet.SongMenu -> SongMenu(s); is Sheet.ListMenu -> ListMenu(s); is Sheet.SaveTo -> SaveTo(s.songs); is Sheet.NewPlaylist -> NewPlaylist(s.then); is Sheet.PlaylistMenu -> PlaylistMenu(s.id); is Sheet.RenamePlaylist -> Rename(s.id, s.name)
     is Sheet.EditSong -> EditSong(s.song); is Sheet.Details -> Details(s.song); is Sheet.Ask -> Ask(s); Sheet.Sleep -> Sleep(); Sheet.Tempo -> Tempo()
     is Sheet.AddSongs -> AddSongs(s.id); is Sheet.SortBy -> SortBy(s); is Sheet.CoverPick -> CoverPick(s.song); is Sheet.Versions -> Versions(s.song); is Sheet.DeleteSong -> DeleteSong(s.song); is Sheet.ListRow -> ListRow(s.index); Sheet.ListSave -> ListSave()
+    Sheet.LibraryMore -> LibraryMore()
     else -> MoreSheets(s)
 } }
+
+/** The Library's other places, under the three dots: downloads, this phone's files and hidden songs. */
+@Composable private fun LibraryMore() { val app = LocalApp.current; val lib = app.library
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        SheetTitle("Library")
+        Act(Glyph.download, "Downloads", if (lib.downloaded.isEmpty()) "Songs saved on this phone for offline" else countOf(lib.downloaded.size, "song") + " on this phone") { app.nav.push(Place(Kind.Downloads)) }
+        Act(Glyph.phone, "On this phone", "Your music files") { app.nav.push(Place(Kind.Phone)) }
+        if (lib.hidden.isNotEmpty()) Act(Glyph.hide, "Hidden songs", countOf(lib.hidden.size, "song")) { app.nav.push(Place(Kind.Hidden)) }
+    } }
 
 /** One thing to do. */
 @Composable fun Act(icon: Path, text: String, under: String = "", danger: Boolean = false, on: Boolean = false, close: Boolean = true, modifier: Modifier = Modifier, run: () -> Unit) { val nav = LocalApp.current.nav; val c = if (danger) Ink.danger else Ink.text
@@ -114,7 +124,7 @@ fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val b
         if (coming != null) Act(Glyph.close, "Cancel the download", coming.error.orEmpty()) { app.downloads.cancel(s.ref) }
         if (!s.onPhone) Act(Glyph.radio, "Go to radio", "Songs that go with this one") { app.autoplay.from(s) }
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
-        if (s.albumId != null && !s.onPhone) Act(Glyph.disc, "Go to album", s.album.orEmpty()) { nav.push(Place(Kind.Album, s.albumId, s.album.orEmpty())) }
+        if (!s.onPhone) Act(Glyph.disc, "Go to album", s.album.orEmpty()) { nav.show(null); app.openAlbum(s) }
         if (!s.onPhone) Act(Glyph.share, "Share") { app.share.song(s) }
         // The line being sung goes with it. This is also the way for somebody who cannot hold a line.
         if (!s.onPhone && app.friends.there && app.account.signedIn && app.player.song?.ref == s.ref) Act(Glyph.heart, "Leave a moment", "Friends find this second for a day", close = false) {
@@ -177,7 +187,14 @@ internal class Quick(val icon: Path, val label: String, val says: String, val on
 @Composable private fun PlaylistMenu(id: String) { val app = LocalApp.current; val lib = app.library; val nav = app.nav; val p by remember(id) { lib.playlist(id) }.collectAsState(null); val songs by remember(id) { lib.songsOf(id) }.collectAsState(emptyList())
     val it = p ?: return; val photo = photoPicker { path -> nav.show(null); app.say("Cover changed", Sight(id, it.name), lib.playlistCover(id, path)) }; val web = songs.any { !it.onPhone }
     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { PlaylistCover(id, it.cover, 72.dp, 16.dp); Column(Modifier.weight(1f)) { Title(it.name); Say(lengthOf(it.songs, it.seconds), Type.meta, Modifier.padding(top = 2.dp)) } }
+    val pinned = app.settings.pinned; val isPinned = id in pinned
     val quick = listOfNotNull(Quick(Glyph.plus, "Add songs", "Add songs") { nav.show(Sheet.AddSongs(id)) },
+        Quick(if (isPinned) Glyph.tick else Glyph.pin, if (isPinned) "Unpin" else "Pin", if (isPinned) "Take it off the top of Library" else "Show next to Liked songs", isPinned) { spot ->
+            nav.show(null)
+            if (isPinned) { app.settings.pinned(pinned - id); app.say("${it.name} unpinned") }
+            else if (pinned.size >= 4) app.say("Up to 4 playlists can be pinned")
+            else { app.settings.pinned(pinned + id); Flight.light(spot); app.say("${it.name} pinned next to Liked songs") }
+        },
         if (songs.isEmpty()) null else Quick(Glyph.skip, "Play next", "Play next") { spot -> nav.show(null); app.player.playNext(songs); Flight.light(spot); app.say("${it.name} plays next") }, if (songs.isEmpty()) null else Quick(Glyph.queue, "Queue", "Add to queue") { spot -> nav.show(null); app.player.addToQueue(songs); Flight.light(spot); app.say("${it.name} is in the queue") },
         if (!web) null else Quick(if (it.offline) Glyph.tick else Glyph.download, if (it.offline) "Kept" else "Keep", if (it.offline) "Stop keeping offline" else "Keep offline", it.offline) { _ -> nav.show(null); lib.keepOffline(id, !it.offline)
             if (it.offline) { val back = songs.filter { it.ref in lib.files }.map(app.downloads::remove); songs.forEach { app.downloads.cancel(it.ref) }; app.say("${it.name} is no longer kept on this phone") { lib.keepOffline(id, true); back.forEach { undo -> undo() } } } else keepAll(app, songs) },

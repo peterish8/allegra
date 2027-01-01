@@ -116,7 +116,7 @@ data class RefCount(val ref: String, val n: Int, val latest: Long)
     /** Adds songs nobody has seen, and refreshes what the catalog says about the rest. */
     @Transaction suspend fun learn(songs: List<Song>) {
         val fresh = add(songs.map { SongRow.of(it) })
-        songs.forEachIndexed { i, s -> if (fresh[i] == -1L && !s.onPhone && s.stream.startsWith("/api/")) describe(s.ref, s.title, s.artist, s.album, s.albumId, s.artwork, s.stream, s.duration, s.language) }
+        songs.forEachIndexed { i, s -> if (fresh[i] == -1L && !s.onPhone && (s.stream.startsWith("/api/") || s.stream.startsWith("js:") || s.stream.startsWith("yt:"))) describe(s.ref, s.title, s.artist, s.album, s.albumId, s.artwork, s.stream, s.duration, s.language) }
     }
 }
 

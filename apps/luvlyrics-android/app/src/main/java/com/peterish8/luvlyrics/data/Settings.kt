@@ -27,6 +27,10 @@ class Settings(context: Context) {
     /** Room for songs already heard, in MB. A new size counts from the next time the player starts. */
     var cacheMb by mutableStateOf(p.getInt("cacheMb", 300)); private set
     fun cacheMb(mb: Int) { cacheMb = mb; put("cacheMb", mb) }
+    /** The JioSaavn extension server (Cloudflare Worker) songs are searched and played through. */
+    var serverUrl by mutableStateOf(ExtensionServer.normalize(p.getString("serverUrl", ExtensionServer.DEFAULT).orEmpty()) ?: ExtensionServer.DEFAULT); private set
+    /** Saves a pasted address after cleaning it. False when it is not a usable address, and the old one stays. */
+    fun serverUrl(v: String): Boolean { val n = ExtensionServer.normalize(v) ?: return false; serverUrl = n; put("serverUrl", n); return true }
 
     /** Similar songs follow when the listener's own run out. */
     var autoplay by mutableStateOf(p.getBoolean("autoplay", true)); private set

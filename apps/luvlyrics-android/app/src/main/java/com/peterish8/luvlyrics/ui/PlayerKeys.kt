@@ -55,7 +55,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.data.ApiProblem
+import kotlinx.coroutines.launch
 import com.peterish8.luvlyrics.core.clock
 import com.peterish8.luvlyrics.play.Trouble
 import kotlinx.coroutines.launch
@@ -68,12 +71,17 @@ internal object Over { val quiet = Color.White.copy(alpha = .78f); val second = 
 @Composable internal fun Round(name: String, state: String? = null, run: () -> Unit, icon: @Composable () -> Unit) = Box(Modifier.width(48.dp).height(48.dp).semantics { contentDescription = name; if (state != null) stateDescription = state }.press(name, CircleShape, give = .9f, run = run), Alignment.Center) { Box(Modifier.size(38.dp).clip(CircleShape).background(Over.glass), Alignment.Center) { icon() } }
 
 /** The song and what can be done with it. [aside] makes room at the start for the cover once it is a thumbnail. */
+/** Opens the album a song came from, looking it up when the song does not say. */
+internal fun App.openAlbum(s: Song) { scope.launch {
+    val id = try { api.albumOf(s) } catch (e: ApiProblem) { say(e.text); return@launch } catch (e: java.io.IOException) { say("That didn’t load. Try again."); return@launch }
+    if (id == null) say("No official album found for ${s.name}") else nav.push(Place(Kind.Album, id, s.album.orEmpty()))
+} }
 @Composable internal fun TitleRow(s: Song, aside: () -> Float, modifier: Modifier, loved: (Offset) -> Unit = {}) {
     val app = LocalApp.current; val nav = app.nav; val liked = app.library.isLiked(s); val seen = nav.deck != Deck.Closed
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(((Over.thumb + 12.dp).toPx() * aside()).roundToInt(), 0)); layout(x.width, 0) { x.place(0, 0) } })
         Column(Modifier.weight(1f)) {
-            Rolls(s.ref to s.name, Modifier.fillMaxWidth().semantics { heading() }) { Passing(it.second, type(24, FontWeight.Bold, Color.White, 32f), Modifier.heightIn(min = 30.dp), seen) }
+            Rolls(s.ref to s.name, Modifier.fillMaxWidth().semantics { heading() }) { Box(Modifier.press("Go to the album of ${s.name}", CircleShape, enabled = !s.onPhone) { app.openAlbum(s) }, Alignment.CenterStart) { Passing(it.second, type(24, FontWeight.Bold, Color.White, 32f), Modifier.heightIn(min = 30.dp), seen) } }
             // Only a new name moves: a new cover for the same song does not.
             Rolls(s.copy(artwork = ""), Modifier.fillMaxWidth()) { x -> Box(Modifier.heightIn(min = 26.dp).press("Go to ${x.leadArtist}", CircleShape, enabled = !x.onPhone && x.leadArtist.isNotBlank()) { nav.push(Place(Kind.Artist, x.leadArtist, x.leadArtist)) }, Alignment.CenterStart) { Passing(x.by, type(16, color = Over.second, line = 24f), move = seen) } }
         }

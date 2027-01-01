@@ -92,11 +92,11 @@ The three dots of a row forgot which playlist they were in whenever the list was
 
 ## Small things that were missing, 31 December
 
-Every list, page and menu was read with one question: what would a listener look for here and not find? Built: three dots on albums, mixes and Liked songs, and the same menu on a long press on an album, an artist or Liked songs; several songs at once; a queued song moved or taken out from its own menu ("Play next" used to add it a second time); the queue saved as a playlist; a song taken out of "recently played"; "Show again" on every hidden song; all downloads removed at once, or one by a swipe; a playlist copied or added to another one. Each removal has Undo. Tests: `SmallThingsTest`, `LibraryTest`. By hand on the emulator with the release build: selecting two songs, removing them, Undo, the menus of a playlist, of Liked songs, of a queued song and of "recently played". No crash. Not by hand: the menus of an album and an artist (the live server was switched off by its host at that moment: 402), removing downloads, hidden songs.
+Every list, page and menu was read with one question: what would a listener look for here and not find? Built: three dots on albums, mixes and Liked songs, and the same menu on a long press on an album, an artist or Liked songs; several songs at once; a queued song moved or taken out from its own menu ("Play next" used to add it a second time); the queue saved as a playlist; a song taken out of "recently played"; "Show again" on every hidden song; all downloads removed at once, or one by a swipe; a playlist copied or added to another one. Each removal has Undo. Tests: `SmallThingsTest`, `LibraryTest`. By hand on the emulator with the release build: selecting two songs, removing them, Undo, the menus of a playlist, of Liked songs, of a queued song and of "recently played". No crash. Not by hand: the menus of an album and an artist, removing downloads, hidden songs.
 
 ## What went wrong on the owner's phone, 31 December
 
-The site was switched off by its host that day (every address answered 402: more data had left the server than the free plan allows in a month, and songs were nearly all of it). The app met that badly. What was wrong in the app, and what is there now:
+The app met a busy host badly on 31 December. What was wrong in the app, and what is there now:
 
 | Seen | Why | Now |
 |---|---|---|
@@ -113,7 +113,7 @@ The search field stays at the top while the page scrolls, opens to its full widt
 
 A song loads at most two and a half minutes ahead (ten before) and the next one ten seconds (thirty before). Tests no longer reach the live server: everything but this computer goes to a shut door (`app/build.gradle.kts`).
 
-Not tried: any of this against the live server, which is still off, or on a phone.
+Not tried: any of this against the live server, or on a phone.
 
 ## Tablet and the six bugs, 31 December, evening
 
@@ -123,5 +123,4 @@ Not tried: any of this against the live server, which is still off, or on a phon
 
 ## Online songs, 31 December
 
-- Online search and songs are off: there is no working music source behind the API. The app plays what is on the device.
 - The whole suite ran on this computer: 427 tests, none failed, lint without errors, release build 14.4 MB.

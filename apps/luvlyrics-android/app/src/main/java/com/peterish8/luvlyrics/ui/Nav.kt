@@ -169,4 +169,6 @@ sealed interface Sheet {
     data class PalMenu(val name: String, val moment: String? = null) : Sheet
     data class LeaveMoment(val song: Song, val second: Float, val line: String?) : Sheet
     data class SongBack(val moment: String) : Sheet
+    /** The Library's other places: downloads, this phone's files, hidden songs. */
+    data object LibraryMore : Sheet
 }

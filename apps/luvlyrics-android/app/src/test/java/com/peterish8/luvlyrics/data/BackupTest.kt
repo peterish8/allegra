@@ -24,7 +24,7 @@ class BackupTest {
     @Test fun `a backup that points inside this app points at nothing`() {
         val own = "file:///data/user/0/com.lyricflow.app/shared_prefs/account.xml"
         val c = Crate.of(JSONObject("""{"songs":[{"ref":"saavn:1","title":"A","artist":"B","stream":"$own","artwork":"$own"},{"ref":"saavn:2","title":"A","artist":"B","stream":"/api/stream/2","artwork":"https://c.test/1.jpg"}],"playlists":[{"id":"p","name":"n","cover":"$own"}],"follows":[{"name":"x","image":"content://com.other/1"}]}"""))
-        assertEquals("", c.songs[0].stream); assertEquals("", c.songs[0].artwork); assertEquals("/api/stream/2", c.songs[1].stream); assertEquals("https://c.test/1.jpg", c.songs[1].artwork); assertEquals(null, c.lists.single().cover); assertEquals(null, c.follows.single().image)
+        assertEquals("", c.songs[0].stream); assertEquals("", c.songs[0].artwork); assertEquals("js:2?q=A+B", c.songs[1].stream); assertEquals("https://c.test/1.jpg", c.songs[1].artwork); assertEquals(null, c.lists.single().cover); assertEquals(null, c.follows.single().image)
     }
     @Test fun `a small file that unfolds without end is refused`() { val bomb = Seal.close(ByteArray(70 shl 20), "p".toCharArray()); org.junit.Assert.assertTrue(bomb.size < 200_000); assertThrows(Seal.Wrong::class.java) { Seal.open(bomb, "p".toCharArray()) } }
     @Test fun `a crate comes out as it went in`() {

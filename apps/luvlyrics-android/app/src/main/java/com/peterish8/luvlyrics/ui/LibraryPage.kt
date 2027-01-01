@@ -91,14 +91,10 @@ private class Kept(val key: String, val title: String, val under: String, val to
         if (list.canScrollBackward) { if (moves.calm) list.scrollToItem(0) else list.animateScrollToItem(0) } else if (now != 0) go(0) }
     Column(Modifier.fillMaxSize().drawBehind { headerGlow(light.now, 0f, edges.top.toPx(), light.power) }) {
         Row(Modifier.fillMaxWidth().padding(top = edges.top + 8.dp, start = 8.dp, end = 4.dp).height(56.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Me(); Title("Library", Modifier.weight(1f), Type.page)
+            IconKey(Glyph.more, "More in Library") { nav.show(Sheet.LibraryMore) }
             IconKey(Glyph.search, "Search your library") { app.search.narrow(Scope.Library); nav.open(Tab.Search); nav.errand = Tab.Library; app.search.summon() }; IconKey(Glyph.plus, "New playlist") { nav.show(Sheet.NewPlaylist()) } }
         LazyRow(state = chips, contentPadding = PaddingValues(horizontal = Gap.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp).selectableGroup()) {
             items(Shelf.entries) { Chip(it.label, now == it.ordinal) { go(it.ordinal) } } }
-        // The places that are not shelves of covers: small and quiet, under the filters.
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Gap.gutter), verticalAlignment = Alignment.CenterVertically) {
-            Aside(Glyph.download, "Downloads", countOf(app.library.downloaded.size, "song")) { nav.push(Place(Kind.Downloads)) }
-            Aside(Glyph.phone, "On this phone", "Your music files") { nav.push(Place(Kind.Phone)) }
-            if (app.library.hidden.isNotEmpty()) Aside(Glyph.hide, "Hidden songs", countOf(app.library.hidden.size, "song")) { nav.push(Place(Kind.Hidden)) } }
         // A row that stops at one shelf at a time. Not a pager: covers cannot find their way home into one when a page closes.
         val one = remember(pages) { val by = SnapLayoutInfoProvider(pages, SnapPosition.Start); object : SnapLayoutInfoProvider by by { override fun calculateApproachOffset(velocity: Float, decayOffset: Float) = 0f } }
         LazyRow(Modifier.fillMaxSize(), pages, flingBehavior = rememberSnapFlingBehavior(one)) { items(Shelf.entries, { it.name }) { Box(Modifier.fillParentMaxSize()) { Shelves(app, it, "$key#${it.name}") } } }
@@ -119,8 +115,15 @@ private class Kept(val key: String, val title: String, val under: String, val to
     LazyColumn(Modifier.fillMaxSize().veiled(list), list, PaddingValues(end = spare, bottom = LocalEdges.current.bottom)) {
         when (shelf) {
             Shelf.Playlists -> { val mine = lib.playlists; val waiting = mine == null || (mine.isEmpty() && app.account.signedIn && !app.sync.arrived)
+                val pins = app.settings.pinned
+                val rows = mine.orEmpty()
+                val pinned = pins.mapNotNull { id -> rows.firstOrNull { it.id == id } }
+                val rest = rows.filter { it.id !in pins }.sortedByDescending { it.updatedAt }
+                // Liked songs are a cover like the others, and always the first one.
                 val liked = Kept("liked", "Liked songs", lib.liked?.let { countOf(it.size, "song") }.orEmpty(), Place(Kind.Liked), menu = lib.liked?.takeIf { it.isNotEmpty() }?.let { Sheet.ListMenu("Liked songs", "", it.first().art(500), it, Place(Kind.Liked)) }) { s, m -> LikedCover(s, m) }
-                kept(app, if (mine.isNullOrEmpty()) "Yours" else "Recently changed", listOf(liked) +mine.orEmpty().sortedByDescending { it.updatedAt }.map { p -> Kept(p.id, p.name, countOf(p.songs, "song"), Place(Kind.Playlist, p.id, p.name), p.cover.orEmpty(), offline = p.offline, menu = Sheet.PlaylistMenu(p.id)) { s, m -> PlaylistCover(p.id, p.cover, s, modifier = m) } }, across, size)
+                kept(app, if (pinned.isNotEmpty() || rest.isEmpty()) "Pinned" else "Recently changed", listOf(liked) +
+                    pinned.map { p -> Kept(p.id, p.name, countOf(p.songs, "song") + " · Pinned", Place(Kind.Playlist, p.id, p.name), p.cover.orEmpty(), offline = p.offline, menu = Sheet.PlaylistMenu(p.id)) { s, m -> PlaylistCover(p.id, p.cover, s, modifier = m) } }
+                        + rest.map { p -> Kept(p.id, p.name, countOf(p.songs, "song"), Place(Kind.Playlist, p.id, p.name), p.cover.orEmpty(), offline = p.offline, menu = Sheet.PlaylistMenu(p.id)) { s, m -> PlaylistCover(p.id, p.cover, s, modifier = m) } }, across, size)
                 if (waiting) item("wait") { Soon { Waiting(3) } } else if (starting) starters(app, start, across, size) else if (mine.isNullOrEmpty()) item("none") { Empty("No playlists yet", "Make one for a mood, a trip or a person.", "New playlist") { nav.show(Sheet.NewPlaylist()) } } }
             Shelf.Songs -> { val songs = (if (onlyDown) lib.downloaded else lib.songs)?.let { sorted(it, order) }
                 if (songs == null) item("wait") { Soon { Waiting() } } else if (songs.isEmpty()) { if (starting) starters(app, start, across, size); item("none") { Empty("No songs saved", "Save a song from its menu, or add music that’s already on this phone.", "Add from this phone") { nav.push(Place(Kind.Phone)) } } }
@@ -185,5 +188,6 @@ private fun LazyListScope.kept(app: App, says: String, all: List<Kept>, across: 
         Row(verticalAlignment = Alignment.CenterVertically) { if (k.offline) Icon(Glyph.download, 12.dp, Ink.soft, Modifier.padding(end = 4.dp)); Roll(k.under, type(12, color = Ink.soft)) } } }
 
 private val LibraryView.said get() = when (this) { LibraryView.Two -> "two columns"; LibraryView.Three -> "three columns"; LibraryView.List -> "a list" }
-/** Liked songs are always the green ones, here and at the top of their page. */
-@Composable fun LikedCover(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) Bend.card else Bend.small)).drawBehind { drawRect(Brush.linearGradient(listOf(Color(0xFF2F8058), Color(0xFF1C5C3D), Color(0xFF0F3424)), Offset.Zero, Offset(this.size.width, this.size.height))) }, Alignment.Center) { Icon(Glyph.heart, size * .36f, Color.White, fill = true) }
+/** Liked songs have no cover of their own: a window of moving light, here and at the top of their page. */
+@Composable fun LikedCover(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) Bend.card else Bend.small)), Alignment.Center) {
+    LikedWash(Modifier.matchParentSize(), fade = false, live = size > 90.dp); Icon(Glyph.heart, size * .36f, Color.White, fill = true) }

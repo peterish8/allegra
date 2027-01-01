@@ -29,7 +29,7 @@ class Crate(
 
     companion object {
         /** A file may be anybody's work: what it points at is the catalog, the web or the phone's own music, never a file inside this app. */
-        private fun outside(url: String) = url.startsWith("https://") || url.startsWith("/api/") || url.startsWith("content://media/")
+        private fun outside(url: String) = url.startsWith("https://") || url.startsWith("/api/") || url.startsWith("js:") || url.startsWith("yt:") || url.startsWith("content://media/")
         fun of(o: JSONObject): Crate {
             fun rows(k: String) = o.optJSONArray(k).objects()
             return Crate(rows("songs").mapNotNull { x -> Song.restore(x)?.let { s -> s.copy(stream = s.stream.takeIf(::outside).orEmpty(), artwork = s.artwork.takeIf(::outside).orEmpty()) }?.let { SongRow.of(it, x.optBoolean("saved"), at = x.optLong("addedAt")).copy(hidden = x.optBoolean("hidden")) } },

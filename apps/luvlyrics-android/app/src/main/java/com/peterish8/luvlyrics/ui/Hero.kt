@@ -1,6 +1,20 @@
 package com.peterish8.luvlyrics.ui
 
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import coil3.request.crossfade
@@ -79,8 +93,81 @@ fun DrawScope.settingsGlow(light: Glow.Light?) { val l = light ?: Neutral
 /** The dark a picture goes down into. It begins above the words and is deep where they start ([from], as a part of the height), so they can be read on a white cover, however many lines there are. */
 private fun melt(from: Float) = shade(0f to 0f, (from - .26f).coerceAtLeast(.02f) to 0f, (from - .12f).coerceAtLeast(.04f) to .22f, (from - .02f).coerceAtLeast(.06f) to .56f, (from + (1 - from) * .4f) to .78f, (from + (1 - from) * .75f) to .94f, 1f to 1f)
 private fun shade(vararg stops: Pair<Float, Float>) = Brush.verticalGradient(*stops.map { (y, a) -> y to Color.Black.copy(alpha = a) }.toTypedArray())
-/** Liked songs have no cover of their own: deep green, lit from the top left, going down into black. */
-private val Liked = arrayOf(0f to Color(0xFF2F8058), .28f to Color(0xFF1C5C3D), .58f to Color(0xFF0F3424), .82f to Color(0xFF07170F), 1f to Color.Black)
+
+/** Liked songs' own colour while nothing is playing. */
+private val EMERALD = Color(0xFF22C58B)
+
+/** A cover's colour, bright and full enough to glow. A grey cover stays grey. */
+private fun vivid(c: Color): Color { val v = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), v)
+    if (v[1] > .12f) v[1] = v[1].coerceAtLeast(.72f); v[2] = v[2].coerceAtLeast(.9f); return Color(android.graphics.Color.HSVToColor(v)) }
+private fun turned(c: Color, by: Float): Int { val v = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), v); v[0] = (v[0] + by + 360f) % 360f; return android.graphics.Color.HSVToColor(v) and 0xFFFFFF }
+
+private fun rgb(c: Int) = floatArrayOf((c shr 16 and 255) / 255f, (c shr 8 and 255) / 255f, (c and 255) / 255f)
+
+/** The colour of what is playing, moving smoothly from one song's to the next. */
+@Composable private fun likedTint(): Color {
+    val playing = Glow.light(LocalApp.current.player.song?.art(150)?.ifEmpty { null })
+    val tint by animateColorAsState(playing?.let { vivid(it.main) } ?: EMERALD, tween(1_400, easing = Standard), label = "liked")
+    return tint
+}
+
+/** The last picture drawn, so a page that is just opening has the light from its first frame. */
+private var carried: androidx.compose.ui.graphics.ImageBitmap? = null
+
+/**
+ * One window of the shader, drawn off the main thread into one of three bitmaps in turn, so the one on screen is never
+ * the one being written. The bitmap is stretched to whatever the window is, so a tile growing into a page stays one picture.
+ */
+@Composable private fun Shaded(modifier: Modifier, still: Boolean, plain: DrawScope.() -> Unit, frame: () -> LightShader.Look) {
+    val context = LocalContext.current.applicationContext
+    var shown by remember { mutableStateOf(carried) }
+    val now by rememberUpdatedState(frame)
+    LaunchedEffect(still) {
+        val sheets = List(3) { android.graphics.Bitmap.createBitmap(270, 360, android.graphics.Bitmap.Config.ARGB_8888) }
+        var next = 0
+        while (true) {
+            val look = now()
+            val sheet = sheets[next]
+            if (!kotlinx.coroutines.withContext(LightShader.thread) { LightShader.paint(context, sheet, look) }) break
+            shown = sheet.asImageBitmap(); carried = shown; next = (next + 1) % sheets.size
+            if (still) break
+            // The frame clock stops with the app, so nothing is drawn for a screen nobody sees.
+            kotlinx.coroutines.delay(8); withInfiniteAnimationFrameNanos { }
+        }
+    }
+    Box(modifier.drawBehind { val image = shown; if (image == null) plain() else drawImage(image, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium) })
+}
+
+/**
+ * The moving light behind Liked songs. It rests when movement is turned down. [live] is off for thumbnails too small to read.
+ * [open] runs from 0, where it looks like the tile that was touched, to 1, where its foot has drawn up to make room for the list.
+ */
+@Composable internal fun LikedWash(modifier: Modifier, fade: Boolean = true, live: Boolean = true, open: () -> Float = { 1f }) {
+    val still = LocalMoves.current.calm || !LocalAwake.current.value
+    val tint = likedTint()
+    fun foot() = if (fade) 1f - .28f * open() else 1f
+    val plain: DrawScope.() -> Unit = { val foot = foot(); drawRect(Brush.verticalGradient(0f to Color.Black, foot * .45f to tint.copy(alpha = .28f).compositeOver(Color.Black), foot * .9f to tint, foot to if (fade) Color.Black else tint)) }
+    if (!live) { Box(modifier.drawBehind(plain)); return }
+    // One clock for every window, so the tile and the page it opens show the same wave at the same moment.
+    Shaded(modifier, still, plain) {
+        val t = android.os.SystemClock.uptimeMillis() % 3_600_000 / 1000f
+        LightShader.Look(t, foot(), rgb(tint.toArgb()), rgb(turned(tint, 48f)))
+    }
+}
+
+/** 0 to 1 once, as the Liked page opens; already 1 when somebody comes back to it, or has turned movement down. */
+@Composable private fun openingOf(liked: Boolean): () -> Float {
+    var done by rememberSaveable { mutableStateOf(false) }
+    val skip = !liked || LocalMoves.current.calm
+    val way = remember { androidx.compose.animation.core.Animatable(if (done || skip) 1f else 0f) }
+    LaunchedEffect(Unit) { way.animateTo(1f, androidx.compose.animation.core.spring(1f, 130f)); done = true }
+    return { way.value.coerceIn(0f, 1f) }
+}
+
+/** The heart in the middle of Liked songs, with a soft light around it. */
+@Composable private fun LikedHeart(glyph: Path, size: Dp) = Box(Modifier.drawBehind {
+    val r = size.toPx() * 1.7f; drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .30f), Color.Transparent), center = center, radius = r), r, center)
+}, Alignment.Center) { Icon(glyph, size, Color.White, Modifier, fill = true) }
 
 @Composable fun heroHeight(art: Boolean): Dp { val c = LocalConfiguration.current; return if (art) min((c.screenWidthDp * 1.05f).dp, (c.screenHeightDp * if (LocalSpace.current.tablet) .42f else .55f).dp) else LocalEdges.current.top + 190.dp }
 private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far else firstVisibleItemScrollOffset.toFloat()
@@ -96,17 +183,20 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
     val tall = heroHeight(art.isNotEmpty() || liked || waiting); val far = with(LocalDensity.current) { tall.toPx() }; val moves = LocalMoves.current; val context = LocalContext.current
     val melt = LocalLeaf.current?.transition?.animateFloat({ moves.open() }, "melt") { if (it == EnterExitState.Visible) 1f else 0f }; var words by remember { mutableIntStateOf(0) }; val dark = remember(words, far) { melt(if (words == 0) .72f else (1 - words / far).coerceIn(.3f, .8f)) }; val top = remember { shade(0f to .5f, .28f to 0f) }
     // A hand of covers never has words on it, so there the head grows with a long title. A single picture takes them on its dark end.
+    val opening = openingOf(liked)
     val fan = tall * .52f; val clear = if (cards == null) 0.dp else LocalEdges.current.top + 52.dp + fan * 1.14f
     Box(Modifier.fillMaxWidth().then(if (cards != null) Modifier.heightIn(min = tall) else Modifier.height(tall)).clipToBounds(), Alignment.BottomCenter) {
         // Many pictures: a hand of them in the light of the first, which stands behind and not over.
         if (cards != null) Box(Modifier.matchParentSize().drawBehind { light?.let { l -> val k = (melt?.value ?: 1f) * lit; pool(lerp(Color.Black, l.main, .8f), Offset(size.width * .5f, size.height * .42f), size.width * .78f, size.height * .56f, 0f to .52f * k, .5f to .20f * k, 1f to 0f) } }.graphicsLayer { translationY = list.past(far) * .35f }) {
             // Until the first song is known the hand is only its places, so the title is where it will stay.
             if (art.isEmpty()) HandPlaces(fan, Modifier.align(Alignment.TopCenter).padding(top = clear - fan * 1.14f)) else Hand(page, art, first, cards, fan, { (list.past(far) / far * 1.5f).coerceIn(0f, 1f) }, Modifier.align(Alignment.TopCenter).padding(top = clear - fan * 1.14f), play) }
-        else Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds().drawWithContent {
-            if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
+        else Box(Modifier.graphicsLayer { translationY = list.past(far) * .5f }.lands(page).fillMaxSize().clipToBounds()
+            // Round like the tile it came from, square by the time it is a page.
+            .graphicsLayer { val k = opening(); if (k < 1f) { shape = RoundedCornerShape(Bend.card * (1f - k)); clip = true } }.drawWithContent {
             drawContent(); val k = melt?.value ?: 1f; drawRect(top, alpha = k); if (!liked) drawRect(dark, alpha = k) }) {
+            if (liked) LikedWash(Modifier.matchParentSize(), open = opening)
             if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).crossfade(260).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else if (liked) Icon(glyph, 44.dp, Color.White, Modifier.align(Alignment.Center), fill = true)
+            else if (liked) Box(Modifier.align(Alignment.Center)) { LikedHeart(glyph, 44.dp) }
         }
         Column(Modifier.fillMaxWidth().onSizeChanged { if (cards == null) words = it.height }.padding(start = Gap.gutter, end = Gap.gutter, top = clear + 12.dp, bottom = 12.dp).graphicsLayer { alpha = 1 - ((list.past(far) / far - .25f) / .4f).coerceIn(0f, 1f) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             Say(title, Type.hero.copy(textAlign = TextAlign.Center), Modifier.semantics { heading() }, 3); val said = type(14, color = Color.White.copy(alpha = .86f)).copy(textAlign = TextAlign.Center)
@@ -122,11 +212,10 @@ private fun LazyListState.past(far: Float) = if (firstVisibleItemIndex > 0) far 
     // The outer cards go out at the column's edges, so none lies on the rail or on the songs.
     if (!liked && hand != null && (art.isNotEmpty() || waiting)) Box(Modifier.fillMaxWidth().height(252.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent { drawContent(); drawRect(Brush.horizontalGradient(0f to Color.Transparent, .14f to Color.Black, .86f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }.padding(top = 20.dp), Alignment.TopCenter) { if (art.isEmpty()) HandPlaces(188.dp, Modifier) else Hand(page, art, first, hand, 188.dp, { 0f }, Modifier, play) }
-    else Box(Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f).lands(page).clip(RoundedCornerShape(Bend.card)).background(Ink.control).drawWithContent {
-        if (liked) drawRect(Brush.linearGradient(*Liked, start = Offset(size.width * .15f, 0f), end = Offset(size.width * .55f, size.height)))
-        drawContent() }, Alignment.Center) {
+    else Box(Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f).lands(page).clip(RoundedCornerShape(Bend.card)).background(Ink.control), Alignment.Center) {
+        if (liked) LikedWash(Modifier.matchParentSize(), fade = false)
         if (!liked && art.isNotEmpty()) AsyncImage(remember(art, first) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(first).crossfade(260).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(glyph, 44.dp, Color.White, fill = liked)
+        else Box(Modifier.align(Alignment.Center)) { LikedHeart(glyph, 44.dp) }
     }
 }
 

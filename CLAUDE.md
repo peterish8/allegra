@@ -171,7 +171,8 @@ owns identity and listener data.
 
 Three apps ship from this repo (table in `README.md`): the website (Vercel), Allegra for Windows
 (`.github/workflows/desktop.yml` → the `desktop-latest` release, which installed copies update from)
-and LuvLyrics for Android (`mobile-apk.yml` → `apk-latest`). The desktop app wraps the live site:
+and LuvLyrics for Android (`apps/luvlyrics-android`, `luvlyrics-android-release.yml`, run by hand →
+`apk-latest`; `mobile-apk.yml` for the old React Native app runs by hand only). The desktop app wraps the live site:
 put features in the website, not in `apps/desktop`, unless only a native window can do them.
 
 ## Phone update copy

@@ -1,5 +1,12 @@
 package com.peterish8.luvlyrics.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import com.peterish8.luvlyrics.taste.MoodMix
+import com.peterish8.luvlyrics.taste.Mood
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
@@ -194,9 +201,18 @@ private val Shelved = PathParser().parsePathString("M3.5 5h11v14h-11ZM14.5 6a6 6
         else -> MorePages(p, key)
     }
 }
+/** A feeling, filled from this listener's own plays and likes, with a few new songs in their languages. It still works from their own music when the catalog doesn't answer. */
+private suspend fun moodSongs(app: App, m: Mood, turn: Int): List<Song> {
+    val played = app.library.history(180); val liked = app.library.liked.orEmpty()
+    var failed: ApiProblem? = null
+    val found = coroutineScope { MoodMix.asks(m, MoodMix.languages(app.settings.languages, played), played, liked).map { q -> async { try { app.api.search(q, 20) } catch (e: ApiProblem) { failed = e; emptyList() } } }.awaitAll() }
+    val out = withContext(Dispatchers.Default) { MoodMix.of(m, played, liked, found, app.taste.moods, turn, System.currentTimeMillis() / 86_400_000L) }
+    if (out.isEmpty()) failed?.let { throw it }
+    return out
+}
 /** A mood as a hand of cards. Asked again it looks further: the same feeling in the listener's other languages, and what was shown before goes to the end. */
 @Composable private fun MoodScreen(p: Place, key: String) { val app = LocalApp.current; var turn by rememberSaveable(key) { mutableIntStateOf(0) }; val seen = remember(key) { mutableStateOf<List<Song>?>(null) }
-    val a = load("m:${p.arg}:$turn") { val new = app.api.search(Discover.ask(p.arg, turn, app.settings.languages), 40); val old = seen.value.orEmpty().map { it.ref }.toSet(); val (known, fresh) = new.partition { it.ref in old }; if (turn > 0) app.say(if (fresh.isEmpty()) "Nothing new for this right now" else "${countOf(fresh.size, "new song")} for ${p.title.lowercase()}"); fresh + known }
+    val a = load("m:${p.arg}:$turn") { val new = Mood.entries.firstOrNull { it.label == p.title }?.let { moodSongs(app, it, turn) } ?: app.api.search(Discover.ask(p.arg, turn, app.settings.languages), 40); val old = seen.value.orEmpty().map { it.ref }.toSet(); val (known, fresh) = new.partition { it.ref in old }; if (turn > 0) app.say(if (fresh.isEmpty()) "Nothing new for this right now" else "${countOf(fresh.size, "new song")} for ${p.title.lowercase()}"); fresh + known }
     LaunchedEffect(a.value) { a.value?.let { seen.value = it } }; val songs = a.value ?: seen.value
     Songs(key, p.title, "", songs?.firstOrNull()?.art(500).orEmpty(), songs, a.problem, a.again, empty = "No songs for this right now. Try another mood.", fresh = { if (app.online) turn++ else app.say("You’re offline") }, extra = { saveMix(app, p.title, songs.orEmpty()) }) }
 /**

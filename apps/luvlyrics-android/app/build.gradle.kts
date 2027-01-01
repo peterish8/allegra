@@ -11,6 +11,7 @@ val appId = providers.gradleProperty("appId").orElse("com.peterish8.luvlyrics.ne
 val apiUrl = providers.gradleProperty("apiUrl").orElse("https://allegravibe.vercel.app").get()
 val convexUrl = providers.gradleProperty("convexUrl").orElse("https://neighborly-ocelot-786.convex.cloud").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
+val appVersionName = providers.gradleProperty("appVersionName").orElse("2.0.0-dev").get()
 
 android {
     namespace = "com.peterish8.luvlyrics"
@@ -20,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode
-        versionName = "2.0.0-dev"
+        versionName = appVersionName
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
         buildConfigField("String", "CONVEX_URL", "\"$convexUrl\"")
         // Plain http is only ever the test server on this computer.
@@ -39,8 +40,18 @@ android {
             // Phones are one of these two. The reader of covers would weigh 23 MB more for computers that pretend to be one.
             // -PanyChip keeps those in: measured through a translator, a full build would look slow.
             if (!project.hasProperty("quick") && !project.hasProperty("anyChip")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-            // Test builds only. The real key stays with the release workflow.
-            signingConfig = signingConfigs.getByName("debug")
+            // The release workflow supplies the production key through the environment; local builds stay debug-signed.
+            val keyStore = System.getenv("ANDROID_RELEASE_KEYSTORE_PATH")
+            if (!keyStore.isNullOrBlank()) {
+                signingConfig = signingConfigs.create("release") {
+                    storeFile = file(keyStore)
+                    storePassword = System.getenv("ANDROID_RELEASE_STORE_PASSWORD")
+                    keyAlias = System.getenv("ANDROID_RELEASE_KEY_ALIAS")
+                    keyPassword = System.getenv("ANDROID_RELEASE_KEY_PASSWORD")
+                }
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

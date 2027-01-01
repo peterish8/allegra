@@ -57,8 +57,8 @@ class SpotifyLink(private val context: Context, private val scope: CoroutineScop
         if (mine != who()) return
         sources = rows
         val available = rows.filterNot { it.needsReconnect }.mapTo(HashSet()) { it.id }
-        // What was brought before stays ticked, so running it again picks up what is new.
-        if (!syncing) selected = selected.filterTo(HashSet()) { it in available }.ifEmpty { now.synced.keys.filterTo(HashSet()) { it in available } }
+        // Everything is ticked by default, so bringing it all over is one tap; a tick that was removed stays removed.
+        if (!syncing) selected = selected.filterTo(HashSet()) { it in available }.ifEmpty { available }
     }
 
     fun connect() {
@@ -96,7 +96,9 @@ class SpotifyLink(private val context: Context, private val scope: CoroutineScop
     }
 
     fun transfer() {
-        val queue = sources.filter { it.id in selected }; if (syncing || queue.isEmpty()) return
+        val picked = if (selected.isEmpty()) sources.filterNot { it.needsReconnect }.mapTo(HashSet()) { it.id } else selected
+        if (picked.isNotEmpty()) selected = picked
+        val queue = sources.filter { it.id in picked }; if (syncing || queue.isEmpty()) return
         syncing = true; message = null; needsReconnect = false; runs = queue.associate { it.id to Run(State.Waiting) }
         job = scope.launch {
             var added = 0; var review = 0; var finished = 0

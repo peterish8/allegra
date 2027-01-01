@@ -1,0 +1,181 @@
+name: LuvLyrics for Android (Kotlin) release
+
+# Builds the Kotlin LuvLyrics with the production signing key, then publishes:
+#  - apk-latest (the old React Native app's channel: LuvLyrics.apk, changelog.json, update-history.json)
+#  - luvlyrics-android-latest (the Kotlin app's own channel: luvlyrics.apk, luvlyrics.json)
+#  - v<version> (a tagged release with the APK)
+# Installed over the old app: appId com.lyricflow.app, versionCode greater than 1065000.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name, e.g. 2.0.0"
+        required: true
+        default: "2.0.0"
+      versionCode:
+        description: "Android versionCode (must be greater than 1065000 to replace the old app)"
+        required: true
+        default: "1065001"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: luvlyrics-android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/luvlyrics-android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
+      - name: Require the production signing identity
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          for name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD EXPECTED_CERT_SHA256; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Release publication requires the private Android signer ($name is missing)."
+              exit 1
+            fi
+          done
+          KEY="$GITHUB_WORKSPACE/apps/luvlyrics-android/app/release.keystore"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEY"
+          chmod 600 "$KEY"
+          ACTUAL="$(keytool -list -v -keystore "$KEY" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | awk -F': ' '/SHA256: / { gsub(":", "", $2); print toupper($2); exit }')"
+          EXPECTED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Keystore fingerprint $ACTUAL does not match $EXPECTED."
+            exit 1
+          fi
+          {
+            echo "ANDROID_RELEASE_KEYSTORE_PATH=$KEY"
+            echo "ANDROID_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ANDROID_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --console=plain \
+            -PappId=com.lyricflow.app \
+            -PappVersionCode=${{ inputs.versionCode }} \
+            -PappVersionName=${{ inputs.version }}
+
+      - name: Verify APK certificate
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          node "$GITHUB_WORKSPACE/scripts/mobile-signing-policy.mjs" --apk "${{ vars.ANDROID_RELEASE_CERT_SHA256 }}" "$APKSIGNER" app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish releases
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          VERSION_CODE: ${{ inputs.versionCode }}
+        run: |
+          set -euo pipefail
+          APK="apps/luvlyrics-android/app/build/outputs/apk/release/app-release.apk"
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          node scripts/mobile-release-notes.mjs --to "$GITHUB_SHA" --version "$VERSION" --history apps/luvlyrics-android/update-history.json --out "$RUNNER_TEMP/notes"
+          {
+            cat "$RUNNER_TEMP/notes/notes.md"
+            echo
+            echo "Built from $GITHUB_REF_NAME at $(printf '%.7s' "$GITHUB_SHA"). Download LuvLyrics.apk below and open it on your Android phone to install, or use Update app in the app's About page."
+            echo "Direct link: https://github.com/$GITHUB_REPOSITORY/releases/download/apk-latest/LuvLyrics.apk"
+          } > "$RUNNER_TEMP/notes/release-body.md"
+
+          # 1. The old React Native app's channel: apk-latest.
+          cp "$APK" "$RUNNER_TEMP/LuvLyrics.apk"
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release edit apk-latest \
+              --target "$GITHUB_SHA" \
+              --title "LuvLyrics $VERSION — latest build" \
+              --notes-file "$RUNNER_TEMP/notes/release-body.md" \
+              --prerelease
+          else
+            gh release create apk-latest \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --title "LuvLyrics $VERSION — latest build" \
+              --notes-file "$RUNNER_TEMP/notes/release-body.md"
+          fi
+          gh release upload apk-latest "$RUNNER_TEMP/LuvLyrics.apk" "$RUNNER_TEMP/notes/changelog.json" "$RUNNER_TEMP/notes/update-history.json" --clobber
+          git tag --force apk-latest "$GITHUB_SHA"
+          git push origin refs/tags/apk-latest --force
+          # GitHub keeps a release's first publish date. The in-app update check compares that date with each
+          # phone's build time, so a release that stays in place looks older than every newer build.
+          gh release edit apk-latest --draft=true
+          for attempt in 1 2 3; do
+            if gh release edit apk-latest --draft=false --prerelease; then break; fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::apk-latest could not be published again, so it is still a draft." >&2
+              exit 1
+            fi
+            sleep 5
+          done
+
+          # 2. The Kotlin app's own channel: luvlyrics-android-latest.
+          node -e "
+            const fs = require('fs');
+            const h = require('./apps/luvlyrics-android/update-history.json');
+            const notes = h.entries.slice(0, 4).map(e => ({ version: e.version, date: '', items: e.changelog.flatMap(s => s.items) }));
+            fs.writeFileSync(process.argv[1], JSON.stringify({ version: process.argv[2], versionCode: Number(process.argv[3]), sha256: process.argv[4], notes }, null, 2));
+          " "$RUNNER_TEMP/luvlyrics.json" "$VERSION" "$VERSION_CODE" "$SHA256"
+          cp "$APK" "$RUNNER_TEMP/luvlyrics.apk"
+          if gh release view luvlyrics-android-latest >/dev/null 2>&1; then
+            gh release edit luvlyrics-android-latest \
+              --target "$GITHUB_SHA" \
+              --title "LuvLyrics for Android $VERSION — latest build" \
+              --notes-file "$RUNNER_TEMP/notes/release-body.md" \
+              --prerelease
+          else
+            gh release create luvlyrics-android-latest \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --title "LuvLyrics for Android $VERSION — latest build" \
+              --notes-file "$RUNNER_TEMP/notes/release-body.md"
+          fi
+          gh release upload luvlyrics-android-latest "$RUNNER_TEMP/luvlyrics.apk" "$RUNNER_TEMP/luvlyrics.json" --clobber
+          git tag --force luvlyrics-android-latest "$GITHUB_SHA"
+          git push origin refs/tags/luvlyrics-android-latest --force
+
+          # 3. A tagged release for this version.
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "LuvLyrics $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes/release-body.md" \
+              --latest
+          else
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "LuvLyrics $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes/release-body.md" \
+              --latest
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/LuvLyrics.apk" "$RUNNER_TEMP/notes/changelog.json" --clobber

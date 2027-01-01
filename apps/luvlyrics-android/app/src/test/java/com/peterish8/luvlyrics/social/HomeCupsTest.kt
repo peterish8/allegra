@@ -17,7 +17,7 @@ import org.junit.rules.TemporaryFolder
 
 class HomeCupsTest {
     @get:Rule val dir = TemporaryFolder()
-    private fun songs(n: Int) = (1..n).map { Song("saavn:$it", "Song $it", "Singer $it", artwork = "", stream = "/api/stream/$it", duration = 200) }
+    private fun songs(n: Int) = (1..n).map { Song("saavn:$it", "Song $it", "Singer $it", artwork = "", stream = "js:$it?q=Song+$it+Singer+$it", duration = 200) }
     private fun cup(n: Int) = Kept("home:x", "Mine", songs(n))
     private fun number(e: Entrant) = e.song.ref.substringAfter(':').toInt()
     /** Plays to the end; the lower number always wins. */

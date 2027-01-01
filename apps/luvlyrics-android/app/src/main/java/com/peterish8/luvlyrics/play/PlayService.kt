@@ -52,6 +52,7 @@ class PlayService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Thread({ runCatching { CacheKeeper.evict(applicationContext, cache(this)) } }, "cache-ttl").start()
         val meter = DefaultBandwidthMeter.getSingletonInstance(this).also { it.addEventListener(Handler(Looper.getMainLooper()), Link) }
         val web = DefaultHttpDataSource.Factory().setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000).setTransferListener(meter).setUserAgent("LuvLyrics")
         // What was heard is read back from the phone; downloads and the phone's own files are read directly.
@@ -113,8 +114,11 @@ class PlayService : MediaSessionService() {
      * and retry of it. A version that is already whole on the phone wins, because it cannot stall.
      */
     private class Versions(private val context: Context) : ResolvingDataSource.Resolver {
+        private val playback = PlaybackResolver(context)
         override fun resolveDataSpec(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
-            val address = spec.uri.toString(); if (!address.startsWith("${BuildConfig.API_URL}/api/stream/")) return spec
+            val address = spec.uri.toString()
+            if (MusicResolver.keyOf(address) != null) return playback.resolveDataSpec(spec)
+            if (!address.startsWith("${BuildConfig.API_URL}/api/stream/")) return spec
             val ref = spec.key ?: address
             val kbps = chosen.getOrPut(ref) { whole(context, ref) ?: Link.pick(context) }
             return spec.buildUpon().setUri(spec.uri.buildUpon().appendQueryParameter("quality", "$kbps").build()).setKey(key(ref, kbps)).build()

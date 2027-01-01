@@ -1,18 +1,10 @@
 name: Mobile APK
 
-# Builds and signs the LuvLyrics production APK after mobile changes reach main.
-# Pull requests run their mobile checks and emulator launch through Mobile CI.
-# Only main publishes to the stable apk-latest release used by the in-app updater.
+# The old React Native LuvLyrics. The Kotlin app replaced it from 2.0.0 and takes over apk-latest
+# (luvlyrics-android-release.yml), so this no longer runs on a push: it would put the old app back over the new one.
+# Run it by hand only to publish the old app again on purpose.
 
 on:
-  push:
-    branches: [main, feat/connect-and-sync]
-    paths:
-      - "apps/mobile/**"
-      - "packages/**"
-      - "convex/_generated/**"
-      - "!apps/mobile/**/*.md"
-      - "!apps/mobile/docs/**"
   workflow_dispatch:
 
 permissions:

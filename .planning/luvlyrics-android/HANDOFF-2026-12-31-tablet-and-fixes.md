@@ -38,7 +38,7 @@ The APK lands in `K/app/build/outputs/apk/release/app-release.apk` (about 14 MB,
 
 ## 3. Goal and where it stands
 
-Finish the Kotlin app so that it can replace the old one. Everything the owner asked for is written except the tablet layout, which is half written. Today's fixes are committed on this PC and **not pushed**. The newest code has not had a complete green test run, and no APK with today's work has been given to the owner. The live site is switched off by its host, so nothing online works in any app until the owner has sorted out the hosting.
+Finish the Kotlin app so that it can replace the old one. Everything the owner asked for is written except the tablet layout, which is half written. Today's fixes are committed on this PC and **not pushed**. The newest code has not had a complete green test run, and no APK with today's work has been given to the owner.
 
 ## 4. Decisions and approvals
 

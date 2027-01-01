@@ -17,6 +17,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -33,6 +34,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -82,7 +84,7 @@ class Downloads(private val context: Context, private val db: Db, private val sc
         val list = songs.filter { !it.onPhone && !SyncPlan.isPlaceholder(it) }; if (list.isEmpty()) return
         scope.launch {
             db.songs().learn(list); val at = System.currentTimeMillis()
-            for ((i, s) in list.distinctBy { it.ref }.withIndex()) if (db.songs().one(s.ref)?.file == null) db.jobs().put(DownloadRow(s.ref, "queued", queuedAt = at + i))
+            for ((i, s) in list.distinctBy { it.ref }.withIndex()) if (db.songs().one(s.ref)?.file == null && db.jobs().download(s.ref)?.state != "running") db.jobs().put(DownloadRow(s.ref, "queued", queuedAt = at + i))
             go()
         }
     }
@@ -110,15 +112,19 @@ class Downloads(private val context: Context, private val db: Db, private val sc
     suspend fun picture(s: Song): String? = if (s.artwork.isEmpty() || s.artwork.startsWith("file:")) null else withContext(Dispatchers.IO) { runCatching { dir.mkdirs(); http.newCall(Request.Builder().url(s.art(500)).build()).execute().use { r -> if (!r.isSuccessful) null else File(dir, "${name(s.ref)}.jpg").let { f -> f.writeBytes(r.body!!.bytes()); "file://${f.path}" } } }.getOrNull() }
     suspend fun bytes(): Long = withContext(Dispatchers.IO) { listOf(dir, File(context.filesDir, "music")).sumOf { d -> d.walk().filter { it.isFile }.sumOf(File::length) } }
 
-    /** Continues what an earlier run left. */
-    fun resume() { scope.launch { if (db.jobs().next() != null) go() } }
+    /** Continues what an earlier run left, including rows a crashed or replaced worker left marked running. */
+    fun resume() { scope.launch { db.jobs().requeueCutOff(); if (db.jobs().next() != null) go() } }
     /** Appended, never replaced: a song added while the last one finishes still gets its turn. */
-    private fun go() = WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request())
+    private suspend fun go() {
+        val work = WorkManager.getInstance(context)
+        val running = work.getWorkInfosForUniqueWorkFlow(WORK).first().any { it.state == WorkInfo.State.RUNNING }
+        work.enqueueUniqueWork(WORK, if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, request())
+    }
     /** The Wi-Fi choice changed: what waits is asked for again under the new rule. */
     fun rules() { scope.launch { if (db.jobs().next() != null || waiting.any { it.state == Download.State.Running }) { ruling = true; WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request()); delay(2_000); ruling = false } } }
     /** The work is being replaced by the app itself, not stopped by the listener. */
     @Volatile var ruling = false; private set
-    private fun request() = OneTimeWorkRequestBuilder<DownloadWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(if (settings.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresStorageNotLow(true).build()).build()
+    private fun request() = OneTimeWorkRequestBuilder<DownloadWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(if (settings.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresStorageNotLow(true).build()).setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build()
 
     companion object {
         const val WORK = "downloads"; private const val GONE = ".gone"
@@ -130,7 +136,7 @@ class Downloads(private val context: Context, private val db: Db, private val sc
     }
 }
 
-/** Fetches what is queued, two at a time. */
+/** Fetches what is queued, oldest first, [LANES] at a time. */
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val app get() = applicationContext as App
     private val dir = File(context.filesDir, "downloads").apply { mkdirs() }
@@ -141,7 +147,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val jobs = app.db.jobs(); jobs.requeueCutOff()
         val left = app.downloads.waiting.size; runCatching { setForeground(note(if (left > 1) "Saving ${countOf(left, "song")}" else "Saving a song")) }
         var wait = false
-        try { coroutineScope { repeat(2) { lane -> launch { delay(lane * 50L); while (!wait) { val row = claim() ?: break; if (!fetch(row)) wait = true } } } } }
+        try { coroutineScope { repeat(LANES) { lane -> launch { delay(lane * 50L); while (!wait) { val row = claim() ?: break; if (!fetch(row)) wait = true } } } } }
         catch (e: CancellationException) { withContext(NonCancellable) {
             // "Pause" on the notification: everything waits until the listener goes on. Android stopping the work itself is no such wish.
             if (Build.VERSION.SDK_INT >= 31 && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP && !app.downloads.ruling) jobs.all(listOf("queued", "running"), "paused") else jobs.requeueCutOff() }; throw e }
@@ -163,9 +169,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val cover = if (Covers.picked(app.db.songs().one(s.ref)?.cover)) null else app.downloads.picture(s)
                 app.db.songs().file(s.ref, "file://${file.path}", file.length(), cover); jobs.drop(s.ref); app.downloads.arrived(s.ref)
                 runCatching { app.words.keep(s) }; app.folder.copy(s, file); return true
-            } catch (e: IOException) {
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
                 if (jobs.download(s.ref).let { it == null || it.state == "paused" }) return true
-                if (e is Refused) { jobs.state(s.ref, "failed", "This song can’t be downloaded right now"); return true }
+                if (e is Refused || e is IllegalArgumentException) { jobs.state(s.ref, "failed", "This song can’t be downloaded right now"); return true }
                 if (!app.online) { jobs.state(s.ref, "queued"); return false }
                 if (attempt < 3) delay(1_500L shl attempt)
             }
@@ -178,7 +185,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private suspend fun bytes(s: Song, row: DownloadRow): File {
         val part = Downloads.part(dir, s.ref); val have = part.length(); val me = currentCoroutineContext()
         val kbps = app.settings.downloadQuality.kbps ?: 320
-        client.newCall(Request.Builder().url("${s.url}${if ('?' in s.url) "&" else "?"}quality=$kbps").apply { if (have > 0) header("Range", "bytes=$have-") }.build()).execute().use { r ->
+        // The Worker and YouTube addresses are turned into the real file address first, as playback does.
+        val (target, headers) = withContext(Dispatchers.IO) { com.peterish8.luvlyrics.play.MusicResolver.resolveForDownload(s) }
+        val legacy = target.contains("/api/stream/")
+        val url = if (legacy) "$target${if ('?' in target) "&" else "?"}quality=$kbps" else target
+        val request = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) }; if (have > 0) header("Range", "bytes=$have-") }.build()
+        client.newCall(request).execute().use { r ->
             if (r.code == 416) { part.delete(); throw IOException("range") }
             if (r.code in 400..499 && r.code != 429 && r.code != 408) throw Refused(); if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val on = r.code == 206 && have > 0; val body = r.body ?: throw IOException("empty"); val total = body.contentLength().let { if (it < 0) -1 else it + if (on) have else 0 }
@@ -197,5 +209,5 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             .addAction(0, if (Build.VERSION.SDK_INT >= 31) "Pause" else "Stop", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
         return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(7, n)
     }
-    private companion object { const val CHANNEL = "downloads" }
+    private companion object { const val CHANNEL = "downloads"; const val LANES = 4 }
 }

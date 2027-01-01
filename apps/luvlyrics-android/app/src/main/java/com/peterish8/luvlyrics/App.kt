@@ -140,7 +140,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
             override suspend fun albums(query: String) = api.searchAlbums(query)
         })
     }
-    val settings by lazy { Settings(this) }
+    val settings by lazy { Settings(this).also { s -> com.peterish8.luvlyrics.data.ExtensionServer.base = { s.serverUrl }; com.peterish8.luvlyrics.data.ExtensionServer.cache = com.peterish8.luvlyrics.data.AnswerCache(java.io.File(cacheDir, "answers")) } }
     val luvs by lazy { LuvsFeed(scope, api, library, files, settings) }
     val downloads by lazy { Downloads(this, db, scope, settings) }
     val folder by lazy { Folder(this, settings) }

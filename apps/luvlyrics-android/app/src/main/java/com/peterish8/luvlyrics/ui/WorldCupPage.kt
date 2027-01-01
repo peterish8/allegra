@@ -1,5 +1,8 @@
 package com.peterish8.luvlyrics.ui
 
+import com.peterish8.luvlyrics.yt.YTMusic
+import com.peterish8.luvlyrics.luvs.credits
+import com.peterish8.luvlyrics.data.legit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +70,7 @@ private data class Pot(val id: String, val name: String, val songs: List<Song>)
     fun go(what: suspend () -> Cup) { if (busy) return; busy = true; run.launch { try { open(what()) } catch (e: ApiProblem) { app.say(e.text) } finally { busy = false } } }
     LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = LocalEdges.current.bottom)) {
         item("head") { Head("Music World Cup") }
-        item("new") { if (account && app.online) AccountCup(busy, app) { p -> go { cups.make(p) } } else HomeCup(busy) { name, songs, size -> go { app.cups.make(name, songs, size) } } }
+        item("new") { if (account && app.online) AccountCup(busy, app) { p -> go { try { cups.make(p) } catch (e: ApiProblem) { drawHere(app, p) ?: throw e } } } else HomeCup(busy) { name, songs, size -> go { app.cups.make(name, songs, size) } } }
         group("go", "Carry on", all.filter { it.state == "playing" }); group("ready", "Ready to play", all.filter { it.state == "ready" })
         if (account && a.value == null) item("wait") { if (a.problem == null) Waiting(3) else Empty("The Cups in your account didn’t load", a.problem, "Try again", run = a.again) }
         val past = old; val done = mine.filter { it.state == "complete" }
@@ -100,6 +103,23 @@ private fun LazyListScope.group(id: String, title: String, all: List<CupLine>) {
     Which("Songs meet two at a time. Pick the one you love more, until one is left.", pot?.songs.orEmpty(), "Start with $n songs", fits.isNotEmpty(), busy) { pot?.let { go(it.name, it.songs, n) } }
     Choice("Songs from", "", own.map { it.id to it.name } + lists.map { "list:${it.id}" to it.name }, { it == (pot?.id ?: from) }) { from = it }
     if (fits.size > 1) Choice("How many", "", fits.map { it to "$it songs" }, { it == n }) { size = it }
+}
+
+/** The same draw from what this phone knows, for when the server has no songs to give. Null when the phone has too few as well. */
+private suspend fun drawHere(app: App, p: CupPlan): Cup? {
+    val lib = app.library; val d = app.discover
+    val known = when (p.pool) {
+        "liked" -> lib.liked.orEmpty(); "library" -> lib.songs.orEmpty(); "history" -> lib.recent
+        "playlist" -> p.playlist?.let { lib.songsOf(it).first() }.orEmpty()
+        else -> lib.liked.orEmpty() + lib.recent + lib.songs.orEmpty() + d.forYou + d.trending
+    }
+    val artist = p.artist.trim()
+    val songs = if (artist.isEmpty()) known else {
+        val found = try { legit(artist, YTMusic.searchSongs(artist, 40)) } catch (_: java.io.IOException) { emptyList() }
+        (found + known).filter { credits(it.artist, artist) }
+    }
+    if (Bracket.fit(songs).size < p.size) return null
+    return app.cups.make(if (artist.isEmpty()) "Quick Cup" else "$artist Cup", songs, p.size)
 }
 
 /** A Cup kept in the account. The server picks the songs, from more places than this phone knows. */

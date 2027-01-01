@@ -99,7 +99,7 @@ class ImportFileTest {
 
     @Test fun replyAndSavedJobRoundTrip() {
         val replies = ImportFile.replies(JSONObject("""{"results":[{"index":0,"song":{"ref":"saavn:9","title":"T","artist":"A","artwork":"","duration":10},"confidence":"exact"},{"index":1,"song":null,"confidence":"none"}]}"""))
-        assertEquals("/api/stream/9", replies[0].song!!.stream)
+        assertEquals("js:9?q=T+A", replies[0].song!!.stream)
         assertEquals(null, replies[1].song)
         val results = mapOf("k" to ImportFile.Match(replies[0].song, false, true))
         assertEquals(results, ImportFile.resultsOf(ImportFile.json(results)))

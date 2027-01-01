@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.App
 import com.peterish8.luvlyrics.BuildConfig
 import com.peterish8.luvlyrics.core.countOf
+import com.peterish8.luvlyrics.data.ExtensionServer
 import com.peterish8.luvlyrics.data.Settings
 import com.peterish8.luvlyrics.play.PlayService
 import com.peterish8.luvlyrics.play.QualityChoice
@@ -185,9 +186,19 @@ private fun size(v: Float) = when (v) { .85f -> "Small"; 1f -> "Normal"; 1.15f -
         fun add(part: Part, name: String, words: String, away: Boolean = false, control: @Composable () -> Unit) = add(Setting(part, name, words, away, control))
         val clearing = Clearing(app); val sealing = sealing(app)
         add(Part.Sound, "Streaming quality", "data saver mobile kbps bitrate high low automatic internet") { Choice("Streaming quality", if (s.quality == QualityChoice.Auto) "Follows your connection. A change comes with the next song." else "The next song uses this.", QualityChoice.entries.map { it to it.label }, { it == s.quality }) { s.quality(it) } }
+        add(Part.Sound, "Music server", "jiosaavn extension cloudflare worker url link custom server search songs") {
+            var u by remember { mutableStateOf(filled(s.serverUrl)) }; var state by remember { mutableStateOf("") }; var testing by remember { mutableStateOf(false) }
+            Say("Your Cloudflare Worker URL. Search, radio and playback then use only this server.", Type.meta, Modifier.padding(start = Gap.gutter, top = 6.dp), 4)
+            Entry(u, { u = it; state = ""; s.serverUrl(it.text) }, ExtensionServer.DEFAULT)
+            Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+                Pill(if (testing) "Testing" else "Test server", enabled = !testing) { testing = true; state = ""; run.launch { state = try { val n = ExtensionServer.test(); "Connected · $n songs found" } catch (e: Exception) { "Can't reach this server: ${e.message ?: "try again"}" } finally { testing = false } } }
+                if (s.serverUrl != ExtensionServer.DEFAULT) Pill("Use the default") { s.serverUrl(ExtensionServer.DEFAULT); u = filled(ExtensionServer.DEFAULT); state = "Using the default server" }
+            }
+            if (state.isNotEmpty()) Say(state, Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 2.dp), 3)
+        }
         add(Part.Sound, "Download quality", "offline save bitrate high low") { Choice("Download quality", "", QualityChoice.entries.filter { it != QualityChoice.Auto }.map { it to it.label }, { it == s.downloadQuality }) { s.downloadQuality(it) } }
         add(Part.Sound, "Download on Wi-Fi only", "mobile data wifi offline") { Toggle("Download on Wi-Fi only", "Downloads wait when you’re on mobile data", s.wifiOnly) { s.wifiOnly(it) } }
-        add(Part.Sound, "Keep recent songs", "cache storage space memory data") { Choice("Keep recent songs", "Songs you play stay here for a while, so hearing them again uses no data. ${sizeOf(held)} used. A new size counts from the next start.", Settings.CACHE_MB.map { it to if (it >= 1000) "${it / 1000} GB" else "$it MB" }, { it == s.cacheMb }) { s.cacheMb(it) } }
+        add(Part.Sound, "Keep recent songs", "cache storage space memory data") { Choice("Keep recent songs", "Songs you played in the last 2 days stay on the phone, so hearing them again uses no data. ${sizeOf(held)} used. A new size counts from the next start.", Settings.CACHE_MB.map { it to if (it >= 1000) "${it / 1000} GB" else "$it MB" }, { it == s.cacheMb }) { s.cacheMb(it) } }
         add(Part.Sound, "Clear recent songs", "cache storage space free delete empty") { Act(Glyph.trash, "Clear recent songs", "Downloads stay", close = false) { run.launch { withContext(Dispatchers.IO) { PlayService.clearCache(app) }; emptied++; app.say("Cleared") } } }
         add(Part.Sound, "Downloads folder", "files copy storage sd card export location") { Act(Glyph.download, if (app.folder.allowed) "Change the downloads folder" else "Also save downloads to a folder", if (app.folder.allowed) "Downloads are copied to ${Uri.parse(s.folder).lastPathSegment?.substringAfterLast(':').orEmpty()}" else "A second copy other apps can play", close = false) { runCatching { folder.launch(null) }.onFailure { app.say("This phone has no folder picker") } }
             if (s.folder != null) Act(Glyph.close, "Stop copying", "Files already in the folder stay", close = false) { app.folder.stop() } }

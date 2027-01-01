@@ -5,10 +5,14 @@ import com.peterish8.luvlyrics.core.Album
 import com.peterish8.luvlyrics.core.ArtistPage
 import com.peterish8.luvlyrics.core.Face
 import com.peterish8.luvlyrics.core.Song
+import com.peterish8.luvlyrics.core.baseTitle
+import com.peterish8.luvlyrics.core.identityKey
+import com.peterish8.luvlyrics.luvs.credits
 import com.peterish8.luvlyrics.core.objects
 import com.peterish8.luvlyrics.core.strings
 import com.peterish8.luvlyrics.core.text
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -37,6 +41,8 @@ class ApiProblem(val code: Int, val text: String, /** This phone has no connecti
 }
 /** The network is there and the server is not. Never blame the listener's Wi-Fi for that. */
 const val AWAY = "LuvLyrics isn’t answering right now. What’s on this phone still plays."
+
+private val JUNK_ALBUM = Regex("""\b(karaoke|tribute|covers?|remix(es)?|instrumental|lo-?fi)\b""", RegexOption.IGNORE_CASE)
 
 /** One client for everything, so connections are shared: search warms the line the song then uses. */
 val http: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build() }
@@ -89,24 +95,102 @@ class Api(private val who: () -> Identity) {
     /** A name as one URL path segment. */
     fun seg(name: String): String = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
 
-    suspend fun suggest(q: String, limit: Int = 8) = Song.list(obj("/api/search/suggest", mapOf("q" to q, "limit" to "$limit")).optJSONArray("results"))
-    suspend fun search(q: String, limit: Int = 30, page: Int = 0) = Song.list(obj("/api/search", mapOf("q" to q, "limit" to "$limit", "page" to "$page")).optJSONArray("results"))
-    suspend fun searchAlbums(q: String, limit: Int = 12) = albums(obj("/api/search/albums", mapOf("q" to q, "limit" to "$limit")).optJSONArray("results"))
-    suspend fun similar(s: Song, limit: Int = 25) = Song.list(ask("/api/songs/${seg(s.apiId)}/suggestions", mapOf("limit" to "$limit")) as? JSONArray)
-    suspend fun songs(refs: List<String>): List<Song> = refs.chunked(40).flatMap { Song.list(ask("/api/songs", mapOf("ids" to it.joinToString(","))) as? JSONArray) }
+    /** The configured music server first. When the listener pointed the app at their own Worker, it is the only one asked. */
+    private suspend fun <T> ext(block: suspend () -> T): Result<T> = try { Result.success(block()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { Result.failure(e) }
+    private fun <T> onlyMine(r: Result<T>): T? = if (ExtensionServer.custom) r.getOrThrow() else r.getOrNull()
+
+    /** The server's songs and YouTube Music's, asked at once. YouTube failing costs nothing but its songs. */
+    private suspend fun both(q: String, serverLimit: Int, youtubeLimit: Int): Pair<List<Song>, List<Song>> = kotlinx.coroutines.coroutineScope {
+        val youtube = async { ext { com.peterish8.luvlyrics.yt.YTMusic.searchSongs(q, youtubeLimit) }.getOrElse { emptyList() } }
+        val server = ext { ExtensionServer.search(q, serverLimit) }.getOrElse { emptyList() }
+        server to youtube.await()
+    }
+
+    suspend fun suggest(q: String, limit: Int = 8): List<Song> {
+        if (ExtensionServer.custom) return ExtensionServer.search(q, limit)
+        val (server, youtube) = both(q, limit, 5)
+        val merged = mergeSearch(q, server, youtube, 3, (limit - 3).coerceAtLeast(1))
+        if (merged.isNotEmpty()) return merged.take(limit)
+        return Song.list(obj("/api/search/suggest", mapOf("q" to q, "limit" to "$limit")).optJSONArray("results"))
+    }
+
+    suspend fun search(q: String, limit: Int = 30, page: Int = 0): List<Song> {
+        val all = limit * (page + 1)
+        if (ExtensionServer.custom) return ExtensionServer.search(q, all).drop(page * limit).take(limit)
+        // Later pages are the server's alone: YouTube's songs were all on the first.
+        if (page > 0) ext { ExtensionServer.search(q, all) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it.drop(page * limit).take(limit) }
+        else {
+            val (server, youtube) = both(q, limit, 10)
+            val merged = mergeSearch(q, server, youtube, 10)
+            if (merged.isNotEmpty()) return merged
+        }
+        return Song.list(obj("/api/search", mapOf("q" to q, "limit" to "$limit", "page" to "$page")).optJSONArray("results"))
+    }
+
+    suspend fun searchAlbums(q: String, limit: Int = 12): List<Album> {
+        val fromExt = onlyMine(ext { ExtensionServer.albums(q, limit) })
+        if (fromExt != null && fromExt.isNotEmpty()) return fromExt
+        if (ExtensionServer.custom) return fromExt.orEmpty()
+        return albums(obj("/api/search/albums", mapOf("q" to q, "limit" to "$limit")).optJSONArray("results"))
+    }
+
+    suspend fun similar(s: Song, limit: Int = 25): List<Song> = radio(s).bySource.values.flatten().filter { it.ref != s.ref }.distinctBy { it.ref }.take(limit)
+
+    suspend fun songs(refs: List<String>): List<Song> {
+        val out = ArrayList<Song>()
+        val saavn = refs.mapNotNull { r -> when { r.startsWith("saavn:") -> r.removePrefix("saavn:"); ':' !in r -> r; else -> null } }
+        if (saavn.isNotEmpty()) onlyMine(ext { ExtensionServer.songs(saavn) })?.let { out.addAll(it) }
+        if (ExtensionServer.custom) return out
+        val missing = refs.filter { r -> out.none { it.ref == "saavn:$r" || it.ref == r } && !r.startsWith("yt:") }
+        if (missing.isNotEmpty()) out.addAll(Song.list(ask("/api/songs", mapOf("ids" to missing.chunked(40).joinToString(","))) as? JSONArray))
+        return out
+    }
 
     class Shelves(val trending: List<Song>, val forYou: List<Song>, val more: List<Song>)
-    suspend fun home(languages: List<String>): Shelves = obj("/api/home", mapOf("languages" to languages.joinToString(","))).let { o ->
-        Shelves(Song.list(o.optJSONArray("trending")), Song.list(o.optJSONArray("madeForYou")), Song.list(o.optJSONArray("recommended")))
+    suspend fun home(languages: List<String>): Shelves {
+        val lang = languages.firstOrNull()?.lowercase().orEmpty()
+        val queries = listOf("top songs", if (lang.isNotBlank()) "$lang hit songs" else "hindi hit songs", "trending songs", "latest songs")
+        val lists = ArrayList<List<Song>>(); var failure: Throwable? = null
+        for (q in queries) {
+            val r = ext { ExtensionServer.search(q, 20) }
+            r.getOrNull()?.let { lists.add(it) } ?: run { failure = failure ?: r.exceptionOrNull() }
+            if (ExtensionServer.custom && failure != null) break
+        }
+        lists.replaceAll { legit("", it) }
+        val trending = lists.getOrElse(0) { emptyList() }; val forYou = lists.getOrElse(1) { emptyList() }
+        val more = (lists.getOrElse(2) { emptyList() } + lists.getOrElse(3) { emptyList() }).distinctBy { it.ref }
+        if (trending.isNotEmpty() || forYou.isNotEmpty()) return Shelves(trending, forYou, more)
+        if (ExtensionServer.custom) { failure?.let { throw it }; return Shelves(emptyList(), emptyList(), emptyList()) }
+        return obj("/api/home", mapOf("languages" to languages.joinToString(","))).let { o ->
+            Shelves(Song.list(o.optJSONArray("trending")), Song.list(o.optJSONArray("madeForYou")), Song.list(o.optJSONArray("recommended")))
+        }
     }
 
     /** Songs that could follow [s], by where they came from, and what the account likes when it is known. */
     class Pool(val bySource: Map<String, List<Song>>, val artists: List<Pair<String, Double>>, val languages: List<String>)
     suspend fun radio(s: Song, languages: List<String> = emptyList()): Pool {
+        val fromExt = onlyMine(ext { extensionRadio(s) })
+        if (fromExt != null && fromExt.isNotEmpty()) return Pool(mapOf("saavn" to fromExt), emptyList(), languages)
+        if (ExtensionServer.custom) return Pool(emptyMap(), emptyList(), languages)
+        val fromYt = runCatching { ytRadio(s) }.getOrElse { emptyList() }
+        if (fromYt.isNotEmpty()) return Pool(mapOf("yt" to fromYt), emptyList(), languages)
         val o = obj("/api/radio/${seg(s.apiId)}", mapOf("languages" to languages.joinToString(","))); val by = LinkedHashMap<String, MutableList<Song>>()
         for (c in o.optJSONArray("candidates").objects()) c.optJSONObject("song")?.let(Song::of)?.let { by.getOrPut(c.optString("source")) { ArrayList() } += it }
         val t = o.optJSONObject("taste")
         return Pool(by, t?.optJSONArray("artists").objects().map { it.optString("name") to it.optDouble("score", 0.0) }, t?.optJSONArray("languages").strings())
+    }
+
+    /** More like [s], from the music server itself: its search for the song's name and artist. */
+    private suspend fun extensionRadio(s: Song): List<Song> {
+        val found = ExtensionServer.search("${s.title} ${s.leadArtist}".trim(), 25)
+        return legit(s.title, found).filter { it.ref != s.ref }.distinctBy { it.ref }
+    }
+
+    private suspend fun ytRadio(s: Song): List<Song> {
+        if (s.ref.startsWith("yt:")) return com.peterish8.luvlyrics.yt.YTMusic.radio(s.ref.removePrefix("yt:"))
+        val seed = runCatching { com.peterish8.luvlyrics.yt.YTMusic.searchSongs("${s.title} ${s.leadArtist}".trim(), 5) }.getOrElse { emptyList() }.firstOrNull()
+        val videoId = seed?.ref?.removePrefix("yt:") ?: return emptyList()
+        return com.peterish8.luvlyrics.yt.YTMusic.radio(videoId)
     }
 
     /** The raw /api/lyrics body, so it can be kept. Null when nobody has words for it. A song only this phone has is asked for by name. */
@@ -118,13 +202,35 @@ class Api(private val who: () -> Identity) {
         is JSONArray -> d.objects(); is JSONObject -> (d.optJSONArray("alternatives") ?: d.optJSONArray("results")).objects(); else -> emptyList()
     }
 
+    /** The server's page for an artist, led by their own songs and albums from YouTube Music. Only what they are on is kept. */
     suspend fun artist(name: String): ArtistPage {
+        if (ExtensionServer.custom) return ExtensionServer.artist(name)
+        val (fromExt, youtube) = kotlinx.coroutines.coroutineScope {
+            val youtube = async { ext { com.peterish8.luvlyrics.yt.YTMusic.searchSongs(name, 40) }.getOrElse { emptyList() } }
+            ext { ExtensionServer.artist(name) }.getOrNull() to youtube.await()
+        }
+        val originals = legit(name, youtube).filter { credits(it.artist, name) }
+        val songs = (originals + legit(name, fromExt?.songs.orEmpty()).filter { credits(it.artist, name) }).distinctBy { identityKey(it.title, it.leadArtist) }
+        val official = originals.filter { it.albumId != null }.distinctBy { it.albumId }.map { Album(it.albumId!!, it.album.orEmpty(), name, it.artwork, null) }
+        val albums = (official + fromExt?.albums.orEmpty().filter { credits(it.artist, name) && !JUNK_ALBUM.containsMatchIn(it.name) }).distinctBy { it.name.lowercase() }
+        if (songs.isNotEmpty() || albums.isNotEmpty()) return ArtistPage(fromExt?.name ?: name, fromExt?.image, fromExt?.followers, fromExt?.bio, songs, albums, emptyList())
         val o = obj("/api/artists/${seg(name)}")
         return ArtistPage(o.optString("name", name), o.text("image"), if (o.isNull("followerCount")) null else o.optLong("followerCount"), o.text("bio"),
             Song.list(o.optJSONArray("songs")), albums(o.optJSONArray("albums")), o.optJSONArray("similar").objects().map(::face).filter { it.name.isNotEmpty() })
     }
-    suspend fun faces(names: List<String>): List<Face> = if (names.isEmpty()) emptyList() else (ask("/api/artists/faces", mapOf("names" to names.take(12).joinToString(","))) as? JSONArray).objects().map(::face)
-    suspend fun album(id: String): Album = album(obj("/api/albums/${seg(id)}"))
+    /** The album a song came from: the one it names, or the one YouTube Music has it on. Null when neither knows one. */
+    suspend fun albumOf(s: Song): String? = s.albumId ?: com.peterish8.luvlyrics.yt.YTMusic.searchSongs("${s.bare} ${s.leadArtist}", 10)
+        .firstOrNull { it.albumId != null && baseTitle(it.title) == baseTitle(s.name) && credits(it.artist, s.leadArtist) }?.albumId
+    suspend fun faces(names: List<String>): List<Face> = if (names.isEmpty() || ExtensionServer.custom) emptyList() else try {
+        (ask("/api/artists/faces", mapOf("names" to names.take(12).joinToString(","))) as? JSONArray).objects().map(::face)
+    } catch (_: ApiProblem) { emptyList() }
+    suspend fun album(id: String): Album {
+        if (id.startsWith("yt:")) return com.peterish8.luvlyrics.yt.YTMusic.album(id.removePrefix("yt:"))
+        val fromExt = ext { ExtensionServer.album(id) }
+        if (ExtensionServer.custom) return fromExt.getOrThrow()
+        fromExt.getOrNull()?.takeIf { it.songs.isNotEmpty() }?.let { return it }
+        return album(obj("/api/albums/${seg(id)}"))
+    }
 
     private fun face(o: JSONObject) = Face(o.optString("name"), o.text("image"))
     private fun album(o: JSONObject) = Album(o.optString("id"), o.optString("name"), o.optString("artist"), o.text("artwork") ?: o.text("image").orEmpty(), o.text("year"), Song.list(o.optJSONArray("songs")))

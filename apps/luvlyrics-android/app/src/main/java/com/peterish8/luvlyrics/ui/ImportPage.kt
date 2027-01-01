@@ -69,10 +69,10 @@ import kotlinx.coroutines.launch
 
 /** The ways in. Each has a page of its own, and the sign on its tile grows into the head of that page. */
 private enum class From(val arg: String, val title: String, val about: String, val icon: Path, val tint: Color) {
-    Old("old", "The old LuvLyrics", "Your songs, likes, playlists, plays and downloads from before. Nothing of the old app is changed or deleted.", Glyph.phone, Part.Sound.tint),
+    Spotify("spotify", "Import with Spotify", "Bring liked songs and playlists across in a couple of taps. Spotify opens in your browser once and asks whether they may be read.", Glyph.link, Part.Voice.tint),
+    File("file", "A file", "The ZIP from Spotify�?Ts �?oDownload your data�??, one of its JSON files, or a table with titles and artists. The file stays on this phone; only titles and artists are looked up.", Glyph.download, Part.Touch.tint),
     List("list", "A list of songs", "Paste titles from a chat, a note or a top ten. Each line is looked up, and you see what was found before anything is saved.", Glyph.words, Part.Words.tint),
-    File("file", "A file", "The ZIP from Spotify’s “Download your data”, one of its JSON files, or a table with titles and artists. The file stays on this phone; only titles and artists are looked up.", Glyph.download, Part.Touch.tint),
-    Spotify("spotify", "Spotify", "Bring liked songs and playlists across. Spotify opens in your browser and asks whether they may be read.", Glyph.link, Part.Voice.tint),
+    Old("old", "The old LuvLyrics", "Your songs, likes, playlists, plays and downloads from before. Nothing of the old app is changed or deleted.", Glyph.phone, Part.Sound.tint),
 }
 
 /** Bringing music in: from the LuvLyrics that was here before, a pasted list, a file, or a connected Spotify. */
@@ -281,15 +281,17 @@ private fun LazyListScope.spotifyFlow(app: App) {
     item("steps") { Steps(if (link.syncing) 1 else if (finished) 2 else 0) }
     if (link.needsReconnect) actions("reconnect") { Pill("Reconnect Spotify", main = true, enabled = !link.busy && !link.syncing) { link.connect() } }
     if (link.syncing || finished) item("bar") { Slab(Modifier.padding(top = 8.dp)) {
+        val now = link.runs.entries.firstOrNull { it.value.state == SpotifyLink.State.Syncing }?.key?.let { id -> link.sources.firstOrNull { it.id == id }?.name }
         Tally(added, countOf(added, "song").substringAfter(' ') + if (link.syncing) " added so far" else " added")
-        if (link.syncing) Progress(over, runs.size, "Bringing your playlists over")
-        Say("$over of ${countOf(runs.size, "playlist")} done", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp))
+        if (link.syncing) Progress(over, runs.size, if (now != null) "Bringing $now over" else "Bringing your playlists over")
+        Say(if (link.syncing && now != null) "Bringing $now · $over of ${countOf(runs.size, "playlist")} done" else "$over of ${countOf(runs.size, "playlist")} done", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), 2)
         Pile(link) } }
+    val available = link.sources.count { !it.needsReconnect }
     actions("go") {
         if (link.syncing) Pill("Stop", icon = Glyph.pause) { link.pause() }
         else {
-            Pill(if (chosen == 0) "Choose what to bring" else "Bring $chosen over", main = !link.needsReconnect, enabled = chosen > 0 && !link.busy) { link.transfer() }
-            Pill(if (chosen > 0 && chosen == link.sources.count { !it.needsReconnect }) "Choose none" else "Choose all", enabled = link.sources.isNotEmpty()) { link.toggleAll() }
+            Pill(if (chosen == 0) "Bring everything over" else "Bring $chosen over", main = !link.needsReconnect, enabled = (chosen > 0 || available > 0) && !link.busy) { link.transfer() }
+            Pill(if (chosen > 0 && chosen == available) "Choose none" else "Choose all", enabled = available > 0) { link.toggleAll() }
             IconKey(Glyph.repeat, "Look for new playlists", enabled = !link.busy) { link.refresh() }
         }
     }

@@ -67,11 +67,13 @@ updates the `apk-latest` release, which installed phones update from. The same m
 the Windows app if `apps/desktop` changed. Merge with a regular merge commit, only when every required check is green. No
 force-push.
 
+## Update (2027-01-01)
+
+Newer work (extension Worker playback, YouTube Music fallback, downloads, cache TTL, Library pins, Liked UI) is in
+`HANDOFF-2027-01-01-extension-worker-and-ui.md`. Read that first.
+
 ## Known problems
 
-- **Search, home and playback fail on the live site (502).** The two music data services (JioSaavn and Gaana) were on the old
-  account and are off. They need a new home, or `apps/api` must talk to the source itself. A new phone release will not play
-  online songs until this is fixed.
 - The old account passed its monthly data limit because every song went through the server. That is what the direct-song
   change removes. Vercel's rules, as recorded in the earlier notes, do not allow a second free account to get round a block;
   a paid plan is the way.

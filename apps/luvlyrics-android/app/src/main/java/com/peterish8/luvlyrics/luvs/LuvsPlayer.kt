@@ -62,7 +62,7 @@ class LuvsPlayer private constructor(private val context: Context) : Player.List
         // Previews are short visits: a little buffered is enough.
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 20_000, 500, 1_000).setTargetBufferBytes(4 shl 20).build()
         ExoPlayer.Builder(context).setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, cached)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.ResolvingDataSource.Factory(DefaultDataSource.Factory(context, cached), com.peterish8.luvlyrics.play.PlaybackResolver(context))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true).build().also {
                 it.preloadConfiguration = ExoPlayer.PreloadConfiguration(5_000_000)
@@ -77,6 +77,7 @@ class LuvsPlayer private constructor(private val context: Context) : Player.List
         val path = file(s); val kbps = Link.pick(context)
         val item = MediaItem.Builder().setMediaId(s.ref)
         if (path != null) item.setUri(if ("://" in path) Uri.parse(path) else Uri.fromFile(java.io.File(path)))
+        else if (s.url.startsWith("js:") || s.url.startsWith("yt:")) item.setUri(Uri.parse(s.url)).setCustomCacheKey(s.ref)
         else item.setUri(Uri.parse(s.url).buildUpon().appendQueryParameter("quality", "$kbps").build()).setCustomCacheKey("${s.ref}@$kbps")
         val start = if (hook) previewStart(s.duration) else 0
         if (start > 0 && s.ref !in whole) item.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start * 1000L).build())
