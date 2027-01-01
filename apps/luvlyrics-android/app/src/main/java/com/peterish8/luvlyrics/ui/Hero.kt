@@ -139,7 +139,7 @@ private var carried: androidx.compose.ui.graphics.ImageBitmap? = null
 }
 
 /**
- * The moving light behind Liked songs. It rests when movement is turned down. [live] is off for thumbnails too small to read.
+ * The moving light behind Liked songs. It rests when movement is turned down.
  * [open] runs from 0, where it looks like the tile that was touched, to 1, where its foot has drawn up to make room for the list.
  */
 @Composable internal fun LikedWash(modifier: Modifier, fade: Boolean = true, open: () -> Float = { 1f }) {

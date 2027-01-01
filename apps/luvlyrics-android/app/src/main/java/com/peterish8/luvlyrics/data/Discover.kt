@@ -108,7 +108,8 @@ class Discover(private val scope: CoroutineScope, private val api: Api, private 
             fun played(name: String) = (weights[name] ?: 0.0) >= 3
             val tail = now.filter { it.first in languages || it.first == "Devotional" && !played(it.first) }
             val front = (now - tail.toSet()).sortedByDescending { if (played(it.first)) weights.getValue(it.first) else 0.0 }.toMutableList()
-            artists.take(2).forEachIndexed { i, a -> front.add(minOf(1 + i * 2, front.size), a to "$a hits") }
+            // An artist named like a pill would be dropped with it, so the next artist takes the place.
+            artists.filter { a -> all.none { it.first.equals(a, ignoreCase = true) } }.take(2).forEachIndexed { i, a -> front.add(minOf(1 + i * 2, front.size), a to "$a hits") }
             return (front + tail.filter { it.first == "Devotional" } + tail.filter { it.first != "Devotional" }.sortedByDescending { tongues[it.first.lowercase()] ?: 0.0 }).distinctBy { it.first }
         }
     }

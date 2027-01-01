@@ -103,13 +103,13 @@ const val LANDED = .012f
         val plate = RoundedCornerShape(Bend.sheet); Box(Modifier.fillMaxSize().graphicsLayer { alpha = rest(); translationY = (1 - here()) * 40.dp.toPx() }.clip(plate).background(Color.Black.copy(alpha = .46f)).rim(Bend.sheet))
         Box(Modifier.fillMaxSize().graphicsLayer { val k = size(); scaleX = k; scaleY = k; translationY = away() * (1 - here()); alpha = if (here() > LANDED) 1f else 0f }.pointerInput(ring) { awaitEachGesture { val n = count; val first = awaitFirstDown(requireUnconsumed = false); val side = ring.key(first.position) ?: return@awaitEachGesture
             val skips = side == Ring.Key.Next || side == Ring.Key.Back; val twice = skips && waiting?.let { it.first == side && it.second.isActive } == true; if (twice) { waiting?.second?.cancel(); waiting = null }
-            down = side; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); var last = first.position; var then = first.uptimeMillis; var total = 0f; var speed = 0f; var turning = false; var kept = true
+            wound = null; down = side; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); var last = first.position; var then = first.uptimeMillis; var total = 0f; var speed = 0f; var turning = false; var kept = true
             while (true) { val c = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == first.id } ?: break
                 if (side == Ring.Key.Middle) { if (c.isConsumed || (c.position - first.position).getDistance() > viewConfiguration.touchSlop) { kept = false; break } }
                 else if (c.position != last) { val by = ring.turned(last, c.position); val ms = (c.uptimeMillis - then).coerceAtLeast(1); speed = speed * .6f + by / ms * 1000 * .4f; last = c.position; then = c.uptimeMillis; total += by; c.consume()
                     if (!turning && abs(total) > Ring.START && (twice || n > 1)) { turning = true; down = null; if (twice) { l.end(); wound = p.position() } else l.touch() }
                     // A turn of the wheel is a minute and a half of the song, more for a quick finger.
-                    if (turning && twice) { finger = last; val was = wound ?: 0f; val now = (was + by / 360f * 90f * Ring.gain(speed)).coerceIn(0f, (p.length() - 1f).coerceAtLeast(0f)); wound = now; if ((was / 5).toInt() != (now / 5).toInt()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+                    if (turning && twice) { finger = last; val was = wound ?: 0f; val now = (was + by / 360f * 90f * Ring.gain(speed)).coerceIn(0f, p.length().coerceAtLeast(0f)); wound = now; if ((was / 5).toInt() != (now / 5).toInt()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                     else if (turning) { finger = last; l.moved++; run.follow { l.leaf.by(by * Ring.gain(speed) / Ring.NOTCH, n) } } }
                 // A finger that stopped before it lifted throws nothing.
                 else if (c.uptimeMillis - then > 80) speed = 0f
