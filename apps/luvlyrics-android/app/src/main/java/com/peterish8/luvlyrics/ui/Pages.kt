@@ -372,8 +372,7 @@ private fun LazyListScope.saveMix(app: App, title: String, songs: List<Song>) { 
             Hero(p.key, face, app.nav.lifted[p.key]?.art?.ifEmpty { null } ?: face, p.title.ifEmpty { p.arg }, listOf(it?.followers?.let { n -> "${compact(n)} followers" }.orEmpty()), list, Glyph.person, waiting = it == null && a.problem == null)
             Strip(Modifier.padding(vertical = 10.dp)) { Pill("Play", main = true, enabled = !it?.songs.isNullOrEmpty(), icon = Glyph.play) { app.player.play(it!!.songs, 0, p.arg) }; Pill(if (follows) "Following" else "Follow", icon = if (follows) Glyph.tick else Glyph.plus) { app.library.toggleFollow(p.arg, face.ifEmpty { null }) }
                 val top = it?.songs.orEmpty()
-                IconKey(Glyph.shuffle, "Shuffle ${p.arg}", enabled = top.isNotEmpty()) { app.player.play(top, top.indices.random(), p.arg, shuffled = true) }
-                IconKey(Glyph.radio, "Start radio from ${p.arg}", enabled = top.isNotEmpty()) { app.autoplay.from(top.first()) } } } }
+                IconKey(Glyph.shuffle, "Shuffle ${p.arg}", enabled = top.isNotEmpty()) { app.player.play(top, top.indices.random(), p.arg, shuffled = true) } } } }
         if (it == null) item("wait") { Wait(a.problem, a.again) }
         // A wide page shows the songs and the rest of them next to each other.
         else if (two) item("both") { Row(Modifier.fillMaxWidth()) {

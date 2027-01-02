@@ -122,7 +122,6 @@ fun takeOut(app: com.peterish8.luvlyrics.App, playlist: String, s: Song) { val b
         if (m.place != null && place >= 0 && place != p.index) Act(Glyph.trash, "Remove from up next", danger = true) { val x = p.queue[place]; if (x.auto) app.autoplay.drop(s); p.remove(x.id)?.let { app.say("Removed ${s.name}", it) } }
         if (m.recent) Act(Glyph.trash, "Remove from recently played", "Its plays leave your listening stats too", true) { app.say("Removed ${s.name}", lib.forgetPlays(s)) }
         if (coming != null) Act(Glyph.close, "Cancel the download", coming.error.orEmpty()) { app.downloads.cancel(s.ref) }
-        if (!s.onPhone) Act(Glyph.radio, "Go to radio", "Songs that go with this one") { app.autoplay.from(s) }
         if (!s.onPhone && s.leadArtist.isNotBlank()) Act(Glyph.person, "Go to artist", s.leadArtist) { nav.push(Place(Kind.Artist, s.leadArtist, s.leadArtist)) }
         if (!s.onPhone) Act(Glyph.disc, "Go to album", s.album.orEmpty()) { nav.show(null); app.openAlbum(s) }
         if (!s.onPhone) Act(Glyph.share, "Share") { app.share.song(s) }

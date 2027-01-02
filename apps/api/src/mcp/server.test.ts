@@ -801,6 +801,7 @@ test('a library-only grant cannot expose playback tools or add playback through 
       const { tools } = await client.listTools();
       assert.ok(tools.some(({ name }) => name === 'list_playlists'));
       assert.ok(!tools.some(({ name }) => name === 'list_devices'));
+      assert.ok(!tools.some(({ name }) => name === 'play_radio'));
     } finally {
       await client.close();
     }
@@ -869,11 +870,10 @@ test('play-anything resolves an ordered selection and sends one Connect command 
       await call('play_artist', { artist: 'Test Artist', fromSongId: 'song-1', shuffle: true });
       const mix = await call('play_mix', { playlistIds: [playlist.id], artists: ['Test Artist'], saveAs: 'Saved mix' });
       assert.ok(asTextResult(mix).content.some((content) => content.text?.includes('playlistId')));
-      await call('play_radio', { songId: 'song-1' });
       assert.deepEqual(writes.map(({ song, queue }) => [song.ref, ...queue.map(({ ref }) => ref)]), [
         ['saavn:song-2'], ['saavn:song-1'], ['saavn:song-1', 'saavn:song-2'], ['saavn:song-2'],
         ['saavn:song-2'], ['saavn:song-1', 'saavn:song-2'],
-        [writes[6]?.song.ref, writes[6]?.queue[0]?.ref], ['saavn:song-1', 'saavn:song-2']
+        [writes[6]?.song.ref, writes[6]?.queue[0]?.ref]
       ]);
       assert.deepEqual(new Set([writes[6]?.song.ref, writes[6]?.queue[0]?.ref]), new Set(['saavn:song-1', 'saavn:song-2']));
     } finally {

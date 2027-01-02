@@ -8,8 +8,6 @@ import type { ConvexGateway } from '../db/convexGateway.js';
 import type { AppServices } from '../services.js';
 import { fromAllegraSong, parseSongRef } from '../shared/songRef.js';
 import type { UnifiedSong } from '../types.js';
-import { radioTaste } from '../services/radio.js';
-import { userLanguages } from '../services/recommendationContext.js';
 import { mapBounded, searchBatch } from './batch.js';
 import { loadCaller } from './context.js';
 
@@ -406,18 +404,5 @@ export function registerConnectTools(server: McpServer, services: AppServices, u
     } catch {
       return { ...response, content: [...response.content, { type: 'text', text: 'Playback started, but the playlist could not be saved.' }] };
     }
-  }));
-
-  server.registerTool('play_radio', {
-    description: 'Start a queue with a seed song followed by catalog radio suggestions.',
-    inputSchema: { songId }, annotations: lookUp
-  }, guarded(async ({ songId: id }, connect) => {
-    const user = await library();
-    const [seed, pool] = await Promise.all([
-      catalogSongs([id]),
-      services.radio.pool(id, { languages: user ? userLanguages(user) : [], taste: radioTaste(user) })
-    ]);
-    if (seed.length === 0) return failure("Couldn't find the radio seed song.");
-    return playSelection(connect, [...seed, ...pool.candidates.map(({ song: candidate }) => candidate)]);
   }));
 }

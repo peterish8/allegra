@@ -195,11 +195,6 @@ const tools = [
     "Plays your selection using library order by default."
   ],
   [
-    "play_radio",
-    "songId",
-    "Starts the seed song and queues radio suggestions."
-  ],
-  [
     "play_song",
     "One of songId or query, optional artist with a query",
     "Plays a catalog song. Search uses the same version-aware matcher as batch search and asks for an ID if the match is ambiguous."

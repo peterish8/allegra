@@ -29,11 +29,9 @@ class Autoplay(private val scope: CoroutineScope, private val api: Api, private 
     /** The radio does its sums here, one after the other, never on the thread that draws and that tells the sound to stop. */
     private val work = Dispatchers.Default.limitedParallelism(1)
     private val asked = HashSet<String>()
-    /** Songs the listener took out. They do not come back in this radio. */
+    /** Songs the listener took out. They do not come back while this queue lasts. */
     private val dropped = HashSet<String>()
 
-    /** Starts over from [s]: "Go to radio". */
-    fun from(s: Song) { begin(s); player.play(s, "${s.name} radio") }
     private fun begin(s: Song) { radio = Radio(s); asked.clear(); dropped.clear(); why = emptyMap() }
 
     fun fill() {

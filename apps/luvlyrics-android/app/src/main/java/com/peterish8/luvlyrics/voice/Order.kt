@@ -6,7 +6,7 @@ import com.peterish8.luvlyrics.taste.Mood
 /** What somebody asked Allegra to do. */
 sealed interface Order {
     data object Next : Order; data object Back : Order; data object Pause : Order; data object Resume : Order; data object Again : Order
-    data object Shuffle : Order; data object RepeatOne : Order; data object Like : Order; data object Lyrics : Order; data object What : Order; data object Radio : Order
+    data object Shuffle : Order; data object RepeatOne : Order; data object Like : Order; data object Lyrics : Order; data object What : Order
     data class Sleep(val minutes: Int) : Order
     data class Play(val query: String) : Order
     data class Queue(val query: String) : Order
@@ -43,7 +43,6 @@ object Ears {
         whole("(?:like|love|save)(?: this| it)$THING", "add (?:this|it) to (?:my )?(?:liked songs|favou?rites)", "(?:idhu |indha paattu )(?:pidichirukku|like pannu)", "எனக்கு (?:இது|இந்த பாட்டு) பிடிச்சிருக்கு", "(?:yeh |ye )(?:pasand hai|like karo)", "यह पसंद है") to Order.Like,
         whole("(?:show |open )?(?:me )?(?:the )?lyrics", "(?:varigal|paattu varigal)(?: kaattu)?", "வரிகள்(?: காட்டு)?", "(?:lyrics|bol) (?:dikhao|kaattu)", "बोल दिखाओ") to Order.Lyrics,
         whole("what(?:s| is)(?: this| playing| this song)+(?: called)?", "which song is this", "who(?:s| is) singing(?: this)?", "(?:idhu|indha) (?:enna|yaaru)(?: paattu| paadradhu)?", "இது என்ன பாட்டு", "(?:yeh|ye) (?:kaun ?sa|konsa) gaana hai", "यह कौन सा गाना है") to Order.What,
-        whole("(?:play |start )?(?:more like this|similar songs|radio|a radio)", "idhe madhiri(?: podu| paattu podu)?", "இதே மாதிரி(?: போடு)?", "(?:aisa hi|aise hi) (?:aur )?(?:gaane )?(?:bajao|chalao)", "ऐसे ही गाने(?: बजाओ)?") to Order.Radio,
     )
     private val SLEEP = Regex("(?:stop|pause|sleep|niruthu|band karo|நிறுத்து|बंद करो).*?(\\d{1,3}) ?(?:minutes?|mins?|nimisham|nimishathula|minute|நிமிட\\p{M}*\\p{L}*|मिनट)|(\\d{1,3}) ?(?:minutes?|mins?|nimisham|நிமிட\\p{M}*\\p{L}*|मिनट).*?(?:stop|pause|sleep|niruthu|band|நிறுத்து|बंद)")
     private val QUEUE = listOf(Regex("^(?:add|queue|put) (.+?) (?:to|in) (?:the |my )?queue$"), Regex("^(?:play )(.+) (?:next|after this)$"), Regex("^(?:queue) (.+)$"), Regex("^(.+?) (?:aduthu podu|next podu|queue la podu)$"))

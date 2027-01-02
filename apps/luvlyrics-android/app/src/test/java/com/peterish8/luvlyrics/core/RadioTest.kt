@@ -19,8 +19,8 @@ class RadioTest {
 
     @Test fun `the same songs come in the same order`() = assertEquals(ORDER, run().joinToString("\n"))
 
-    /** The middle of nine goes, once the machine is warm. */
-    private fun ms(go: () -> Unit): Double { repeat(20) { go() }; return List(9) { System.nanoTime().let { t -> go(); (System.nanoTime() - t) / 1e6 } }.sorted()[4] }
+    /** The quickest of many goes, once the machine is warm. A busy machine only ever adds time, so the quickest is the nearest to the truth. */
+    private fun ms(go: () -> Unit): Double { repeat(100) { go() }; return List(50) { System.nanoTime().let { t -> go(); (System.nanoTime() - t) / 1e6 } }.min() }
     /** Every tap on pause, next and back asks this. Measured against working out every song's words once, so a slow machine is not taken for a slow radio. */
     @Test fun `asking again costs next to nothing`() { val r = radio(240); val all = (1..4).flatMap { songs(60, it) }
         val again = ms { r.next(15); r.needsMore }; val words = ms { all.forEach { identityKey(it.title, it.artist); baseTitle(it.title); creditedArtists(it.artist).map(::artistKey) } }
