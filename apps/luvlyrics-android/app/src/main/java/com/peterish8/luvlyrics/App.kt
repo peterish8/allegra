@@ -287,16 +287,26 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         scope.launch { snapshotFlow { Triple(account.owner, inFront, named) }.distinctUntilChanged().collectLatest { (who, front, named) ->
             if (who.isEmpty() || !front || !named) return@collectLatest
             val stop = friends.need(com.peterish8.luvlyrics.social.Friends.ME)
-            try { snapshotFlow { friends.me?.showListening == true }.distinctUntilChanged().collectLatest { show ->
-                if (!show) return@collectLatest
-                val knocks = friends.need(com.peterish8.luvlyrics.social.Friends.INCOMING); try { awaitCancellation() } finally { knocks() }
-            } } finally { stop() }
+            // A friend may ask to join whether or not the listener shows what they play.
+            val knocks = friends.need(com.peterish8.luvlyrics.social.Friends.INCOMING)
+            try { snapshotFlow { friends.me?.takeIf { it.name != null }?.let { settings.flow.name to it.flow } }.distinctUntilChanged().collectLatest { pair -> shareColours(pair ?: return@collectLatest) } } finally { knocks(); stop() }
         } }
         // Told on a change of song and on a pause, never on a timer.
         scope.launch { snapshotFlow { (account.owner.isNotEmpty() && friends.me?.showListening == true) to (if (player.sounding) player.ownSong else null) }.distinctUntilChanged().collectLatest { (show, song) ->
             if (!show) return@collectLatest
             delay(1_500); runCatching { withTimeoutOrNull(15_000) { friends.playing(song, player.ownPosition()) } }
         } }
+    }
+
+    /** Friends see the listener's circle in the colours they chose, and so do their other devices. Trying a few on sends only the last. */
+    private suspend fun shareColours(pair: Pair<String, String?>) {
+        val (ours, theirs) = pair; val key = "flow:${account.owner}"; fun agree(on: String) = friendsBox.edit().putString(key, on).apply()
+        when (com.peterish8.luvlyrics.social.colours(ours, theirs, friendsBox.getString(key, null))) {
+            com.peterish8.luvlyrics.social.Colours.Same -> agree(ours)
+            com.peterish8.luvlyrics.social.Colours.Take -> com.peterish8.luvlyrics.ui.Tide.entries.firstOrNull { it.name == theirs }?.let { agree(it.name); settings.flow(it) }
+            // A server that does not know of colours yet says no, and the next start asks again.
+            com.peterish8.luvlyrics.social.Colours.Send -> { delay(900); runCatching { withTimeoutOrNull(15_000) { friends.tell("friends:setFlow", "flow" to ours); agree(ours) } } }
+        }
     }
 
     /** What a guest made here before signing in, while they have not said how it joins their account. Until then nothing of it is sent. */

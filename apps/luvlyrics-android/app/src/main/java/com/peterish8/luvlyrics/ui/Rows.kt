@@ -204,7 +204,13 @@ fun Modifier.arrives(k: Animatable<Float, androidx.compose.animation.core.Animat
 /** The page's own head: back, a title, and room for one or two actions. */
 @Composable fun Head(title: String, modifier: Modifier = Modifier, big: Boolean = false, end: @Composable () -> Unit = {}) { val nav = LocalApp.current.nav
     Row(modifier.fillMaxWidth().padding(top = LocalEdges.current.top + 4.dp, start = if (nav.stack.isEmpty()) Gap.gutter else 4.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        if (nav.stack.isNotEmpty()) IconKey(Glyph.chevron, "Back") { nav.back() }; Title(title, Modifier.weight(1f).padding(vertical = 8.dp), if (big || nav.stack.isEmpty()) Type.page else Type.section); end() } }
+        if (nav.stack.isNotEmpty()) IconKey(Glyph.chevron, "Back") { nav.back() }
+        val first = if (title == "LuvLink") "Luv" else title.substringBefore(' ')
+        val rest = title.removePrefix(first).trimStart()
+        PageHeading(first, rest, Modifier.weight(1f).padding(vertical = if (big) 12.dp else 8.dp))
+        end()
+    }
+}
 
 /** Puts a list back on the row it was left at, even when rows above it have come or gone since. */
 @Composable fun FindAgain(list: LazyListState, key: String) { val nav = LocalApp.current.nav

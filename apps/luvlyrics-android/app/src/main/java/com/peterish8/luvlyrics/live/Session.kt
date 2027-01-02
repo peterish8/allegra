@@ -23,7 +23,8 @@ import kotlin.random.Random
 
 /** The server, as this phone's device sees it. A change throws [Refused]. */
 interface Wire {
-    suspend fun ask(name: String, args: JSONObject): JSONObject
+    /** [timed] is told when this was sent and when its answer came in, where that is known. */
+    suspend fun ask(name: String, args: JSONObject, timed: (sent: Long, got: Long) -> Unit = { _, _ -> }): JSONObject
     /** Tells [got] what every device knows, first when all of it has arrived. The returned function ends it. */
     fun watch(device: String, got: (Sight) -> Unit): () -> Unit
 }
@@ -45,6 +46,8 @@ interface Port {
     suspend fun repeat(mode: Repeat)
     /** Replaces what follows the playing song, which carries on untouched. */
     suspend fun queue(songs: List<Song>)
+    /** The second that can be heard right now, as exactly as this phone knows it. */
+    fun second(): Double = now().second
     /** The song here can be heard, and is not still on its way. */
     val ready: Boolean get() = true
     /** Plays a touch faster or slower to fall into step. Null is the listener's own speed again. */
@@ -157,7 +160,7 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
     private fun tell() { if (!over) changed(view()) }
     private fun wrong(e: Throwable, fallback: String) { problem = if (e is Refused && e.code != null) e.message else fallback; tell() }
 
-    private suspend fun ask(name: String, args: JSONObject): JSONObject { val sent = time.sent(); val o = wire.ask(name, args); o.optDouble("serverNow").takeIf { it.isFinite() }?.let { time.heard(sent, it) }; return o }
+    private suspend fun ask(name: String, args: JSONObject): JSONObject { var sent = time.sent(); var got: Long? = null; val o = wire.ask(name, args) { s, g -> sent = s; got = g }; o.optDouble("serverNow").takeIf { it.isFinite() }?.let { time.heard(sent, it, got ?: time.sent()) }; return o }
     private fun mine(vararg more: Pair<String, Any?>) = JSONObject().put("deviceId", me.id).also { o -> for ((k, v) in more) o.putOpt(k, v) }
 
     /* ---------- being there ---------- */
@@ -336,7 +339,9 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
     private fun report(jumped: Boolean) {
         if (telling) { tellAgain = true; return }
         val s = state ?: return; if (!mine || local.song == null || handing || over) return
-        val server = time.now; val k = known ?: Known.of(s); val p = plan(port.now(), k, server, jumped, clock.wall - toldAt >= 5_000, if (group.size > 1) Together.FAR else OFF); if (p.empty) return
+        // Where several sound together, the others come to what is heard here, with whatever the listener set for this speaker.
+        val here = port.now().let { if (group.size > 1) it.copy(second = port.second()) else it }
+        val server = time.now; val k = known ?: Known.of(s); val p = plan(here, k, server, jumped, clock.wall - toldAt >= 5_000, if (group.size > 1) Together.FAR else OFF); if (p.empty) return
         telling = true
         scope.launch {
             try {
@@ -432,11 +437,11 @@ class Session(private val outer: CoroutineScope, private val wire: Wire, private
             // A song's last moments are left to end by themselves.
             val ending = song != null && song.duration > 0 && s.reached(time.now) > song.duration - 2
             if (k == null || song == null || ending || !time.synced || !here.playing || !k.playing || !port.ready || here.song?.ref != k.ref) { port.nudge(1f); gaps.clear(); jumped = false; continue }
-            gaps.addLast(k.expected(time.now) - here.second); if (gaps.size < 3) continue; if (gaps.size > 3) gaps.removeFirst()
+            gaps.addLast(k.expected(time.now) - port.second()); if (gaps.size < 3) continue; if (gaps.size > 3) gaps.removeFirst()
             // The middle one of the last three, so one odd reading moves nothing.
             val gap = gaps.sorted()[1]
             if (jumped) { lead = Together.lead(lead, gap); jumped = false }
-            val close = abs(gap) < if (inStep) .25 else .08; if (close != inStep) { inStep = close; tell() }
+            val close = abs(gap) < if (inStep) .12 else .06; if (close != inStep) { inStep = close; tell() }
             // The active one never jumps: it says where it is, and the others come there.
             if (!Together.far(gap)) port.nudge(Together.rate(gap)) else if (mine) report(true) else { port.seek(k.expected(time.now) + lead); jumped = true; gaps.clear(); delay(1_500) }
         }

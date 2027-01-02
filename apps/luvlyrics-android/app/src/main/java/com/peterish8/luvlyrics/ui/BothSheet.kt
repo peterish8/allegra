@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,12 +67,20 @@ internal fun App.mates(): List<Device> = if (together || !account.signedIn) empt
         InStep(chosen.firstOrNull(), if (one) 1f else 0f, on || going, lamp, light?.other ?: Color.White)
         Say(if (one) "In step" else if (on || going) "Listening for each other" else "", type(15, FontWeight.SemiBold, if (one) Ink.text else Ink.soft, align = TextAlign.Center), Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
         if (!on && mates.size > 1) for (d in mates) Toggle(d.name, if (d.protocol < TOGETHER) "Needs the newest LuvLyrics" else "Ready", d.id !in left) { left = if (it) left - d.id else left + d.id }
+        if (on) LateRow()
         problem?.let { Say(it, Type.meta.copy(color = Ink.danger), Modifier.padding(horizontal = 20.dp, vertical = 8.dp), 3) }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
             if (on) { Pill("Stop", Modifier.weight(1f), enabled = !going) { ask(emptySet()) }; Pill("Done", Modifier.weight(1f), true) { app.nav.show(null) } }
             else { Pill("Not now", Modifier.weight(1f)) { app.nav.show(null) }; Pill("Play on both", Modifier.weight(1f), true, enabled = song != null && chosen.isNotEmpty() && !going) { c.myId?.let { me -> ask(chosen.map { it.id }.toSet() + me) } } }
         }
     }
+}
+
+/** For what no phone can measure: how long its own speaker takes. The listener moves this device's sound until the two meet, see [com.peterish8.luvlyrics.play.Late]. */
+@Composable internal fun LateRow() { val late = LocalApp.current.player.late; val ms = late.ms
+    Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Say("Still hear an echo?", Type.row, lines = 2); Say(if (ms == 0) "Move this device’s sound until they meet" else "This device plays ${kotlin.math.abs(ms)} ms ${if (ms > 0) "later" else "earlier"}", Type.meta, Modifier.padding(top = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }, 3) }
+        IconKey(Glyph.chevron, "A little earlier") { late.change(-com.peterish8.luvlyrics.play.Late.STEP) }; IconKey(Glyph.forward, "A little later") { late.change(com.peterish8.luvlyrics.play.Late.STEP) } }
 }
 
 /** This device and the other, with a light from each running between them. [one] is 1 when they sound as one. */

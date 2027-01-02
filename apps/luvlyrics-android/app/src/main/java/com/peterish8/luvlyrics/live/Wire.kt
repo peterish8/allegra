@@ -175,9 +175,10 @@ class ServerTime(private val wall: () -> Long, private val steady: () -> Long) {
     fun sent() = steady()
     /** True once the server's clock has answered; until then [now] is only this phone's. */
     val synced: Boolean get() = trip != Long.MAX_VALUE
-    fun heard(sent: Long, serverNow: Double) {
-        val got = steady(); val round = (got - sent).coerceAtLeast(0); if (trip != Long.MAX_VALUE && got - taken < 600_000 && round > trip) return
-        server = serverNow; at = got - round / 2.0; trip = round; taken = got; offset = serverNow - (wall() - round / 2.0)
+    /** The server said [serverNow] in an answer that came in at [got] to what was asked at [sent]. */
+    fun heard(sent: Long, serverNow: Double, got: Long = steady()) {
+        val round = (got - sent).coerceAtLeast(0); if (trip != Long.MAX_VALUE && got - taken < 600_000 && round > trip) return
+        server = serverNow; at = got - round / 2.0; trip = round; taken = got; offset = serverNow - (wall() - (steady() - got) - round / 2.0)
     }
     val now: Double get() = if (trip == Long.MAX_VALUE) wall() + offset else server + (steady() - at)
 }

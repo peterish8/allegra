@@ -53,7 +53,7 @@ import kotlin.math.sin
  */
 
 /** Goes up by one every [ms], only while [on], the app is in front and movement is wanted. Read it while drawing. */
-@Composable private fun loop(ms: Int, on: Boolean = true): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val app = LocalApp.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }
+@Composable internal fun loop(ms: Int, on: Boolean = true): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val app = LocalApp.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }
     LaunchedEffect(calm, app.inFront, on) { if (on && !calm && app.inFront) while (true) t.animateTo(t.value + 1f, tween(ms, easing = LinearEasing)) }; return t }
 private fun part(x: Float) = ((x % 1f) + 1f) % 1f
 private fun wave(t: Float) = sin(t * 2 * PI.toFloat())
@@ -125,7 +125,7 @@ fun DrawScope.tasteField(l: Glow.Light, n: Int, apart: Float, low: Float) { val 
 @Composable fun Notice(text: String) = Box(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp).clip(RoundedCornerShape(Bend.card)).background(Ink.card).rim(Bend.card).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.padding(horizontal = 18.dp, vertical = 14.dp)) { Say(text, Type.row, lines = 5) }
 
 /** Someone in a room, as the stage shows them. */
-data class Seat(val name: String, val under: String, val here: Boolean = true, val busy: Boolean = false)
+data class Seat(val name: String, val under: String, val here: Boolean = true, val busy: Boolean = false, /** Their own colours. */ val tide: Tide? = null)
 
 /** The room as a picture: everyone stands round the song they are hearing. Rings go out while it plays and rest when it does not. */
 @Composable fun RoomStage(song: Song?, playing: Boolean, seats: List<Seat>, says: String) { val app = LocalApp.current; val room = LocalLight.current; val moves = LocalMoves.current; val t = loop(5_200, playing); val own = Glow.light(song?.art(150)); val shown = if (seats.size > 8) seats.take(7) + Seat("+${seats.size - 7}", "more") else seats
@@ -135,6 +135,6 @@ data class Seat(val name: String, val under: String, val here: Boolean = true, v
         Cover(song?.art(500).orEmpty(), 112.dp, Modifier.graphicsLayer { val s = .9f + .1f * come.value; scaleX = s; scaleY = s }, 56.dp, glyph = Glyph.disc, first = song?.art(150).orEmpty())
         shown.forEachIndexed { i, s -> val a = PI / 2 + PI / shown.size * (if (shown.size == 1) 0 else 1) + i * 2 * PI / shown.size
             Column(Modifier.graphicsLayer { val k = come.value; val x = 128.dp.toPx().coerceAtMost(wide.toPx() / 2 - 44.dp.toPx()); translationX = cos(a).toFloat() * x * (1.25f - .25f * k); translationY = sin(a).toFloat() * 128.dp.toPx() * (1.25f - .25f * k) + 12.dp.toPx(); alpha = k.coerceIn(0f, 1f) * if (s.here) 1f else .45f }.widthIn(max = 96.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
-                Box(Modifier.size(50.dp).clip(CircleShape).background(Ink.control).then(if (s.here) Modifier.drawBehind { drawCircle(Color.White, size.minDimension / 2 - 1.dp.toPx(), alpha = .85f, style = Stroke(2.dp.toPx())) } else Modifier.rim(100.dp)), Alignment.Center) { if (s.busy) Bars(true) else Say(if (s.name.startsWith("+")) s.name else s.name.take(1).uppercase(), type(17, FontWeight.Bold)) }
+                Box(Modifier.size(50.dp).clip(CircleShape).background(Ink.control).then(if (s.here) Modifier.drawBehind { drawCircle(Color.White, size.minDimension / 2 - 1.dp.toPx(), alpha = .85f, style = Stroke(2.dp.toPx())) } else Modifier.rim(100.dp)), Alignment.Center) { if (s.tide != null) FlowWash(s.tide, Modifier.matchParentSize().padding(3.dp).clip(CircleShape), false); if (s.busy) Bars(true) else Say(if (s.name.startsWith("+")) s.name else s.name.take(1).uppercase(), type(17, FontWeight.Bold)) }
                 Say(s.name, type(12, FontWeight.SemiBold, line = 14f, align = TextAlign.Center)); if (s.under.isNotEmpty()) Say(s.under, type(11, color = Color.White.copy(alpha = .72f), line = 13f, align = TextAlign.Center)) } }
     } }

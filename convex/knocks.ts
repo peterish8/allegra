@@ -40,8 +40,6 @@ export const playing = mutation({
   }
 });
 
-const nowRow = (ctx: MutationCtx, userId: string) => ctx.db.query('listening').withIndex('by_userId', q => q.eq('userId', userId)).unique();
-
 /** Friends who are listening. A query does not rerun when time passes: compare `until`. */
 export const listening = query({
   args: {},
@@ -57,7 +55,7 @@ export const listening = query({
   }
 });
 
-/** A friend who is listening now, or one whose phone is beside this one and said so with its token. */
+/** Any friend can be asked, whether or not they are listening or show it. Phones up to 2.2.0 also send a nearby `token`, which no longer matters. */
 export const knock = mutation({
   args: { name: v.string(), token: v.optional(v.string()) },
   returns: v.object({ id: v.id('knocks'), endsAt: v.number() }),
@@ -68,11 +66,6 @@ export const knock = mutation({
     const open = await ctx.db.query('knocks').withIndex('by_fromId_and_toId', q => q.eq('fromId', me).eq('toId', other.userId)).take(5);
     const live = open.find(row => row.endsAt > now);
     if (live) return { id: live._id, endsAt: live.endsAt };
-    const token = args.token;
-    const near = token ? await ctx.db.query('nearby').withIndex('by_token', q => q.eq('token', token)).unique() : null;
-    const here = near !== null && near.userId === other.userId && near.expiresAt > now;
-    const row = await nowRow(ctx, other.userId);
-    if (!here && !(row && row.until > now && other.showListening)) fail('not_listening', 'They are not listening right now.');
     await limit(ctx, 'knock', me);
     const endsAt = now + KNOCK_MS;
     const id = await ctx.db.insert('knocks', { fromId: me, toId: other.userId, createdAt: now, endsAt, later: false });

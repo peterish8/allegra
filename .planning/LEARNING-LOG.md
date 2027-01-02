@@ -282,6 +282,8 @@ gets a test that opens it directly.
 **Would do differently:** run a new test alone before the full suite, so it fails in a minute and not
 after the merge.
 
+**39. Saved rooms need a separate listening session.** A saved room keeps its name, icon, colour and members after everyone leaves. Creating a live session on entry lets the room use the existing presence and playback rules, with no heartbeats while it sits empty. Test simultaneous entry and access after removing a friendship.
+
 ---
 
 ---

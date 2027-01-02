@@ -228,6 +228,8 @@ sealed interface Sheet {
     data object ListSave : Sheet
     /** Remove, block or report one person, or the moment they left. */
     data class PalMenu(val name: String, val moment: String? = null) : Sheet
+    /** One friend, over the page they were touched on. [from] is where their face stood. See PalHost. */
+    data class Pal(val name: String, val from: androidx.compose.ui.geometry.Rect? = null) : Sheet
     data class LeaveMoment(val song: Song, val second: Float, val line: String?) : Sheet
     data class SongBack(val moment: String) : Sheet
     /** The Library's other places: downloads, this phone's files, hidden songs. */

@@ -26,7 +26,7 @@ class SessionTest {
     /** A server that answers what it is told to and writes down what it was asked. */
     private class Server(val time: () -> Long) : Wire {
         val said = ArrayList<Pair<String, JSONObject>>(); var tell: ((Sight) -> Unit)? = null; var answers: (String, JSONObject) -> JSONObject? = { _, _ -> null }
-        override suspend fun ask(name: String, args: JSONObject): JSONObject {
+        override suspend fun ask(name: String, args: JSONObject, timed: (Long, Long) -> Unit): JSONObject {
             said += name to JSONObject(args.toString()); val o = answers(name, args) ?: JSONObject()
             if (name == "sendV2" || name == "transferV2") o.put("commandId", o.optString("commandId").ifEmpty { "c1" }).put("executeBefore", time() + 24_000.0)
             if (name == "beginV2") o.put("reservationToken", "t").put("executeBefore", time() + 24_000.0); if (name == "completeV2") o.put("status", "completed"); return o.put("serverNow", time().toDouble())

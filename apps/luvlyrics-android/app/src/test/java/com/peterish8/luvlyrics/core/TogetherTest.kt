@@ -6,23 +6,23 @@ import org.junit.Test
 import kotlin.math.abs
 
 class TogetherTest {
-    @Test fun aSmallGapIsLeftAlone() = assertEquals(1f, Together.rate(.02), 0f)
+    @Test fun aSmallGapIsLeftAlone() = assertEquals(1f, Together.rate(.01), 0f)
 
     @Test fun behindPlaysFasterAheadSlower() {
         assertTrue(Together.rate(.2) > 1f)
         assertTrue(Together.rate(-.2) < 1f)
-        assertTrue(Together.rate(.5) <= 1.06f)
+        assertTrue(Together.rate(.34) <= 1.06f)
     }
 
-    @Test fun aGapOfHalfASecondClosesInSeconds() {
-        var drift = .5; var seconds = 0
+    @Test fun aThirdOfASecondClosesInSeconds() {
+        var drift = .34; var seconds = 0
         while (abs(drift) >= Together.CLOSE && seconds < 100) { drift -= Together.rate(drift) - 1; seconds++ }
-        assertTrue(seconds < 25)
+        assertTrue(seconds < 10)
     }
 
     @Test fun onlyALargeGapJumps() {
         assertTrue(Together.far(1.0))
-        assertTrue(!Together.far(.5))
+        assertTrue(!Together.far(.3))
     }
 
     @Test fun theLeadGrowsByWhatAJumpMissedAndStaysSane() {

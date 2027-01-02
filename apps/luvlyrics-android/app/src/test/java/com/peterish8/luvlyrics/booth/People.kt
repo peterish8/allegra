@@ -53,6 +53,7 @@ object People {
                 val was = app.cups; app.scope.launch { was.open(); val put = was.javaClass.getDeclaredMethod("put", Kept::class.java); put.isAccessible = true; put.invoke(was, c); app.nav.push(Place(Kind.WorldCup, c.id, c.name)) } }
             "match" -> match = v.toInt()
             "link" -> link(app, v)
+            "friends" -> friends(app, v)
             "echo" -> echo(app, v)
             "offline" -> put(app, "online", v != "1")
             // Nothing answers any more, and six songs are on the phone.
@@ -117,6 +118,35 @@ object People {
     }
 
     /* ---------- rooms and devices ---------- */
+
+    /** "app:friends=page" opens the page, "=dev" or "=lin" that friend's card. Dev listens and left a note, Lin left one that is answered, Noor has nothing new. */
+    private fun friends(app: App, v: String) {
+        // Drop subscriptions opened before the fixture replaced the account wire.
+        app.friends.forget()
+        fun who(n: String, s: String, flow: String?) = JSONObject().put("name", n).put("displayName", s).putOpt("flow", flow)
+        val dev = who("dev", "Dev Patel", "Emerald"); val lin = who("lin", "Lin", "Dusk"); val noor = who("noor", "Noor", null)
+        fun note(id: String, s: Song, words: String?, line: String?) = JSONObject().put("id", id).put("song", s.snapshot().put("artwork", s.artwork)).put("startSec", 42).putOpt("words", words).putOpt("line", line).put("endsAt", now + 9_000_000).put("createdAt", now)
+        app.wire = object : com.peterish8.luvlyrics.social.Wire {
+            override fun watch(path: String, args: JSONObject, got: (Any?) -> Unit): () -> Unit { got(when (path) { "savedRooms:savedRooms" -> JSONArray()
+                .put(JSONObject().put("id", "evening").put("title", "After hours").put("owned", true).put("icon", 1).put("colour", 2).put("friends", JSONArray(listOf("Dev", "Lin"))).put("here", JSONArray(listOf("Dev", "Lin"))))
+                .put(JSONObject().put("id", "quiet").put("title", "Morning walk").put("owned", true).put("icon", 3).put("colour", 1).put("friends", JSONArray(listOf("Lin"))))
+                .put(JSONObject().put("id", "drive").put("title", "Long drives").put("icon", 4).put("colour", 0).put("friends", JSONArray(listOf("Noor"))))
+                .put(JSONObject().put("id", "tea").put("title", "Tea break").put("icon", 0).put("colour", 4).put("friends", JSONArray(listOf("Dev"))))
+                "friends:me" -> who("maya", "Maya", "Ocean").put("showListening", true).put("pictures", false); "friends:list" -> JSONObject().put("friends", JSONArray(listOf(noor, lin, dev)))
+                "moments:friends" -> JSONArray().put(JSONObject().put("from", dev).put("moment", note("m1", songs[5], "this part, every time", "a line to keep"))).put(JSONObject().put("from", lin).put("mine", "🔥").put("moment", note("m2", songs[7], null, "another line")))
+                "knocks:listening" -> JSONArray().put(JSONObject().put("from", dev).put("song", songs[3].snapshot().put("artwork", songs[3].artwork)).put("until", now + 9_000_000)); "knocks:incoming", "knocks:sent" -> JSONArray(); else -> null }); return {} }
+            override suspend fun ask(path: String, args: JSONObject): Any? = if (path == "knocks:knock") JSONObject().put("id", "k1").put("endsAt", now + 60_000) else null }
+        app.scope.launch {
+            app.friends.need(com.peterish8.luvlyrics.social.Friends.ME, com.peterish8.luvlyrics.social.Friends.LIST)
+            when (v) {
+                "page" -> app.nav.push(Place(Kind.Friends))
+                "rooms" -> app.nav.push(Place(Kind.LuvLink))
+                "preview" -> app.nav.push(Place(Kind.LuvLink, "#evening"))
+                "make" -> app.nav.push(Place(Kind.LuvLink, "@dev"))
+                else -> app.nav.show(com.peterish8.luvlyrics.ui.Sheet.Pal(v))
+            }
+        }
+    }
 
     private fun link(app: App, v: String) { val r = app.room; val host = v != "guest"
         if (v == "left") { put(r, "left", "old"); return }; if (v == "wait") { put(r, "id", "room"); return }

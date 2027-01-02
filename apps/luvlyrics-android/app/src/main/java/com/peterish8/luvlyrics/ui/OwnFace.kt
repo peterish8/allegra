@@ -68,7 +68,7 @@ private const val STEPS = 18
 
 /** What flows, to choose from. The chosen one moves here as it will move there. */
 @Composable internal fun FlowPick(app: App) { val now = app.settings.flow
-    Column { Say("Your colours", Type.row, Modifier.padding(start = Gap.gutter, top = 8.dp)); Say("They flow in your profile circle when it has no picture", Type.meta, Modifier.padding(start = Gap.gutter, end = Gap.gutter, top = 2.dp), 3)
+    Column { Say("Your colours", Type.row, Modifier.padding(start = Gap.gutter, top = 8.dp)); Say("They flow in your profile circle when it has no picture, and friends see them too", Type.meta, Modifier.padding(start = Gap.gutter, end = Gap.gutter, top = 2.dp), 3)
         LazyRow(Modifier.selectableGroup(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(Tide.entries, { it.name }) { f -> val on = f == now
             Box(Modifier.size(56.dp).semantics { selected = on }.press(f.label, CircleShape, role = Role.RadioButton, give = .92f) { app.settings.flow(f) }, Alignment.Center) {
                 if (on) Box(Modifier.size(54.dp).border(2.dp, Ink.text, CircleShape))

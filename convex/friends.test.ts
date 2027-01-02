@@ -207,18 +207,52 @@ describe('knocking', () => {
     expect(await t.run(ctx => ctx.db.query('knocks').collect())).toEqual([]);
   });
 
-  it('needs them to be listening, or their own live token', async () => {
+  it('asks any friend, also one who listens to nothing or keeps it to themselves', async () => {
     const t = backend();
     const { owner, pal, token } = await scene(t);
     await owner.mutation(api.friends.setShowListening, { on: false });
     expect(await t.run(ctx => ctx.db.query('listening').collect())).toEqual([]);
     await expect(owner.mutation(api.knocks.playing, { song })).resolves.toBe(false);
-    await expectCode(pal.mutation(api.knocks.knock, { name: 'owner' }), 'not_listening');
-    await expectCode(pal.mutation(api.knocks.knock, { name: 'owner', token: 'nope' }), 'not_listening');
-    await expect(pal.mutation(api.knocks.knock, { name: 'owner', token })).resolves.toBeTruthy();
+    const { id } = await pal.mutation(api.knocks.knock, { name: 'owner' });
+    expect((await owner.query(api.knocks.incoming, {})).map(k => k.id)).toEqual([id]);
+    // An older phone beside them still sends the token it heard.
+    await expect(pal.mutation(api.knocks.knock, { name: 'owner', token })).resolves.toMatchObject({ id });
+    await expectCode((await join(t, 'nobody')).mutation(api.knocks.knock, { name: 'owner' }), 'not_found');
     await owner.mutation(api.nearby.close, {});
     expect(await pal.mutation(api.nearby.who, { tokens: [token] })).toEqual([]);
   });
+
+  it('ends both ways once the two are in one room', async () => {
+    const t = backend();
+    const { owner, pal } = await scene(t);
+    await pal.mutation(api.friends.setShowListening, { on: true });
+    await pal.mutation(api.knocks.knock, { name: 'owner' });
+    await owner.mutation(api.knocks.knock, { name: 'pal' });
+    const { code } = await owner.mutation(api.luvLink.createRoom, { displayName: 'Owner' });
+    await pal.mutation(api.luvLink.joinRoom, { code, displayName: 'Pal' });
+    for (const who of [owner, pal]) {
+      expect(await who.query(api.knocks.incoming, {})).toEqual([]);
+      expect(await who.query(api.knocks.sent, {})).toEqual([]);
+    }
+  });
+});
+
+it('shows the chosen colours to friends and in a room, and not to strangers', async () => {
+  const t = backend();
+  const { owner, pal, momentId } = await scene(t);
+  expect((await pal.query(api.friends.list, {})).friends[0]).not.toHaveProperty('flow');
+  await owner.mutation(api.friends.setFlow, { flow: 'Aurora' });
+  expect((await pal.query(api.friends.list, {})).friends).toEqual([{ name: 'owner', displayName: 'owner', flow: 'Aurora' }]);
+  expect(await owner.query(api.friends.me, {})).toMatchObject({ flow: 'Aurora' });
+  const stranger = await join(t, 'stranger');
+  expect(await stranger.mutation(api.friends.search, { prefix: 'own' })).toEqual([{ name: 'owner', displayName: 'owner' }]);
+  // What is said to a moment carries the person too.
+  await pal.mutation(api.friends.setFlow, { flow: 'Rose' });
+  await pal.mutation(api.moments.react, { id: momentId, emoji: '🔥' });
+  expect((await owner.query(api.moments.mine, {}))?.reactions).toEqual([{ name: 'pal', displayName: 'pal', flow: 'Rose', emoji: '🔥' }]);
+  const { roomId } = await owner.mutation(api.luvLink.createRoom, { displayName: 'Owner' });
+  expect((await owner.query(api.luvLink.getMembers, { roomId }))[0]).toMatchObject({ flow: 'Aurora' });
+  await expectCode(as(t, 'noname').mutation(api.friends.setFlow, { flow: 'Gold' }), 'needs_name');
 });
 
 it('erasing an account leaves no row of it on either side, and the export holds its own', async () => {

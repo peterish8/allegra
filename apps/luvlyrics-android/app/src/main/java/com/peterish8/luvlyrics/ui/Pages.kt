@@ -105,8 +105,19 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 /* ---------- Stream ---------- */
 
 /** A part of Stream, named in the app's own voice: one strong word and the rest quiet. */
+/** The same emphasis on the first word for Stream shelves and page titles. */
+@Composable internal fun PageHeading(strong: String, rest: String, modifier: Modifier) {
+    Say(buildAnnotatedString {
+        append(strong)
+        if (rest.isNotBlank()) withStyle(SpanStyle(Ink.soft, fontWeight = FontWeight.Normal)) {
+            if (rest != "Link" || strong != "Luv") append(" ")
+            append(rest)
+        }
+    }, Type.page, modifier.semantics { heading() }, 2)
+}
+
 @Composable fun Chapter(strong: String, rest: String, top: androidx.compose.ui.unit.Dp = 34.dp, more: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp, top = top, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-    Say(buildAnnotatedString { append(strong); withStyle(SpanStyle(Ink.soft, fontWeight = FontWeight.Normal)) { append(" $rest") } }, type(24, FontWeight.Bold, line = 30f), Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() }, 2)
+    PageHeading(strong, rest, Modifier.weight(1f).padding(vertical = 8.dp))
     if (more != null) IconKey(Glyph.forward, "See all, $strong $rest", color = Ink.soft, onClick = more) }
 
 /** The songs of "Jump back in". A tap on one of them never moves it: the row under a finger stays where it is until the page is out of sight. */
@@ -116,7 +127,7 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
  * The line to friends for this page. Who they are and what they hear is asked for only while they have been pulled down
  * ([open]); the rest of the time only your own name is, so the app knows Friends is there.
  */
-@Composable private fun HearFriends(open: Boolean) { val app = LocalApp.current; val awake by LocalAwake.current; if (awake && app.inFront) { Needs(Friends.ME); if (open && app.friends.me?.name != null) Needs(Friends.LIST, Friends.HEARING) } }
+@Composable private fun HearFriends(open: Boolean) { val app = LocalApp.current; val awake by LocalAwake.current; if (awake && app.inFront) { Needs(Friends.ME); if (open && app.friends.me?.name != null) Needs(Friends.LIST, Friends.HEARING, Friends.THEIRS) } }
 
 @Composable fun StreamPage(key: String) {
     val app = LocalApp.current; val d = app.discover; val nav = app.nav; val list = nav.list(key); val lib = app.library; val edges = LocalEdges.current; val recent = rememberRecentView(); val light = LocalLight.current

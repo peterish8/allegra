@@ -134,7 +134,7 @@ val Geist = FontFamily(Font(R.font.geist_regular, FontWeight.Normal), Font(R.fon
 fun type(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Ink.text, line: Float = size * 1.3f, align: TextAlign = TextAlign.Start) =
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight, fontFamily = Geist, lineHeight = line.sp, letterSpacing = (if (size >= 24) -.02f * size else 0f).sp, textAlign = align)
 object Type {
-    val page = type(28, FontWeight.Bold); val section = type(18, FontWeight.SemiBold); val row = type(15); val rowOn = type(15, FontWeight.SemiBold)
+    val page = type(24, FontWeight.Bold, line = 30f); val section = type(18, FontWeight.SemiBold); val row = type(15); val rowOn = type(15, FontWeight.SemiBold)
     val meta = type(13, color = Ink.soft); val tiny = type(11, FontWeight.SemiBold); val action = type(15, FontWeight.SemiBold); val hero = type(34, FontWeight.Bold, line = 40f)
 }
 /** How many lines a name gets where one is enough at the usual size: with large text a second one, so it can still be read. */

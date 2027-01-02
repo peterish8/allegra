@@ -64,7 +64,7 @@ No React Native, no Expo, no JavaScript. State of the work: `NEXT.md`. Open defe
 | Connect (other devices) | `live/Live.kt` (line to Convex), `live/Wire.kt` (messages), `live/Session.kt` (rules), `live/Connect.kt`, `ui/DevicesSheet.kt` | `Session`; `Player.outside` sends the buttons there |
 | Play on both (one account's devices at once) | `live/Session.kt` ("sounding together"), `core/Together.kt` (how far is far, how fast to catch up), `ui/BothSheet.kt`; server `convex/connect.ts` `setTogether`, `clock` | `Session`, tested in `SessionTest`; the list is on the server |
 | The listener's own circle and picture | `ui/OwnFace.kt` (`Tide` = its colours, `OwnFace`, `FlowPick`), `data/Covers.kt` `face`; server `convex/faces.ts`, `workers/faces` | `Settings.flow`; the picture is the account's, off until the server has a place for it |
-| LuvLink | `live/LinkRoom.kt`, `ui/LuvLinkPage.kt` | `LinkRoom`, server anchor |
+| LuvLink | `live/LinkRoom.kt`, `live/SavedRooms.kt`, `ui/LuvLinkPage.kt`, `ui/RoomShelf.kt`, `ui/RoomArt.kt`, `ui/RoomLight.kt` | Saved membership and styling in `convex/savedRooms.ts`; playback and presence in `convex/luvLink.ts`; covers reuse `ui/Hand.kt` |
 | Echo rooms | `echo/`, `ui/EchoPage.kt` | `EchoRoom` |
 | Blend | `social/Blends.kt`, `ui/BlendPages.kt`, `ui/BlendStory.kt` | server |
 | Music World Cup | `social/WorldCups.kt` (the account's Cups), `social/HomeCups.kt` (Cups on this phone, no account; `Bracket` = the rules, tested in `HomeCupsTest`), `ui/WorldCupPage.kt`, `ui/CupArena.kt` (`Arena`, `CupTree`, `Champion`, `Ear` = hear a song beside the queue) | server, or `App.cups` (`files/cups.json`); `App.cups.going` is the Cup to carry on with |

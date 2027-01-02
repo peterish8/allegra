@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "version": "2.3.0",
+      "description": "A room for you and your friends",
+      "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Make up to six rooms with your friends. Pick a name, a glass icon and a colour. Up to 20 people can listen together without a new code each time.",
+            "Pull down on Stream, then swipe down on your friends to see your rooms. Tap a room to see who’s there or start it if it’s empty.",
+            "Swipe through covers in LuvLink to pick a song. Tap Up next to open or close the queue.",
+            "Tap a friend to play their moment, send a song back or ask to join, even when they aren’t sharing what they play."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Both devices need this version to use the new timing adjustments. If you hear an echo, you can move the sound a little earlier or later for each speaker or headset.",
+            "Use your phone as a remote and turn its sound back on whenever you like."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.2.0",
       "description": "Made for your tablet, and for all your devices at once",
       "changelog": [
@@ -60,27 +82,6 @@
             "Your friends' listening is fetched only when you ask to see it, which saves data.",
             "Your records now have a button in Library.",
             "Liked songs opens into a softer light."
-          ]
-        }
-      ]
-    },
-    {
-      "version": "2.0.2",
-      "description": "Your music, on every device",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Recently played now includes what you played on your other devices, and opens straight away, even offline.",
-            "Songs you play offline reach your account when you are back online, while the app stays open."
-          ]
-        },
-        {
-          "title": "Fixed",
-          "items": [
-            "Liked YouTube songs and YouTube songs in playlists are no longer removed when your library syncs.",
-            "Songs that arrive from another device without a cover now get one, and a saved cover is no longer blanked by a sync.",
-            "Songs you streamed in the old LuvLyrics come back to Recently played."
           ]
         }
       ]

@@ -53,13 +53,19 @@ fun letIn(app: App, k: Knock) { app.scope.launch {
     else app.friendly({ app.nav.push(Place(Kind.LuvLink)) }) { tell("knocks:letIn", "id" to k.id, "code" to code) }
 } }
 
+/** Takes back what this phone asked. The server may have forgotten it already, so nothing is said about that. */
+fun stopAsking(app: App) { val k = app.friends.knocking ?: return; app.friends.knocking = null; if (!k.over) app.scope.launch { runCatching { withTimeoutOrNull(15_000) { app.friends.tell("knocks:cancel", "id" to k.id) } } } }
+
 /** What lies over every page: somebody at the door, the knock this phone has out, and the answer to a friend's moment. */
 @Composable fun FriendsOverlay(behind: Behind) {
     val app = LocalApp.current; val f = app.friends; val edges = LocalEdges.current
     var put by remember { mutableStateOf(emptySet<String>()) }
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
-    val at = f.incoming.firstOrNull { it.endsAt > clock && it.id !in put }
-    val out = f.knocking
+    // A guest in a room cannot let anybody in, so nobody knocks there.
+    val at = if (app.room.on && !app.room.hosting) null else f.incoming.firstOrNull { it.endsAt > clock && it.id !in put }
+    val out = f.knocking.takeIf { !app.room.on }
+    // Inside a room there is nothing left to ask for, whichever way this phone came in.
+    LaunchedEffect(app.room.on, f.knocking?.id) { if (app.room.on && f.knocking != null) stopAsking(app) }
     // Time passing is nothing the server says, so it is looked at here while there is something to run out.
     LaunchedEffect(at?.id, out?.id, out?.over) { while (at != null || (out != null && !out.over)) { delay(500); clock = System.currentTimeMillis() } }
     SideEffect { behind.card = at != null }
@@ -78,7 +84,8 @@ fun letIn(app: App, k: Knock) { app.scope.launch {
     LaunchedEffect(at?.id) { if (at != null) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); delay(160); view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) } }
     Box(Modifier.fillMaxSize().padding(top = edges.top + 8.dp, start = 12.dp, end = 12.dp), Alignment.TopCenter) {
         if (at != null) KnockCard(at, behind, { put = put + at.id; letIn(app, at) }) { put = put + at.id; app.friendly { tell("knocks:later", "id" to at.id) } }
-        else if (out != null) WaitingCard(out) { f.knocking = null; app.friendly { tell("knocks:cancel", "id" to out.id) } }
+        // Their own card says it too, and better.
+        else if (out != null && (app.nav.sheet as? Sheet.Pal)?.name != out.to.name) WaitingCard(out) { stopAsking(app) }
     }
     val opened = f.opened
     if (opened != null && app.player.song?.ref == opened.moment.song.ref && app.nav.sheet == null && app.nav.deck != Deck.Closed) Box(Modifier.fillMaxSize().padding(bottom = edges.bottom), Alignment.BottomCenter) {
@@ -95,7 +102,7 @@ fun letIn(app: App, k: Knock) { app.scope.launch {
     var home by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.onGloballyPositioned { home = it.positionInRoot() }) {
         Column(arriving().widthIn(max = 520.dp).fillMaxWidth().frosted(behind, Bend.card) { home }.semantics { liveRegion = LiveRegionMode.Assertive }.padding(14.dp), Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Initial(k.who); Say("${k.who.displayName} is knocking", Type.rowOn, Modifier.weight(1f), 3) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Initial(k.who); Say("${k.who.displayName} wants to join you", Type.rowOn, Modifier.weight(1f), 3) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Let in", main = true, onClick = yes); Pill("Later", onClick = no) }
         }
     }
@@ -104,6 +111,6 @@ fun letIn(app: App, k: Knock) { app.scope.launch {
 @Composable fun WaitingCard(k: Knocking, close: () -> Unit) {
     Row(arriving().widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(Bend.card)).background(Ink.raised).rim(Bend.card).semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Say(if (k.over) "No answer this time" else "Waiting for ${k.to.displayName}", Type.rowOn, Modifier.weight(1f), 3)
-        IconKey(Glyph.close, if (k.over) "Close" else "Stop knocking", color = Ink.soft, onClick = close)
+        IconKey(Glyph.close, if (k.over) "Close" else "Stop asking", color = Ink.soft, onClick = close)
     }
 }

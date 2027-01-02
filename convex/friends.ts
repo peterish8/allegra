@@ -3,7 +3,7 @@
  * ask `areFriends` before showing one listener anything of another. People are named by their handle; no user id leaves here.
  */
 import { RateLimiter } from '@convex-dev/rate-limiter';
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, v, type Infer } from 'convex/values';
 
 import { REPORT_DETAILS_MAX } from '../packages/shared/legal';
 import { components } from './_generated/api';
@@ -11,6 +11,7 @@ import type { Doc } from './_generated/dataModel';
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { dropFaces } from './faces';
 import { liveAuthUserId } from './liveUser';
+import { profileFlow } from './schema';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -25,7 +26,8 @@ const limiter = new RateLimiter(components.rateLimiter, {
   knock: { kind: 'fixed window', rate: 6, period: HOUR },
   nearbyOpen: { kind: 'fixed window', rate: 40, period: HOUR },
   nearbyWho: { kind: 'fixed window', rate: 120, period: HOUR },
-  face: { kind: 'fixed window', rate: 10, period: HOUR }
+  face: { kind: 'fixed window', rate: 10, period: HOUR },
+  flow: { kind: 'fixed window', rate: 60, period: HOUR }
 });
 
 export const HANDLE_CHANGE_MS = 14 * DAY;
@@ -46,7 +48,7 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<string> 
   return id;
 }
 
-export async function limit(ctx: MutationCtx, name: 'handle' | 'search' | 'ask' | 'report' | 'moment' | 'react' | 'playing' | 'knock' | 'nearbyOpen' | 'nearbyWho' | 'face', userId: string): Promise<void> {
+export async function limit(ctx: MutationCtx, name: 'handle' | 'search' | 'ask' | 'report' | 'moment' | 'react' | 'playing' | 'knock' | 'nearbyOpen' | 'nearbyWho' | 'face' | 'flow', userId: string): Promise<void> {
   const result = await limiter.limit(ctx, name, { key: userId });
   if (!result.ok) fail('rate_limited', 'That is a lot at once. Try again later.');
 }
@@ -98,15 +100,17 @@ export async function requireFriend(ctx: QueryCtx | MutationCtx, me: string, nam
   return other;
 }
 
-export const person = v.object({ name: v.string(), displayName: v.string(), picture: v.optional(v.string()) });
+export const person = v.object({ name: v.string(), displayName: v.string(), picture: v.optional(v.string()), flow: v.optional(profileFlow) });
 const pictureOf = (row: Doc<'handles'>): { picture?: string } => row.face && process.env.FACES_URL ? { picture: `${process.env.FACES_URL}/${row.face}` } : {};
-/** Somebody who is not a friend (yet): no picture. */
+/** The colours they chose, which stand where there is no picture. */
+export const flowOf = (row: Doc<'handles'> | null): { flow?: Infer<typeof profileFlow> } => row?.flow ? { flow: row.flow } : {};
+/** Somebody who is not a friend (yet): no picture and no colours. */
 const strangerOf = (row: Doc<'handles'>) => ({ name: row.name, displayName: row.displayName });
 /** A friend, or the listener themselves. */
-export const personOf = (row: Doc<'handles'>) => ({ ...strangerOf(row), ...pictureOf(row) });
+export const personOf = (row: Doc<'handles'>) => ({ ...strangerOf(row), ...pictureOf(row), ...flowOf(row) });
 
-/** Removes what two people still hold of each other that would otherwise outlive the friendship. */
-async function forgetKnocks(ctx: MutationCtx, a: string, b: string): Promise<void> {
+/** Removes the knocks between two people: they are in one room now, or no longer friends. */
+export async function forgetKnocks(ctx: MutationCtx, a: string, b: string): Promise<void> {
   for (const [from, to] of [[a, b], [b, a]] as const) {
     const rows = await ctx.db.query('knocks').withIndex('by_fromId_and_toId', q => q.eq('fromId', from).eq('toId', to)).take(20);
     for (const row of rows) await ctx.db.delete(row._id);
@@ -119,7 +123,7 @@ const shownName = (typed: string): string => [...typed.normalize('NFC').replace(
 /** Null when nobody is signed in, so a guest's phone can still tell that this server has friends at all. */
 export const me = query({
   args: {},
-  returns: v.union(v.null(), v.object({ name: v.union(v.string(), v.null()), displayName: v.string(), showListening: v.boolean(), changeAtMs: v.number(), picture: v.optional(v.string()), pictures: v.boolean() })),
+  returns: v.union(v.null(), v.object({ name: v.union(v.string(), v.null()), displayName: v.string(), showListening: v.boolean(), changeAtMs: v.number(), picture: v.optional(v.string()), flow: v.optional(profileFlow), pictures: v.boolean() })),
   handler: async (ctx) => {
     const userId = await liveAuthUserId(ctx);
     if (!userId) return null;
@@ -169,6 +173,19 @@ export const setShowListening = mutation({
       const playing = await ctx.db.query('listening').withIndex('by_userId', q => q.eq('userId', row.userId)).unique();
       if (playing) await ctx.db.delete(playing._id);
     }
+    return null;
+  }
+});
+
+/** The colours friends see in the listener's circle. */
+export const setFlow = mutation({
+  args: { flow: profileFlow },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await requireNamed(ctx);
+    if (row.flow === args.flow) return null;
+    await limit(ctx, 'flow', row.userId);
+    await ctx.db.patch(row._id, { flow: args.flow });
     return null;
   }
 });
@@ -269,6 +286,21 @@ export const answer = mutation({
 });
 
 /** Ends a friendship or takes back an ask. */
+async function dropSharedRooms(ctx: MutationCtx, me: string, other: string) {
+  for (const owner of [me, other]) {
+    const guest = owner === me ? other : me;
+    const rows = await ctx.db.query('luvLinkGuests').withIndex('by_owner_guest', q => q.eq('owner', owner).eq('guest', guest)).take(6);
+    for (const row of rows) {
+      const home = await ctx.db.get(row.home);
+      const session = home?.session && await ctx.db.get(home.session);
+      if (session?.status === 'active') {
+        await ctx.db.patch(session._id, { status: 'closed', closedAtMs: Date.now(), revision: session.revision + 1 });
+      }
+      await ctx.db.delete(row._id);
+    }
+  }
+}
+
 export const remove = mutation({
   args: { name: v.string() },
   returns: v.null(),
@@ -279,6 +311,7 @@ export const remove = mutation({
     if (!other || !own) return null;
     await ctx.db.delete(own._id);
     if (own.state !== 'received') {
+      if (own.state === 'friends') await dropSharedRooms(ctx, me, other.userId);
       const theirs = await link(ctx, other.userId, me);
       if (theirs) await ctx.db.delete(theirs._id);
       await forgetKnocks(ctx, me, other.userId);
@@ -299,6 +332,7 @@ export const block = mutation({
       if (held.length >= MAX_BLOCKS) fail('blocks_full', 'Your blocked list is full.');
       await ctx.db.insert('blocks', { userId: me, otherId: other.userId, name: other.name, displayName: other.displayName });
     }
+    await dropSharedRooms(ctx, me, other.userId);
     for (const row of [await link(ctx, me, other.userId), await link(ctx, other.userId, me)]) if (row) await ctx.db.delete(row._id);
     await forgetKnocks(ctx, me, other.userId);
     return null;
@@ -343,11 +377,19 @@ export const report = mutation({
 /** Everything about one listener, both sides of every pair, a batch at a time (convex/account.ts). True when rows may remain. */
 export async function eraseFriends(ctx: MutationCtx, userId: string): Promise<boolean> {
   let more = false;
-  const drop = async <T extends 'handles' | 'friendships' | 'blocks' | 'moments' | 'momentReactions' | 'listening' | 'knocks' | 'nearby'>(rows: Doc<T>[]) => {
+  const drop = async <T extends 'luvLinkHomes' | 'handles' | 'friendships' | 'blocks' | 'moments' | 'momentReactions' | 'listening' | 'knocks' | 'nearby'>(rows: Doc<T>[]) => {
     for (const row of rows) await ctx.db.delete(row._id);
     more ||= rows.length === BATCH;
   };
   const mine = await handleRow(ctx, userId);
+  await drop(await ctx.db.query('luvLinkHomes').withIndex('by_owner', q => q.eq('owner', userId)).take(BATCH));
+  for (const index of ['by_owner_guest', 'by_guest'] as const) {
+    const rows = index === 'by_guest'
+      ? await ctx.db.query('luvLinkGuests').withIndex('by_guest', q => q.eq('guest', userId)).take(BATCH)
+      : await ctx.db.query('luvLinkGuests').withIndex('by_owner_guest', q => q.eq('owner', userId)).take(BATCH);
+    for (const row of rows) await ctx.db.delete(row._id);
+    more ||= rows.length === BATCH;
+  }
   if (mine) await dropFaces(ctx, mine.face, mine.pendingFace);
   await drop(mine ? [mine] : []);
   await drop(await ctx.db.query('friendships').withIndex('by_userId_and_otherId', q => q.eq('userId', userId)).take(BATCH));

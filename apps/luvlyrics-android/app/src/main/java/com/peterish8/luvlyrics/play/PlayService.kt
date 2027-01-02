@@ -81,6 +81,7 @@ class PlayService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) { effects(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION); audioSession = audioSessionId; effects(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION) }
         })
         audioSession = player.audioSessionId; effects(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+        spot = { player.currentPosition }
         reload = { player.currentMediaItem?.let { item ->
             val at = player.currentPosition; player.stop()
             // What was kept of this song is thrown away, so it is fetched afresh.
@@ -97,7 +98,7 @@ class PlayService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
     override fun onTaskRemoved(rootIntent: Intent?) { if (session?.player?.isPlaying != true) stopSelf() }
-    override fun onDestroy() { effects(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION); audioSession = 0; reload = null; DefaultBandwidthMeter.getSingletonInstance(this).removeEventListener(Link); session?.run { player.release(); release() }; session = null; super.onDestroy() }
+    override fun onDestroy() { effects(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION); audioSession = 0; reload = null; spot = null; DefaultBandwidthMeter.getSingletonInstance(this).removeEventListener(Link); session?.run { player.release(); release() }; session = null; super.onDestroy() }
 
     private fun effects(action: String) { if (audioSession > 0) sendBroadcast(Intent(action).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSession).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)) }
 
@@ -149,6 +150,8 @@ class PlayService : MediaSessionService() {
         var audioSession = 0; private set
         /** Loads the current song again from where it is. Null while nothing owns the sound. */
         var reload: (() -> Unit)? = null; private set
+        /** Where the sound itself is, in milliseconds. What a controller says is a guess that goes wrong with every change of speed. */
+        var spot: (() -> Long)? = null; private set
         private fun key(ref: String, kbps: Int) = "$ref@$kbps"
 
         /** The version a song is playing in, once it has started loading. */

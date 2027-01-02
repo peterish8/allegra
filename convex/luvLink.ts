@@ -12,7 +12,8 @@ import { parseSongRef, type SongSnapshot } from '../packages/shared/songRef';
 import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
-import { assertSongSnapshot, songSnapshot } from './schema';
+import { areFriends, flowOf, forgetKnocks, handleRow } from './friends';
+import { assertSongSnapshot, profileFlow, songSnapshot } from './schema';
 
 const limiter = new RateLimiter(components.rateLimiter, {
   roomCreate: { kind: 'fixed window', rate: 3, period: 60_000 },
@@ -32,7 +33,7 @@ const HANDOFF_SLOW_CHECK_MS = 5 * 60_000;
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_MEMBERS = 8;
+const MAX_MEMBERS = 20;
 const MAX_QUEUE = 100;
 const MAX_SUGGESTION_ROWS = 25;
 const SUGGESTION_TTL_MS = 5 * 60_000;
@@ -52,11 +53,13 @@ const playbackAnchor = v.object({
   serverAtMs: v.number(), playing: v.boolean(), effectiveAtMs: v.number(), playbackRate: v.number()
 });
 const roomSnapshot = v.object({
-  roomId: v.string(), hostUserId: v.string(), leaderUserId: v.string(), leaderEpoch: v.number(), mode: roomMode, transport: v.literal('convex-v1'), protocolVersion: v.literal(1),
+  roomId: v.string(), privateRoom: v.optional(v.boolean()), hostUserId: v.string(), leaderUserId: v.string(), leaderEpoch: v.number(), mode: roomMode, transport: v.literal('convex-v1'), protocolVersion: v.literal(1),
   revision: v.number(), expiresAtMs: v.number(), memberCount: v.number(), handoffFromUserId: v.union(v.string(), v.null())
 });
 const memberSnapshot = v.object({
-  userId: v.string(), displayName: v.string(), role: roomRole, mode: roomMode, canControl: v.boolean(), canSuggest: v.boolean(), joinedAtMs: v.number()
+  userId: v.string(), displayName: v.string(), role: roomRole, mode: roomMode, canControl: v.boolean(), canSuggest: v.boolean(), joinedAtMs: v.number(),
+  /** The colours of their circle. Somebody without a friend name has none. */
+  flow: v.optional(profileFlow)
 });
 const queueSnapshot = v.object({ revision: v.number(), entries: v.array(queueEntry) });
 const commandReceipt = v.object({ revision: v.number(), entryId: v.optional(v.string()) });
@@ -196,6 +199,46 @@ async function saveReceipt(ctx: MutationCtx, id: Id<'luvLinkRooms'>, userId: str
 
 const noResult = v.null();
 
+export { fail, limit, requireUser };
+const homeId = v.id('luvLinkHomes');
+
+// Concurrent arrivals share a single session, including after expiry.
+export const openSaved = mutation({
+  args: { id: homeId, displayName: v.string() },
+  returns: roomId,
+  handler: async (ctx, args) => {
+    const userId = await requireUser(ctx);
+    await limit(ctx, 'roomJoin', userId);
+    const row = await ctx.db.get(args.id);
+    if (!row || (row.owner !== userId && (!(await areFriends(ctx, row.owner, userId)) ||
+      !(await ctx.db.query('luvLinkGuests').withIndex('by_owner_guest', q => q.eq('owner', row.owner).eq('guest', userId)).take(6)).some(link => link.home === row._id)))) {
+      fail('room_unavailable', 'This room is no longer available.');
+    }
+    const room = row.session && await activeRoom(ctx, row.session);
+    const now = Date.now();
+    const displayName = validDisplayName(args.displayName);
+    if (room) {
+      if (!(await memberFor(ctx, room._id, userId))) {
+        if (room.memberCount >= MAX_MEMBERS) fail('room_full', 'This room already has twenty people.');
+        await ctx.db.insert('luvLinkMembers', { roomId: room._id, userId, displayName, role: 'member', mode: 'listen', canControl: false, canSuggest: false, joinedAtMs: now });
+        await ctx.db.patch(room._id, { memberCount: room.memberCount + 1, revision: room.revision + 1 });
+        await invalidatePicks(ctx, room);
+        await forgetKnocks(ctx, room.hostUserId, userId);
+      }
+      return room._id;
+    }
+    if (process.env.LUVLINK_CREATION_DISABLED === 'true') fail('creation_disabled', 'New LuvLinks are paused right now.');
+    await limit(ctx, 'roomCreate', userId);
+    const id = await ctx.db.insert('luvLinkRooms', {
+      home: row._id, hostUserId: userId, leaderUserId: userId, leaderEpoch: 1, mode: 'listen', status: 'active', protocolVersion: 1,
+      revision: 1, queueRevision: 0, suggestionRevision: 1, memberCount: 1, createdAtMs: now, expiresAtMs: now + ROOM_TTL_MS
+    });
+    await ctx.db.insert('luvLinkMembers', { roomId: id, userId, displayName, role: 'host', mode: 'listen', canControl: true, canSuggest: false, joinedAtMs: now });
+    await ctx.db.patch(row._id, { session: id });
+    return id;
+  }
+});
+
 export const createRoom = mutation({
   args: { displayName: v.string() },
   returns: v.object({ roomId, code: v.string(), expiresAtMs: v.number(), protocolVersion: v.literal(1) }),
@@ -232,12 +275,15 @@ export const joinRoom = mutation({
     if (!room) fail('room_unavailable', 'This LuvLink has ended or expired.');
     const existing = await memberFor(ctx, room._id, userId);
     if (!existing) {
-      if (room.memberCount >= MAX_MEMBERS) fail('room_full', 'This LuvLink has reached its member limit.');
+      if (room.memberCount >= 8) fail('room_full', 'This LuvLink has reached its member limit.');
       const now = Date.now();
       await ctx.db.insert('luvLinkMembers', { roomId: room._id, userId, displayName: validDisplayName(args.displayName), role: 'member', mode: 'listen', canControl: false, canSuggest: false, joinedAtMs: now });
       await ctx.db.patch(room._id, { memberCount: room.memberCount + 1, revision: room.revision + 1 });
       await invalidatePicks(ctx, room);
     }
+    // Whoever is in the room together has no more need to knock, whichever of them did.
+    const others = await ctx.db.query('luvLinkMembers').withIndex('by_roomId_and_joinedAtMs', q => q.eq('roomId', room._id)).take(MAX_MEMBERS);
+    for (const other of others) if (other.userId !== userId) await forgetKnocks(ctx, userId, other.userId);
     return { roomId: room._id, userId, role: existing?.role ?? 'member', mode: existing?.mode ?? 'listen' };
   }
 });
@@ -249,7 +295,7 @@ export const getRoom = query({
     const userId = await requireUser(ctx);
     const room = await activeRoom(ctx, args.roomId);
     if (!room || !(await memberFor(ctx, args.roomId, userId))) return null;
-    return { roomId: room._id, hostUserId: room.hostUserId, leaderUserId: room.leaderUserId, leaderEpoch: room.leaderEpoch, mode: room.mode, transport: 'convex-v1' as const, protocolVersion: 1 as const, revision: room.revision, expiresAtMs: room.expiresAtMs, memberCount: room.memberCount, handoffFromUserId: room.handoffFromUserId ?? null };
+    return { roomId: room._id, privateRoom: !!room.home, hostUserId: room.hostUserId, leaderUserId: room.leaderUserId, leaderEpoch: room.leaderEpoch, mode: room.mode, transport: 'convex-v1' as const, protocolVersion: 1 as const, revision: room.revision, expiresAtMs: room.expiresAtMs, memberCount: room.memberCount, handoffFromUserId: room.handoffFromUserId ?? null };
   }
 });
 
@@ -260,7 +306,7 @@ export const getMembers = query({
     const userId = await requireUser(ctx);
     if (!(await requireMember(ctx, args.roomId, userId))) return [];
     const rows = await ctx.db.query('luvLinkMembers').withIndex('by_roomId_and_joinedAtMs', q => q.eq('roomId', args.roomId)).take(MAX_MEMBERS);
-    return rows.map(({ userId: memberId, displayName, role, mode, canControl, canSuggest, joinedAtMs }) => ({ userId: memberId, displayName, role, mode, canControl, canSuggest, joinedAtMs }));
+    return await Promise.all(rows.map(async ({ userId: memberId, displayName, role, mode, canControl, canSuggest, joinedAtMs }) => ({ userId: memberId, displayName, role, mode, canControl, canSuggest, joinedAtMs, ...flowOf(await handleRow(ctx, memberId)) })));
   }
 });
 
@@ -582,6 +628,14 @@ export const heartbeat = mutation({
 });
 
 /** A separate bounded presence subscription; never reads profiles or changes playback dependencies. */
+export async function presentNames(ctx: QueryCtx, id: Id<'luvLinkRooms'>) {
+  if (!(await activeRoom(ctx, id))) return [];
+  const sessions = await presence.listRoom(ctx, `luvlink:${id}`, true, MAX_MEMBERS * 4);
+  const online = new Set(sessions.map(s => s.userId));
+  const rows = await ctx.db.query('luvLinkMembers').withIndex('by_roomId_and_joinedAtMs', q => q.eq('roomId', id)).take(MAX_MEMBERS);
+  return rows.filter(r => online.has(r.userId)).map(r => r.displayName);
+}
+
 export const getPresence = query({
   args: { roomId }, returns: v.array(v.string()),
   handler: async (ctx, args) => {
@@ -786,6 +840,7 @@ export const regenerateInvite = mutation({
     await limit(ctx, 'inviteWrite', userId);
     const { room, member } = await requireMember(ctx, args.roomId, userId);
     if (member.role !== 'host') fail('not_allowed', 'Only the LuvLink host can manage invites.');
+    if (room.home) fail('not_allowed', 'Only the friends in this room can join.');
     const now = Date.now();
     const old = await ctx.db.query('luvLinkInvites').withIndex('by_roomId_and_generation', q => q.eq('roomId', room._id)).take(8);
     for (const invite of old) await ctx.db.delete(invite._id);
