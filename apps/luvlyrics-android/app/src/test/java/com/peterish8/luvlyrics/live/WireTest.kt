@@ -49,5 +49,10 @@ class WireTest {
         val late = t.sent(); steady += 4_000; t.heard(late, 1.0); assertEquals(905_050.0, t.now, 1.0)
     }
 
+    @Test fun `waiting for the rest of an answer is not taken for distance`() {
+        // Two phones as far from the server; the second one hears of its answer 400 ms after it came in.
+        var steady = 0L; fun phone(held: Long): Double { steady = 0; val t = ServerTime({ 5L }, { steady }); steady = 100 + held; t.heard(0, 900_000.0, 100); return t.now - steady }
+        assertEquals(phone(0), phone(400), .001)
+    }
     @Test fun `numbers travel as Convex writes them`() { for (v in listOf(0L, 1L, 255L, 1L shl 40, Long.MAX_VALUE)) assertEquals(v, Live.unpack(Live.pack(v))); assertEquals(0L, Live.unpack("not base64!")) }
 }

@@ -68,8 +68,8 @@ object Rise {
     fun pull(at: Float, by: Float, low: Float, high: Float) = (at + by).coerceIn(high, low)
 }
 
-/** Sheets that draw themselves: the card of More, the side bar and the news. */
-val Sheet?.own get() = this == Sheet.Create || this == Sheet.Me || this == Sheet.News
+/** Sheets that draw themselves: the card of More, the side bar, the news and a friend's card. */
+val Sheet?.own get() = this == Sheet.Create || this == Sheet.Me || this == Sheet.News || this is Sheet.Pal
 
 /** What a screen reader says when the sheet opens. */
 private fun nameOf(s: Sheet) = when (s) { is Sheet.SongMenu -> s.song.name; is Sheet.SaveTo -> "Add to playlist"; is Sheet.NewPlaylist -> "New playlist"; is Sheet.PlaylistMenu -> "Playlist"; is Sheet.RenamePlaylist -> "Edit playlist"; is Sheet.EditSong -> "Edit details"; is Sheet.Details -> "Song details"; is Sheet.Ask -> s.title

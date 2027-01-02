@@ -26,6 +26,67 @@ function expectCode(promise: Promise<unknown>, code: string) {
 afterEach(() => vi.useRealTimers());
 
 describe('LuvLink rooms', () => {
+  it('caps saved rooms at six per owner and allows the owner plus nineteen guests', async () => {
+    const t = backend();
+    const a = asUser(t, 'users:host');
+    const names = Array.from({ length: 19 }, (_, i) => 'guest' + i);
+    await t.run(async ctx => {
+      for (const name of names) {
+        const userId = 'users:' + name;
+        await ctx.db.insert('handles', { userId, name, displayName: name, adultAt: 1, changedAt: 1, showListening: false });
+        for (const [me, other] of [['users:host', userId], [userId, 'users:host']]) {
+          await ctx.db.insert('friendships', { userId: me, otherId: other, state: 'friends', createdAt: 1 });
+        }
+      }
+    });
+    const args = { names, title: 'After class', icon: 5, colour: 4 };
+    await expectCode(a.mutation(api.savedRooms.saveRoom, { ...args, names: [...names, 'extra'] }), 'room_full');
+    await expectCode(a.mutation(api.savedRooms.saveRoom, { ...args, icon: 6 }), 'invalid_style');
+    await expectCode(a.mutation(api.savedRooms.saveRoom, { ...args, colour: 5 }), 'invalid_style');
+    const id = await a.mutation(api.savedRooms.saveRoom, args);
+    const open = (name: string) => asUser(t, 'users:' + name).mutation(api.luvLink.openSaved, { id, displayName: name });
+    const ids = await Promise.all(['host', ...names].map(open));
+    expect(new Set(ids).size).toBe(1);
+    expect((await a.query(api.luvLink.getMembers, { roomId: ids[0] })).length).toBe(20);
+    for (let i = 1; i < 6; i++) await a.mutation(api.savedRooms.saveRoom, { ...args, names: ['guest0'], title: 'Room ' + i });
+    await expectCode(a.mutation(api.savedRooms.saveRoom, args), 'room_limit');
+    expect(await a.query(api.savedRooms.savedRooms, {})).toHaveLength(6);
+  });
+
+  it('lets either friend arrive first, shares one session and keeps strangers out', async () => {
+    const t = backend();
+    const a = asUser(t, 'users:host');
+    const b = asUser(t, 'users:guest');
+    const c = asUser(t, 'users:outsider');
+    await t.run(async ctx => {
+      for (const [name, other] of [['host', 'guest'], ['guest', 'host']] as const) {
+        const userId = 'users:' + name;
+        await ctx.db.insert('handles', { userId, name, displayName: name, adultAt: 1, changedAt: 1, showListening: false });
+        await ctx.db.insert('friendships', { userId, otherId: 'users:' + other, state: 'friends', createdAt: 1 });
+      }
+    });
+    const input = { names: ['guest'], title: 'After class', icon: 2, colour: 4 };
+    const id = await a.mutation(api.savedRooms.saveRoom, input);
+    expect(await b.query(api.savedRooms.savedRooms, {})).toEqual([{ id, title: 'After class', friends: ['host'], here: [], owned: false, icon: 2, colour: 4 }]);
+    expect(await c.query(api.savedRooms.savedRooms, {})).toEqual([]);
+    await expectCode(c.mutation(api.luvLink.openSaved, { id, displayName: 'X' }), 'room_unavailable');
+    const roomId = await b.mutation(api.luvLink.openSaved, { id, displayName: 'Guest' });
+    await expectCode(b.mutation(api.luvLink.regenerateInvite, { roomId }), 'not_allowed');
+    expect(await a.mutation(api.luvLink.openSaved, { id, displayName: 'Host' })).toBe(roomId);
+    await b.mutation(api.luvLink.setRoomMode, { roomId, mode: 'speaker' });
+    await b.mutation(api.savedRooms.forgetRoom, { id });
+    expect(await a.query(api.luvLink.getRoom, { roomId })).toMatchObject({ hostUserId: 'users:host', memberCount: 1 });
+    expect(await a.query(api.luvLink.getMembers, { roomId })).toMatchObject([{ userId: 'users:host', role: 'host', mode: 'speaker' }]);
+    await a.mutation(api.luvLink.closeRoom, { roomId });
+    const next = await a.mutation(api.savedRooms.saveRoom, input);
+    const nextSession = await a.mutation(api.luvLink.openSaved, { id: next, displayName: 'Host' });
+    expect(nextSession).not.toBe(roomId);
+    expect(await b.mutation(api.luvLink.openSaved, { id: next, displayName: 'Guest' })).toBe(nextSession);
+    await b.mutation(api.friends.remove, { name: 'host' });
+    expect(await b.query(api.savedRooms.savedRooms, {})).toEqual([]);
+    await expectCode(b.mutation(api.luvLink.openSaved, { id: next, displayName: 'Guest' }), 'room_unavailable');
+  });
+
   it('requires identity and hides room data from non-members', async () => {
     const t = backend();
     await expectCode(t.mutation(api.luvLink.createRoom, { displayName: 'Host' }), 'unauthenticated');

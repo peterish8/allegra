@@ -77,9 +77,9 @@ class Busy(val on: () -> Boolean, val after: () -> After)
 class After(val text: String, val good: Boolean = true)
 
 /** What is behind a piece of frosted glass. It is only copied while there is glass to look through. */
-class Behind(val layer: GraphicsLayer) { var on by mutableStateOf(false); /** A knock card is up and reads through too. */ var card by mutableStateOf(false) }
+class Behind(val layer: GraphicsLayer) { var on by mutableStateOf(false); /** A knock card is up and reads through too. */ var card by mutableStateOf(false); /** So is a friend's own card. */ var pal by mutableStateOf(false) }
 @Composable fun rememberBehind(): Behind { val layer = rememberGraphicsLayer(); return remember(layer) { Behind(layer) } }
-fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on || b.card) { b.layer.record { this@drawWithContent.drawContent() }; drawLayer(b.layer) } else drawContent() }
+fun Modifier.seenThrough(b: Behind) = drawWithContent { if (b.on || b.card || b.pal) { b.layer.record { this@drawWithContent.drawContent() }; drawLayer(b.layer) } else drawContent() }
 
 /** Frosted glass over [b]. [at] is where this piece is on the screen now. Phones that cannot blur get the same grey, solid. */
 @Composable internal fun Modifier.frosted(b: Behind, corner: Dp, at: () -> Offset): Modifier {

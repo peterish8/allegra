@@ -14,12 +14,18 @@ import org.json.JSONObject
 interface Wire {
     fun watch(path: String, args: JSONObject, got: (Any?) -> Unit): () -> Unit
     suspend fun ask(path: String, args: JSONObject): Any?
+    suspend fun timed(path: String, args: JSONObject, timing: (Long, Long) -> Unit): Any? = ask(path, args)
 }
 
-/** [picture] is where their profile picture is, for friends and oneself only. */
-data class Pal(val name: String, val displayName: String, val picture: String? = null)
+/** [picture] is where their profile picture is and [flow] the colours they chose (a Tide's name), for friends and oneself only. */
+data class Pal(val name: String, val displayName: String, val picture: String? = null, val flow: String? = null)
 /** [pictures]: this server can keep one. */
-data class Me(val name: String?, val displayName: String, val showListening: Boolean, val picture: String? = null, val pictures: Boolean = false)
+data class Me(val name: String?, val displayName: String, val showListening: Boolean, val picture: String? = null, val pictures: Boolean = false, val flow: String? = null)
+
+/** What to do about the listener's colours when this phone and the account differ. */
+enum class Colours { Same, Send, Take }
+/** [ours] are this phone's, [theirs] the account's, and [told] what the two last agreed on. Whichever moved since then is the newer choice, so two devices never undo each other. */
+fun colours(ours: String, theirs: String?, told: String?) = when { ours == theirs -> Colours.Same; theirs == null || theirs == told -> Colours.Send; else -> Colours.Take }
 data class Circle(val friends: List<Pal> = emptyList(), val asks: List<Pal> = emptyList(), val sent: List<Pal> = emptyList(), val blocked: List<Pal> = emptyList())
 data class Mom(val id: String, val song: Song, val startSec: Double, val line: String?, val words: String?, val endsAt: Long, val createdAt: Long)
 data class Reply(val from: Pal, val emoji: String?, val song: Song?)
@@ -46,9 +52,9 @@ fun answered(k: Knocking, sent: List<Knock>, now: Long): String? = sent.firstOrN
 
 /** Reads what convex/friends.ts, moments.ts and knocks.ts send. */
 object Read {
-    fun pal(o: JSONObject?) = o?.text("name")?.let { Pal(it, o.text("displayName") ?: it, o.text("picture")) }
+    fun pal(o: JSONObject?) = o?.text("name")?.let { Pal(it, o.text("displayName") ?: it, o.text("picture"), o.text("flow")) }
     private fun pals(a: JSONArray?) = a.objects().mapNotNull(::pal)
-    fun me(o: JSONObject) = Me(o.text("name"), o.optString("displayName"), o.optBoolean("showListening"), o.text("picture"), o.optBoolean("pictures"))
+    fun me(o: JSONObject) = Me(o.text("name"), o.optString("displayName"), o.optBoolean("showListening"), o.text("picture"), o.optBoolean("pictures"), o.text("flow"))
     fun circle(o: JSONObject) = Circle(pals(o.optJSONArray("friends")), pals(o.optJSONArray("asks")), pals(o.optJSONArray("sent")), pals(o.optJSONArray("blocked")))
     private fun song(o: JSONObject?) = o?.let(Song::fromSnapshot)
     fun moment(o: JSONObject?): Mom? { val s = song(o?.optJSONObject("song")) ?: return null; return Mom(o!!.optString("id"), s, o.optDouble("startSec", 0.0), o.text("line"), o.text("words"), o.optLong("endsAt"), o.optLong("createdAt")) }
@@ -121,6 +127,7 @@ class Friends(private val wire: Wire, /** Sends a picture to the address it was 
     suspend fun leave(song: Song, second: Float, line: String?, words: String) { tell("moments:leave", "song" to song.snapshot(), "startSec" to second.toDouble(), "line" to line?.take(140)?.replace('\n', ' '), "words" to words.trim().ifEmpty { null }) }
 
     suspend fun knock(to: Pal, token: String? = null) {
+        if (knocking?.let { !it.over && it.to.name != to.name } == true) return
         val o = tell("knocks:knock", "name" to to.name, "token" to token) as? JSONObject ?: return
         knocking = Knocking(to, o.optString("id"), o.optLong("endsAt"))
     }

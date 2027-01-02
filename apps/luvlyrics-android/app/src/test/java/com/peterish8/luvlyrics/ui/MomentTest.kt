@@ -53,10 +53,37 @@ class MomentTest {
     @Test fun `somebody at the door is let in or put off`() {
         begin()
         rule.runOnUiThread { app.friends.need(Friends.INCOMING); wire.watched.getValue(Friends.INCOMING)(org.json.JSONArray().put(JSONObject().put("id", "k1").put("from", JSONObject().put("name", "arun").put("displayName", "Arun")).put("createdAt", 1).put("endsAt", Long.MAX_VALUE))) }; pass(1_200)
-        rule.onNodeWithText("Arun is knocking").assertExists()
+        rule.onNodeWithText("Arun wants to join you").assertExists()
         rule.onNodeWithText("Later").performClick(); pass(900)
-        rule.onNodeWithText("Arun is knocking").assertDoesNotExist()
+        rule.onNodeWithText("Arun wants to join you").assertDoesNotExist()
         assertEquals("k1", wire.asked.last { it.first == "knocks:later" }.second.getString("id"))
+    }
+
+    private val arun = JSONObject().put("name", "arun").put("displayName", "Arun").put("flow", "Aurora")
+    /** Arun's card is open and the server has said who Arun is. He listens to nothing. */
+    private fun open() { begin(); rule.runOnUiThread { app.nav.show(Sheet.Pal("arun")) }; pass(900); rule.runOnUiThread { wire.watched.getValue(Friends.LIST)(JSONObject().put("friends", org.json.JSONArray().put(arun))) }; pass(600) }
+
+    @Test fun `a friend who listens to nothing can be asked, and asking can be stopped`() {
+        open(); wire.reply = { if (it == "knocks:knock") JSONObject().put("id", "k9").put("endsAt", System.currentTimeMillis() + 60_000) else null }
+        rule.onNodeWithText("Ask to join").performClick(); pass(900)
+        assertEquals("arun", wire.asked.last { it.first == "knocks:knock" }.second.getString("name"))
+        // Said once, on his card, and not a second time over it.
+        rule.onAllNodesWithText("Waiting for Arun").assertCountEquals(1)
+        rule.onNodeWithContentDescription("Stop asking").performClick(); pass(900)
+        assertEquals("k9", wire.asked.last { it.first == "knocks:cancel" }.second.getString("id")); rule.onNodeWithText("Ask to join").assertExists()
+    }
+
+    @Test fun `a note is read and answered on the friend's own card`() {
+        open(); val song = Song("saavn:one", "Twice", "Nobody", duration = 200)
+        rule.runOnUiThread { wire.watched.getValue(Friends.THEIRS)(org.json.JSONArray().put(JSONObject().put("from", arun).put("moment", JSONObject().put("id", "m1").put("song", song.snapshot()).put("startSec", 12).put("words", "this one").put("endsAt", Long.MAX_VALUE).put("createdAt", 1)))) }; pass(900)
+        rule.onNodeWithText("this one").assertExists(); rule.onNodeWithContentDescription("Fire").performClick(); pass(1_500)
+        assertEquals("🔥", wire.asked.last { it.first == "moments:react" }.second.getString("emoji")); rule.onNodeWithText("Sent to Arun").assertExists()
+    }
+
+    @Test fun `nobody is asked or waited for inside a room`() {
+        begin(); com.peterish8.luvlyrics.booth.People.run(app, "link", "guest", List(20) { Song("saavn:$it", "Song $it", "Nobody", duration = 200) })
+        rule.runOnUiThread { app.friends.knocking = com.peterish8.luvlyrics.social.Knocking(Pal("arun", "Arun"), "k1", Long.MAX_VALUE) }; pass(900)
+        rule.onNodeWithText("Waiting for Arun").assertDoesNotExist(); assertEquals(null, app.friends.knocking)
     }
 
     @Test fun `a guest is told what it is and offered sign in`() {

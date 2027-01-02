@@ -4,15 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,13 +16,16 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.peterish8.luvlyrics.App
@@ -35,33 +33,14 @@ import com.peterish8.luvlyrics.core.Song
 import com.peterish8.luvlyrics.social.Friends
 import com.peterish8.luvlyrics.social.Left
 import com.peterish8.luvlyrics.social.Reply
-import com.peterish8.luvlyrics.social.STICKERS
 import com.peterish8.luvlyrics.social.Theirs
+import kotlinx.coroutines.launch
 
-/** A friend's moments on the Friends page, and the listener's own. */
+/** The listener's own moment on the Friends page. A friend's stands on their face and opens in their card, see PalHost. */
 fun LazyListScope.moments(app: App) {
     val f = app.friends; val now = System.currentTimeMillis()
-    val live = f.moments.filter { it.moment.endsAt > now }
-    if (live.isNotEmpty()) { item("moments-head") { Section("Moments") }
-        items(live, { "m:${it.moment.id}" }) { x -> MomentCard(x, { openMoment(app, x) }) { app.nav.show(Sheet.PalMenu(x.from.name, x.moment.id)) } } }
     f.mine?.takeIf { it.moment.endsAt > now }?.let { mine -> item("mine-head") { Section("Your moment") }
         item("mine") { LeftCard(mine, { app.player.play(mine.moment.song, "Your moment"); app.player.seek(mine.moment.startSec.toFloat()); app.nav.deck(Deck.Lyrics) }, { s -> app.player.play(s, "Sent back"); app.nav.deck(Deck.Player) }) { app.friendly { tell("moments:remove", "id" to mine.moment.id) } } } }
-}
-
-/** The song from that second, with the line lit by the words page itself. */
-fun openMoment(app: App, x: Theirs) { app.friends.opened = x; app.player.play(x.moment.song, "A moment from ${x.from.displayName}"); app.player.seek(x.moment.startSec.toFloat()); app.nav.deck(Deck.Lyrics) }
-
-@Composable fun MomentCard(x: Theirs, play: () -> Unit, more: () -> Unit) {
-    Column(Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(Bend.card)).background(Ink.card).rim(Bend.card).padding(14.dp), Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(x.moment.song.art(150), Gap.cover)
-            Column(Modifier.weight(1f)) { Say(x.from.displayName, Type.rowOn, lines = 2); Say("${x.moment.song.name} · ${x.moment.song.by}", Type.meta, lines = 2) }
-            IconKey(Glyph.more, "More about ${x.from.displayName}’s moment", color = Ink.soft, onClick = more)
-        }
-        x.moment.line?.let { Say(it, Type.row, lines = 4) }
-        x.moment.words?.let { Say(it, Type.meta, lines = 3) }
-        Pill(if (x.mine == null) "Play from that line" else "Play again", icon = Glyph.play, onClick = play)
-    }
 }
 
 /** One of the listener's own moments, with what friends answered. */
@@ -80,7 +59,7 @@ fun openMoment(app: App, x: Theirs) { app.friends.opened = x; app.player.play(x.
 
 @Composable private fun ReplyRow(r: Reply, song: (Song) -> Unit) {
     if (r.song != null) Line(r.song.name, "Sent back by ${r.from.displayName}", { song(r.song) }, cover = { Cover(r.song.art(150), Gap.cover) })
-    else Say("${r.emoji.orEmpty()}  ${r.from.displayName}", Type.row, lines = 2)
+    else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Initial(r.from, 32.dp); Say(r.from.displayName, Type.row, Modifier.weight(1f), 2); Say(r.emoji.orEmpty(), type(20)) }
 }
 
 /** Ten past moments at a time. Only the listener sees these. */
@@ -118,11 +97,16 @@ fun LazyListScope.diary(app: App, key: String) = item("diary") { Diary(app, key)
 }
 
 /** What can be said back, while the friend's song is the one on. */
-@OptIn(ExperimentalLayoutApi::class) @Composable fun ReplyCard(x: Theirs, send: (String) -> Unit, song: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(Bend.sheet)).background(Ink.raised).rim(Bend.sheet).padding(12.dp), Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Say("From ${x.from.displayName}", Type.rowOn, lines = 2); (x.moment.words ?: x.moment.line)?.let { Say(it, Type.meta, lines = 3) } }; IconKey(Glyph.close, "Close", color = Ink.soft, onClick = close) }
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { for ((emoji, name) in STICKERS) Box(Modifier.size(52.dp).semantics { contentDescription = name; if (x.mine == emoji) stateDescription = "Sent" }.press(if (x.mine == emoji) "$name, sent" else name, CircleShape, give = .86f) { send(emoji) }.background(if (x.mine == emoji) Ink.pressed else Ink.control), Alignment.Center) { Say(emoji, type(24)) } }
-        Pill("Send a song back", icon = Glyph.share, onClick = song)
+@Composable fun ReplyCard(x: Theirs, send: (String) -> Unit, song: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier) { val calm = LocalMoves.current.calm; val run = rememberCoroutineScope(); val toss = remember { Toss() }; val home = remember { arrayOf(Offset.Zero) }
+    Box(modifier.padding(12.dp).onGloballyPositioned { home[0] = it.positionInRoot() }) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Bend.sheet)).background(Ink.raised).rim(Bend.sheet).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.graphicsLayer { val s = 1 + .16f * kotlin.math.sin(kotlin.math.PI.toFloat() * toss.ring.value); scaleX = s; scaleY = s }) { Initial(x.from) }
+                Column(Modifier.weight(1f)) { Say("From ${x.from.displayName}", Type.rowOn, lines = 2); (x.moment.words ?: x.moment.line)?.let { Say(it, Type.meta, lines = 3) } }; IconKey(Glyph.close, "Close", color = Ink.soft, onClick = close) }
+            Stickers(x.mine) { emoji, at -> run.launch { toss.send(emoji, at, calm) }; send(emoji) }
+            Pill("Send a song back", Modifier.fillMaxWidth(), icon = Glyph.share, onClick = song)
+        }
+        val face = with(LocalDensity.current) { (14.dp + Gap.cover / 2).toPx() }
+        toss.Flying({ home[0] }, Offset(face, face))
     }
 }
 

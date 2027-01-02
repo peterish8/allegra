@@ -5,6 +5,8 @@ it. Newest first. Mistakes that led to some of these are in `.planning/LEARNING-
 
 ## 2027-01-02
 
+- Keep saved LuvLink rooms separate from live sessions. A room can outlive a listening session, and the app uses existing queue, playback, and presence logic when someone enters. The shelf reads presence only while browsed.
+
 ### One device stays in charge when several play at once
 **Decided:** `connectOwnership.together` lists the devices; only the active one reports and runs commands, the others follow the stored position with small speed changes.
 **Why:** one writer needs no agreement between devices, and older apps keep working unread.

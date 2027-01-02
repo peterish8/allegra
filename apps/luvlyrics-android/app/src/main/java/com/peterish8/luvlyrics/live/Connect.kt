@@ -24,7 +24,7 @@ import java.util.UUID
 
 /** Connect's questions, asked over [Live]. */
 class LiveWire(private val live: Live) : Wire {
-    override suspend fun ask(name: String, args: JSONObject): JSONObject = live.ask("connect:$name", args) as? JSONObject ?: throw Refused("offline", "Connect is offline.")
+    override suspend fun ask(name: String, args: JSONObject, timed: (Long, Long) -> Unit): JSONObject = live.ask("connect:$name", args, timed) as? JSONObject ?: throw Refused("offline", "Connect is offline.")
     override fun watch(device: String, got: (Sight) -> Unit): () -> Unit {
         var devices: List<Device>? = null; var state: Shared? = null; var stated = false; var inbox: List<Inbox>? = null; var outcomes: List<Outcome>? = null
         fun tell() { got(Sight(devices ?: return, if (stated) state else return, inbox ?: return, outcomes ?: return)) }
@@ -143,5 +143,6 @@ class Connect(private val app: App) : Port {
     override suspend fun repeat(mode: Repeat) { app.player.here { changeRepeat(mode) } }
     override suspend fun queue(songs: List<Song>) { app.player.here { follow(songs) }; dressPlayer(songs) }
     override val ready get() = app.player.loaded
+    override fun second() = app.player.heardPosition()
     override fun nudge(rate: Float?) { if (!app.room.on) app.player.nudge(rate ?: app.player.speed) }
 }

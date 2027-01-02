@@ -29,6 +29,7 @@ import type * as profiles from "../profiles.js";
 import type * as relations from "../relations.js";
 import type * as reports from "../reports.js";
 import type * as retention from "../retention.js";
+import type * as savedRooms from "../savedRooms.js";
 import type * as shares from "../shares.js";
 import type * as spotify from "../spotify.js";
 import type * as spotifyCron from "../spotifyCron.js";
@@ -37,6 +38,14 @@ import type * as transfers from "../transfers.js";
 import type * as verifiedLyrics from "../verifiedLyrics.js";
 import type * as worldCup from "../worldCup.js";
 
+/**
+ * A utility for referencing Convex functions in your app's API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
 import type {
   ApiFromModules,
   FilterApi,
@@ -65,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   relations: typeof relations;
   reports: typeof reports;
   retention: typeof retention;
+  savedRooms: typeof savedRooms;
   shares: typeof shares;
   spotify: typeof spotify;
   spotifyCron: typeof spotifyCron;
@@ -73,15 +83,6 @@ declare const fullApi: ApiFromModules<{
   verifiedLyrics: typeof verifiedLyrics;
   worldCup: typeof worldCup;
 }>;
-
-/**
- * A utility for referencing Convex functions in your app's public API.
- *
- * Usage:
- * ```js
- * const myFunctionReference = api.myModule.myFunction;
- * ```
- */
 export declare const api: FilterApi<
   typeof fullApi,
   FunctionReference<any, "public">

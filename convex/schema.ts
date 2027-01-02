@@ -84,7 +84,12 @@ export function assertSongSnapshot(song: Infer<typeof songSnapshot>, reject: () 
 }
 
 /** The six stickers a friend can put on a moment (the phone's `STICKERS`). */
-export const momentEmoji = v.union(v.literal('❤️'), v.literal('🔥'), v.literal('🥹'), v.literal('😂'), v.literal('✨'), v.literal('🎧'));
+/** The colours of a profile circle, by the names the phone gives them (`Tide` in ui/OwnFace.kt). */
+export const profileFlow = v.union(
+  v.literal('Song'), v.literal('Emerald'), v.literal('Ocean'), v.literal('Violet'), v.literal('Rose'),
+  v.literal('Ember'), v.literal('Gold'), v.literal('Dusk'), v.literal('Aurora'), v.literal('Silver')
+);
+export const momentEmoji =v.union(v.literal('❤️'), v.literal('🔥'), v.literal('🥹'), v.literal('😂'), v.literal('✨'), v.literal('🎧'));
 
 export const repeatMode = v.union(v.literal('off'), v.literal('all'), v.literal('one'));
 export const connectCommandKind = v.union(
@@ -672,7 +677,14 @@ export default defineSchema({
 
   // LuvLink v1 uses independent bounded documents: membership changes do not invalidate queue
   // or playback subscribers, and ephemeral presence never lives in these tables.
+  luvLinkHomes: defineTable({
+    owner: v.string(), title: v.string(), icon: v.number(), colour: v.number(), session: v.optional(v.id('luvLinkRooms'))
+  }).index('by_owner', ['owner']),
+  luvLinkGuests: defineTable({
+    home: v.id('luvLinkHomes'), owner: v.string(), guest: v.string()
+  }).index('by_home', ['home']).index('by_guest', ['guest']).index('by_owner_guest', ['owner', 'guest']),
   luvLinkRooms: defineTable({
+    home: v.optional(v.id('luvLinkHomes')),
     hostUserId: v.string(),
     leaderUserId: v.string(),
     leaderEpoch: v.number(),
@@ -786,7 +798,8 @@ export default defineSchema({
   handles: defineTable({
     userId: v.string(), name: v.string(), displayName: v.string(), adultAt: v.number(), changedAt: v.number(), showListening: v.boolean(),
     /** The picture friends see, by its name on Cloudflare (faces.ts), and one that is still on its way there. */
-    face: v.optional(v.string()), pendingFace: v.optional(v.string())
+    face: v.optional(v.string()), pendingFace: v.optional(v.string()),
+    flow: v.optional(profileFlow)
   }).index('by_userId', ['userId']).index('by_name', ['name']),
   /** One row for each side: `userId` asked, was asked by, or is friends with `otherId`. */
   friendships: defineTable({

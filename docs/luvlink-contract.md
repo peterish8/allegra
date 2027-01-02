@@ -16,7 +16,15 @@ LuvLink is Allegra's first-party shared-listening room. New rooms use Convex dir
 
 ## Convex functions
 
-Every public function derives identity from Convex Auth and checks active room membership. Clients cannot claim a user ID as authority. Rooms have at most 8 members and 100 pending queue entries. Invite and room lifetime is 24 hours. Hourly cleanup removes expired room data in bounded batches. Queue and playback reads use separate subscriptions.
+Saved rooms are available to the creator and the friends they select. Each listener can create six rooms, each with up to 20 people including the creator. One-time rooms still hold up to eight. A saved room stores a name, icon, colour, and membership separately from playback. Its listening session starts on the first visit and uses the existing expiry and presence rules.
+
+- `savedRooms:savedRooms({})` lists accessible rooms with their style, roster, and who is present.
+- `savedRooms:saveRoom({ names, title, icon, colour })` accepts up to 19 linked friends, six icon choices, and five colours.
+- `luvLink:openSaved({ id, displayName })` starts or joins the current listening session. Simultaneous visitors share one session.
+- `savedRooms:forgetRoom({ id })` deletes a room for everyone when called by its creator or removes the calling member's access.
+- Joining clears applicable outstanding asks. Room members may carry a `flow` colour choice. On Android, Remote only is local to the listener's phone and the phone still reports readiness.
+
+Every public function derives identity from Convex Auth and checks active room membership. Clients cannot claim a user ID as authority. One-time rooms have at most eight members. All sessions have at most 100 pending queue entries. Invite and room lifetime is 24 hours. Hourly cleanup removes expired room data in bounded batches. Queue and playback reads use separate subscriptions.
 
 - `createRoom({ displayName })` returns the room ID and one-time invite code.
 - `joinRoom({ code, displayName })` checks the current invite hash, expiry, revocation, room state, and capacity.

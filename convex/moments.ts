@@ -18,7 +18,7 @@ export function checkShared(song: Infer<typeof songSnapshot>): void {
   if (song.artwork !== '' && !song.artwork.startsWith('https://')) reject();
 }
 
-const reaction = v.object({ name: v.string(), displayName: v.string(), emoji: v.optional(momentEmoji), song: v.optional(songSnapshot) });
+const reaction = v.object({ ...person.fields, emoji: v.optional(momentEmoji), song: v.optional(songSnapshot) });
 const moment = v.object({
   id: v.id('moments'), song: songSnapshot, startSec: v.number(), line: v.optional(v.string()), words: v.optional(v.string()),
   createdAt: v.number(), endsAt: v.number()

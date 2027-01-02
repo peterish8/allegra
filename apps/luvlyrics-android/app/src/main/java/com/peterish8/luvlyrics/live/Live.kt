@@ -33,7 +33,7 @@ class Refused(val code: String?, message: String, val more: JSONObject? = null) 
  */
 class Live(private val scope: CoroutineScope, server: String, private val pass: suspend (fresh: Boolean) -> String?) {
     private class Watch(val path: String, val args: JSONObject, val got: (Any?) -> Unit)
-    private class Ask(val path: String, val args: JSONObject, val done: CompletableDeferred<Any?>) { var sent = false; var at: Long? = null; var value: Any? = null }
+    private class Ask(val path: String, val args: JSONObject, val done: CompletableDeferred<Any?>, val timed: ((Long, Long) -> Unit)?) { var sent = false; var sentAt = 0L; /** Sent a second time, it may be answered with what was said the first time. */ var twice = false; var at: Long? = null; var value: Any? = null }
 
     private val address = server.replaceFirst("http", "ws").trimEnd('/') + "/api/$VERSION/sync"
     private val session = UUID.randomUUID().toString()
@@ -65,9 +65,12 @@ class Live(private val scope: CoroutineScope, server: String, private val pass: 
         return { if (watches.remove(id) != null) { if (ready) change(JSONArray().put(JSONObject().put("type", "Remove").put("queryId", id))); rest() } }
     }
 
-    /** Sends a change and returns its answer once everything being watched reflects it. Throws [Refused]. */
-    suspend fun ask(path: String, args: JSONObject = JSONObject()): Any? {
-        val id = ids++; val a = Ask(path, args, CompletableDeferred()); asks[id] = a
+    /**
+     * Sends a change and returns its answer once everything being watched reflects it. Throws [Refused]. [timed] is told when the
+     * change was sent and when its answer came in, which is earlier than the return: only that says how far away the server is.
+     */
+    suspend fun ask(path: String, args: JSONObject = JSONObject(), timed: ((sent: Long, got: Long) -> Unit)? = null): Any? {
+        val id = ids++; val a = Ask(path, args, CompletableDeferred(), timed); asks[id] = a
         if (ready) send(id, a) else open()
         try { return a.done.await() } finally { asks.remove(id); rest() }
     }
@@ -88,7 +91,7 @@ class Live(private val scope: CoroutineScope, server: String, private val pass: 
             stale = false; held = token; val mine = ++turn
             socket = http.newWebSocket(Request.Builder().url(address).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) { scope.launch { if (mine == turn) hello() } }
-                override fun onMessage(webSocket: WebSocket, text: String) { scope.launch { if (mine == turn) { heardAt = now(); read(text) } } }
+                override fun onMessage(webSocket: WebSocket, text: String) { val at = now(); scope.launch { if (mine == turn) { heardAt = at; read(text, at) } } }
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); scope.launch { if (mine == turn) again(reason.ifEmpty { "closed" }) } }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { scope.launch { if (mine == turn) again("failed") } }
             })
@@ -114,7 +117,7 @@ class Live(private val scope: CoroutineScope, server: String, private val pass: 
         }
     }
 
-    private fun read(text: String) {
+    private fun read(text: String, came: Long) {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (o.optString("type")) {
             "Transition" -> {
@@ -125,9 +128,10 @@ class Live(private val scope: CoroutineScope, server: String, private val pass: 
             "TransitionChunk" -> {
                 val id = o.optString("transitionId"); val all = parts.getOrPut(id) { arrayOfNulls(o.optInt("totalParts").coerceIn(1, 10_000)) }
                 o.optInt("partNumber").let { if (it in all.indices) all[it] = o.optString("chunk") }
-                if (all.all { it != null }) { parts.remove(id); read(all.joinToString("")) }
+                if (all.all { it != null }) { parts.remove(id); read(all.joinToString(""), came) }
             }
             "MutationResponse" -> asks[o.optInt("requestId")]?.let { a ->
+                if (!a.twice) a.timed?.invoke(a.sentAt, came)
                 if (o.optBoolean("success")) {
                     a.value = o.opt("result").takeIf { it != JSONObject.NULL }; a.at = unpack(o.optString("ts"))
                     // Nothing being watched, or it is already reflected: there is no later message to wait for.
@@ -146,7 +150,7 @@ class Live(private val scope: CoroutineScope, server: String, private val pass: 
 
     private fun add(id: Int, w: Watch) = JSONObject().put("type", "Add").put("queryId", id).put("udfPath", w.path).put("args", JSONArray().put(w.args))
     private fun change(list: JSONArray) { say(JSONObject().put("type", "ModifyQuerySet").put("baseVersion", querySet).put("newVersion", ++querySet).put("modifications", list)) }
-    private fun send(id: Int, a: Ask) { if (a.sent) return; a.sent = true; say(JSONObject().put("type", "Mutation").put("requestId", id).put("udfPath", a.path).put("args", JSONArray().put(a.args))) }
+    private fun send(id: Int, a: Ask) { if (a.sent) return; a.sent = true; a.twice = a.sentAt != 0L; a.sentAt = now(); say(JSONObject().put("type", "Mutation").put("requestId", id).put("udfPath", a.path).put("args", JSONArray().put(a.args))) }
     private fun vouch(token: String?) { held = token; say(JSONObject().put("type", "Authenticate").put("baseVersion", identity++).also { if (token == null) it.put("tokenType", "None") else it.put("tokenType", "User").put("value", token) }) }
     private fun say(o: JSONObject) { socket?.send(o.toString()) }
     private fun now() = android.os.SystemClock.elapsedRealtime()

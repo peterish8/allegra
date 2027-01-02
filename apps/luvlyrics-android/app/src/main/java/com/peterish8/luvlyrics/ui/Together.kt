@@ -53,7 +53,7 @@ import kotlin.math.sin
  */
 
 /** Goes up by one every [ms], only while [on], the app is in front and movement is wanted. Read it while drawing. */
-@Composable private fun loop(ms: Int, on: Boolean = true): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val app = LocalApp.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }
+@Composable internal fun loop(ms: Int, on: Boolean = true): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> { val app = LocalApp.current; val calm = LocalMoves.current.calm; val t = remember { Animatable(0f) }
     LaunchedEffect(calm, app.inFront, on) { if (on && !calm && app.inFront) while (true) t.animateTo(t.value + 1f, tween(ms, easing = LinearEasing)) }; return t }
 private fun part(x: Float) = ((x % 1f) + 1f) % 1f
 private fun wave(t: Float) = sin(t * 2 * PI.toFloat())

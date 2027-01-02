@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
  * any card plays from that song. Scrolling closes the hand again ([shut], 0 to 1). Where the cards lie is [Deal]'s to say; here it
  * is only read while drawing, so leafing composes nothing but the card that comes into sight.
  */
-@Composable fun Hand(page: String, art: String, first: String, songs: List<Song>, side: Dp, shut: () -> Float, modifier: Modifier = Modifier, play: (Song) -> Unit) {
+@Composable fun Hand(page: String, art: String, first: String, songs: List<Song>, side: Dp, shut: () -> Float, modifier: Modifier = Modifier, shadow: Boolean = true, play: (Song) -> Unit) {
     val cards = remember(songs, art) { Deal.cards(art, songs) }; val n = cards.size; val moves = LocalMoves.current; val view = LocalView.current; val run = rememberCoroutineScope(); val corner = side * .13f; val playing = LocalApp.current.player.song?.ref
     var been by rememberSaveable(page) { mutableStateOf(false) }; val open = remember { Animatable(if (been) 1f else 0f) }; val at = remember(page) { Animatable(0f) }; val front by remember(cards, at) { derivedStateOf { Deal.front(at.value, n) } }
     LaunchedEffect(n > 1) { if (n > 1 && !been) { if (moves.calm) open.snapTo(1f) else { delay(200); open.animateTo(1f, spring(.66f, 150f)) }; been = true } }
@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
             Box(Modifier.zIndex(-abs(near)).size(side).graphicsLayer { val k = open.value * (1 - shut()); val px = side.toPx(); val off = Deal.off(i, at.value, n); val p = Deal.pose(off, n); val far = abs(off)
                     alpha = p.seen * if (far < .5f) 1f else (open.value * 9f).coerceIn(0f, 1f); rotationZ = p.turn * k; translationX = p.x * px * k; translationY = (p.y - up * .11f * far.coerceAtMost(1f)) * px * k; scaleX = p.size; scaleY = p.size }
                 // The front card stands off the others by its own shadow, which goes with it.
-                .drawBehind { val k = 1 - abs(Deal.off(i, at.value, n)); if (k > 0f) for (m in 1..14) { val g = m * 2.dp.toPx(); drawRoundRect(Color.Black, Offset(-g, -g * .5f), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(corner.toPx() + g), alpha = .055f * k) } }
+                .drawBehind { if (!shadow) return@drawBehind; val k = 1 - abs(Deal.off(i, at.value, n)); if (k > 0f) for (m in 1..14) { val g = m * 2.dp.toPx(); drawRoundRect(Color.Black, Offset(-g, -g * .5f), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(corner.toPx() + g), alpha = .055f * k) } }
                 .then(if (songs.isEmpty()) Modifier else Modifier.press(if (i == 0) "Play" else "Play from ${s!!.name}, ${s.by}", RoundedCornerShape(corner)) { if (s != null && playing != s.ref) Flight.go(s.art(500), spot); if (Deal.front(at.value, n) != i) go(at.value.roundToInt() + near); play(s ?: songs.first()) })) {
                 Cover(c.art, side, if (i == 0) Modifier.lands(page).spot(spot) else Modifier.spot(spot), corner, first = if (i == 0) first else c.art)
                 // Whose card it is, once it lies in front. The list's own cover says it on the page.

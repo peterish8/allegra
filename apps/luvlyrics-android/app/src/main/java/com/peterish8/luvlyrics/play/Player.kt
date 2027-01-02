@@ -160,6 +160,9 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     /** The song is ready to be heard. */
     val loaded get() = c?.playbackState == P.STATE_READY
     fun ownPosition(): Float = c?.let { if (it.mediaItemCount > 0) it.currentPosition.coerceAtLeast(0) / 1000f else null } ?: restoredSec
+    /** The second that leaves the speaker now, for playing in step with another device. [late] is what this speaker adds and nothing can measure. */
+    fun heardPosition(): Double = (PlayService.spot?.invoke()?.let { it / 1000.0 } ?: ownPosition().toDouble()) + late.shift
+    val late = Late(context)
     /** The other player moved on: whatever shows the time draws again. */
     fun pulse() { beat++ }
 
@@ -192,6 +195,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
             val saved = withContext(disk) { files.read(FILE)?.let(::Saved) }?.takeIf { it.owner == owner() && it.items.isNotEmpty() }
             val m = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlayService::class.java))).buildAsync().await()
             m.addListener(Listener(m)); c = m
+            if (muted) loud(level)
             if (m.mediaItemCount > 0) {
                 val known = saved?.items.orEmpty().associateBy { it.id }
                 list = (0 until m.mediaItemCount).map { i -> m.getMediaItemAt(i).let { known[it.mediaId] ?: read(it) } }; spot = m.currentMediaItemIndex
@@ -314,7 +318,10 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
     /** The place is named together with its song: a jump inside a song that is still loading would be ignored. */
     fun seek(second: Float) { if (ask(Cue.Seek(second.toDouble()))) { beat++; return }; if (!direct) onSeek(second); restoredSec = second; with { m -> m.seekTo(m.currentMediaItemIndex, (second * 1000).toLong()) }; beat++ }
     fun changeVolume(to: Float) { if (ask(Cue.Volume(to.coerceIn(0f, 1f).toDouble()))) return; volume = to.coerceIn(0f, 1f); loud(level) }
-    private fun loud(k: Float) { level = k; c?.volume = volume * k }
+    private fun loud(k: Float) { level = k; c?.volume = if (muted) 0f else volume * k }
+    private var muted = false
+    /** Plays on unheard. The listener's own loudness stays what it was. */
+    fun mute(on: Boolean) { if (muted != on) { muted = on; loud(level) } }
 
     /* ---------- the queue ---------- */
 

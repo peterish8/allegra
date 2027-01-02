@@ -4,14 +4,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Row
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import com.peterish8.luvlyrics.core.countOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,47 +60,64 @@ fun App.friendly(then: () -> Unit = {}, what: suspend Friends.() -> Unit): kotli
 /** Watches [paths] for as long as this is on screen. */
 @Composable fun Needs(vararg paths: String) { val app = LocalApp.current; DisposableEffect(app.account.owner, paths.joinToString()) { val stop = app.friends.need(*paths); onDispose(stop) } }
 
-/** A person: their picture, or a bead of clear glass with their letter in it. */
-@Composable fun Initial(p: Pal, size: androidx.compose.ui.unit.Dp = Gap.cover) = if (p.picture != null) Cover(p.picture, size, round = true) else Box(Modifier.size(size).frost(size / 2), Alignment.Center) { Say(p.displayName.take(1).uppercase(), Type.rowOn) }
+/** A person: their picture, or a bead of glass with their letter in it, in the colours they chose. It stands still: only the listener's own moves. */
+@Composable fun Initial(p: Pal, size: androidx.compose.ui.unit.Dp = Gap.cover) = if (p.picture != null) Cover(p.picture, size, round = true) else Box(Modifier.size(size).frost(size / 2), Alignment.Center) {
+    tideOf(p.flow)?.let { FlowWash(it, Modifier.matchParentSize(), false); Box(Modifier.matchParentSize().rim(size / 2)) }; Say(p.displayName.take(1).uppercase(), if (size > Gap.cover) type((size.value * .4f).toInt(), FontWeight.SemiBold) else Type.rowOn) }
 
 /** A person or a few, held together on one pane of glass. */
 private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost()
+/** One of [n] rows that share a pane: only the first and the last of them are round. */
 
 @Composable fun FriendsPage(p: Place, key: String) {
     val app = LocalApp.current; val f = app.friends; val edges = LocalEdges.current; val signedIn = app.account.signedIn
     Needs(Friends.ME)
     val me = f.me
     if (signedIn && me?.name != null) Needs(Friends.LIST, Friends.MINE, Friends.THEIRS, Friends.HEARING)
+    var view by rememberSaveable(key) { mutableStateOf(if (p.arg.isEmpty()) "Friends" else "Add friends") }
     var typed by rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var found by remember { mutableStateOf<List<Pal>?>(null) }
+    // Songs and notes run out without the server saying so.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }; LaunchedEffect(f.hearing, f.moments) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
     // Search answers a pause in typing, from three letters on.
     LaunchedEffect(typed.text) { val q = cleanName(typed.text); if (q.length < 3) { found = null; return@LaunchedEffect }; delay(450); app.friendly { found = find(q) } }
     LazyColumn(Modifier.fillMaxSize(), app.nav.list(key), PaddingValues(bottom = edges.bottom)) {
         item("head") { Head("Friends") }
         if (!app.online) item("offline") { Notice("You’re offline. Friends needs a connection.") }
-        if (!signedIn) item("guest") { Empty("Your people", "Leave a friend the line you’re on, knock when they’re listening, and play it together. You need an account so a friend knows it’s you.", "Sign in", lit = true) { app.signIn() } }
+        if (!signedIn) item("guest") { Empty("Your people", "Leave a friend the line you’re on, ask to join them, and play it together. You need an account so a friend knows it’s you.", "Sign in", lit = true) { app.signIn() } }
         else if (me == null) item("wait") { if (app.online) Waiting(3, "Getting your friends") }
         else if (me.name == null) item("name") { NameForm() }
         else {
             val c = f.circle; val asked = cleanName(p.arg)
-            item("code") { YourCode(me.name, me.displayName) }
+            val all = f.inOrder(c.friends, now)
+            item("navigation") {
+                LazyRow(contentPadding = PaddingValues(horizontal = Gap.gutter, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Friends", "Add friends", "Sharing")) { tab ->
+                        Pill(tab, main = tab == view) { view = tab }
+                    }
+                }
+            }
+            if (view == "Friends") {
+                item("hub") { Go("LuvLink", "Open your rooms") { app.nav.push(Place(Kind.LuvLink)) } }
+                val active = all.filter { f.songOf(it, now) != null || f.noteOf(it, now) != null }
+                if (active.isNotEmpty()) item("faces") { FriendRecords(active, now) }
+            }
+            if (view != "Sharing") {
             if (asked.isNotEmpty() && asked != me.name && c.friends.none { it.name == asked }) item("arrived") { Line("@$asked", "Somebody shared this name with you", {}, cover = { Initial(Pal(asked, asked)) }) { Pill("Ask", main = true) { app.friendly({ app.say("Asked @$asked") }) { tell("friends:ask", "name" to asked) } } } }
             if (c.asks.isNotEmpty()) { item("asks-head") { Section("Asking to be friends") }
                 items(c.asks, { "a:${it.name}" }) { x -> Line(x.displayName, "@${x.name}", { app.nav.show(Sheet.PalMenu(x.name)) }, Modifier.card(), cover = { Initial(x) }) {
                     IconKey(Glyph.tick, "Accept ${x.displayName}") { app.friendly { tell("friends:answer", "name" to x.name, "yes" to true) } }
                     IconKey(Glyph.close, "Not now, ${x.displayName}", color = Ink.soft) { app.friendly { tell("friends:answer", "name" to x.name, "yes" to false) } } } } }
+            }
+            if (view == "Friends") {
+            item("friends-head") { Section(if (all.isEmpty()) "Friends" else "Everyone") }
+            if (all.isEmpty()) item("none") { Go("Add a friend", "Find them by name or nearby") { view = "Add friends" } }
+            itemsIndexed(all, { _, x -> "f:${x.name}" }) { _, x -> FriendRow(x, now, Modifier.animateItem().card()) }
             moments(app)
-            // Who is listening comes first, each on a card in their own colour with the one thing to do: knock.
-            val live = c.friends.mapNotNull { x -> f.hearing.firstOrNull { it.from.name == x.name && it.until > System.currentTimeMillis() }?.let { x to it.song } }
-            if (live.isNotEmpty()) { item("live-head") { Section("Listening now") }
-                items(live, { "l:${it.first.name}" }) { (x, song) -> Line(x.displayName, song.name, { app.nav.show(Sheet.PalMenu(x.name)) }, Modifier.card(), cover = { Cover(song.art(150), Gap.cover, round = true) }) {
-                    Pill("Knock", Modifier.padding(end = 8.dp), main = true) { app.friendly { knock(x) } } } } }
-            val rest = c.friends.filter { x -> live.none { it.first.name == x.name } }
-            if (rest.isNotEmpty() || c.friends.isEmpty()) item("friends-head") { Section("Friends") }
-            if (c.friends.isEmpty()) item("none") { Say("Find a friend below, or share your name.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), 3) }
-            items(rest, { "f:${it.name}" }) { x -> Line(x.displayName, "@${x.name}", { app.nav.show(Sheet.PalMenu(x.name)) }, Modifier.card(), cover = { Initial(x) }) {
-                IconKey(Glyph.more, "More for ${x.displayName}", color = Ink.soft) { app.nav.show(Sheet.PalMenu(x.name)) } } }
+            }
+            if (view == "Add friends") {
             item("near") { Box(Modifier.card()) { Go("Nearby", "Find a friend who is beside you") { app.nav.push(Place(Kind.Nearby)) } } }
+            item("code") { YourCode(me.name, me.displayName) }
             item("find-head") { Section("Find a friend") }
             item("find") { Entry(typed, { typed = it }, "Their name") }
             found?.let { all -> if (all.isEmpty()) item("nobody") { Say("Nobody has a name that starts like that.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), 2) }
@@ -109,32 +125,34 @@ private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost
                     Line(x.displayName, "@${x.name}", {}, cover = { Initial(x) }) { if (state != null) Say(state, Type.meta, Modifier.padding(end = 12.dp)) else Pill("Ask") { app.friendly { tell("friends:ask", "name" to x.name) } } } } }
             if (c.sent.isNotEmpty()) { item("sent-head") { Section("You asked") }
                 items(c.sent, { "w:${it.name}" }) { x -> Line(x.displayName, "@${x.name}", {}, cover = { Initial(x) }) { Pill("Take back") { app.friendly { tell("friends:remove", "name" to x.name) } } } } }
-            item("show") { Group("Sharing") { Toggle("Friends can see what I’m listening to", "While it’s on, they can see the song and knock", me.showListening) { on -> app.friendly { tell("friends:setShowListening", "on" to on) } } } }
+            }
+            if (view == "Sharing") {
+            item("show") { Group("Sharing") { Toggle("Friends can see what I’m listening to", "They see the song. They can ask to join either way", me.showListening) { on -> app.friendly { tell("friends:setShowListening", "on" to on) } } } }
             diary(app, key)
             if (c.blocked.isNotEmpty()) { item("blocked-head") { Section("Blocked") }
                 items(c.blocked, { "b:${it.name}" }) { x -> Line(x.displayName, "@${x.name}", {}, cover = { Initial(x) }) { Pill("Unblock") { app.friendly { tell("friends:unblock", "name" to x.name) } } } } }
+            }
         }
     }
 }
 
-/**
- * Friends on Stream, as small round records. One that is listening turns slowly, and a touch knocks. With less motion it
- * carries a ring instead. A row that is scrolled away is not composed, so nothing turns off screen.
- */
-@Composable fun FriendRecords(pals: List<Pal>, live: Set<String>) {
+/** A friend as a row: their face with what is new on it, and that in words. Their card grows out of the face. */
+@Composable private fun FriendRow(p: Pal, now: Long, modifier: Modifier) { val app = LocalApp.current; val f = app.friends; val spot = remember { Spot() }; val song = f.songOf(p, now); val note = f.noteOf(p, now)
+    val under = if (song != null) "Listening to ${song.name}" else if (note != null) note.moment.words ?: note.moment.line?.let { "“$it”" } ?: "Left you ${note.moment.song.name}" else "@${p.name}"
+    Line(p.displayName, under, { app.nav.show(Sheet.Pal(p.name, spot.rect())) }, modifier, name = f.says(p, now), cover = { FriendFace(p, 52.dp, song, note, Modifier.spot(spot)) }) { if (song != null) Box(Modifier.padding(end = 14.dp)) { Bars(true) } else Pill("Room", Modifier.padding(end = 10.dp)) { app.nav.push(Place(Kind.LuvLink, "@${p.name}")) } }
+}
+
+/** Friends on Stream, as small round faces. A touch or a long press opens that friend right there, and nobody else. */
+@Composable fun FriendRecords(pals: List<Pal>, now: Long) {
     val app = LocalApp.current; val f = app.friends; val calm = LocalMoves.current.calm
     val row = rememberLazyListState()
-    // Whoever starts listening moves to the front, where they are seen without a swipe.
-    LaunchedEffect(live, pals.firstOrNull()?.name) { if (!row.isScrollInProgress) row.scrollToItem(0) }
+    // Whoever has something new moves to the front, where they are seen without a swipe.
+    LaunchedEffect(pals.firstOrNull()?.name) { if (!row.isScrollInProgress) row.scrollToItem(0) }
     LazyRow(Modifier.fadeEnd(start = { row.canScrollBackward }) { row.canScrollForward }, row, PaddingValues(horizontal = Gap.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(pals, { it.name }) { p ->
-            val on = if (p.name in live) f.hearing.firstOrNull { it.from.name == p.name } else null
-            val turn = remember { Animatable(0f) }
-            OnShow(on != null, calm, app.inFront) { if (on != null && !calm && app.inFront) turn.animateTo(turn.value + 360f, infiniteRepeatable(tween(9_000, easing = LinearEasing))) }
-            val said = if (on != null) "${p.displayName} is listening to ${on.song.name}. Knock" else p.displayName
-            Column(Modifier.width(68.dp).semantics(mergeDescendants = true) { contentDescription = said }.press(said, RoundedCornerShape(Bend.small), give = .94f) { if (on != null) app.friendly { knock(p) } else app.nav.push(Place(Kind.Friends)) }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                Box(Modifier.size(56.dp).graphicsLayer { rotationZ = if (on != null) turn.value % 360f else 0f }.then(if (on != null) Modifier.border(1.5.dp, LocalLight.current.main, CircleShape) else Modifier).padding(3.dp)) {
-                    if (on != null) Cover(on.song.art(150), 50.dp, round = true) else Initial(p, 50.dp) }
+            val said = f.says(p, now); val spot = remember { Spot() }; val open = { app.nav.show(Sheet.Pal(p.name, spot.rect())) }
+            Column(Modifier.animateItem().width(68.dp).semantics(mergeDescendants = true) { contentDescription = said }.press(said, RoundedCornerShape(Bend.small), give = .94f, hold = open, holdName = "Open", run = open), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                FriendFace(p, 58.dp, f.songOf(p, now), f.noteOf(p, now), Modifier.spot(spot))
                 // A long name goes slowly round, so all of it is read.
                 Say(p.displayName, Type.meta, if (calm) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 1_200, initialDelayMillis = 900))
             }
@@ -172,7 +190,7 @@ private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost
     Column {
         Title("@$name", Modifier.padding(horizontal = Gap.gutter, vertical = 8.dp))
         if (f.circle.friends.any { it.name == name }) Act(Glyph.close, "Remove friend", "You can ask again later") { app.friendly { tell("friends:remove", "name" to name) } }
-        Act(Glyph.close, "Block", "They can’t find you, ask you or knock", danger = true) { app.friendly({ app.say("Blocked @$name") }) { tell("friends:block", "name" to name) } }
+        Act(Glyph.close, "Block", "They can’t find you or ask you anything", danger = true) { app.friendly({ app.say("Blocked @$name") }) { tell("friends:block", "name" to name) } }
         for ((reason, words) in listOf("abuse" to "Abuse or harassment", "illegal" to "Something illegal", "copyright" to "Copyright", "other" to "Something else"))
             Act(Glyph.more, "Report: $words", if (moment == null) "" else "About this moment", danger = true) { app.friendly({ app.say("Reported. Thank you.") }) {
                 if (moment != null) tell("moments:report", "id" to moment, "reason" to reason) else tell("friends:report", "name" to name, "reason" to reason) } }
