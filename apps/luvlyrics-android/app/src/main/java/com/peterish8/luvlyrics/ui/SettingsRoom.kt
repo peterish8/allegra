@@ -188,7 +188,7 @@ private fun size(v: Float) = when (v) { .85f -> "Small"; 1f -> "Normal"; 1.15f -
         add(Part.Sound, "Streaming quality", "data saver mobile kbps bitrate high low automatic internet") { Choice("Streaming quality", if (s.quality == QualityChoice.Auto) "Follows your connection. A change comes with the next song." else "The next song uses this.", QualityChoice.entries.map { it to it.label }, { it == s.quality }) { s.quality(it) } }
         add(Part.Sound, "Music server", "jiosaavn extension cloudflare worker url link custom server search songs") {
             var u by remember { mutableStateOf(filled(s.serverUrl)) }; var state by remember { mutableStateOf("") }; var testing by remember { mutableStateOf(false) }
-            Say("Your Cloudflare Worker URL. Search, radio and playback then use only this server.", Type.meta, Modifier.padding(start = Gap.gutter, top = 6.dp), 4)
+            Say("Your Cloudflare Worker URL. Search, autoplay and playback then use only this server.", Type.meta, Modifier.padding(start = Gap.gutter, top = 6.dp), 4)
             Entry(u, { u = it; state = ""; s.serverUrl(it.text) }, ExtensionServer.DEFAULT)
             Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
                 Pill(if (testing) "Testing" else "Test server", enabled = !testing) { testing = true; state = ""; run.launch { state = try { val n = ExtensionServer.test(); "Connected · $n songs found" } catch (e: Exception) { "Can't reach this server: ${e.message ?: "try again"}" } finally { testing = false } } }

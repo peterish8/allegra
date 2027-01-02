@@ -95,7 +95,7 @@ class Allegra(private val app: App) {
     fun act(said: String, others: List<String> = emptyList()) {
         // She asked for the name, so what comes now is the name, unless it is plainly something else.
         val answer = asked; asked = false; words = said; state = State.Working; val order = Ears.hear(said).let { if (answer && (it is Order.Feel || it is Order.Find)) Order.Play(said) else it }; val p = app.player; val nav = app.nav
-        val moves = order is Order.Play || order is Order.Feel || order == Order.Radio || order == Order.Any || order == Order.Which
+        val moves = order is Order.Play || order is Order.Feel || order == Order.Any || order == Order.Which
         // Everything that does not start something new lets the music that was on come back first.
         val wasOn = wasPlaying; if (!moves && order != Order.Pause) carryOn() else wasPlaying = false
         when (order) {
@@ -104,7 +104,6 @@ class Allegra(private val app: App) {
             Order.Like -> { val s = p.song; if (s == null) done("Nothing is playing") else { if (!app.library.isLiked(s)) app.library.toggleLike(s); done("Added to Liked songs") } }
             Order.Lyrics -> { if (p.song == null) done("Nothing is playing") else { finish(); nav.deck(Deck.Lyrics) } }
             Order.What -> done(p.song?.let { "This is ${it.name} by ${it.by}" } ?: "Nothing is playing")
-            Order.Radio -> { val s = p.song; if (s == null) done("Play a song first") else { app.autoplay.from(s); done("More like ${s.name}") } }
             is Order.Sleep -> { p.sleepIn(order.minutes); done("I’ll pause in ${order.minutes} minutes") }
             is Order.Open -> { finish(); when (order.place) { "library" -> nav.open(Tab.Library); "luvs" -> nav.open(Tab.Luvs); "search" -> nav.open(Tab.Search); "downloads" -> { nav.open(Tab.Library); nav.push(Place(Kind.Downloads)) }; else -> nav.push(Place(Kind.Settings)) } }
             is Order.Find -> { finish(); nav.open(Tab.Search); app.search.run(order.query) }

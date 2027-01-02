@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "2.3.1",
+      "description": "A simpler way to keep listening",
+      "changelog": [
+        {
+          "title": "Changed",
+          "items": [
+            "The Go to radio option is gone. Similar songs still follow on their own when your queue runs out."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.3.0",
       "description": "A room for you and your friends",
       "changelog": [

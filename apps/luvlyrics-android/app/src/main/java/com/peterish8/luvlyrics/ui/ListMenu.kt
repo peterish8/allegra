@@ -44,7 +44,6 @@ import kotlinx.coroutines.launch
             val had = lib.songs.orEmpty().mapTo(HashSet()) { it.ref }; val saved = songs.isNotEmpty() && songs.all { it.ref in had }
             Act(Glyph.library, if (saved) "Remove from Library" else "Save to Library", on = saved, close = false) { with { app.say(if (saved) "Removed ${countOf(it.size, "song")} from Library" else "Saved ${countOf(it.size, "song")} to Library", lib.save(it, !saved)) } }
         }
-        Act(Glyph.radio, "Go to radio", "Songs that go with these", close = false) { with { app.autoplay.from(it.random()) } }
         val by = songs.map { it.leadArtist }.distinct().singleOrNull()?.takeIf { it.isNotBlank() && !artist }; if (by != null) Act(Glyph.person, "Go to artist", by) { nav.push(Place(Kind.Artist, by, by)) }
     }
 }

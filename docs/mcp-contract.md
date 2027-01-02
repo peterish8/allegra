@@ -171,7 +171,6 @@ acknowledge the edit before the connector returns the refreshed queue.
 | `play_album` | `albumId`, optional `fromSongId`, `shuffle` | Plays the album tracks. |
 | `play_artist` | `artist`, optional `fromSongId`, `shuffle` | Plays the artist's top tracks. |
 | `play_mix` | Up to five `playlistIds` and five `artists`, optional `saveAs` | Builds one shuffled selection and optionally saves it privately after the target confirms playback. |
-| `play_radio` | `songId` | Starts the seed song and queues radio suggestions. |
 
 Playback selections include one current song and up to 50 upcoming tracks. The API resolves and
 orders the selection before sending one `play_song` command to the active device.
