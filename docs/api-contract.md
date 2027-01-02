@@ -472,7 +472,7 @@ repeats `current`. Missing inputs answer `503`.
 
 ## Library sync — additive, 2026-10-05
 
-Likes and playlists are the same on Allegra web and LuvLyrics (`apps/mobile`). No existing shape changed:
+Likes and playlists are the same on Allegra web and LuvLyrics for Android. No existing shape changed:
 the library routes above behave as before, but every one of them (and sharing, MCP, the guest merge) now
 writes through library **operations** (`packages/shared/library.ts`), stored per item in Convex
 (`convex/library.ts`). The rules:

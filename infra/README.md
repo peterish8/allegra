@@ -11,6 +11,8 @@ Vercel  ──┬── apps/web            Next.js App Router (the app shell)
                             └── browser worker                       Karaoke separation (on-device)
 ```
 
+One small piece lives elsewhere: `workers/faces`, a Cloudflare Worker for profile pictures. It is not deployed yet.
+
 Full walkthrough: [`docs/workflows.md`](../docs/workflows.md).
 How it fits together: [`docs/architecture.md`](../docs/architecture.md).
 

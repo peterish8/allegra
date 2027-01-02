@@ -51,6 +51,8 @@ class LibraryTest {
 
     @Test fun `the account's recently played is there again after a restart, and not after signing out`() = runBlocking {
         lib.change("u"); lib.pull { listOf(a, b) }
+        // A library reads the kept list once, when it opens, so it has to be written by then.
+        withTimeout(30_000) { while (db.jobs().meta("recent:u") == null) delay(5) }
         val later = Library(db, scope, "u")
         withTimeout(30_000) { while (later.recent.map { it.title } != listOf("a", "b")) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); delay(5) } }
         lib.leave("u"); assertEquals(null, db.jobs().meta("recent:u"))

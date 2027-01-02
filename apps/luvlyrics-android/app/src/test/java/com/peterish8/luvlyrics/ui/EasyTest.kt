@@ -60,8 +60,13 @@ abstract class Easy(private val large: Boolean, private val bright: Boolean = fa
 
     @Test fun `every page can be read, heard and touched by everybody`() {
         rule.mainClock.autoAdvance = false; ui { app.settings.lessMotion(true) }; pass(900); val lib = app.library; val now = System.currentTimeMillis()
+        // A new listener's Library has words of its own, on the same bright light.
+        if (bright) { ui { app.player.play(songs.take(14), 0, "Made for you"); app.nav.open(Tab.Library) }; pass(900); assertTrue("the starter shelf is not there", all(true).any { it.spoken == "Three to start with" }); read("${COVERS[0]} empty Library"); ui { app.nav.reset() } }
         ui { for (i in 0 until 60) lib.heard(Listen(songs[(i * i + i * 3) % 24], now - i * 9 * 3_600_000L, 200.0, 200.0, Exit.Ended, "Made for you")); songs.take(9).forEach(lib::toggleLike); lib.save(songs.take(12)); lib.hide(songs[30], true); lib.create("empty one") }
         val list = ui { lib.create("night drive", songs.drop(3).take(12)) }; ui { app.player.play(songs.take(14), 2, "Made for you") }; pass(700)
+        // On a slow computer the library is still being written by now, and a page would change while it is being read.
+        fun kept() = lib.liked.orEmpty().size >= 9 && lib.songs.orEmpty().size >= 12 && lib.playlists.orEmpty().size >= 2
+        val late = System.currentTimeMillis() + 30_000; while (!kept() && System.currentTimeMillis() < late) pass(160); assertTrue("the library was not filled", kept())
         if (bright) for (c in 0..2) { ui { app.player.play(songs.take(14), c, "Made for you") }; for ((page, open) in pages(list).filter { it.first in BRIGHT }) { ui { app.nav.reset(); open(app) }; pass(900); read("${COVERS[c]} $page") } }
         else for ((page, open) in pages(list)) { ui { app.nav.reset(); open(app) }; pass(420); look(page, true); for (i in 1..3) { if (!lower()) break; pass(80); look(page, false) } }
         // The bar and the mini player stand on every page: what is wrong with them is said once.

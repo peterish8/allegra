@@ -160,7 +160,7 @@ private fun DrawScope.mark(path: Path, k: Float, color: Color) { path.rewind(); 
     Box(Modifier.size(14.dp).graphicsLayer { alpha = k.value }.clip(CircleShape).background(Color.White)) }
 
 /** Two buttons beside each other, or under each other when the words are large. */
-@Composable private fun Either(modifier: Modifier, content: @Composable () -> Unit) = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) Column(modifier, Arrangement.spacedBy(8.dp)) { content() } else Row(modifier, Arrangement.spacedBy(8.dp)) { content() }
+@Composable internal fun Either(modifier: Modifier, across: Alignment.Horizontal = Alignment.Start, content: @Composable () -> Unit) = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) Column(modifier, Arrangement.spacedBy(8.dp), across) { content() } else Row(modifier, Arrangement.spacedBy(8.dp)) { content() }
 
 /** Why there is no sound, and what to do about it, on glass over the cover. A song that only waits for the network says that it goes on by itself. */
 @Composable internal fun Halt(modifier: Modifier) { val app = LocalApp.current; val p = app.player; val moves = LocalMoves.current; val offline = p.waiting && !app.online; val why = p.trouble.takeIf { p.outside == null }

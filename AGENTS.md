@@ -65,7 +65,8 @@ including agent-created branches and worktrees. Use a prefix that describes the 
 - **The API is serverless.** Instances freeze after responding and share no memory. Background timers,
   polling loops and in-process locks silently do nothing in production. Reconcile on read instead.
 - **One lockfile for the root workspaces.** Vercel resolves web/API dependencies at the root.
-  LuvLyrics is outside the root workspaces and keeps its own npm lockfile. Windows uses Cargo.lock.
+  LuvLyrics (`apps/luvlyrics-android`) is built with Gradle; the retired `apps/mobile` keeps its own npm
+  lockfile. Windows uses Cargo.lock.
 - **Range requests.** `206` must survive. It is the one bug that looks like success.
 - **`NEXT_PUBLIC_*` and `EXPO_PUBLIC_*` are public.** Use those prefixes only for values intended
   to be readable in the corresponding app bundle.
@@ -76,7 +77,7 @@ including agent-created branches and worktrees. Use a prefix that describes the 
 Write LuvLyrics release notes for listeners in everyday English. Say what changed or what someone can now do,
 in a short, specific sentence. Avoid commit prefixes, PR numbers, internal component names, build/CI terms,
 and engineering jargon. Describe the visible result of a fix and omit work listeners cannot see. Keep
-`apps/mobile/update-history.json` ordered newest first with up to four versions; `scripts/mobile-release-notes.mjs`
+`apps/luvlyrics-android/update-history.json` ordered newest first with up to four versions; `scripts/mobile-release-notes.mjs`
 publishes those notes beside the APK. Use the same plain-language rule for update errors and download status
 messages shown in the phone.
 

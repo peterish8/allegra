@@ -1,5 +1,8 @@
 # CircleCI Android preview (build, install, smoke test)
 
+> This builds the React Native app in `apps/mobile`, retired at 2.0.0. The Kotlin app is checked by
+> `.github/workflows/luvlyrics-android.yml`.
+
 A manually triggered CircleCI workflow, `android-preview`, that builds a downloadable LuvLyrics APK and
 tests it on a cloud Android emulator. It is separate from the GitHub Actions release path
 (`mobile-apk.yml`, which owns `apk-latest`) and never publishes anything.

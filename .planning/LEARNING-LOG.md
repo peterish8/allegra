@@ -243,6 +243,45 @@ cover (`live/CoverTravelTest.kt`). *Rule:* what travels to another device is nev
 **Would do differently:** look at the real output (parsed songs, rendered frames, every deployment)
 before calling a step done.
 
+## 2027-01-02 — LuvLyrics 2.2.0 (play on both, tablet): what went wrong
+
+**32. A pause from the headset could be ignored while two devices played together.** Caught before
+shipping by `SessionTest`. *Cause:* every small correction (a seek, a new queue, repeat) also started
+the 1.5 s in which `live/Session.kt` takes the player's changes for its own. *Fix:* only loading,
+playing and pausing start it. *Rule:* `hush()` goes with a change `asked()` could mistake for the listener's.
+
+**33. 2.2.0 was merged with a failing test on `main`.** "A player that falls silent while a slow song
+loads" failed: 495 of 496 passed. *Cause:* the first fix guarded only the `finally` of `copy()`; a
+superseded load that cannot be cancelled still ran on into `hush()` in `alike()`. The owner had asked
+for the release without waiting for the checks. The app's own loader can be cancelled, so the release
+went ahead. *Fix:* `ensureActive()` straight after the load. *Rule:* after a suspending player call,
+check that this job is still the current one.
+
+**34. Tapping the open tab nearly changed what links do.** Caught before shipping. *Cause:* the new "top,
+then back" was written into `Nav.open`, which links, voice and import call to clear a tab's pages.
+*Fix:* `Nav.tap` for the finger, `Nav.open` unchanged, a case in `ui/StayTest.kt`.
+
+**35. `convex/faces.ts` did not type-check, and nothing in it was wrong.** *Cause:* `_generated/api.d.ts`
+did not know the new file, and the worktree has no `.env.local`. *Fix:* `npx convex codegen` with the dev
+`CONVEX_DEPLOYMENT` set for that one command. *Rule:* run it after adding a file to `convex/`.
+
+**36. `tests/infra/allegra-benchmark.test.mjs` failed in the worktree only.** *Cause:* `node_modules` is a
+junction to the main checkout, and the test compares the path of `typescript.js`. *Fix:* none needed;
+judge that test from a real install.
+
+**37. The profile circle was too big.** The owner said so from a picture of the side menu. *Cause:* its size
+was chosen on its own, not beside the row it stands in. *Fix:* smaller in all five places (`ui/OwnFace.kt`).
+
+**38. Two readability checks failed on GitHub and passed on the PC.** *Cause:* "Try again" on the empty lyrics
+page really was cut off with the largest text, but `EasyLargeTest` met that page only when the lyrics search
+had failed in time. "Three to start with" was readable: `EasyBrightTest` opened Library while its songs were
+still being written. *Fix:* the buttons stack (`Either`), `NoWordsTest` opens that page every time, and
+`EasyTest` waits for its library and reads the empty one on purpose. *Rule:* a page that depends on timing
+gets a test that opens it directly.
+
+**Would do differently:** run a new test alone before the full suite, so it fails in a minute and not
+after the merge.
+
 ---
 
 ---

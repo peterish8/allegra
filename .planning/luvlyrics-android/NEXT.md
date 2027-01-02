@@ -1,5 +1,13 @@
 # Where the Kotlin LuvLyrics build stands
 
+**2 January 2027: 2.2.0 is released** (PR 193, versionCode 1067001). Still open:
+
+1. The owner tries Play on both on a real phone and tablet. Only tests have seen it so far.
+2. Profile pictures go live: deploy `workers/faces`, set `FACES_URL` and `FACES_SECRET`, and say so on the
+   privacy page. Each needs the owner's word.
+
+Everything below was written on 30 and 31 December 2026, before 2.0.0, and is kept as history.
+
 Continuing? Read `HANDOFF-2026-12-31-tablet-and-fixes.md` first: the newest state and the order of what is left. `HANDOFF-2026-12-30-pc.md` holds the background and the tools. `STARTER-PROMPT-tablet-and-fixes.md` starts an agent on the PC.
 
 Saved 30 December 2026, last commit with code `e780354e`. Branch `feat/luvlyrics-android`, draft PR 185. The old app is untouched.

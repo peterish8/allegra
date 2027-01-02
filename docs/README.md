@@ -8,7 +8,8 @@ point, and recent changes. Open the corresponding contract before changing behav
 | [api-contract.md](./api-contract.md) | The contract for Express, web and Android callers. Propose behavior and shape changes first. |
 | [Connect](./connect-contract.md) and [LuvLink](./luvlink-contract.md) | Account-device control and room playback contracts. |
 | [Audit reference](../audit/CODEBASE-KNOWLEDGE.md) and [backlog](../audit/FIX-BACKLOG.md) | Dated traces, test results, coverage and actionable findings. |
-| [LuvLyrics](../apps/mobile/README.md), [mobile rules](../apps/mobile/CLAUDE.md), and [mobile design](../apps/mobile/DESIGN.md) | Current Android entry points and development rules. |
+| LuvLyrics for Android: [rules](../apps/luvlyrics-android/CLAUDE.md), [code map](../.planning/luvlyrics-android/CODEMAP.md), [style guide](../.planning/luvlyrics-android/DESIGN.md) | The Kotlin app that ships: where each feature lives, how it should look, how to release it. |
+| [The React Native LuvLyrics](../apps/mobile/README.md) | Retired at 2.0.0. Kept for reference, as are [phone performance](./perf-low-end.md) and the CircleCI preview, which measure and build it. |
 | [architecture.md](./architecture.md) | End-to-end design: state owners, playback, karaoke, auth, seams |
 | [decisions.md](./decisions.md) | Choices that are easy to undo by accident (glass, matching, Spotify sync, Blend design), with why |
 | [LEARNING-LOG.md](../.planning/LEARNING-LOG.md) | Session incidents, confirmed causes and checkable prevention rules |
