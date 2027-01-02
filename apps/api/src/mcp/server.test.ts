@@ -801,6 +801,7 @@ test('a library-only grant cannot expose playback tools or add playback through 
       const { tools } = await client.listTools();
       assert.ok(tools.some(({ name }) => name === 'list_playlists'));
       assert.ok(!tools.some(({ name }) => name === 'list_devices'));
+      assert.ok(!tools.some(({ name }) => name === 'play_radio'));
     } finally {
       await client.close();
     }
