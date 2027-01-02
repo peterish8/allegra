@@ -2,11 +2,21 @@
   "entries": [
     {
       "version": "2.3.1",
-      "description": "A simpler way to keep listening",
+      "description": "Easier rooms and friends",
       "changelog": [
+        {
+          "title": "New",
+          "items": [
+            "Your friend code is now a colourful QR code. Any phone camera can scan it to add you.",
+            "Friend requests appear as a card, with Accept and Not now right on it.",
+            "Tap an i button to see a short moving explanation."
+          ]
+        },
         {
           "title": "Changed",
           "items": [
+            "Tapping a room now shows who is there first. You join when you press Join.",
+            "Rooms show their name, have one Back button, and no longer cut off the song covers.",
             "The Go to radio option is gone. Similar songs still follow on their own when your queue runs out."
           ]
         }

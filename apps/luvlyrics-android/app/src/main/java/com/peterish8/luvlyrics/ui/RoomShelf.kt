@@ -29,10 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
     return rooms
 }
 
-@Composable internal fun RoomShelf(friend: String?, list: List<SavedRoom>?, selected: SavedRoom?, inspect: (String) -> Unit, quick: @Composable () -> Unit) {
-    val app = LocalApp.current
-    var creating by rememberSaveable(friend) { mutableStateOf(friend != null) }
-    androidx.activity.compose.BackHandler(creating && app.nav.sheet == null) { creating = false }
+@Composable internal fun RoomShelf(friend: String?, creating: Boolean, create: (Boolean) -> Unit, list: List<SavedRoom>?, selected: SavedRoom?, inspect: (String) -> Unit, quick: @Composable () -> Unit) {
     val count = list?.count { it.owned } ?: 0
     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 12.dp),
@@ -42,14 +39,13 @@ import androidx.compose.ui.text.style.TextAlign
                 selected != null -> selected.title
                 else -> "Your rooms"
             }, Modifier.weight(1f), Type.page)
-            if (creating || selected != null) Pill("Back") { creating = false; inspect("") }
-            else if (!list.isNullOrEmpty() && count < 6) Pill("New room", main = true) { creating = true }
+            if (!creating && selected == null && !list.isNullOrEmpty() && count < 6) Pill("New room", main = true) { create(true) }
         }
         when {
             list == null -> Waiting(1, "Opening your rooms")
             selected != null -> RoomPreview(selected) { inspect("") }
-            creating && count < 6 -> MakeRoom(friend) { creating = false }
-            list.isEmpty() -> { RoomIntro { creating = true }; quick() }
+            creating && count < 6 -> MakeRoom(friend) { create(false) }
+            list.isEmpty() -> { RoomIntro { create(true) }; quick() }
             else -> {
                 for (pair in list.chunked(2)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp),
@@ -97,15 +93,12 @@ import androidx.compose.ui.text.style.TextAlign
 }
 
 @Composable private fun RoomTile(place: SavedRoom, modifier: Modifier, preview: () -> Unit) {
-    val app = LocalApp.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(142.dp).press("Open ${place.title}", RoundedCornerShape(Bend.card),
-            enabled = !app.room.busy && app.online, hold = preview, holdName = "Room details") {
-            if (place.here.isEmpty()) app.room.visit(place) else preview()
-        }.frost().background(Brush.radialGradient(listOf(roomColours[place.colour].copy(alpha = .26f), Color.Transparent))),
+        // A touch only looks inside. Joining is the button there.
+        Box(Modifier.fillMaxWidth().height(142.dp).press("Look inside ${place.title}", RoundedCornerShape(Bend.card), run = preview)
+            .frost().background(Brush.radialGradient(listOf(roomColours[place.colour].copy(alpha = .26f), Color.Transparent))),
             Alignment.Center) {
             RoomBadge(place, 84.dp)
-            IconKey(Glyph.more, "About ${place.title}", Modifier.align(Alignment.TopEnd)) { preview() }
         }
         Say(place.title, Type.rowOn, Modifier.padding(start = 4.dp), 2)
         Say(place.here.ifEmpty { place.friends }.joinToString(", "), Type.meta, Modifier.padding(start = 4.dp), 2)
@@ -163,10 +156,7 @@ import androidx.compose.ui.text.style.TextAlign
     LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Gap.gutter),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(rooms.orEmpty(), key = { it.id }) { place ->
-            Column(Modifier.width(84.dp).press("Open ${place.title}") {
-                if (place.here.isEmpty()) app.room.visit(place) { close(); app.nav.push(Place(Kind.LuvLink)) }
-                else { close(); app.nav.push(Place(Kind.LuvLink, "#${place.id}")) }
-            }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(84.dp).press("Look inside ${place.title}") { close(); app.nav.push(Place(Kind.LuvLink, "#${place.id}")) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 RoomBadge(place, 58.dp)
                 Say(place.title, Type.meta)
             }

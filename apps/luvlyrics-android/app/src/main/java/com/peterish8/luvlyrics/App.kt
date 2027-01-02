@@ -290,7 +290,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
             val stop = friends.need(com.peterish8.luvlyrics.social.Friends.ME)
             // A friend may ask to join whether or not the listener shows what they play.
             val knocks = friends.need(com.peterish8.luvlyrics.social.Friends.INCOMING)
-            try { snapshotFlow { friends.me?.takeIf { it.name != null }?.let { settings.flow.name to it.flow } }.distinctUntilChanged().collectLatest { pair -> shareColours(pair ?: return@collectLatest) } } finally { knocks(); stop() }
+            // A friend request is shown as an invitation wherever the listener is.
+            val asks = friends.need(com.peterish8.luvlyrics.social.Friends.LIST)
+            try { snapshotFlow { friends.me?.takeIf { it.name != null }?.let { settings.flow.name to it.flow } }.distinctUntilChanged().collectLatest { pair -> shareColours(pair ?: return@collectLatest) } } finally { asks(); knocks(); stop() }
         } }
         // Told on a change of song and on a pause, never on a timer.
         scope.launch { snapshotFlow { (account.owner.isNotEmpty() && friends.me?.showListening == true) to (if (player.sounding) player.ownSong else null) }.distinctUntilChanged().collectLatest { (show, song) ->

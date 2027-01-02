@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,16 +57,19 @@ import com.peterish8.luvlyrics.live.codeIn
     val tint = selected?.let { roomColours[it.colour] }
     val base = tint ?: light?.main ?: if (r.on) roomColours[2] else Color.Transparent
     val accent = light?.other ?: base
-    androidx.activity.compose.BackHandler(selected != null && app.nav.sheet == null) { preview = "" }
+    var creating by rememberSaveable(key, friend) { mutableStateOf(friend != null) }
+    // A room being looked at or made is one step in: Back, on screen or on the phone, returns to the shelf first.
+    val inward: (() -> Unit)? = if (shelf && (selected != null || creating)) ({ preview = ""; creating = false }) else null
+    androidx.activity.compose.BackHandler(inward != null && app.nav.sheet == null) { inward?.invoke() }
     Column(Modifier.fillMaxSize().roomLight(base, accent)) {
-    Head("LuvLink") { if (r.on) { if (r.room?.privateRoom != true && r.invite != null) IconKey(Glyph.share, "Share the invite") { invite(app.nav, r) }; Pill(if (r.hosting) "End" else "Leave", Modifier.padding(end = 8.dp)) { leave(app.nav, r) } } }
+    Head("LuvLink", back = inward) { if (r.on) { if (r.room?.privateRoom != true && r.invite != null) IconKey(Glyph.share, "Share the invite") { invite(app.nav, r) }; Quiet(if (r.hosting) "End" else "Leave") { leave(app.nav, r) } } }
     LazyColumn(Modifier.fillMaxWidth().weight(1f).veiled(list), list, PaddingValues(bottom = edges.bottom)) {
         r.problem?.let { item("problem") { Notice(it) } }
         if (r.on && r.room != null && !app.online) item("offline") { Notice("You’re offline. The room goes on, and this phone joins in again when you’re back.") }
         if (!app.account.signedIn) item("guest") { TogetherLight(); Empty("Listen together", "The same song at the same second, wherever you both are. You need an account so the room knows who is there.", "Sign in", lit = true) { app.signIn() } }
         else if (!r.on) {
             if (shelf) {
-                item("rooms") { RoomMotion { RoomShelf(friend, rooms, selected, { preview = it }) {
+                item("rooms") { RoomMotion { RoomShelf(friend, creating, { creating = it }, rooms, selected, { preview = it }) {
                     Door("")
                     Go("Echo rooms", "For friends on older versions") { app.nav.push(Place(Kind.Echo)) }
                 } } }
@@ -75,6 +79,9 @@ import com.peterish8.luvlyrics.live.codeIn
         else inside(app, r, tools, queueOpen, { queueOpen = !queueOpen }) { tools = !tools }
     } }
 }
+
+/** The way out of a room: plain words, so it never competes with what is playing. */
+@Composable private fun Quiet(text: String, run: () -> Unit) = Box(Modifier.defaultMinSize(minWidth = Gap.touch, minHeight = Gap.touch).press(text, CircleShape, run = run).padding(horizontal = 16.dp), Alignment.Center) { Say(text, type(15, FontWeight.SemiBold, Ink.soft)) }
 
 /** Ending it for other people is asked once; leaving alone is not. */
 private fun leave(nav: Nav, r: LinkRoom) { if (r.hosting && r.people.size > 1) nav.show(Sheet.Ask("End the LuvLink?", "It stops for everyone. Your music carries on here.", "End it") { r.leave() }) else r.leave() }
@@ -108,7 +115,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inside(app: App, r: L
     val room = r.room ?: return; val nav = app.nav
     item("stage") { val song = r.anchor?.song
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Say(if (room.people < 2) "Just you" else "Listening together", Type.rowOn)
+            val name = r.title
+            if (name != null) Title(name, Modifier.padding(horizontal = 32.dp), Type.page.copy(textAlign = TextAlign.Center))
+            Say(if (room.people < 2) "Just you" else "Listening together", if (name != null) Type.meta else Type.rowOn)
             Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
                 r.people.take(5).forEach { person ->
                     Initial(Pal(person.id, if (person.id == app.account.owner) "You" else person.name, flow = person.flow), 62.dp)
@@ -117,9 +126,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inside(app: App, r: L
             if (song != null) {
                 val queue = r.entries
                 val tracks = remember(song, queue) { listOf(song) + queue.map { it.song } }
-                Box(Modifier.fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+                // Cut at the sides only: a raised card and the tilted ones behind it need the room above and below.
+                val side = handSide()
+                Box(Modifier.fillMaxWidth().clipToBounds().padding(top = side * .14f, bottom = side * .22f), contentAlignment = Alignment.Center) {
                     Hand("room:${room.id}:${song.ref}", song.art(480), song.art(480), tracks,
-                        handSide(), { 0f }, shadow = false) { picked ->
+                        side, { 0f }, shadow = false) { picked ->
                         if (!r.controls) app.say("The host controls playback.")
                         else if (picked.ref == song.ref) app.player.toggle()
                         else queue.firstOrNull { it.song == picked || it.song.ref == picked.ref }?.let { r.play(it) }
@@ -145,7 +156,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inside(app: App, r: L
     items(r.people, { "p:${it.id}" }) { p -> Someone(p, r, room.speaker, room.leader, r.hosting) }
     item("picks") { Picks(r) }
     r.picks?.let { all -> items(all, { "k:${it.song.ref}" }) { k -> val app = LocalApp.current; SongRow(k.song, under = "${k.song.by} · ${if (k.shared) "The room likes this" else if (k.mine) "Picked for you" else "Picked for someone here"}", end = { if (r.controls) IconKey(Glyph.plus, "Add ${k.song.name}") { app.player.addToQueue(listOf(k.song)) } }) { app.player.addToQueue(listOf(k.song)) } } }
-    item("tools") { Line("Room settings", if (room.speaker) "One phone plays for everyone" else "Everyone hears it on their own phone", fold, Modifier.padding(top = 12.dp).semantics { stateDescription = if (tools) "Open" else "Closed" }) { Icon(if (tools) Glyph.down else Glyph.forward, 16.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
+    item("tools") { Line("Room settings", if (room.speaker) "One phone plays for everyone" else "Everyone hears it on their own phone", fold, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).frost().semantics { stateDescription = if (tools) "Open" else "Closed" }) { Icon(if (tools) Glyph.down else Glyph.forward, 16.dp, Ink.faint, Modifier.padding(end = 14.dp)) } }
     if (tools) { if (!room.privateRoom && r.people.size > 1) item("code") { CodeSlab(nav, r) }
         if (r.hosting) item("how") { Choice("Sound", if (room.speaker) "One phone plays, everyone else is a remote" else "Everyone hears it on their own phone", listOf(false to "Everyone’s phone", true to "One speaker"), { it == room.speaker }) { if (it != room.speaker) r.speaker(it) } }
         if (!room.speaker && !r.quiet) item("late") { LateRow() } }
@@ -173,9 +184,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inside(app: App, r: L
 
 @Composable private fun Picks(r: LinkRoom) {
     val app = LocalApp.current; DisposableEffect(r.room?.id) { val stop = r.watchPicks(); onDispose { stop() } }
-    Group("Picks for this room") {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().frost().padding(vertical = 8.dp)) {
+        Section("Picks for this room", tight = true)
         Toggle("Use my taste here", if (app.settings.learning) "Helps choose songs for the room. Nobody sees your history." else "Turn suggestions on in settings first", r.me?.suggests == true, app.settings.learning && !r.busy) { r.suggest(it) }
-        Pill("Find new picks", Modifier.padding(horizontal = Gap.gutter, vertical = 6.dp), enabled = !r.busy) { r.freshPicks() }
+        Pill("Find new picks", Modifier.fillMaxWidth().padding(horizontal = Gap.gutter, vertical = 6.dp), enabled = !r.busy) { r.freshPicks() }
         if (r.picks?.isEmpty() == true) Say("No picks yet. Everyone who turns this on makes them better.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), 2)
     }
 }
