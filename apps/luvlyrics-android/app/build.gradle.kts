@@ -109,6 +109,8 @@ dependencies {
     implementation(libs.camera.view)
     // Reads the words on a cover. The model comes with the app, so it works without Google's services and without a network.
     implementation(libs.mlkit.text)
+    // Draws a friend's QR code.
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.coroutines.test)

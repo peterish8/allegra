@@ -12,6 +12,8 @@ sealed interface LuvPayload {
     data class SongCode(val id: String) : LuvPayload
     /** A public playlist by its 8-character share code. */
     data class ListCode(val code: String) : LuvPayload
+    /** A YouTube song by its 11-character id. */
+    data class YouTubeCode(val id: String) : LuvPayload
 }
 
 /** One byte a pixel, row by row (0 black to 255 white). */
@@ -21,22 +23,26 @@ class GreyImage(val data: ByteArray, val width: Int, val height: Int)
  * LuvLyrics codes: an exact port of packages/shared/luvCode.ts, so the website, the old app and this one read each other's.
  * 25 bars of 8 heights. Bars 0, 12 and 24 are short, tall, short references. The other 22 carry kind (2 bits), body (48)
  * and CRC-16 (16), whitened so zeros never draw a flat row, each height Gray-coded so a bar misread by one costs one bit.
+ * A YouTube id needs 64 bits, so its code is the same drawing with 31 bars (references 0, 15 and 30). Only this app has those.
  */
 object LuvCode {
     const val BAR_COUNT = 25
+    const val LONG_COUNT = 31
     const val LEVELS = 8
-    private const val DATA_BITS = 66
     private const val BODY_BITS = 48
+    private const val LONG_BODY_BITS = 64
     private const val ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     private const val SHARE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 
-    private fun isReference(bar: Int) = bar == 0 || bar == 12 || bar == 24
+    private fun isReference(bar: Int, count: Int) = bar == 0 || bar == count / 2 || bar == count - 1
+    private fun bodyBits(count: Int) = if (count == LONG_COUNT) LONG_BODY_BITS else BODY_BITS
 
-    /** The code a share sheet was given: "saavn:<id>" or "list:<code>". */
+    /** The code a share sheet was given: "saavn:<id>", "yt:<id>" or "list:<code>". */
     fun of(code: String?): LuvPayload? = when {
         code == null -> null
         code.startsWith("saavn:") -> LuvPayload.SongCode(code.removePrefix("saavn:"))
         code.startsWith("list:") -> LuvPayload.ListCode(code.removePrefix("list:").lowercase())
+        code.startsWith("yt:") -> LuvPayload.YouTubeCode(code.removePrefix("yt:"))
         else -> null
     }?.takeIf { encode(it) != null }
 
@@ -51,7 +57,7 @@ object LuvCode {
     }
 
     /** The fixed whitening sequence: a 7-bit LFSR, x^7 + x^6 + 1. */
-    private val whiten = IntArray(DATA_BITS).also { out ->
+    private val whiten = IntArray((LONG_COUNT - 3) * 3).also { out ->
         var state = 0x5d
         for (i in out.indices) { val bit = ((state shr 6) xor (state shr 5)) and 1; out[i] = state and 1; state = ((state shl 1) or bit) and 0x7f }
     }
@@ -64,6 +70,7 @@ object LuvCode {
         val (kind, text, alphabet) = when (p) {
             is LuvPayload.SongCode -> Triple(0, p.id, ID_ALPHABET)
             is LuvPayload.ListCode -> Triple(1, p.code.lowercase(), SHARE_ALPHABET)
+            is LuvPayload.YouTubeCode -> return youTube(p.id)?.let { 2 to it }
         }
         if (text.length != 8) return null
         var value = 0L
@@ -71,25 +78,43 @@ object LuvCode {
         return kind to value
     }
 
-    /** The 25 bar heights (0..7), or null when the payload cannot be drawn. */
+    /** An 11-character YouTube id is 64 bits: ten characters of six, and a last one that only ever has four. */
+    private fun youTube(id: String): Long? {
+        if (id.length != 11) return null
+        val at = IntArray(11) { ID_ALPHABET.indexOf(id[it]) }
+        if (at.any { it < 0 } || at[10] % 4 != 0) return null
+        var value = 0L
+        for (i in 0 until 10) value = (value shl 6) or at[i].toLong()
+        return (value shl 4) or (at[10] / 4).toLong()
+    }
+
+    /** The bar heights (0..7), 25 of them or 31, or null when the payload cannot be drawn. */
     fun encode(payload: LuvPayload): IntArray? {
         val (kind, value) = body(payload) ?: return null
-        val bits = IntArray(DATA_BITS)
-        push(bits, 0, kind.toLong(), 2); push(bits, 2, value, BODY_BITS)
-        push(bits, 2 + BODY_BITS, crc16(bits, 2 + BODY_BITS).toLong(), 16)
+        val count = if (kind == 2) LONG_COUNT else BAR_COUNT; val body = bodyBits(count)
+        val bits = IntArray((count - 3) * 3)
+        push(bits, 0, kind.toLong(), 2); push(bits, 2, value, body)
+        push(bits, 2 + body, crc16(bits, 2 + body).toLong(), 16)
         var cursor = 0
-        return IntArray(BAR_COUNT) { bar ->
-            if (isReference(bar)) { if (bar == 12) LEVELS - 1 else 0 }
+        return IntArray(count) { bar ->
+            if (isReference(bar, count)) { if (bar == count / 2) LEVELS - 1 else 0 }
             else { var g = 0; repeat(3) { g = g * 2 + (bits[cursor] xor whiten[cursor]); cursor++ }; fromGray(g) }
         }
     }
 
     private fun attempt(levels: IntArray): LuvPayload? {
-        val bits = IntArray(DATA_BITS); var cursor = 0
-        for (bar in 0 until BAR_COUNT) if (!isReference(bar)) { push(bits, cursor, toGray(levels[bar]).toLong(), 3); cursor += 3 }
+        val count = levels.size; val body = bodyBits(count)
+        val bits = IntArray((count - 3) * 3); var cursor = 0
+        for (bar in 0 until count) if (!isReference(bar, count)) { push(bits, cursor, toGray(levels[bar]).toLong(), 3); cursor += 3 }
         for (i in bits.indices) bits[i] = bits[i] xor whiten[i]
-        if (crc16(bits, 2 + BODY_BITS) != read(bits, 2 + BODY_BITS, 16).toInt()) return null
-        return when (read(bits, 0, 2).toInt()) {
+        if (crc16(bits, 2 + body) != read(bits, 2 + body, 16).toInt()) return null
+        val kind = read(bits, 0, 2).toInt()
+        if (count == LONG_COUNT) {
+            if (kind != 2) return null
+            val value = read(bits, 2, body)
+            return LuvPayload.YouTubeCode(String(CharArray(11) { ID_ALPHABET[if (it == 10) (value and 15).toInt() * 4 else ((value ushr (58 - it * 6)) and 63).toInt()] }))
+        }
+        return when (kind) {
             0 -> LuvPayload.SongCode(String(CharArray(8) { ID_ALPHABET[read(bits, 2 + it * 6, 6).toInt()] }))
             1 -> {
                 var value = read(bits, 2, BODY_BITS); val base = SHARE_ALPHABET.length
@@ -102,13 +127,13 @@ object LuvCode {
         }
     }
 
-    /** 25 levels to the payload, repairing one bar read a step too high or low. */
+    /** 25 or 31 levels to the payload, repairing one bar read a step too high or low. */
     fun decodeLevels(levels: IntArray): LuvPayload? {
-        if (levels.size != BAR_COUNT) return null
+        if (levels.size != BAR_COUNT && levels.size != LONG_COUNT) return null
         attempt(levels)?.let { return it }
         val work = levels.copyOf()
-        for (bar in 0 until BAR_COUNT) {
-            if (isReference(bar)) continue
+        for (bar in levels.indices) {
+            if (isReference(bar, levels.size)) continue
             for (step in intArrayOf(-1, 1)) {
                 val original = work[bar]; val next = original + step
                 if (next < 0 || next >= LEVELS) continue
@@ -121,10 +146,10 @@ object LuvCode {
 
     /** Measured bar heights (any unit) to levels, set by the three reference bars. */
     fun levelsFromHeights(heights: DoubleArray): IntArray? {
-        if (heights.size != BAR_COUNT) return null
-        val low = (heights[0] + heights[24]) / 2; val high = heights[12]
+        if (heights.size != BAR_COUNT && heights.size != LONG_COUNT) return null
+        val low = (heights.first() + heights.last()) / 2; val high = heights[heights.size / 2]
         if (!(high > low * 1.8)) return null
-        return IntArray(BAR_COUNT) { min(LEVELS - 1, max(0, round((heights[it] - low) / (high - low) * (LEVELS - 1)))) }
+        return IntArray(heights.size) { min(LEVELS - 1, max(0, round((heights[it] - low) / (high - low) * (LEVELS - 1)))) }
     }
 
     /* ---------- drawing ---------- */
@@ -133,8 +158,6 @@ object LuvCode {
     const val HEIGHT = 100.0
     private const val BARS_FROM = 104.0
     private const val BARS_TO = 380.0
-    private const val PITCH = (BARS_TO - BARS_FROM) / BAR_COUNT
-    private const val BAR_WIDTH = PITCH * .52
     private const val BAR_MAX = 64.0
 
     /** A rounded bar; its corner radius is half its width. */
@@ -152,10 +175,10 @@ object LuvCode {
     }
 
     fun layout(levels: IntArray): Layout {
-        val cy = HEIGHT / 2
+        val cy = HEIGHT / 2; val pitch = (BARS_TO - BARS_FROM) / levels.size; val wide = pitch * .52
         return Layout(52.0, cy, 30.0, heart(52.0, cy + 1, 30.0), levels.mapIndexed { i, level ->
-            val height = BAR_WIDTH + (BAR_MAX - BAR_WIDTH) * level / (LEVELS - 1)
-            Bar(BARS_FROM + i * PITCH + (PITCH - BAR_WIDTH) / 2, cy - height / 2, BAR_WIDTH, height)
+            val height = wide + (BAR_MAX - wide) * level / (LEVELS - 1)
+            Bar(BARS_FROM + i * pitch + (pitch - wide) / 2, cy - height / 2, wide, height)
         })
     }
 
@@ -214,7 +237,7 @@ object LuvCode {
         return walk(-1) + walk(1) + 1
     }
 
-    /** Tries every window of 25 evenly spaced runs on one line. [starts] and [ends] are scratch space. */
+    /** Tries every window of evenly spaced runs on one line, the longer code first. [starts] and [ends] are scratch space. */
     private fun readLine(mask: Mask, y0: Int, slope: Double, starts: IntArray, ends: IntArray): LuvPayload? {
         val mid = mask.width / 2.0; var runs = 0; var start = -1
         for (x in 0..mask.width) {
@@ -223,14 +246,13 @@ object LuvCode {
             if (lit && start < 0) start = x
             else if (!lit && start >= 0) { starts[runs] = start; ends[runs] = x; runs++; start = -1 }
         }
-        if (runs < BAR_COUNT) return null
         fun centre(i: Int) = (starts[i] + ends[i]) / 2.0
-        for (first in 0..runs - BAR_COUNT) {
-            // Cheap test first: 25 runs evenly spaced and each narrower than its spacing.
-            val pitch = (centre(first + BAR_COUNT - 1) - centre(first)) / (BAR_COUNT - 1)
+        for (count in intArrayOf(LONG_COUNT, BAR_COUNT)) for (first in 0..runs - count) {
+            // Cheap test first: the runs evenly spaced and each narrower than its spacing.
+            val pitch = (centre(first + count - 1) - centre(first)) / (count - 1)
             if (pitch < 3) continue
             var even = true; var i = first
-            while (i < first + BAR_COUNT && even) {
+            while (i < first + count && even) {
                 if (ends[i] - starts[i] > pitch * .9 || (i > first && abs(centre(i) - centre(i - 1) - pitch) > pitch * .35)) even = false
                 i++
             }
@@ -238,9 +260,9 @@ object LuvCode {
             val reach = round(pitch * 12)
             fun tall(bar: Int): Int { val x = round(centre(first + bar)); return extent(mask, x, lineY(y0, slope, mid, x), reach) }
             // The middle reference must stand well above both ends before the rest are measured.
-            val a = tall(0); val b = tall(12); val c = tall(24)
+            val a = tall(0); val b = tall(count / 2); val c = tall(count - 1)
             if (!(b > a * 1.8 && b > c * 1.8)) continue
-            val heights = DoubleArray(BAR_COUNT) { (if (it == 0) a else if (it == 12) b else if (it == 24) c else tall(it)).toDouble() }
+            val heights = DoubleArray(count) { (if (it == 0) a else if (it == count / 2) b else if (it == count - 1) c else tall(it)).toDouble() }
             for (turned in 0..1) {
                 if (turned == 1) heights.reverse()
                 levelsFromHeights(heights)?.let(::decodeLevels)?.let { return it }

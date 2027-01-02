@@ -169,6 +169,7 @@ private data class Shown(val tab: Tab, val place: Place?, val key: String)
             NewsCard()
             SideBar()
             if (app.started) EchoRequest()
+            if (app.started) InviteCard()
             SheetHost()
             }
             if (app.started) { PalHost(behind); FriendsOverlay(behind) }

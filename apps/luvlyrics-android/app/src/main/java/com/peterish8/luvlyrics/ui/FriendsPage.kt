@@ -1,6 +1,7 @@
 package com.peterish8.luvlyrics.ui
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Row
@@ -98,27 +99,28 @@ private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost
                 }
             }
             if (view == "Friends") {
-                item("hub") { Go("LuvLink", "Open your rooms") { app.nav.push(Place(Kind.LuvLink)) } }
                 val active = all.filter { f.songOf(it, now) != null || f.noteOf(it, now) != null }
                 if (active.isNotEmpty()) item("faces") { FriendRecords(active, now) }
             }
             if (view != "Sharing") {
-            if (asked.isNotEmpty() && asked != me.name && c.friends.none { it.name == asked }) item("arrived") { Line("@$asked", "Somebody shared this name with you", {}, cover = { Initial(Pal(asked, asked)) }) { Pill("Ask", main = true) { app.friendly({ app.say("Asked @$asked") }) { tell("friends:ask", "name" to asked) } } } }
+            if (asked.isNotEmpty() && asked != me.name && c.friends.none { it.name == asked } && c.sent.none { it.name == asked } && c.asks.none { it.name == asked }) item("arrived") { Invitation(Pal(asked, "@$asked"), "Their code brought you here. Send them a request.", "Connect", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), { app.friendly({ app.say("Asked @$asked") }) { tell("friends:ask", "name" to asked) } }) }
             if (c.asks.isNotEmpty()) { item("asks-head") { Section("Asking to be friends") }
-                items(c.asks, { "a:${it.name}" }) { x -> Line(x.displayName, "@${x.name}", { app.nav.show(Sheet.PalMenu(x.name)) }, Modifier.card(), cover = { Initial(x) }) {
-                    IconKey(Glyph.tick, "Accept ${x.displayName}") { app.friendly { tell("friends:answer", "name" to x.name, "yes" to true) } }
-                    IconKey(Glyph.close, "Not now, ${x.displayName}", color = Ink.soft) { app.friendly { tell("friends:answer", "name" to x.name, "yes" to false) } } } } }
+                items(c.asks, { "a:${it.name}" }) { x -> Invitation(x, "@${x.name} wants to be friends", "Accept", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    { app.friendly { tell("friends:answer", "name" to x.name, "yes" to true) } }, "Not now", { app.friendly { tell("friends:answer", "name" to x.name, "yes" to false) } }) { app.nav.show(Sheet.PalMenu(x.name)) } } }
             }
             if (view == "Friends") {
             item("friends-head") { Section(if (all.isEmpty()) "Friends" else "Everyone") }
             if (all.isEmpty()) item("none") { Go("Add a friend", "Find them by name or nearby") { view = "Add friends" } }
             itemsIndexed(all, { _, x -> "f:${x.name}" }) { _, x -> FriendRow(x, now, Modifier.animateItem().card()) }
             moments(app)
+            item("together-head") { Section("Listen together") }
+            item("hub") { Box(Modifier.card()) { Go("LuvLink", "Open your rooms") { app.nav.push(Place(Kind.LuvLink)) } } }
             }
             if (view == "Add friends") {
-            item("near") { Box(Modifier.card()) { Go("Nearby", "Find a friend who is beside you") { app.nav.push(Place(Kind.Nearby)) } } }
+            item("code-head") { Section("Your code") }
             item("code") { YourCode(me.name, me.displayName) }
             item("find-head") { Section("Find a friend") }
+            item("near") { Box(Modifier.card()) { Go("Nearby", "Find a friend who is beside you") { app.nav.push(Place(Kind.Nearby)) } } }
             item("find") { Entry(typed, { typed = it }, "Their name") }
             found?.let { all -> if (all.isEmpty()) item("nobody") { Say("Nobody has a name that starts like that.", Type.meta, Modifier.padding(horizontal = Gap.gutter, vertical = 4.dp), 2) }
                 items(all, { "s:${it.name}" }) { x -> val state = when { c.friends.any { it.name == x.name } -> "Friends"; c.sent.any { it.name == x.name } -> "Asked"; else -> null }
@@ -177,6 +179,8 @@ private fun Modifier.card() = padding(horizontal = 12.dp, vertical = 4.dp).frost
 
 @OptIn(ExperimentalLayoutApi::class) @Composable private fun YourCode(name: String, shown: String) { val app = LocalApp.current
     Column(Modifier.fillMaxWidth().card().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        QrCode(Links.friend(name), "QR code for @$name. Any camera can scan it to add you.", Modifier.align(Alignment.CenterHorizontally).widthIn(max = 240.dp))
+        Say("Scan it with any camera to add me", Type.meta.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.fillMaxWidth(), 2)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { OwnFace(40.dp)
             Column(Modifier.weight(1f)) { Say("@$name", type(24, androidx.compose.ui.text.font.FontWeight.Bold, line = 30f), lines = 2); Say("Your name. Share it to be found", Type.meta, lines = 2) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

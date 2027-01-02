@@ -25,7 +25,7 @@ import java.io.File
 class Share(private val app: App) {
     class Shared(val code: String, val name: String, val by: String, val cover: String?, val songs: List<Song>)
 
-    fun song(s: Song) = app.nav.show(Sheet.Share(s.name, s.by, Links.song(s), s.ref.takeIf { it.startsWith("saavn:") }, s.art(500)))
+    fun song(s: Song) = app.nav.show(Sheet.Share(s.name, s.by, Links.song(s), s.ref.takeIf { it.startsWith("saavn:") || it.startsWith("yt:") }, s.art(500)))
     /** A link when the account holds the playlist, and the list of names when it does not. */
     fun playlist(p: Playlist, songs: List<Song>) {
         if (!app.account.signedIn) return text(p.name, listing(p.name, songs))
@@ -48,7 +48,7 @@ class Share(private val app: App) {
     /* ---------- opening ---------- */
 
     suspend fun shared(code: String): Shared { val o = app.api.ask("/api/shared/${app.api.seg(code)}") as? JSONObject ?: throw ApiProblem(404, "This playlist isn’t shared any more."); return Shared(code, o.optString("name"), o.optString("ownerName"), o.text("coverUrl"), Song.list(o.optJSONArray("songs"))) }
-    suspend fun find(t: Target.OneSong): Song? = (t.ref?.let { r -> runCatching { app.api.songs(listOf(r.removePrefix("saavn:"))) }.getOrNull()?.firstOrNull() }) ?: if (t.title.isEmpty()) null else app.api.search("${t.title} ${t.artist}".trim(), 5).firstOrNull()
+    suspend fun find(t: Target.OneSong): Song? = (t.ref?.let { r -> runCatching { if (r.startsWith("yt:")) com.peterish8.luvlyrics.yt.YTMusic.song(r.removePrefix("yt:")) else app.api.songs(listOf(r.removePrefix("saavn:"))).firstOrNull() }.getOrNull() }) ?:if (t.title.isEmpty()) null else app.api.search("${t.title} ${t.artist}".trim(), 5).firstOrNull()
 
     /** True when the link was ours. */
     fun open(url: String): Boolean {

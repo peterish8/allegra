@@ -124,23 +124,21 @@ class LinkRoom(private val app: App) {
 
     private val myName get() = app.account.name?.trim()?.ifEmpty { null } ?: "Listener"
     val saved = SavedRooms { app.wire }
+    /** A saved room's own name. A room made just for once has none. */
+    var title by mutableStateOf<String?>(null); private set
 
     fun makeRoom(names: List<String>, name: String, icon: Int, colour: Int, done: () -> Unit) = run {
         val id = saved.save(names, name, icon, colour)
-        enter(saved.open(id, myName), null)
+        enter(saved.open(id, myName), null, name)
         done()
         app.nav.show(null)
     }
 
-    fun visit(place: SavedRoom, arrived: () -> Unit = {}) = run {
-        val session = saved.open(place.id, myName)
-        enter(session, null)
-        arrived()
-    }
+    fun visit(place: SavedRoom) = run { enter(saved.open(place.id, myName), null, place.title) }
 
     fun create() = run { val o = app.wire.ask("luvLink:createRoom", JSONObject().put("displayName", myName)) as JSONObject; enter(o.optString("roomId"), o.optString("code")) }
     fun join(typed: String) = run { val c = codeIn(typed); val o = app.wire.ask("luvLink:joinRoom", JSONObject().put("code", c).put("displayName", myName)) as JSONObject; enter(o.optString("roomId"), c) }
-    fun rejoin() { val r = left ?: return; enter(r, box.getString("code:$meId", null)) }
+    fun rejoin() { val r = left ?: return; enter(r, box.getString("code:$meId", null), box.getString("title:$meId", null)) }
     /** Out at once, whatever the network does; the server hears of it as soon as it can. A guest who left by mistake can go back in. */
     fun leave() {
         val r = id ?: return; val end = hosting; val back = code; exit(); busy = false; problem = null
@@ -150,8 +148,8 @@ class LinkRoom(private val app: App) {
     fun forgetLeft() { left?.let { r -> app.scope.launch { runCatching { app.wire.ask("luvLink:leaveRoom", JSONObject().put("roomId", r)) } } }; left = null; box.edit().remove("id:$meId").remove("code:$meId").apply() }
 
     /** [invite] is the code of this room. Leaving another one clears whatever code was there, so it is set after that. */
-    private fun enter(room: String, invite: String?) {
-        exit(); id = room; code = invite; quiet = false; left = null; box.edit().putString("id:$meId", room).putString("code:$meId", code).apply()
+    private fun enter(room: String, invite: String?, name: String? = null) {
+        exit(); id = room; code = invite; title = name; quiet = false; left = null; box.edit().putString("id:$meId", room).putString("code:$meId", code).putString("title:$meId", name).apply()
         val s = app.scope + SupervisorJob(); scope = s; val at = JSONObject().put("roomId", room); loop = app.player.ownRepeat; app.player.here { changeRepeat(Repeat.Off) }; app.player.outside = outside
         stops = listOf(
             app.wire.watch("luvLink:getRoom", at) { v -> if (v == null) { if (id == room) { exit(); app.say("That LuvLink has ended") } } else { this.room = RoomDecode.room(v as JSONObject); follow() } },
@@ -177,7 +175,7 @@ class LinkRoom(private val app: App) {
     private fun exit() {
         val room = id ?: return; val bye = token; if (bye != null) app.scope.launch { runCatching { app.wire.ask("luvLink:disconnectPresence", JSONObject().put("roomId", room).put("sessionToken", bye)) } }
         stops.forEach { it() }; stops = emptyList(); scope?.cancel(); scope = null; applying = null; id = null; this.room = null; people = emptyList(); entries = emptyList(); anchor = null; known = false; picks = null; present = emptySet(); token = null; ended = -1; handed = -1; seen = null
-        box.edit().remove("id:$meId").remove("code:$meId").apply(); code = null
+        box.edit().remove("id:$meId").remove("code:$meId").remove("title:$meId").apply(); code = null; title = null
         // Without sound until now, it does not break into the silence by itself.
         if (quiet && app.player.sounding) app.player.hush(); quiet = false; app.player.mute(false)
         app.player.nudge(app.player.speed); app.player.outside = null; app.player.onEnd = {}; app.player.here { changeRepeat(loop) }; if (app.player.sounding) app.autoplay.fill()

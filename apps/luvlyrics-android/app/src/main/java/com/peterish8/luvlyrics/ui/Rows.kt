@@ -202,9 +202,11 @@ fun Modifier.arrives(k: Animatable<Float, androidx.compose.animation.core.Animat
         if (action != null) Pill(action, Modifier.padding(top = 10.dp), main = lit, onClick = run) }
 
 /** The page's own head: back, a title, and room for one or two actions. */
-@Composable fun Head(title: String, modifier: Modifier = Modifier, big: Boolean = false, end: @Composable () -> Unit = {}) { val nav = LocalApp.current.nav
-    Row(modifier.fillMaxWidth().padding(top = LocalEdges.current.top + 4.dp, start = if (nav.stack.isEmpty()) Gap.gutter else 4.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        if (nav.stack.isNotEmpty()) IconKey(Glyph.chevron, "Back") { nav.back() }
+/** [back] steps out of something inside the page first, so a page never needs a second back button. */
+@Composable fun Head(title: String, modifier: Modifier = Modifier, big: Boolean = false, back: (() -> Unit)? = null, end: @Composable () -> Unit = {}) { val nav = LocalApp.current.nav
+    val out = back != null || nav.stack.isNotEmpty()
+    Row(modifier.fillMaxWidth().padding(top = LocalEdges.current.top + 4.dp, start = if (out) 4.dp else Gap.gutter, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        if (out) IconKey(Glyph.chevron, "Back") { if (back != null) back() else nav.back() }
         val first = if (title == "LuvLink") "Luv" else title.substringBefore(' ')
         val rest = title.removePrefix(first).trimStart()
         PageHeading(first, rest, Modifier.weight(1f).padding(vertical = if (big) 12.dp else 8.dp), separator = if (title == "LuvLink") "" else " ")
