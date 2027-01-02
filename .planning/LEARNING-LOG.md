@@ -272,6 +272,13 @@ judge that test from a real install.
 **37. The profile circle was too big.** The owner said so from a picture of the side menu. *Cause:* its size
 was chosen on its own, not beside the row it stands in. *Fix:* smaller in all five places (`ui/OwnFace.kt`).
 
+**38. Two readability checks failed on GitHub and passed on the PC.** *Cause:* "Try again" on the empty lyrics
+page really was cut off with the largest text, but `EasyLargeTest` met that page only when the lyrics search
+had failed in time. "Three to start with" was readable: `EasyBrightTest` opened Library while its songs were
+still being written. *Fix:* the buttons stack (`Either`), `NoWordsTest` opens that page every time, and
+`EasyTest` waits for its library and reads the empty one on purpose. *Rule:* a page that depends on timing
+gets a test that opens it directly.
+
 **Would do differently:** run a new test alone before the full suite, so it fails in a minute and not
 after the merge.
 
