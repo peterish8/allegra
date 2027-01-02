@@ -73,8 +73,10 @@ describe('LuvLink rooms', () => {
     const roomId = await b.mutation(api.luvLink.openSaved, { id, displayName: 'Guest' });
     await expectCode(b.mutation(api.luvLink.regenerateInvite, { roomId }), 'not_allowed');
     expect(await a.mutation(api.luvLink.openSaved, { id, displayName: 'Host' })).toBe(roomId);
+    await b.mutation(api.luvLink.setRoomMode, { roomId, mode: 'speaker' });
     await b.mutation(api.savedRooms.forgetRoom, { id });
     expect(await a.query(api.luvLink.getRoom, { roomId })).toMatchObject({ hostUserId: 'users:host', memberCount: 1 });
+    expect(await a.query(api.luvLink.getMembers, { roomId })).toMatchObject([{ userId: 'users:host', role: 'host', mode: 'speaker' }]);
     await a.mutation(api.luvLink.closeRoom, { roomId });
     const next = await a.mutation(api.savedRooms.saveRoom, input);
     const nextSession = await a.mutation(api.luvLink.openSaved, { id: next, displayName: 'Host' });

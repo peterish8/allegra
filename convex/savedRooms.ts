@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query, type QueryCtx, type MutationCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { handleRow, requireFriend } from './friends';
-import { fail, limit, requireUser, presentNames, leaveSavedGuest } from './luvLink';
+import { closeSession, fail, limit, requireUser, presentNames, leaveSavedGuest } from './luvLink';
 
 const homeId = v.id('luvLinkHomes');
 const MAX_OWNED = 6;
@@ -79,7 +79,7 @@ export const forgetRoom = mutation({
     if (room.session && room.owner === me) {
       const current = await ctx.db.get(room.session);
       if (current?.status === 'active') {
-        await ctx.db.patch(current._id, { status: 'closed', closedAtMs: Date.now(), revision: current.revision + 1 });
+        await closeSession(ctx, current);
       }
     }
     if (room.owner === me) {

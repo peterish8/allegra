@@ -878,7 +878,7 @@ export async function leaveSavedGuest(ctx: MutationCtx, id: Id<'luvLinkRooms'>, 
   const rows = await ctx.db.query('luvLinkMembers').withIndex('by_roomId_and_joinedAtMs', q => q.eq('roomId', id)).take(MAX_MEMBERS);
   const next = rows.find(row => row.userId !== userId);
   if (!next) {
-    await ctx.db.patch(id, { status: 'closed', closedAtMs: Date.now(), revision: room.revision + 1 });
+    await closeSession(ctx, room);
     return;
   }
   await ctx.db.patch(next._id, { role: 'host', canControl: true });
@@ -891,11 +891,8 @@ export const leaveRoom = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUser(ctx);
     const { room, member } = await requireMember(ctx, args.roomId, userId);
-    if (member.role === 'host') {
-      const picks = await ctx.db.query('luvLinkRecommendations').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
-      if (picks) await ctx.db.delete(picks._id);
-      await ctx.db.patch(room._id, { status: 'closed', closedAtMs: Date.now(), revision: room.revision + 1 });
-    } else await removeRoomMember(ctx, room, member);
+    if (member.role === 'host') await closeSession(ctx, room);
+    else await removeRoomMember(ctx, room, member);
     return null;
   }
 });
@@ -911,6 +908,10 @@ async function removeRoomMember(ctx: MutationCtx, room: Doc<'luvLinkRooms'>, mem
     return;
   }
   const leaderEpoch = room.leaderEpoch + 1;
+  if (room.mode === 'speaker') {
+    const speaker = await memberFor(ctx, room._id, room.hostUserId);
+    if (speaker) await ctx.db.patch(speaker._id, { mode: 'speaker' });
+  }
   await ctx.db.patch(room._id, { leaderUserId: room.hostUserId, leaderEpoch, ...clearHandoff });
   const anchor = await ctx.db.query('luvLinkPlayback').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
   const now = Date.now();
@@ -923,9 +924,13 @@ export const closeRoom = mutation({
     const userId = await requireUser(ctx);
     const { room, member } = await requireMember(ctx, args.roomId, userId);
     if (member.role !== 'host') fail('not_allowed', 'Only the LuvLink host can end this room.');
-    const picks = await ctx.db.query('luvLinkRecommendations').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
-    if (picks) await ctx.db.delete(picks._id);
-    await ctx.db.patch(room._id, { status: 'closed', closedAtMs: Date.now(), revision: room.revision + 1 });
+    await closeSession(ctx, room);
     return null;
   }
 });
+
+export async function closeSession(ctx: MutationCtx, room: Doc<'luvLinkRooms'>) {
+  const picks = await ctx.db.query('luvLinkRecommendations').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
+  if (picks) await ctx.db.delete(picks._id);
+  await ctx.db.patch(room._id, { status: 'closed', closedAtMs: Date.now(), revision: room.revision + 1 });
+}
