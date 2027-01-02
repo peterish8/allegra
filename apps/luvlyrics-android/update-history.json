@@ -84,29 +84,6 @@
           ]
         }
       ]
-    },
-    {
-      "version": "2.1.0",
-      "description": "Friends and moods, closer at hand",
-      "changelog": [
-        {
-          "title": "New",
-          "items": [
-            "Pull down on Stream and hold for a moment to see your friends. Whoever is listening comes first, and a swipe up hides them.",
-            "Double-tap previous or next on the wheel, keep your finger down and circle to move through the song.",
-            "Open the lyrics from the bottom-right corner of the wheel."
-          ]
-        },
-        {
-          "title": "Improved",
-          "items": [
-            "Moods on Stream come first and change with what you play.",
-            "Your friends' listening is fetched only when you ask to see it, which saves data.",
-            "Your records now have a button in Library.",
-            "Liked songs opens into a softer light."
-          ]
-        }
-      ]
     }
   ]
 }
