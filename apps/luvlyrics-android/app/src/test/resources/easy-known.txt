@@ -15,8 +15,6 @@ large Search: “Picked from your Liked songs” is cut off
 large Sign in: “Your likes, playlists and what you listen to are kept in your Allegra account with your Google name and email, so they follow you to every phone and the website. You can stop learning, take your data or delete the account at any time.” is cut off
 large Up next: the buttons behind the list are still read out
 large Up next: the menu behind it is still read out
-bright white Library: “Playlists” has 9 of the 10 it needs
-bright white Stats: “4 weeks” has 9 of the 10 it needs
 large Album: “1” is squeezed to 28 dp
 large Album: “2” is squeezed to 28 dp
 large Album: “3” is squeezed to 28 dp

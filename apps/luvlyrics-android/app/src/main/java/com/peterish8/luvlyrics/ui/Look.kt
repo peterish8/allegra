@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -227,7 +228,7 @@ fun Modifier.press(name: String? = null, shape: Shape = RoundedCornerShape(8.dp)
 fun DrawScope.halo(c: Color, k: Float) { if (k <= 0f) return; val r = size.width * .5f + size.height * .4f; withTransform({ scale(1f, size.height * 1.05f / r, center) }) { drawCircle(Brush.radialGradient(0f to c.copy(alpha = .28f * k), .5f to c.copy(alpha = .10f * k), 1f to Color.Transparent, center = center, radius = r), r) } }
 /** The pill itself: dark glass with a hairline, and when lit a light that stands low in it. White text stays readable on every colour. */
 fun DrawScope.lamp(c: Color, k: Float) { val r = CornerRadius(size.height / 2); drawRoundRect(Color.White, cornerRadius = r, alpha = .055f)
-    if (k > 0f) { drawRoundRect(lerp(c, Color.Black, .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)); drawRoundRect(Brush.radialGradient(listOf(lerp(c, Color.Black, .30f), Color.Transparent), Offset(size.width / 2, size.height), size.width * .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)) }
+    if (k > 0f) { drawRoundRect(lerp(c, Color.Black, .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)); drawRoundRect(Brush.radialGradient(listOf(lerp(c, Color.Black, .30f + .16f * c.luminance()), Color.Transparent), Offset(size.width / 2, size.height), size.width * .62f), cornerRadius = r, alpha = k.coerceAtMost(1f)) }
     drawRoundRect(Brush.verticalGradient(listOf(lerp(Color.White, c, .35f * k).copy(alpha = .13f + .27f * k), lerp(Color.White, c, .35f * k).copy(alpha = .06f + .54f * k))), Offset(.5.dp.toPx(), .5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), r, style = Stroke(1.dp.toPx())) }
 
 /** Buttons that belong together, on one piece of dark glass. With large text they take a second line, so none leaves the screen. */
