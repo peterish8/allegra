@@ -25,6 +25,7 @@ class LinksTest {
         assertEquals(Target.List("abcdef23"), of("https://www.allegravibe.vercel.app/shared/ABCDEF23"))
         val s = Song("saavn:aB_1", "பாடல் & Co?", "A/B"); assertEquals(Target.OneSong(s.ref, s.name, s.artist), of(Links.song(s)))
         assertEquals(Target.OneSong(null, "Only here", "Me"), of(Links.song(Song("local:7", "Only here", "Me"))))
+        assertEquals(Target.OneSong("yt:dQw4w9WgXcQ", "Never", "Rick"), of(Links.song(Song("yt:dQw4w9WgXcQ", "Never", "Rick"))))
     }
     @Test fun `anything else opens nothing`() {
         for (url in listOf("", "   ", "javascript:alert(1)", "file:///data/data/x/databases/luv.db", "content://com.other/1", "intent://open/library#Intent;end", "https://allegravibe.vercel.app.evil.test/song/saavn/1", "https://evil.test/allegravibe.vercel.app/song/saavn/1",

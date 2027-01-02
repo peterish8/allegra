@@ -37,6 +37,18 @@ class LuvCodeTest {
         assertNull(LuvCode.of("gaana:12345678"))
     }
 
+    @Test fun `a YouTube song has a longer code that reads back`() {
+        for (id in listOf("dQw4w9WgXcQ", "9bZkp7q19f0", "___________".dropLast(1) + "8", "AAAAAAAAAAA")) {
+            val p = LuvPayload.YouTubeCode(id); val bars = levels(p)
+            assertEquals(LuvCode.LONG_COUNT, bars.size)
+            assertEquals(p, LuvCode.decodeLevels(bars))
+            assertEquals(p, LuvCode.of("yt:$id"))
+        }
+        assertNull(LuvCode.encode(LuvPayload.YouTubeCode("tooshort")))
+        // No real id ends in a character that carries more than four bits.
+        assertNull(LuvCode.encode(LuvPayload.YouTubeCode("dQw4w9WgXcB")))
+    }
+
     @Test fun `one bar read a step off is repaired and noise is refused`() {
         val levels = levels(song)
         for (bar in intArrayOf(3, 11, 20)) {
@@ -75,6 +87,9 @@ class LuvCodeTest {
         )
         for ((name, scene) in scenes) assertEquals(name, song, LuvCode.decodeImage(photograph(levels(song), scene)))
         assertEquals(list, LuvCode.decodeImage(photograph(levels(list), Scene(1.6, blur = true, noise = 15))))
+        // The 31 bars of a YouTube song stand closer, and are read through the same scenes.
+        val video = LuvPayload.YouTubeCode("dQw4w9WgXcQ")
+        for ((name, scene) in scenes) assertEquals(name, video, LuvCode.decodeImage(photograph(levels(video), scene)))
     }
 
     @Test fun `a picture with no code reads as nothing`() {

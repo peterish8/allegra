@@ -242,14 +242,18 @@ private sealed interface Answer {
     val app = LocalApp.current; var turn by remember(code) { mutableStateOf(0) }; var answer by remember(code) { mutableStateOf<Answer?>(null) }
     LaunchedEffect(code, turn) {
         answer = null
-        val gone = Answer.Failed("That’s gone", if (code is LuvPayload.SongCode) "This song isn’t in the catalog any more." else "This playlist isn’t shared any more.", false)
+        val gone = Answer.Failed("That’s gone", if (code !is LuvPayload.ListCode)"This song isn’t in the catalog any more." else "This playlist isn’t shared any more.", false)
         answer = try {
             when (code) {
                 is LuvPayload.SongCode -> app.api.songs(listOf(code.id)).firstOrNull()?.let(Answer::OneSong) ?: gone
                 is LuvPayload.ListCode -> Answer.Playlist(app.share.shared(code.code))
+                is LuvPayload.YouTubeCode -> com.peterish8.luvlyrics.yt.YTMusic.song(code.id)?.let(Answer::OneSong) ?: gone
             }
         } catch (e: ApiProblem) {
             when { e.offline -> Answer.Failed("No connection", "The code was read. Connect to the internet to see what it is.", true); e.code == 404 -> gone; else -> Answer.Failed("This didn’t load", e.text, true) }
+        } catch (_: java.io.IOException) {
+            // YouTube is asked straight from the phone, so its failures are plain ones.
+            Answer.Failed("This didn’t load", "The code was read. Check your connection and try again.", true)
         }
     }
     // The code that was read is the first thing to see: it beats while its song is looked up, and makes room when that is here.

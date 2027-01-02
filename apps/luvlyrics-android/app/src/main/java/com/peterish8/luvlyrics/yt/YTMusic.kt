@@ -254,6 +254,8 @@ object YTMusic {
     }
 
     suspend fun radio(videoId: String): List<Song> = withContext(Dispatchers.IO) { radioBlocking(videoId) }
+    /** One song by its id, as it heads its own queue. Null when YouTube no longer has it. */
+    suspend fun song(videoId: String): Song? = withContext(Dispatchers.IO) { nextBlocking(videoId).songs.firstOrNull { it.ref == "yt:$videoId" } }
 
     private fun streamFor(videoId: String, c: Client, visitor: String): YTStream? {
         val json = post("player", c, JSONObject().put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true), visitor)
