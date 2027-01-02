@@ -223,7 +223,8 @@ export const openSaved = mutation({
         await ctx.db.insert('luvLinkMembers', { roomId: room._id, userId, displayName, role: 'member', mode: 'listen', canControl: false, canSuggest: false, joinedAtMs: now });
         await ctx.db.patch(room._id, { memberCount: room.memberCount + 1, revision: room.revision + 1 });
         await invalidatePicks(ctx, room);
-        await forgetKnocks(ctx, room.hostUserId, userId);
+        const others = await ctx.db.query('luvLinkMembers').withIndex('by_roomId_and_joinedAtMs', q => q.eq('roomId', room._id)).take(MAX_MEMBERS);
+        for (const other of others) if (other.userId !== userId) await forgetKnocks(ctx, userId, other.userId);
       }
       return room._id;
     }
@@ -865,6 +866,26 @@ export const revokeInvite = mutation({
   }
 });
 
+/** A guest can remove their saved access even if they arrived first and opened the listening session. */
+export async function leaveSavedGuest(ctx: MutationCtx, id: Id<'luvLinkRooms'>, userId: string) {
+  const room = await activeRoom(ctx, id);
+  const member = room && await memberFor(ctx, id, userId);
+  if (!room || !member) return;
+  if (member.role !== 'host') {
+    await removeRoomMember(ctx, room, member);
+    return;
+  }
+  const rows = await ctx.db.query('luvLinkMembers').withIndex('by_roomId_and_joinedAtMs', q => q.eq('roomId', id)).take(MAX_MEMBERS);
+  const next = rows.find(row => row.userId !== userId);
+  if (!next) {
+    await ctx.db.patch(id, { status: 'closed', closedAtMs: Date.now(), revision: room.revision + 1 });
+    return;
+  }
+  await ctx.db.patch(next._id, { role: 'host', canControl: true });
+  await ctx.db.patch(id, { hostUserId: next.userId });
+  await removeRoomMember(ctx, { ...room, hostUserId: next.userId }, member);
+}
+
 export const leaveRoom = mutation({
   args: { roomId }, returns: noResult,
   handler: async (ctx, args) => {
@@ -874,22 +895,27 @@ export const leaveRoom = mutation({
       const picks = await ctx.db.query('luvLinkRecommendations').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
       if (picks) await ctx.db.delete(picks._id);
       await ctx.db.patch(room._id, { status: 'closed', closedAtMs: Date.now(), revision: room.revision + 1 });
-    } else {
-      await ctx.db.delete(member._id);
-      await ctx.db.patch(room._id, { memberCount: Math.max(1, room.memberCount - 1), revision: room.revision + 1 });
-      await invalidatePicks(ctx, room);
-      // A member who still owed a pause confirmation leaves with their output; don't block the new one on them.
-      if (room.handoffFromUserId === userId && room.leaderUserId !== userId) await ctx.db.patch(room._id, { handoffFromUserId: undefined, handoffEpoch: undefined, handoffDeadlineAtMs: undefined });
-      if (room.leaderUserId === userId) {
-        const leaderEpoch = room.leaderEpoch + 1;
-        await ctx.db.patch(room._id, { leaderUserId: room.hostUserId, leaderEpoch, handoffFromUserId: undefined, handoffEpoch: undefined, handoffDeadlineAtMs: undefined });
-        const anchor = await ctx.db.query('luvLinkPlayback').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
-        if (anchor) await ctx.db.patch(anchor._id, { leaderUserId: room.hostUserId, leaderEpoch, sequence: anchor.sequence + 1, intent: 'control', intentByUserId: userId, outputAppliedSequence: anchor.sequence + 1, barrierPending: false, playing: false, positionSec: projectCurrent(anchor, Date.now()), serverAtMs: Date.now(), effectiveAtMs: Date.now() });
-      }
-    }
+    } else await removeRoomMember(ctx, room, member);
     return null;
   }
 });
+
+async function removeRoomMember(ctx: MutationCtx, room: Doc<'luvLinkRooms'>, member: Doc<'luvLinkMembers'>) {
+  const userId = member.userId;
+  await ctx.db.delete(member._id);
+  await ctx.db.patch(room._id, { memberCount: Math.max(1, room.memberCount - 1), revision: room.revision + 1 });
+  await invalidatePicks(ctx, room);
+  const clearHandoff = { handoffFromUserId: undefined, handoffEpoch: undefined, handoffDeadlineAtMs: undefined };
+  if (room.leaderUserId !== userId) {
+    if (room.handoffFromUserId === userId) await ctx.db.patch(room._id, clearHandoff);
+    return;
+  }
+  const leaderEpoch = room.leaderEpoch + 1;
+  await ctx.db.patch(room._id, { leaderUserId: room.hostUserId, leaderEpoch, ...clearHandoff });
+  const anchor = await ctx.db.query('luvLinkPlayback').withIndex('by_roomId', q => q.eq('roomId', room._id)).unique();
+  const now = Date.now();
+  if (anchor) await ctx.db.patch(anchor._id, { leaderUserId: room.hostUserId, leaderEpoch, sequence: anchor.sequence + 1, intent: 'control', intentByUserId: userId, outputAppliedSequence: anchor.sequence + 1, barrierPending: false, playing: false, positionSec: projectCurrent(anchor, now), serverAtMs: now, effectiveAtMs: now });
+}
 
 export const closeRoom = mutation({
   args: { roomId }, returns: noResult,

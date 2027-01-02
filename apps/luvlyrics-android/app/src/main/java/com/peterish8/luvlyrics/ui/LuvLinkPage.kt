@@ -121,8 +121,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inside(app: App, r: L
                     Hand("room:${room.id}:${song.ref}", song.art(480), song.art(480), tracks,
                         handSide(), { 0f }, shadow = false) { picked ->
                         if (!r.controls) app.say("The host controls playback.")
-                        else if (picked === song) app.player.toggle()
-                        else queue.firstOrNull { it.song === picked }?.let { r.play(it) }
+                        else if (picked.ref == song.ref) app.player.toggle()
+                        else queue.firstOrNull { it.song == picked || it.song.ref == picked.ref }?.let { r.play(it) }
                     }
                 }
             }

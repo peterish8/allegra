@@ -71,6 +71,7 @@ class FriendsTest {
         assertEquals(Colours.Same, colours("Ocean", "Ocean", null)); assertEquals("nobody has said yet", Colours.Send, colours("Ocean", null, null))
         assertEquals("a new phone takes the account's", Colours.Take, colours("Song", "Ocean", null)); assertEquals("changed here", Colours.Send, colours("Rose", "Ocean", "Ocean")); assertEquals("changed on the other", Colours.Take, colours("Ocean", "Rose", "Ocean"))
         assertEquals("Ocean", Read.pal(JSONObject().put("name", "arun").put("flow", "Ocean"))?.flow)
+        assertEquals("conflicting edits adopt the account choice", Colours.Take, colours("Rose", "Gold", "Ocean"))
     }
 
     @Test fun `a knock waits, is let in, or ends with no answer`() {

@@ -106,11 +106,11 @@ class Loaded<T>(val value: T? = null, val problem: String? = null, val again: ()
 
 /** A part of Stream, named in the app's own voice: one strong word and the rest quiet. */
 /** The same emphasis on the first word for Stream shelves and page titles. */
-@Composable internal fun PageHeading(strong: String, rest: String, modifier: Modifier) {
+@Composable internal fun PageHeading(strong: String, rest: String, modifier: Modifier, separator: String = " ") {
     Say(buildAnnotatedString {
         append(strong)
         if (rest.isNotBlank()) withStyle(SpanStyle(Ink.soft, fontWeight = FontWeight.Normal)) {
-            if (rest != "Link" || strong != "Luv") append(" ")
+            append(separator)
             append(rest)
         }
     }, Type.page, modifier.semantics { heading() }, 2)

@@ -9,7 +9,7 @@
 
 ## Project and goal
 
-Work in C:\dev\allegra-w-tab2 on feat/luvlyrics-friends. The original branch was fast-forwarded to dc6708bf. The worktree contains only this task's changes. Android is Kotlin and Compose, with Media3 for playback and Convex for shared rooms. The current live release is 2.2.0 (1067001) per the previous release handoff. The 2.3.0 entry is ready in apps/luvlyrics-android/update-history.json.
+Work in the designated feature worktree on feat/luvlyrics-friends. The original branch was fast-forwarded to dc6708bf. The worktree contains only this task's changes. Android is Kotlin and Compose, with Media3 for playback and Convex for shared rooms. The current live release is 2.2.0 (1067001) per the previous release handoff. The 2.3.0 entry is ready in apps/luvlyrics-android/update-history.json.
 
 Deliver redesigned Friends and LuvLink, reusable rooms, the new heart logo and the playback sync changes. The original handoff describes the timing fixes. Keep the shipped version and local verification evidence separate.
 
@@ -39,8 +39,8 @@ Paths below for the phone are relative to `apps/luvlyrics-android/app/src/main/j
 
 ## Artifacts and commands
 
-- Screenshots are local under `C:\dev\allegra-w-tab2\apps\luvlyrics-android\build\rooms230`. The `phone` subdirectory has `rooms.png`, `preview.png`, `create.png`, `friends.png`, `dev.png`, `host.png`, `queue.png`, `closed.png`, and `playlist.png`. The large, narrow, and tablet directories contain captures before the latest cover and gradient changes.
-- `phone-overview.jpg` is the latest cover comparison and queue contact sheet. The existing `swiped.png` shows the same front cover as the original and is not proof of a successful swipe.
+- Screenshots are local under `apps/luvlyrics-android/build/rooms230`. The `phone` subdirectory has `rooms.png`, `preview.png`, `create.png`, `friends.png`, `dev.png`, `host.png`, `queue.png`, `closed.png`, and `playlist.png`. The large, narrow, and tablet directories contain captures before the latest cover and gradient changes.
+- `phone-overview.jpg` is the latest cover comparison and queue contact sheet. `final-phone/overview.jpg` shows the cover changing after a swipe and the queue opening.
 - From the repository root run `npm.cmd run typecheck`, `npm.cmd run lint`, and `npm.cmd test`. Run `npm.cmd run convex:test -- --testTimeout=30000` if the default time budget flakes on this host.
 - Inside `apps/luvlyrics-android`, set `JAVA_HOME` to the installed Gradle Temurin 17 and `ANDROID_HOME` to the local Android SDK. Run `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`. Run Gradle one invocation at a time. Use `-Pforks=1 --max-workers=2` if Robolectric runs short of memory.
 - For screenshots run `node tools/mock-api.mjs` from the Android project. Set `BOOTH_OUT` to an absolute output folder and `BOOTH` to the steps. Run `gradlew.bat :app:testDebugUnitTest --tests '*Booth' -PapiUrl=http://127.0.0.1:9099 --console=plain`. Use colon syntax in fixture commands. Examples include `app:in;app:friends:rooms;shot:rooms;app:friends:preview;shot:preview;app:friends:make;shot:create` and `app:in;app:go:LuvLink;app:link:host;shot:host;tap:Up next;shot:queue`. Allow a wait after navigation and clear BOOTH for regular tests. Use `BOOTH_TEXT=2` and `BOOTH_PHONE=w360dp-h740dp-xhdpi` for large and narrow checks.
@@ -55,7 +55,7 @@ Paths below for the phone are relative to `apps/luvlyrics-android/app/src/main/j
 
 ## Remaining work and acceptance
 
-1. Verify the shader guard with StartTest and rerun the Android suite, lint, and release assembly. Check room preview, empty entry, occupied join, sheet navigation, both Stream swipe directions, cover swipe and track selection. Refresh the phone, large-text, narrow, and tablet captures where needed.
+1. Use [PR #195](https://github.com/peterish8/allegra/pull/195) to check the latest CI and review. Rerun the Android suite, lint and release assembly after changes. Check room preview, empty entry, occupied join, sheet navigation, both Stream swipe directions, cover swipe and track selection. Refresh the phone, large-text, narrow, and tablet captures where needed.
 2. Finish the session cleanup, contracts and code map. Check the staged diff and exclude local images, logs and APKs.
 3. Commit with the configured author and a conventional subject. Push feat/luvlyrics-friends, open a PR to main and resolve each Cubic comment. Record the PR and required CI status.
 4. With required checks green, ask the owner before a regular merge commit. Ask separately before releasing with luvlyrics-android-release.yml, version 2.3.0 and a versionCode above 1067001. Verify the resulting deployment and the release artifact.

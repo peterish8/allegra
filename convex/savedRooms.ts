@@ -2,11 +2,12 @@ import { v } from 'convex/values';
 import { mutation, query, type QueryCtx, type MutationCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { handleRow, requireFriend } from './friends';
-import { fail, limit, requireUser, presentNames } from './luvLink';
+import { fail, limit, requireUser, presentNames, leaveSavedGuest } from './luvLink';
 
 const homeId = v.id('luvLinkHomes');
 const MAX_OWNED = 6;
 const MAX_GUESTS = 19;
+const MAX_SHARED = 100;
 
 async function owned(ctx: QueryCtx | MutationCtx, owner: string) {
   return ctx.db.query('luvLinkHomes').withIndex('by_owner', q => q.eq('owner', owner)).take(MAX_OWNED);
@@ -24,7 +25,7 @@ export const savedRooms = query({
   handler: async ctx => {
     const me = await requireUser(ctx);
     const mine = await owned(ctx, me);
-    const links = await ctx.db.query('luvLinkGuests').withIndex('by_guest', q => q.eq('guest', me)).take(100);
+    const links = await ctx.db.query('luvLinkGuests').withIndex('by_guest', q => q.eq('guest', me)).take(MAX_SHARED);
     const shared = await Promise.all(links.map(link => ctx.db.get(link.home)));
     const result = [];
     for (const row of [...mine, ...shared]) {
@@ -52,7 +53,12 @@ export const saveRoom = mutation({
     if (mine.length >= MAX_OWNED) fail('room_limit', 'You already have six rooms.');
     await limit(ctx, 'inviteWrite', owner);
     const ids = new Set<string>();
-    for (const name of args.names) ids.add((await requireFriend(ctx, owner, name)).userId);
+    for (const name of args.names) {
+      const guest = (await requireFriend(ctx, owner, name)).userId;
+      const shared = await ctx.db.query('luvLinkGuests').withIndex('by_guest', q => q.eq('guest', guest)).take(MAX_SHARED);
+      if (shared.length >= MAX_SHARED) fail('room_limit', 'A friend already belongs to too many rooms.');
+      ids.add(guest);
+    }
     if (ids.size !== args.names.length) fail('duplicate_friend', 'Choose each friend once.');
     const home = await ctx.db.insert('luvLinkHomes', { owner, title, icon: args.icon, colour: args.colour });
     for (const guest of ids) await ctx.db.insert('luvLinkGuests', { home, guest, owner });
@@ -70,7 +76,7 @@ export const forgetRoom = mutation({
     const members = await guests(ctx, id);
     const link = members.find(m => m.guest === me);
     if (room.owner !== me && !link) return null;
-    if (room.session) {
+    if (room.session && room.owner === me) {
       const current = await ctx.db.get(room.session);
       if (current?.status === 'active') {
         await ctx.db.patch(current._id, { status: 'closed', closedAtMs: Date.now(), revision: current.revision + 1 });
@@ -80,7 +86,10 @@ export const forgetRoom = mutation({
       for (const m of members) await ctx.db.delete(m._id);
       await ctx.db.delete(id);
     } else {
-      if (link) await ctx.db.delete(link._id);
+      if (link) {
+        if (room.session) await leaveSavedGuest(ctx, room.session, me);
+        await ctx.db.delete(link._id);
+      }
     }
     return null;
   }

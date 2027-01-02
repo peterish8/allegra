@@ -14,6 +14,7 @@ import org.json.JSONObject
 interface Wire {
     fun watch(path: String, args: JSONObject, got: (Any?) -> Unit): () -> Unit
     suspend fun ask(path: String, args: JSONObject): Any?
+    suspend fun timed(path: String, args: JSONObject, timing: (Long, Long) -> Unit): Any? = ask(path, args)
 }
 
 /** [picture] is where their profile picture is and [flow] the colours they chose (a Tide's name), for friends and oneself only. */
@@ -24,7 +25,7 @@ data class Me(val name: String?, val displayName: String, val showListening: Boo
 /** What to do about the listener's colours when this phone and the account differ. */
 enum class Colours { Same, Send, Take }
 /** [ours] are this phone's, [theirs] the account's, and [told] what the two last agreed on. Whichever moved since then is the newer choice, so two devices never undo each other. */
-fun colours(ours: String, theirs: String?, told: String?) = when { ours == theirs -> Colours.Same; theirs == null || (told != null && ours != told) -> Colours.Send; else -> Colours.Take }
+fun colours(ours: String, theirs: String?, told: String?) = when { ours == theirs -> Colours.Same; theirs == null || theirs == told -> Colours.Send; else -> Colours.Take }
 data class Circle(val friends: List<Pal> = emptyList(), val asks: List<Pal> = emptyList(), val sent: List<Pal> = emptyList(), val blocked: List<Pal> = emptyList())
 data class Mom(val id: String, val song: Song, val startSec: Double, val line: String?, val words: String?, val endsAt: Long, val createdAt: Long)
 data class Reply(val from: Pal, val emoji: String?, val song: Song?)
@@ -126,6 +127,7 @@ class Friends(private val wire: Wire, /** Sends a picture to the address it was 
     suspend fun leave(song: Song, second: Float, line: String?, words: String) { tell("moments:leave", "song" to song.snapshot(), "startSec" to second.toDouble(), "line" to line?.take(140)?.replace('\n', ' '), "words" to words.trim().ifEmpty { null }) }
 
     suspend fun knock(to: Pal, token: String? = null) {
+        if (knocking?.let { !it.over && it.to.name != to.name } == true) return
         val o = tell("knocks:knock", "name" to to.name, "token" to token) as? JSONObject ?: return
         knocking = Knocking(to, o.optString("id"), o.optLong("endsAt"))
     }

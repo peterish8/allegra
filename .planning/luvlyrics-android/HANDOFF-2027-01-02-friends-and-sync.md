@@ -4,11 +4,11 @@ The code is written. Testing, pictures, docs, the PR, review comments, the merge
 
 ## Where it is
 
-- Worktree `C:\dev\allegra-w-tab2`, branch `feat/luvlyrics-friends`, based on `96d184db`. **Nothing is committed or pushed.** Every change in `git status` there belongs to this work.
+- Worktree `<feature-worktree>`, branch `feat/luvlyrics-friends`, based on `96d184db`. **Nothing is committed or pushed.** Every change in `git status` there belongs to this work.
 - PR 194 (docs and two check fixes) merged on 2027-01-02 as `dc6708bf`, with all checks green. Merge `origin/main` into the branch first.
 - LuvLyrics 2.2.0 is the released version, versionCode `1067001`.
-- Leave uncommitted work in `C:\dev\allegra`, `C:\dev\allegra-android` and `C:\dev\allegra-w-spotify` alone.
-- `C:\dev\allegra-w-tab2\node_modules` is a junction. Remove it with `rmdir` and check it is gone before any `git worktree remove`.
+- Leave uncommitted work in the main checkout and other feature worktrees alone.
+- `<feature-worktree>\node_modules` is a junction. Leave the junction and worktree in place during this task.
 
 ## What the owner asked for, and where it was done
 

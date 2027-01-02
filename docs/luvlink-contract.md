@@ -24,7 +24,7 @@ Saved rooms are available to the creator and the friends they select. Each liste
 - `savedRooms:forgetRoom({ id })` deletes a room for everyone when called by its creator or removes the calling member's access.
 - Joining clears applicable outstanding asks. Room members may carry a `flow` colour choice. On Android, Remote only is local to the listener's phone and the phone still reports readiness.
 
-Every public function derives identity from Convex Auth and checks active room membership. Clients cannot claim a user ID as authority. Rooms have at most 8 members and 100 pending queue entries. Invite and room lifetime is 24 hours. Hourly cleanup removes expired room data in bounded batches. Queue and playback reads use separate subscriptions.
+Every public function derives identity from Convex Auth and checks active room membership. Clients cannot claim a user ID as authority. One-time rooms have at most eight members. All sessions have at most 100 pending queue entries. Invite and room lifetime is 24 hours. Hourly cleanup removes expired room data in bounded batches. Queue and playback reads use separate subscriptions.
 
 - `createRoom({ displayName })` returns the room ID and one-time invite code.
 - `joinRoom({ code, displayName })` checks the current invite hash, expiry, revocation, room state, and capacity.

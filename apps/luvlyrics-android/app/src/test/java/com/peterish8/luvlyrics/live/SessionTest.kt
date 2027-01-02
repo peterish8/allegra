@@ -27,9 +27,13 @@ class SessionTest {
     private class Server(val time: () -> Long) : Wire {
         val said = ArrayList<Pair<String, JSONObject>>(); var tell: ((Sight) -> Unit)? = null; var answers: (String, JSONObject) -> JSONObject? = { _, _ -> null }
         override suspend fun ask(name: String, args: JSONObject, timed: (Long, Long) -> Unit): JSONObject {
+            val sent = time()
             said += name to JSONObject(args.toString()); val o = answers(name, args) ?: JSONObject()
             if (name == "sendV2" || name == "transferV2") o.put("commandId", o.optString("commandId").ifEmpty { "c1" }).put("executeBefore", time() + 24_000.0)
-            if (name == "beginV2") o.put("reservationToken", "t").put("executeBefore", time() + 24_000.0); if (name == "completeV2") o.put("status", "completed"); return o.put("serverNow", time().toDouble())
+            if (name == "beginV2") o.put("reservationToken", "t").put("executeBefore", time() + 24_000.0)
+            if (name == "completeV2") o.put("status", "completed")
+            timed(sent, time())
+            return o.put("serverNow", time().toDouble())
         }
         override fun watch(device: String, got: (Sight) -> Unit): () -> Unit { tell = got; return { tell = null } }
         fun names() = said.map { it.first }

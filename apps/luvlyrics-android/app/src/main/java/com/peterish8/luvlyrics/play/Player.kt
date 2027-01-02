@@ -195,6 +195,7 @@ class Player(private val context: Context, private val scope: CoroutineScope, pr
             val saved = withContext(disk) { files.read(FILE)?.let(::Saved) }?.takeIf { it.owner == owner() && it.items.isNotEmpty() }
             val m = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlayService::class.java))).buildAsync().await()
             m.addListener(Listener(m)); c = m
+            if (muted) loud(level)
             if (m.mediaItemCount > 0) {
                 val known = saved?.items.orEmpty().associateBy { it.id }
                 list = (0 until m.mediaItemCount).map { i -> m.getMediaItemAt(i).let { known[it.mediaId] ?: read(it) } }; spot = m.currentMediaItemIndex

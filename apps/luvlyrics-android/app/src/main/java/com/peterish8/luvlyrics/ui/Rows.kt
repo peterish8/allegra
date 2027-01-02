@@ -207,7 +207,7 @@ fun Modifier.arrives(k: Animatable<Float, androidx.compose.animation.core.Animat
         if (nav.stack.isNotEmpty()) IconKey(Glyph.chevron, "Back") { nav.back() }
         val first = if (title == "LuvLink") "Luv" else title.substringBefore(' ')
         val rest = title.removePrefix(first).trimStart()
-        PageHeading(first, rest, Modifier.weight(1f).padding(vertical = if (big) 12.dp else 8.dp))
+        PageHeading(first, rest, Modifier.weight(1f).padding(vertical = if (big) 12.dp else 8.dp), separator = if (title == "LuvLink") "" else " ")
         end()
     }
 }

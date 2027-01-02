@@ -179,7 +179,7 @@ private val FACE = 72.dp; private val PAD = 18.dp
                 .drawBehind { val r = size.minDimension / 2
                     if (waits) for (i in 0..1) { val g = (rings.value + i / 2f) % 1f; drawCircle(tint, r * (1 + .7f * g), alpha = (1 - g) * .7f, style = Stroke(2.dp.toPx())) }
                     val g = toss.ring.value; if (g < 1f) drawCircle(Color.White, r * (1 + .6f * g), alpha = 1 - g, style = Stroke(3.dp.toPx() * (1 - g))) }) {
-                FriendFace(p, FACE, song, null)
+                FriendFace(p, FACE, song, note)
                 if (answer != null && answer != "song" && toss.what == null) Box(Modifier.align(Alignment.TopEnd).clearAndSetSemantics { }.size(28.dp).clip(CircleShape).background(Ink.raised).rim(100.dp), Alignment.Center) { Say(if (answer == "🥹") "🥺" else answer, type(15)) }
             }
             toss.Flying({ home }, Offset(pad + face * .82f, pad + face * .18f))
@@ -188,7 +188,7 @@ private val FACE = 72.dp; private val PAD = 18.dp
 }
 
 /** A note as something said: a bubble with its tail towards the face, the line, their own words, and its song to hear from that second. */
-@Composable private fun Note(x: Theirs, tint: Color, play: () -> Unit) { val app = LocalApp.current; val m = x.moment; val on = app.player.playing && app.player.song?.ref == m.song.ref; val tail = remember { Path() }
+@Composable private fun Note(x: Theirs, tint: Color, play: () -> Unit) { val app = LocalApp.current; val m = x.moment; val on = app.player.playing && app.player.song?.ref == m.song.ref && app.friends.opened?.moment?.id == m.id; val tail = remember { Path() }
     Column(Modifier.fillMaxWidth().drawBehind { val r = CornerRadius(Bend.card.toPx()); val a = FACE.toPx() / 2; val w = 9.dp.toPx(); tail.rewind(); tail.moveTo(a - w, 0f); tail.lineTo(a, -w); tail.lineTo(a + w, 0f); tail.close()
         drawRoundRect(Color.White, cornerRadius = r, alpha = .10f); drawPath(tail, Color.White, .10f); if (on) drawRoundRect(Brush.radialGradient(listOf(tint.copy(alpha = .28f), Color.Transparent), Offset(size.width, size.height), size.width * .8f), cornerRadius = r) }.padding(14.dp), Arrangement.spacedBy(10.dp)) {
         m.words?.let { Say(it, type(18, FontWeight.SemiBold, line = 24f), lines = 4) }
@@ -200,6 +200,7 @@ private val FACE = 72.dp; private val PAD = 18.dp
 
 /** The way to them: ask, wait with a light that runs out, or let them in when they are the one asking. */
 @Composable private fun AskToJoin(p: Pal, now: Long) { val app = LocalApp.current; val f = app.friends; val r = app.room; val moves = LocalMoves.current; val out = f.knocking?.takeIf { it.to.name == p.name }; val at = f.incoming.firstOrNull { it.who.name == p.name && it.endsAt > now }
+    val other = f.knocking?.takeIf { !it.over && it.to.name != p.name }
     val state = when { r.on -> 0; at != null -> 1; out != null && !out.over -> 2; else -> 3 }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         AnimatedContent(state, Modifier.fillMaxWidth(), { ContentTransform(fadeIn(moves.arrive()), fadeOut(moves.leave()), sizeTransform = if (moves.calm) null else SizeTransform(false) { _, _ -> moves.settle() }) }, label = "ask") { now2 -> when (now2) {
@@ -207,8 +208,9 @@ private val FACE = 72.dp; private val PAD = 18.dp
             1 -> Pill("Let ${p.displayName} in", Modifier.fillMaxWidth(), true) { at?.let { letIn(app, it) } }
             2 -> Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = .08f)).drawBehind { val left = ((out?.endsAt ?: now) - now) / 60_000f; drawRoundRect(Color.White, size = Size(size.width * left.coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(size.height / 2), alpha = .14f) }.padding(start = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Say("Waiting for ${p.displayName}", Type.rowOn, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, 2); IconKey(Glyph.close, "Stop asking", color = Ink.soft) { stopAsking(app) } }
-            else -> Pill(if (out?.over == true) "Ask again" else "Ask to join", Modifier.fillMaxWidth(), true) { app.friendly { knock(p) } }
+            else -> Pill(if (out?.over == true) "Ask again" else "Ask to join", Modifier.fillMaxWidth(), true, enabled = other == null) { app.friendly { knock(p) } }
         } }
-        if (state >= 2) Say(if (out?.over == true) "No answer this time" else "They have a minute to let you in, if LuvLyrics is open on their phone.", type(13, color = Ink.soft, align = TextAlign.Center), Modifier.fillMaxWidth(), 3)
+        if (state == 3 && other != null) Say("Waiting for ${other.to.displayName}", Type.meta, lines = 2)
+        if (state == 2 || (state == 3 && out?.over == true)) Say(if (out?.over == true) "No answer this time" else "They have a minute to let you in, if LuvLyrics is open on their phone.", type(13, color = Ink.soft, align = TextAlign.Center), Modifier.fillMaxWidth(), 3)
     }
 }

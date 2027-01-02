@@ -120,6 +120,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     var wire: com.peterish8.luvlyrics.social.Wire = object : com.peterish8.luvlyrics.social.Wire {
         override fun watch(path: String, args: JSONObject, got: (Any?) -> Unit) = live.watch(path, args, got)
         override suspend fun ask(path: String, args: JSONObject) = live.ask(path, args)
+        override suspend fun timed(path: String, args: JSONObject, timing: (Long, Long) -> Unit) = live.ask(path, args, timing)
     }
     private val friendsBox by lazy { getSharedPreferences("friends", MODE_PRIVATE) }
     /** This account has a friend name, so knocks and what is playing are worth a line. */

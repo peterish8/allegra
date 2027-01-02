@@ -7,6 +7,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -90,7 +93,7 @@ half4 main(float2 at) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Gap.gutter).frost().padding(vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             marks.forEachIndexed { i, path ->
-                Box(Modifier.size(48.dp).press(labels[i], CircleShape) { mark(i) }
+                Box(Modifier.size(48.dp).semantics { selected = i == icon }.press(labels[i], CircleShape, role = Role.RadioButton) { mark(i) }
                     .background(if (i == icon) Ink.text else Color.Transparent, CircleShape), Alignment.Center) {
                     Icon(path, 24.dp, if (i == icon) Ink.ground else Ink.text)
                 }
@@ -98,7 +101,7 @@ half4 main(float2 at) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             roomColours.forEachIndexed { i, tint ->
-                Box(Modifier.size(48.dp).press(shades[i], CircleShape) { paint(i) }.padding(6.dp)
+                Box(Modifier.size(48.dp).semantics { selected = i == colour }.press(shades[i], CircleShape, role = Role.RadioButton) { paint(i) }.padding(6.dp)
                     .then(if (colour == i) Modifier.border(2.dp, Ink.text, CircleShape) else Modifier)
                     .padding(4.dp).background(tint, CircleShape))
             }

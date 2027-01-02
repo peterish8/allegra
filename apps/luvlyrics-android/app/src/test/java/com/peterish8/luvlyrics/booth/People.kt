@@ -132,10 +132,20 @@ object People {
                 .put(JSONObject().put("id", "quiet").put("title", "Morning walk").put("owned", true).put("icon", 3).put("colour", 1).put("friends", JSONArray(listOf("Lin"))))
                 .put(JSONObject().put("id", "drive").put("title", "Long drives").put("icon", 4).put("colour", 0).put("friends", JSONArray(listOf("Noor"))))
                 .put(JSONObject().put("id", "tea").put("title", "Tea break").put("icon", 0).put("colour", 4).put("friends", JSONArray(listOf("Dev"))))
+                "luvLink:getRoom" -> JSONObject().put("roomId", args.optString("roomId")).put("hostUserId", "maya").put("leaderUserId", "maya").put("leaderEpoch", 1).put("memberCount", 1).put("privateRoom", true)
+                "luvLink:getMembers" -> JSONArray().put(JSONObject().put("userId", "maya").put("displayName", "Maya").put("role", "host").put("mode", "listen").put("canControl", true))
+                "luvLink:getPresence" -> JSONArray().put("maya")
                 "friends:me" -> who("maya", "Maya", "Ocean").put("showListening", true).put("pictures", false); "friends:list" -> JSONObject().put("friends", JSONArray(listOf(noor, lin, dev)))
                 "moments:friends" -> JSONArray().put(JSONObject().put("from", dev).put("moment", note("m1", songs[5], "this part, every time", "a line to keep"))).put(JSONObject().put("from", lin).put("mine", "🔥").put("moment", note("m2", songs[7], null, "another line")))
                 "knocks:listening" -> JSONArray().put(JSONObject().put("from", dev).put("song", songs[3].snapshot().put("artwork", songs[3].artwork)).put("until", now + 9_000_000)); "knocks:incoming", "knocks:sent" -> JSONArray(); else -> null }); return {} }
-            override suspend fun ask(path: String, args: JSONObject): Any? = if (path == "knocks:knock") JSONObject().put("id", "k1").put("endsAt", now + 60_000) else null }
+            override suspend fun ask(path: String, args: JSONObject): Any? = when (path) {
+                "knocks:knock" -> JSONObject().put("id", "k1").put("endsAt", now + 60_000)
+                "savedRooms:saveRoom" -> "saved-fixture"
+                "luvLink:openSaved" -> "private-fixture"
+                "luvLink:heartbeat" -> JSONObject().put("sessionToken", "fixture")
+                else -> null
+            }
+        }
         app.scope.launch {
             app.friends.need(com.peterish8.luvlyrics.social.Friends.ME, com.peterish8.luvlyrics.social.Friends.LIST)
             when (v) {

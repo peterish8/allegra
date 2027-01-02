@@ -78,6 +78,7 @@ internal fun App.mates(): List<Device> = if (together || !account.signedIn) empt
 
 /** For what no phone can measure: how long its own speaker takes. The listener moves this device's sound until the two meet, see [com.peterish8.luvlyrics.play.Late]. */
 @Composable internal fun LateRow() { val late = LocalApp.current.player.late; val ms = late.ms
+    androidx.compose.runtime.DisposableEffect(late) { val stop = late.observe(); onDispose(stop) }
     Row(Modifier.fillMaxWidth().padding(start = Gap.gutter, end = 4.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Say("Still hear an echo?", Type.row, lines = 2); Say(if (ms == 0) "Move this device’s sound until they meet" else "This device plays ${kotlin.math.abs(ms)} ms ${if (ms > 0) "later" else "earlier"}", Type.meta, Modifier.padding(top = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }, 3) }
         IconKey(Glyph.chevron, "A little earlier") { late.change(-com.peterish8.luvlyrics.play.Late.STEP) }; IconKey(Glyph.forward, "A little later") { late.change(com.peterish8.luvlyrics.play.Late.STEP) } }

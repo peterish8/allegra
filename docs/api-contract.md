@@ -763,7 +763,7 @@ query does not rerun when time passes, so clients compare `endsAt`/`until` thems
 
 | Function | Args → result |
 |---|---|
-| `friends:me` (query) | → `null` signed out, else `{ name \| null, displayName, showListening, changeAtMs, picture?, pictures }`; `pictures` says whether this server can keep one |
+| `friends:me` (query) | → `null` signed out, else `{ name \| null, displayName, showListening, changeAtMs, picture?, flow?, pictures }`; `pictures` says whether this server can keep one |
 | `faces:begin` / `finish` / `remove` | `{}` → `{ face, url }` to PUT the picture to within 5 minutes, 10 an hour / `{ face }` once it is there / `{}`. Only friends are sent `picture`, never search results or asks |
 | `friends:claim` | `{ name, displayName?, adult? }` → name. 3-20 of `a-z 0-9 . _`; `adult: true` the first time; change every 14 days. The same name with another `displayName` changes only what is shown, at any time |
 | `friends:search` | `{ prefix }` (3+) → up to 10 `{ name, displayName }`, 60 an hour |
@@ -771,7 +771,7 @@ query does not rerun when time passes, so clients compare `endsAt`/`until` thems
 | `friends:ask` / `answer` / `remove` / `block` / `unblock` | `{ name }` (`answer` adds `yes`). 20 open asks, 20 asks a day, 200 friends |
 | `friends:report` / `moments:report` | `{ name \| id, reason, details? }` → the `reports` table, code `person:…` / `moment:…` |
 | `friends:setShowListening` | `{ on }`, off at first |
-| `friends:setFlow` | `{ flow }` saves the listener's colour choice, up to 60 changes per hour |
+| `friends:setFlow` | `{ flow }` saves the listener's colour choice, up to 60 changes per hour. Values are `Song`, `Emerald`, `Ocean`, `Violet`, `Rose`, `Ember`, `Gold`, `Dusk`, `Aurora`, and `Silver`. |
 | `moments:leave` | `{ song, startSec, line? (≤140), words? (≤60) }`, 10 a day; ends the previous one |
 | `moments:friends` / `mine` / `diary` (queries) | live ones only for friends; `diary { before? }` is the owner's, 10 at a time |
 | `moments:react` / `remove` | `{ id, emoji? \| song? }` (six stickers: ❤️ 🔥 🥹 😂 ✨ 🎧) / `{ id }` |
